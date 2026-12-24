@@ -1,6 +1,7 @@
 [submodule "server"]
 	path = server
-	url = https://git.xeondev.com/LR/S.git
+	url = https://github.com/QWQcool/Endfield-LR-S.git
+	branch = cn-enhanced
 	ignore = dirty
 [submodule "client"]
 	path = client

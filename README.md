@@ -4,7 +4,7 @@
 
 ```text
 ArknightsEndifieldCS/
-├── server/                         # submodule -> https://git.xeondev.com/LR/S.git（Zig 0.17.0 服务端）
+├── server/                         # submodule -> https://github.com/QWQcool/Endfield-LR-S.git（cn-enhanced，基于 LR/S Fork，含 7 编队 + 1.7.2 干员/武器抽卡）
 ├── client/                         # submodule -> https://git.xeondev.com/LR/C.git（Zig 0.17.0 开源客户端补丁）
 ├── start-pc.bat                    # 一键双击启动：自动编译 -> 引导冷备/补丁 -> 起双服 -> 拉起 Endfield.exe
 ├── restore-pc.bat                  # 一键双击还原：从 .bak 校验 SHA256 并还原客户端 DLL
@@ -111,6 +111,20 @@ ArknightsEndifieldCS/
 # 或通过一键启动器只起服
 .\start-pc.bat -NoLaunch
 ```
+
+## 已整合增强特性（`QWQcool/Endfield-LR-S` `cn-enhanced`）
+
+`server/` 子模块默认跟踪自建 Fork [QWQcool/Endfield-LR-S](https://github.com/QWQcool/Endfield-LR-S) 的 `cn-enhanced` 分支（并保留独立干净分支 `feat/team-management`、`feat/gacha-1.7`，方便实机验证后分别向 `https://git.xeondev.com/LR/S` 提 PR）：
+
+1. **完整 7 编队管理（`feat/team-management`）**：
+   - 新建存档默认创建 `01`~`07` 共 7 支编队（`01` 为默认 4 人队，`02`~`07` 为空队）；老存档自动补齐至 7 队。
+   - 完整支持配置成员（`CS_CHAR_BAG_SET_TEAM`）、切换队长并刷新场景（`CS_CHAR_BAG_SET_TEAM_LEADER`）、切换当前出战编队（`CS_CHAR_BAG_SET_CURR_TEAM_INDEX`）、UTF-8 安全编队改名（`CS_CHAR_BAG_SET_TEAM_NAME`）及持久化保存。
+2. **`1.7.2` 干员 + 武器抽卡模拟器（`feat/gacha-1.7`）**：
+   - 内置 `1.7.2` 全部 **21 个干员池**（含 `special_1_7_1` 等）与 **25 个武器池**（含 `weaponbox_1_7_1` 与常驻池），登录动态同步全套抽卡券、嵌晶玉与武库配额。
+   - 干员/武器独立概率与保底计数（默认干员 80 软/硬保底 + 120 大保底，武器 40 保底 + 80 大保底），抽到武器自动写入背包并下发 `SC_ITEM_BAG_SCOPE_MODIFY`，抽卡记录持久化至 `server/store/player/<uid>/gacha`。
+   - **可选配置开关**：编辑 `server/assets/configs/GachaConfig.json`：
+     - `"unlock_all_chars": true`（默认）：新 UID 全图鉴 38 干员 90 级满潜，抽卡走模拟器重复转化看演出与保底；
+     - `"unlock_all_chars": false`：新 UID 仅携带 `starter_char_ids` 开局 4 人，抽卡可真正解锁新干员（`SC_CHAR_BAG_ADD_CHAR`）并提升潜能。
 
 ## 补丁管理、同步上游与开源贡献
 
