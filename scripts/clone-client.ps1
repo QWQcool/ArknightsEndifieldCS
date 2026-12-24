@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$SourceDir,
     [Parameter(Mandatory = $true)][string]$TargetDir,
+    [switch]$Junction,
     [switch]$Force
 )
 
@@ -38,21 +39,111 @@ if (-not (Test-Path -LiteralPath $exeInRoot -PathType Leaf)) {
     }
 }
 
-Write-Host "==> Cloning official client into isolated directory..." -ForegroundColor Cyan
-Write-Host "    Source: $srcFull"
-Write-Host "    Target: $dstFull"
+if ($Junction) {
+    $junctionCandidates = @("Endfield_Data", "CefView")
+    $junctionTargets = @()
+    foreach ($sub in $junctionCandidates) {
+        $srcSub = Join-Path $srcFull $sub
+        if (Test-Path -LiteralPath $srcSub -PathType Container) {
+            $junctionTargets += [PSCustomObject]@{
+                Name    = $sub
+                SrcPath = $srcSub
+                DstPath = (Join-Path $dstFull $sub)
+            }
+        }
+    }
 
-if (-not (Test-Path -LiteralPath $dstFull -PathType Container)) {
-    New-Item -ItemType Directory -Path $dstFull -Force | Out-Null
+    # Safety check: never overwrite a real (non-reparse) directory when creating junctions
+    foreach ($jt in $junctionTargets) {
+        if (Test-Path -LiteralPath $jt.DstPath) {
+            $item = Get-Item -LiteralPath $jt.DstPath -Force
+            $isReparse = [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
+            if (-not $isReparse) {
+                throw "Target path '$($jt.DstPath)' already exists as a real directory (not a junction). Choose a fresh TargetDir."
+            }
+            Write-Host "==> Removing existing junction before refresh: $($jt.DstPath)" -ForegroundColor DarkGray
+            [System.IO.Directory]::Delete($jt.DstPath, $false)
+        }
+    }
+
+    Write-Host "==> Creating lightweight NTFS Junction isolation copy (<1 GB)..." -ForegroundColor Cyan
+    Write-Host "    Source: $srcFull"
+    Write-Host "    Target: $dstFull"
+    if ($junctionTargets.Count -gt 0) {
+        Write-Host "    Shared: $($junctionTargets.Name -join ', ')"
+    }
+
+    if (-not (Test-Path -LiteralPath $dstFull -PathType Container)) {
+        New-Item -ItemType Directory -Path $dstFull -Force | Out-Null
+    }
+
+    $robocopyArgs = @($srcFull, $dstFull, "/E")
+    if ($junctionTargets.Count -gt 0) {
+        $robocopyArgs += "/XD"
+        foreach ($jt in $junctionTargets) {
+            $robocopyArgs += $jt.SrcPath
+        }
+    }
+    $robocopyArgs += @("/XF", "*.bak", "lrc.log", "/MT:8", "/R:2", "/W:2", "/NP", "/NFL", "/NDL")
+
+    & robocopy.exe @robocopyArgs
+    $rc = $LASTEXITCODE
+    if ($rc -ge 8) {
+        throw "robocopy failed with exit code $rc"
+    }
+
+    foreach ($jt in $junctionTargets) {
+        & cmd.exe /c "mklink /J `"$($jt.DstPath)`" `"$($jt.SrcPath)`""
+        if ($LASTEXITCODE -ne 0) {
+            throw "mklink /J failed for $($jt.DstPath) -> $($jt.SrcPath)"
+        }
+        $checkItem = Get-Item -LiteralPath $jt.DstPath -Force
+        if (-not ($checkItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+            throw "Verification failed: $($jt.DstPath) is not a ReparsePoint/Junction."
+        }
+    }
+
+    # Measure actual copied bytes excluding junction directories
+    $copiedBytes = [int64]0
+    $queue = New-Object System.Collections.Generic.Queue[string]
+    $queue.Enqueue($dstFull)
+    while ($queue.Count -gt 0) {
+        $cur = $queue.Dequeue()
+        foreach ($entry in (Get-ChildItem -LiteralPath $cur -Force -ErrorAction SilentlyContinue)) {
+            if ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                continue
+            }
+            if ($entry.PSIsContainer) {
+                $queue.Enqueue($entry.FullName)
+            } else {
+                $copiedBytes += [int64]$entry.Length
+            }
+        }
+    }
+    $copiedMB = [math]::Round($copiedBytes / 1MB, 1)
+
+    Write-Host "==> Lightweight junction clone completed (robocopy exit code $rc)." -ForegroundColor Green
+    Write-Host "    Copied size:     $copiedMB MB (heavy data shared via NTFS Junction)"
+    Write-Host "    [INFO] Official SDK DLL stays completely untouched." -ForegroundColor DarkGray
+    Write-Host "    [NOTE] Future official launcher major updates will also update the shared Endfield_Data." -ForegroundColor Yellow
+    Write-Host "    [SAFE DELETE] To remove later, unlink junctions first via 'rmdir `"<TargetDir>\Endfield_Data`"' and 'rmdir `"<TargetDir>\CefView`"' (do NOT use PowerShell 5.1 Remove-Item -Recurse on the parent)." -ForegroundColor Yellow
+} else {
+    Write-Host "==> Cloning official client into isolated directory..." -ForegroundColor Cyan
+    Write-Host "    Source: $srcFull"
+    Write-Host "    Target: $dstFull"
+
+    if (-not (Test-Path -LiteralPath $dstFull -PathType Container)) {
+        New-Item -ItemType Directory -Path $dstFull -Force | Out-Null
+    }
+
+    & robocopy.exe $srcFull $dstFull /E /XF "*.bak" "lrc.log" /MT:16 /R:2 /W:2 /NP /NFL /NDL
+    $rc = $LASTEXITCODE
+    if ($rc -ge 8) {
+        throw "robocopy failed with exit code $rc"
+    }
+
+    Write-Host "==> Clone completed (robocopy exit code $rc)." -ForegroundColor Green
 }
-
-& robocopy.exe $srcFull $dstFull /E /MT:16 /R:2 /W:2 /NP /NFL /NDL
-$rc = $LASTEXITCODE
-if ($rc -ge 8) {
-    throw "robocopy failed with exit code $rc"
-}
-
-Write-Host "==> Clone completed (robocopy exit code $rc)." -ForegroundColor Green
 
 try {
     $sdk = Find-EndfieldSdkDll -GameDir $dstFull -Region Auto

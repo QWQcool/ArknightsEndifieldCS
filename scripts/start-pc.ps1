@@ -68,27 +68,52 @@ if ($ExePath) {
 }
 
 # 3. Guard against accidentally patching the live Hypergryph Launcher directory
-if ((-not $AllowOfficialDir) -and ($targetExe -match "Hypergryph Launcher[\\/]+games[\\/]+")) {
+$savedAllowOfficial = ($state -and $state.allowOfficialDir -eq $true -and $state.exePath -and ([string]$state.exePath -ieq $targetExe))
+if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and ($targetExe -match "Hypergryph Launcher[\\/]+games[\\/]+")) {
     $srcDir = Split-Path -Parent $targetExe
     $driveRoot = [System.IO.Path]::GetPathRoot($srcDir)
+    $defaultJunctionDir = Join-Path $driveRoot "ArknightsEndifieldClient_Junction"
     $defaultCloneDir = Join-Path $driveRoot "ArknightsEndifieldClient_1.7.2"
     Write-Host ""
     Write-Host "[WARNING] Selected path looks like the LIVE Hypergryph Launcher game directory:" -ForegroundColor Yellow
     Write-Host "          $srcDir" -ForegroundColor Yellow
     Write-Host "          Patching it directly is NOT recommended (official accounts / auto-update risk)." -ForegroundColor Yellow
     Write-Host ""
-    $answer = Read-Host "Clone it to isolated directory '$defaultCloneDir' now? [Y/N]"
-    if ($answer -match "^[Yy]") {
-        & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultCloneDir -Force
-        if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
-        $clonedExe = Join-Path $defaultCloneDir (Split-Path -Leaf $targetExe)
-        if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
-            throw "Cloned executable not found at: $clonedExe"
+    Write-Host "  [J] Lightweight NTFS Junction copy (<1 GB extra, shares Endfield_Data & CefView; official hgsdk.dll untouched)" -ForegroundColor Green
+    Write-Host "      -> $defaultJunctionDir"
+    Write-Host "  [F] Full isolated cold backup (~71 GB extra, immune to future official major updates)" -ForegroundColor Cyan
+    Write-Host "      -> $defaultCloneDir"
+    Write-Host "  [D] Direct in-place patch (0 GB extra; remember to run restore-pc.bat before official play)" -ForegroundColor Yellow
+    Write-Host "  [N] Cancel"
+    Write-Host ""
+    $answer = (Read-Host "Choose mode [J/F/D/N] (default N)").Trim().ToUpperInvariant()
+    switch ($answer) {
+        "J" {
+            & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultJunctionDir -Junction -Force
+            if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 -Junction failed." }
+            $clonedExe = Join-Path $defaultJunctionDir (Split-Path -Leaf $targetExe)
+            if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
+                throw "Cloned executable not found at: $clonedExe"
+            }
+            $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
         }
-        $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
-    } else {
-        Write-Host "==> Aborted to protect official client directory." -ForegroundColor Yellow
-        return
+        "F" {
+            & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultCloneDir -Force
+            if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
+            $clonedExe = Join-Path $defaultCloneDir (Split-Path -Leaf $targetExe)
+            if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
+                throw "Cloned executable not found at: $clonedExe"
+            }
+            $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
+        }
+        "D" {
+            Write-Host "[WARN] Proceeding with direct in-place patch. Run restore-pc.bat BEFORE launching official server!" -ForegroundColor Yellow
+            $AllowOfficialDir = $true
+        }
+        default {
+            Write-Host "==> Aborted to protect official client directory." -ForegroundColor Yellow
+            return
+        }
     }
 }
 
@@ -112,7 +137,7 @@ if ($state -and
 }
 
 if ($needsPatch) {
-    & (Join-Path $PSScriptRoot "setup-pc.ps1") -ExePath $targetExe -Region $Region
+    & (Join-Path $PSScriptRoot "setup-pc.ps1") -ExePath $targetExe -Region $Region -AllowOfficialDir:$AllowOfficialDir
     if ($LASTEXITCODE -ne 0) { throw "setup-pc.ps1 failed." }
 }
 

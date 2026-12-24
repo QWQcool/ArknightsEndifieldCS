@@ -38,7 +38,10 @@ ArknightsEndifieldCS/
 2. **下载官方国服 `1.7.2` 客户端并下完游戏内资源**。
 3. **直接双击根目录的 `start-pc.bat`**，脚本会自动完成：
    - 若尚未编译：自动初始化子模块、应用国服补丁、下载便携版 Zig `0.17.0` 并编译 `lr-confsv.exe`、`lr-gamesv.exe`、`gfsdk.dll`
-   - 若首次选择客户端：弹窗让你选择 `Endfield.exe`；若不小心选到 `Hypergryph Launcher\games\...` 正式目录，会自动提示冷备克隆到隔离目录（`<盘符>:\ArknightsEndifieldClient_1.7.2`）后再打补丁
+   - 若首次选择客户端：弹窗让你选择 `Endfield.exe`；若选到 `Hypergryph Launcher\games\...` 正式目录，会给出三个选项：
+     - **`[J]` 零空间轻量联接模式（硬盘紧推荐，额外 `<1 GB`）**：只复制程序/DLL，通过 NTFS Junction 共享 `Endfield_Data` 与 `CefView` 到 `<盘符>:\ArknightsEndifieldClient_Junction`，官服 `hgsdk.dll` 一字节不动（注：官服后续大更会同步更新共享资源）
+     - **`[F]` 完整冷备克隆（额外 `~71 GB`）**：独立复制到 `<盘符>:\ArknightsEndifieldClient_1.7.2`，可锁版本不受后续官服大更影响
+     - **`[D]` 原地直改（额外 `0 GB`）**：直接给选中目录打补丁（切回官服前务必先双击 `restore-pc.bat`）
    - 自动检查并部署最新编译的开源 `LR/C`（国服自动备份 `hgsdk.dll -> hgsdk.dll.bak`）
    - 启动 `confsv`（`127.0.0.1:10001`）与 `gamesv`（`127.0.0.1:30000`），待端口就绪后自动拉起隔离副本 `Endfield.exe`
    - 看到 ASCII art 控制台弹出后，在调试登录窗口把随机字符改成**纯数字 UID** 即可进入测试
@@ -77,11 +80,17 @@ ArknightsEndifieldCS/
 - 自编译 `client\zig-out\bin\gfsdk.dll` 的 PE 导出表同时包含国服 `HgSdkInit`、`HgSdkLogOutAndRemove` 与国际服 `GFSdkInit`
 - 测试结束后清理进程并确认端口释放
 
-### 3. 手动冷备克隆隔离副本
+### 3. 手动冷备克隆 / 轻量联接隔离副本
 
 ```powershell
+# 完整冷备克隆（~71 GB，锁死 1.7.2 版本不受后续官服大更影响）
 .\scripts\clone-client.ps1 -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" -TargetDir "D:\ArknightsEndifieldClient_1.7.2"
+
+# 零空间轻量联接模式（<1 GB，通过 NTFS Junction 共享 Endfield_Data 与 CefView，官服 DLL 完全纯净）
+.\scripts\clone-client.ps1 -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" -TargetDir "D:\ArknightsEndifieldClient_Junction" -Junction
 ```
+
+> **安全删除轻量联接目录提示**：以后如果要删除 `-Junction` 创建的目录，请先用 `rmdir "D:\ArknightsEndifieldClient_Junction\Endfield_Data"` 与 `rmdir "D:\ArknightsEndifieldClient_Junction\CefView"` 解除联接（或直接用资源管理器删除），**不要**在 PowerShell 5.1 中对父目录执行 `Remove-Item -Recurse`。
 
 ### 4. 手动部署 / 还原客户端补丁
 

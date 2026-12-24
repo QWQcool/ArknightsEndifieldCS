@@ -2,6 +2,7 @@ param(
     [string]$ExePath = "",
     [ValidateSet("Auto", "CN", "Global")]
     [string]$Region = "Auto",
+    [switch]$AllowOfficialDir,
     [switch]$Force
 )
 
@@ -70,16 +71,29 @@ Copy-Item -LiteralPath $PatchDll -Destination $TargetDll -Force
 $patchedSha = Get-FileSha256 -Path $TargetDll
 
 $statePath = Join-Path (Get-LocalStateDir) "client_state.json"
+$prevAllowOfficial = $false
+if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+    try {
+        $prevState = Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($prevState -and $prevState.allowOfficialDir -eq $true -and $prevState.exePath -and ([string]$prevState.exePath -ieq $ResolvedExe)) {
+            $prevAllowOfficial = $true
+        }
+    } catch {
+    }
+}
+$effectiveAllowOfficial = [bool]($AllowOfficialDir -or $prevAllowOfficial)
+
 $state = [ordered]@{
-    exePath        = $ResolvedExe
-    gameDir        = $GameDir
-    region         = $sdk.Region
-    dllName        = $sdk.DllName
-    targetDllPath  = $TargetDll
-    backupDllPath  = $BackupDll
-    originalSha256 = $originalSha
-    patchedSha256  = $patchedSha
-    patchedAtUtc   = (Get-Date).ToUniversalTime().ToString("o")
+    exePath          = $ResolvedExe
+    gameDir          = $GameDir
+    region           = $sdk.Region
+    dllName          = $sdk.DllName
+    targetDllPath    = $TargetDll
+    backupDllPath    = $BackupDll
+    originalSha256   = $originalSha
+    patchedSha256    = $patchedSha
+    allowOfficialDir = $effectiveAllowOfficial
+    patchedAtUtc     = (Get-Date).ToUniversalTime().ToString("o")
 }
 $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -Encoding UTF8
 
