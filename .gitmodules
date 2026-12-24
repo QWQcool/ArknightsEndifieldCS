@@ -1,0 +1,8 @@
+[submodule "server"]
+	path = server
+	url = https://git.xeondev.com/LR/S.git
+	ignore = dirty
+[submodule "client"]
+	path = client
+	url = https://git.xeondev.com/LR/C.git
+	ignore = dirty

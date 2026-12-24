@@ -1,0 +1,25 @@
+# Portable toolchain & Zig build outputs
+tools/zig-*/
+tools/*.zip
+.zig-cache/
+zig-out/
+
+# Local runtime state, logs, backups, client state
+.local/
+logs/
+*.log
+tmp/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

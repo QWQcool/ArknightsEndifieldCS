@@ -1,0 +1,228 @@
+param(
+    [string]$ExePath = "",
+    [ValidateSet("Auto", "CN", "Global")]
+    [string]$Region = "Auto",
+    [string]$ConfAddr = "127.0.0.1:10001",
+    [string]$GameAddr = "127.0.0.1:30000",
+    [switch]$NoLaunch,
+    [switch]$AllowOfficialDir
+)
+
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "common.ps1")
+
+$Root = Get-WorkspaceRoot
+$ServerDir = Join-Path $Root "server"
+$BinDir = Join-Path $ServerDir "zig-out\bin"
+$ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
+$GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
+$PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
+
+# 1. Auto-build if fresh clone (missing server binaries or client patch DLL)
+if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $PatchDll -PathType Leaf)) {
+    Write-Host "==> Build artifacts missing. Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot "setup.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
+}
+
+# 2. Resolve isolated client Endfield.exe path
+$localDir = Get-LocalStateDir
+$statePath = Join-Path $localDir "client_state.json"
+$state = $null
+if (Test-Path -LiteralPath $statePath -PathType Leaf) {
+    try {
+        $state = Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    } catch {
+        Write-Host "[WARN] Failed to parse $statePath, ignoring saved state." -ForegroundColor Yellow
+        $state = $null
+    }
+}
+
+$targetExe = ""
+if ($ExePath) {
+    if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+        throw "Game executable not found at: $ExePath"
+    }
+    $targetExe = (Resolve-Path -LiteralPath $ExePath).Path
+} elseif ($state -and $state.exePath -and (Test-Path -LiteralPath ([string]$state.exePath) -PathType Leaf)) {
+    $targetExe = (Resolve-Path -LiteralPath ([string]$state.exePath)).Path
+    Write-Host "==> Using saved isolated client: $targetExe" -ForegroundColor DarkGray
+} else {
+    Write-Host ""
+    Write-Host "==> First-time client setup:" -ForegroundColor Cyan
+    Write-Host "    Select Endfield.exe from an ISOLATED COPY of your official client." -ForegroundColor Cyan
+    Write-Host "    (Do NOT pick the live Hypergryph Launcher directory unless you want to clone it.)" -ForegroundColor Yellow
+    Write-Host ""
+    Add-Type -AssemblyName System.Windows.Forms
+    $dialog = New-Object System.Windows.Forms.OpenFileDialog
+    $dialog.Title = "Select Endfield.exe (isolated copy recommended)"
+    $dialog.Filter = "Endfield.exe|Endfield.exe|Executable (*.exe)|*.exe"
+    $dialog.CheckFileExists = $true
+    if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
+        Write-Host "==> Cancelled by user." -ForegroundColor Yellow
+        return
+    }
+    $targetExe = (Resolve-Path -LiteralPath $dialog.FileName).Path
+}
+
+# 3. Guard against accidentally patching the live Hypergryph Launcher directory
+if ((-not $AllowOfficialDir) -and ($targetExe -match "Hypergryph Launcher[\\/]+games[\\/]+")) {
+    $srcDir = Split-Path -Parent $targetExe
+    $driveRoot = [System.IO.Path]::GetPathRoot($srcDir)
+    $defaultCloneDir = Join-Path $driveRoot "ArknightsEndifieldClient_1.7.2"
+    Write-Host ""
+    Write-Host "[WARNING] Selected path looks like the LIVE Hypergryph Launcher game directory:" -ForegroundColor Yellow
+    Write-Host "          $srcDir" -ForegroundColor Yellow
+    Write-Host "          Patching it directly is NOT recommended (official accounts / auto-update risk)." -ForegroundColor Yellow
+    Write-Host ""
+    $answer = Read-Host "Clone it to isolated directory '$defaultCloneDir' now? [Y/N]"
+    if ($answer -match "^[Yy]") {
+        & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultCloneDir -Force
+        if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
+        $clonedExe = Join-Path $defaultCloneDir (Split-Path -Leaf $targetExe)
+        if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
+            throw "Cloned executable not found at: $clonedExe"
+        }
+        $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
+    } else {
+        Write-Host "==> Aborted to protect official client directory." -ForegroundColor Yellow
+        return
+    }
+}
+
+# 4. Ensure open-source LR/C patch DLL is deployed and up to date
+$builtPatchSha = Get-FileSha256 -Path $PatchDll
+$needsPatch = $true
+if ($state -and
+    $state.exePath -and
+    ([string]$state.exePath -ieq $targetExe) -and
+    $state.targetDllPath -and
+    $state.backupDllPath -and
+    (Test-Path -LiteralPath ([string]$state.targetDllPath) -PathType Leaf) -and
+    (Test-Path -LiteralPath ([string]$state.backupDllPath) -PathType Leaf)) {
+    $currentDllSha = Get-FileSha256 -Path ([string]$state.targetDllPath)
+    if ($currentDllSha -ieq $builtPatchSha) {
+        $needsPatch = $false
+        Write-Host "==> Client patch is up to date ($($state.region) $($state.dllName))." -ForegroundColor DarkGray
+    } else {
+        Write-Host "==> Rebuilt LR/C DLL detected; refreshing client patch (preserving .bak)..." -ForegroundColor Cyan
+    }
+}
+
+if ($needsPatch) {
+    & (Join-Path $PSScriptRoot "setup-pc.ps1") -ExePath $targetExe -Region $Region
+    if ($LASTEXITCODE -ne 0) { throw "setup-pc.ps1 failed." }
+}
+
+# 5. Validate ports before launching servers
+$confEp = Split-HostPort -Endpoint $ConfAddr
+$gameEp = Split-HostPort -Endpoint $GameAddr
+
+if ($ConfAddr -ne "127.0.0.1:10001") {
+    Write-Host "[WARN] Non-default ConfAddr '$ConfAddr': upstream LR/C redirects HTTP traffic to http://127.0.0.1:10001." -ForegroundColor Yellow
+}
+if ($GameAddr -ne "127.0.0.1:30000") {
+    Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
+}
+
+if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
+    throw "confsv endpoint $ConfAddr is already in use. Stop the existing process or pass a different -ConfAddr."
+}
+if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
+    throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
+}
+
+$logDir = Join-Path $localDir "logs"
+if (-not (Test-Path -LiteralPath $logDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+}
+$confOutLog = Join-Path $logDir "confsv.stdout.log"
+$confErrLog = Join-Path $logDir "confsv.stderr.log"
+
+$confProc = $null
+$launchHelperProc = $null
+$gameDir = Split-Path -Parent $targetExe
+
+Push-Location $ServerDir
+try {
+    Write-Host "==> Starting lr-confsv on http://$ConfAddr ..." -ForegroundColor Cyan
+    $confProc = Start-Process -FilePath $ConfsvExe `
+        -ArgumentList @("-l", $ConfAddr) `
+        -WorkingDirectory $ServerDir `
+        -NoNewWindow `
+        -PassThru `
+        -RedirectStandardOutput $confOutLog `
+        -RedirectStandardError $confErrLog
+
+    $deadline = (Get-Date).AddSeconds(5)
+    $ready = $false
+    while ((Get-Date) -lt $deadline) {
+        if ($confProc.HasExited) {
+            $errText = if (Test-Path -LiteralPath $confErrLog) { (Get-Content -LiteralPath $confErrLog -Raw -ErrorAction SilentlyContinue) } else { "" }
+            throw "lr-confsv exited early (exit code $($confProc.ExitCode)). $errText"
+        }
+        if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port -TimeoutMs 200) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Milliseconds 150
+    }
+    if (-not $ready) {
+        throw "Timed out waiting for lr-confsv to listen on $ConfAddr. See logs in $logDir"
+    }
+
+    if (-not $NoLaunch) {
+        $existingGame = Get-Process -Name "Endfield" -ErrorAction SilentlyContinue
+        if ($existingGame) {
+            Write-Host "[WARN] Endfield.exe is already running (PID: $($existingGame.Id -join ', ')); skipping auto-launch." -ForegroundColor Yellow
+        } else {
+            $safeExe = $targetExe.Replace("'", "''")
+            $safeDir = $gameDir.Replace("'", "''")
+            $safeAddr = $gameEp.Addr.Replace("'", "''")
+            $helperCmd = @"
+`$deadline = (Get-Date).AddSeconds(20)
+while ((Get-Date) -lt `$deadline) {
+    `$c = New-Object System.Net.Sockets.TcpClient
+    try {
+        `$iar = `$c.BeginConnect('$safeAddr', $($gameEp.Port), `$null, `$null)
+        if (`$iar.AsyncWaitHandle.WaitOne(250, `$false)) {
+            `$c.EndConnect(`$iar)
+            Start-Process -FilePath '$safeExe' -WorkingDirectory '$safeDir'
+            exit 0
+        }
+    } catch {
+    } finally {
+        `$c.Close()
+        `$c.Dispose()
+    }
+    Start-Sleep -Milliseconds 250
+}
+"@
+            $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($helperCmd))
+            $shellExe = (Get-Process -Id $PID).Path
+            $launchHelperProc = Start-Process -FilePath $shellExe `
+                -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", $encoded) `
+                -PassThru
+            Write-Host "==> Will auto-launch Endfield.exe once gamesv listens on $GameAddr" -ForegroundColor Green
+        }
+    }
+
+    Write-Host "==> LR/S endpoints:" -ForegroundColor Green
+    Write-Host "    confsv HTTP: http://$ConfAddr (logs: $confOutLog, $confErrLog)"
+    Write-Host "    gamesv TCP:  tcp://$GameAddr (working dir: $ServerDir, saves: store/)"
+    Write-Host "    Client exe:  $targetExe"
+    Write-Host "    Login tip:   Wait for ASCII art console, then enter a digits-only numeric UID."
+    Write-Host "==> Starting lr-gamesv (press Ctrl+C here to stop both servers)..." -ForegroundColor Cyan
+    & $GamesvExe -l $GameAddr
+} finally {
+    Pop-Location
+    if ($launchHelperProc -and -not $launchHelperProc.HasExited) {
+        Stop-Process -Id $launchHelperProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($confProc -and -not $confProc.HasExited) {
+        Write-Host "==> Stopping lr-confsv (PID $($confProc.Id))..." -ForegroundColor DarkGray
+        Stop-Process -Id $confProc.Id -Force -ErrorAction SilentlyContinue
+    }
+}

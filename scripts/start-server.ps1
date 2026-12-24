@@ -1,0 +1,101 @@
+param(
+    [string]$ConfAddr = "127.0.0.1:10001",
+    [string]$GameAddr = "127.0.0.1:30000",
+    [switch]$SeparateWindows
+)
+
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "common.ps1")
+
+$Root = Get-WorkspaceRoot
+$ServerDir = Join-Path $Root "server"
+$BinDir = Join-Path $ServerDir "zig-out\bin"
+$ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
+$GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
+
+if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf)) {
+    throw "Server binaries not found in $BinDir. Run .\scripts\setup.ps1 first."
+}
+
+$confEp = Split-HostPort -Endpoint $ConfAddr
+$gameEp = Split-HostPort -Endpoint $GameAddr
+
+if ($ConfAddr -ne "127.0.0.1:10001") {
+    Write-Host "[WARN] Non-default ConfAddr '$ConfAddr': upstream LR/C redirects game HTTP traffic to http://127.0.0.1:10001." -ForegroundColor Yellow
+}
+if ($GameAddr -ne "127.0.0.1:30000") {
+    Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
+}
+
+if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
+    throw "confsv endpoint $ConfAddr is already in use. Stop the existing process or pass a different -ConfAddr."
+}
+if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
+    throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
+}
+
+if ($SeparateWindows) {
+    $shellExe = (Get-Process -Id $PID).Path
+    $confCmd = "Set-Location -LiteralPath '$ServerDir'; `$Host.UI.RawUI.WindowTitle = 'LR-S confsv ($ConfAddr)'; & '$ConfsvExe' -l '$ConfAddr'"
+    $gameCmd = "Set-Location -LiteralPath '$ServerDir'; `$Host.UI.RawUI.WindowTitle = 'LR-S gamesv ($GameAddr)'; & '$GamesvExe' -l '$GameAddr'"
+
+    Start-Process -FilePath $shellExe -ArgumentList @("-NoExit", "-Command", $confCmd) -WorkingDirectory $ServerDir | Out-Null
+    Start-Process -FilePath $shellExe -ArgumentList @("-NoExit", "-Command", $gameCmd) -WorkingDirectory $ServerDir | Out-Null
+
+    Write-Host "==> Launched LR/S in separate PowerShell windows." -ForegroundColor Green
+    Write-Host "    confsv: http://$ConfAddr"
+    Write-Host "    gamesv: tcp://$GameAddr"
+    Write-Host "    Tip: In the patched game's debug login window, replace random text with digits-only UID."
+    return
+}
+
+$logDir = Join-Path (Get-LocalStateDir) "logs"
+if (-not (Test-Path -LiteralPath $logDir -PathType Container)) {
+    New-Item -ItemType Directory -Path $logDir -Force | Out-Null
+}
+$confOutLog = Join-Path $logDir "confsv.stdout.log"
+$confErrLog = Join-Path $logDir "confsv.stderr.log"
+
+$confProc = $null
+Push-Location $ServerDir
+try {
+    Write-Host "==> Starting lr-confsv on http://$ConfAddr ..." -ForegroundColor Cyan
+    $confProc = Start-Process -FilePath $ConfsvExe `
+        -ArgumentList @("-l", $ConfAddr) `
+        -WorkingDirectory $ServerDir `
+        -NoNewWindow `
+        -PassThru `
+        -RedirectStandardOutput $confOutLog `
+        -RedirectStandardError $confErrLog
+
+    $deadline = (Get-Date).AddSeconds(5)
+    $ready = $false
+    while ((Get-Date) -lt $deadline) {
+        if ($confProc.HasExited) {
+            $errText = if (Test-Path -LiteralPath $confErrLog) { (Get-Content -LiteralPath $confErrLog -Raw -ErrorAction SilentlyContinue) } else { "" }
+            throw "lr-confsv exited early (exit code $($confProc.ExitCode)). $errText"
+        }
+        if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port -TimeoutMs 200) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Milliseconds 150
+    }
+    if (-not $ready) {
+        throw "Timed out waiting for lr-confsv to listen on $ConfAddr. See logs in $logDir"
+    }
+
+    Write-Host "==> LR/S endpoints:" -ForegroundColor Green
+    Write-Host "    confsv HTTP: http://$ConfAddr (logs: $confOutLog, $confErrLog)"
+    Write-Host "    gamesv TCP:  tcp://$GameAddr (working dir: $ServerDir, saves: store/)"
+    Write-Host "    Login tip:   Enter a digits-only numeric UID in the game's debug login window."
+    Write-Host "==> Starting lr-gamesv (Ctrl+C stops both gamesv and confsv)..." -ForegroundColor Cyan
+    & $GamesvExe -l $GameAddr
+} finally {
+    Pop-Location
+    if ($confProc -and -not $confProc.HasExited) {
+        Write-Host "==> Stopping lr-confsv (PID $($confProc.Id))..." -ForegroundColor DarkGray
+        Stop-Process -Id $confProc.Id -Force -ErrorAction SilentlyContinue
+    }
+}
