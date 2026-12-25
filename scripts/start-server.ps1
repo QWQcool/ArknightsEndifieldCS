@@ -1,6 +1,10 @@
 param(
+    [ValidateSet("New", "Legacy")]
+    [string]$Server = "New",
     [string]$ConfAddr = "127.0.0.1:10001",
     [string]$GameAddr = "127.0.0.1:30000",
+    [string]$AdminAddr = "127.0.0.1:10080",
+    [switch]$NoAdmin,
     [switch]$SeparateWindows
 )
 
@@ -8,24 +12,22 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
 $Root = Get-WorkspaceRoot
+$EfServerDir = Join-Path $Root "ef-server"
+$EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
 $ServerDir = Join-Path $Root "server"
 $BinDir = Join-Path $ServerDir "zig-out\bin"
 $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
 $GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
 
-if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf)) {
-    throw "Server binaries not found in $BinDir. Run .\scripts\setup.ps1 first."
-}
-
 $confEp = Split-HostPort -Endpoint $ConfAddr
 $gameEp = Split-HostPort -Endpoint $GameAddr
+$adminEp = Split-HostPort -Endpoint $AdminAddr
 
 if ($ConfAddr -ne "127.0.0.1:10001") {
     Write-Host "[WARN] Non-default ConfAddr '$ConfAddr': upstream LR/C redirects game HTTP traffic to http://127.0.0.1:10001." -ForegroundColor Yellow
 }
 if ($GameAddr -ne "127.0.0.1:30000") {
-    Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
+    Write-Host "[WARN] Non-default GameAddr '$GameAddr': client expects default 127.0.0.1:30000 unless server list redirects." -ForegroundColor Yellow
 }
 
 if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
@@ -33,6 +35,41 @@ if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
 }
 if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
     throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
+}
+if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $adminEp.Addr -Port $adminEp.Port)) {
+    throw "Web Admin endpoint $AdminAddr is already in use. Stop the existing process or pass a different -AdminAddr (or -NoAdmin)."
+}
+
+if ($Server -eq "New") {
+    if (-not (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
+        Write-Host "==> Unified .NET 9 server not built yet. Building Release..." -ForegroundColor Cyan
+        & (Join-Path $PSScriptRoot "setup.ps1") -Server New -SkipClient
+        if ($LASTEXITCODE -ne 0) { throw "Auto-build of ef-server failed." }
+    }
+
+    $assetsDir = Join-Path $EfServerDir "assets"
+    $storeDir = Join-Path $EfServerDir "store"
+    $serverArgs = @($EfServerDll, "--conf-addr", $ConfAddr, "--game-addr", $GameAddr, "--assets-dir", $assetsDir, "--store-dir", $storeDir)
+    if ($NoAdmin) {
+        $serverArgs += "--no-admin"
+    } else {
+        $serverArgs += @("--admin-addr", $AdminAddr)
+    }
+
+    Write-Host "==> Starting unified .NET 9 Endfield.Server..." -ForegroundColor Green
+    Write-Host "    HTTP ConfSv : http://$ConfAddr"
+    Write-Host "    TCP  GameSv : tcp://$GameAddr"
+    if (-not $NoAdmin) { Write-Host "    Web  Admin  : http://$AdminAddr" -ForegroundColor Yellow }
+    Write-Host "    Assets Dir  : $assetsDir"
+    Write-Host "    Store  Dir  : $storeDir"
+    Write-Host "    Press Ctrl+C to stop." -ForegroundColor Cyan
+    & dotnet @serverArgs
+    return
+}
+
+if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf)) {
+    throw "Legacy LR/S binaries not found in $BinDir. Run .\scripts\setup.ps1 -Server Legacy first."
 }
 
 if ($SeparateWindows) {

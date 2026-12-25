@@ -1,4 +1,6 @@
 param(
+    [ValidateSet("New", "Legacy", "Both")]
+    [string]$Server = "New",
     [switch]$SkipServer,
     [switch]$SkipClient,
     [ValidateSet("Debug", "ReleaseSafe", "ReleaseSmall", "ReleaseFast")]
@@ -11,6 +13,7 @@ $ErrorActionPreference = "Stop"
 
 $Root = Get-WorkspaceRoot
 $ServerDir = Join-Path $Root "server"
+$EfServerDir = Join-Path $Root "ef-server"
 $ClientDir = Join-Path $Root "client"
 
 # 1. Initialize submodules if missing
@@ -26,13 +29,29 @@ Write-Host "==> Applying local patches..." -ForegroundColor Cyan
 python (Join-Path $Root "patches\apply_patches.py")
 if ($LASTEXITCODE -ne 0) { throw "apply_patches.py failed" }
 
-# 3. Ensure portable Zig 0.17.0
-$ZigExe = Ensure-Zig
+$needZig = (-not $SkipBuild) -and ((-not $SkipClient) -or ((-not $SkipServer) -and ($Server -in @("Legacy", "Both"))))
+$ZigExe = if ($needZig) { Ensure-Zig } else { $null }
 
 if (-not $SkipBuild) {
-    # 4. Build LR/S (confsv + gamesv)
-    if (-not $SkipServer) {
-        Write-Host "==> Building LR/S server ($Optimize)..." -ForegroundColor Cyan
+    # 3. Build unified .NET 9 server (ef-server)
+    if ((-not $SkipServer) -and ($Server -in @("New", "Both"))) {
+        Write-Host "==> Syncing assets into ef-server..." -ForegroundColor Cyan
+        python (Join-Path $EfServerDir "scripts\sync-assets.py")
+        if ($LASTEXITCODE -ne 0) { throw "ef-server sync-assets.py failed" }
+
+        Write-Host "==> Building .NET 9 unified server (Release)..." -ForegroundColor Cyan
+        dotnet build (Join-Path $EfServerDir "src\Endfield.Server\Endfield.Server.csproj") -c Release -v minimal
+        if ($LASTEXITCODE -ne 0) { throw "ef-server dotnet build failed" }
+
+        $efDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
+        if (-not (Test-Path -LiteralPath $efDll -PathType Leaf)) {
+            throw "Expected binary missing after build: $efDll"
+        }
+    }
+
+    # 4. Build legacy LR/S (confsv + gamesv)
+    if ((-not $SkipServer) -and ($Server -in @("Legacy", "Both"))) {
+        Write-Host "==> Building legacy LR/S server ($Optimize)..." -ForegroundColor Cyan
         Push-Location $ServerDir
         try {
             & $ZigExe build "-Doptimize=$Optimize"
@@ -70,13 +89,16 @@ if (-not $SkipBuild) {
 }
 
 Write-Host ""
-Write-Host "==> Setup complete!" -ForegroundColor Green
-Write-Host "    Zig:    $ZigExe"
-if (-not $SkipBuild -and -not $SkipServer) {
-    Write-Host "    Confsv: $(Join-Path $ServerDir 'zig-out\bin\lr-confsv.exe')"
-    Write-Host "    Gamesv: $(Join-Path $ServerDir 'zig-out\bin\lr-gamesv.exe')"
+Write-Host "==> Setup complete! (Server mode: $Server)" -ForegroundColor Green
+if ($ZigExe) { Write-Host "    Zig:      $ZigExe" }
+if (-not $SkipBuild -and -not $SkipServer -and ($Server -in @("New", "Both"))) {
+    Write-Host "    EfServer: $(Join-Path $EfServerDir 'src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll')"
+}
+if (-not $SkipBuild -and -not $SkipServer -and ($Server -in @("Legacy", "Both"))) {
+    Write-Host "    Confsv:   $(Join-Path $ServerDir 'zig-out\bin\lr-confsv.exe')"
+    Write-Host "    Gamesv:   $(Join-Path $ServerDir 'zig-out\bin\lr-gamesv.exe')"
 }
 if (-not $SkipBuild -and -not $SkipClient) {
-    Write-Host "    Patch:  $(Join-Path $ClientDir 'zig-out\bin\gfsdk.dll')"
+    Write-Host "    Patch:    $(Join-Path $ClientDir 'zig-out\bin\gfsdk.dll')"
 }
-Write-Host "    Next:   .\scripts\test-server.ps1"
+Write-Host "    Next:     .\scripts\test-server.ps1 -Server $Server"

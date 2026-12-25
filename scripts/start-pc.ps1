@@ -1,9 +1,13 @@
 param(
+    [ValidateSet("New", "Legacy")]
+    [string]$Server = "New",
     [string]$ExePath = "",
     [ValidateSet("Auto", "CN", "Global")]
     [string]$Region = "Auto",
     [string]$ConfAddr = "127.0.0.1:10001",
     [string]$GameAddr = "127.0.0.1:30000",
+    [string]$AdminAddr = "127.0.0.1:10080",
+    [switch]$NoAdmin,
     [switch]$NoLaunch,
     [switch]$AllowOfficialDir
 )
@@ -12,6 +16,8 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
 $Root = Get-WorkspaceRoot
+$EfServerDir = Join-Path $Root "ef-server"
+$EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
 $ServerDir = Join-Path $Root "server"
 $BinDir = Join-Path $ServerDir "zig-out\bin"
 $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
@@ -19,11 +25,21 @@ $GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
 $PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
 
 # 1. Auto-build if fresh clone (missing server binaries or client patch DLL)
-if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $PatchDll -PathType Leaf)) {
-    Write-Host "==> Build artifacts missing. Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
-    & (Join-Path $PSScriptRoot "setup.ps1")
+$needsBuild = -not (Test-Path -LiteralPath $PatchDll -PathType Leaf)
+if ($Server -eq "New") {
+    if (-not (Test-Path -LiteralPath $EfServerDll -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $EfServerDir "assets\tables\CharacterTable.json") -PathType Leaf)) {
+        $needsBuild = $true
+    }
+} else {
+    if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf)) {
+        $needsBuild = $true
+    }
+}
+if ($needsBuild) {
+    Write-Host "==> Build artifacts missing (Server=$Server). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
+    & (Join-Path $PSScriptRoot "setup.ps1") -Server $Server
     if ($LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
 }
 
@@ -144,6 +160,7 @@ if ($needsPatch) {
 # 5. Validate ports before launching servers
 $confEp = Split-HostPort -Endpoint $ConfAddr
 $gameEp = Split-HostPort -Endpoint $GameAddr
+$adminEp = Split-HostPort -Endpoint $AdminAddr
 
 if ($ConfAddr -ne "127.0.0.1:10001") {
     Write-Host "[WARN] Non-default ConfAddr '$ConfAddr': upstream LR/C redirects HTTP traffic to http://127.0.0.1:10001." -ForegroundColor Yellow
@@ -158,6 +175,9 @@ if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
 if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
     throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
 }
+if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $adminEp.Addr -Port $adminEp.Port)) {
+    throw "Web Admin endpoint $AdminAddr is already in use. Stop the existing process or pass -AdminAddr / -NoAdmin."
+}
 
 $logDir = Join-Path $localDir "logs"
 if (-not (Test-Path -LiteralPath $logDir -PathType Container)) {
@@ -170,9 +190,76 @@ $confProc = $null
 $launchHelperProc = $null
 $gameDir = Split-Path -Parent $targetExe
 
+function Start-ClientAutoLaunchHelper {
+    if ($NoLaunch) { return $null }
+    $existingGame = Get-Process -Name "Endfield" -ErrorAction SilentlyContinue
+    if ($existingGame) {
+        Write-Host "[WARN] Endfield.exe is already running (PID: $($existingGame.Id -join ', ')); skipping auto-launch." -ForegroundColor Yellow
+        return $null
+    }
+
+    $safeExe = $targetExe.Replace("'", "''")
+    $safeDir = $gameDir.Replace("'", "''")
+    $safeAddr = $gameEp.Addr.Replace("'", "''")
+    $helperCmd = @"
+`$deadline = (Get-Date).AddSeconds(20)
+while ((Get-Date) -lt `$deadline) {
+    `$c = New-Object System.Net.Sockets.TcpClient
+    try {
+        `$iar = `$c.BeginConnect('$safeAddr', $($gameEp.Port), `$null, `$null)
+        if (`$iar.AsyncWaitHandle.WaitOne(250, `$false)) {
+            `$c.EndConnect(`$iar)
+            Start-Process -FilePath '$safeExe' -WorkingDirectory '$safeDir'
+            exit 0
+        }
+    } catch {
+    } finally {
+        `$c.Close()
+        `$c.Dispose()
+    }
+    Start-Sleep -Milliseconds 250
+}
+"@
+    $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($helperCmd))
+    $shellExe = (Get-Process -Id $PID).Path
+    $proc = Start-Process -FilePath $shellExe `
+        -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", $encoded) `
+        -PassThru
+    Write-Host "==> Will auto-launch Endfield.exe once gamesv listens on $GameAddr" -ForegroundColor Green
+    return $proc
+}
+
+if ($Server -eq "New") {
+    $assetsDir = Join-Path $EfServerDir "assets"
+    $storeDir = Join-Path $EfServerDir "store"
+    $serverArgs = @($EfServerDll, "--conf-addr", $ConfAddr, "--game-addr", $GameAddr, "--assets-dir", $assetsDir, "--store-dir", $storeDir)
+    if ($NoAdmin) {
+        $serverArgs += "--no-admin"
+    } else {
+        $serverArgs += @("--admin-addr", $AdminAddr)
+    }
+
+    try {
+        $launchHelperProc = Start-ClientAutoLaunchHelper
+        Write-Host "==> Unified .NET 9 Server endpoints:" -ForegroundColor Green
+        Write-Host "    confsv HTTP: http://$ConfAddr"
+        Write-Host "    gamesv TCP:  tcp://$GameAddr (assets: $assetsDir, saves: $storeDir)"
+        if (-not $NoAdmin) { Write-Host "    Web Admin:   http://$AdminAddr (GM Console / Box Importer / Save Export)" -ForegroundColor Yellow }
+        Write-Host "    Client exe:  $targetExe"
+        Write-Host "    Login tip:   Enter a digits-only or alphanumeric UID in the game's debug login window."
+        Write-Host "==> Starting Endfield.Server (press Ctrl+C to stop)..." -ForegroundColor Cyan
+        & dotnet @serverArgs
+    } finally {
+        if ($launchHelperProc -and -not $launchHelperProc.HasExited) {
+            Stop-Process -Id $launchHelperProc.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
+    return
+}
+
 Push-Location $ServerDir
 try {
-    Write-Host "==> Starting lr-confsv on http://$ConfAddr ..." -ForegroundColor Cyan
+    Write-Host "==> Starting legacy lr-confsv on http://$ConfAddr ..." -ForegroundColor Cyan
     $confProc = Start-Process -FilePath $ConfsvExe `
         -ArgumentList @("-l", $ConfAddr) `
         -WorkingDirectory $ServerDir `
@@ -198,48 +285,14 @@ try {
         throw "Timed out waiting for lr-confsv to listen on $ConfAddr. See logs in $logDir"
     }
 
-    if (-not $NoLaunch) {
-        $existingGame = Get-Process -Name "Endfield" -ErrorAction SilentlyContinue
-        if ($existingGame) {
-            Write-Host "[WARN] Endfield.exe is already running (PID: $($existingGame.Id -join ', ')); skipping auto-launch." -ForegroundColor Yellow
-        } else {
-            $safeExe = $targetExe.Replace("'", "''")
-            $safeDir = $gameDir.Replace("'", "''")
-            $safeAddr = $gameEp.Addr.Replace("'", "''")
-            $helperCmd = @"
-`$deadline = (Get-Date).AddSeconds(20)
-while ((Get-Date) -lt `$deadline) {
-    `$c = New-Object System.Net.Sockets.TcpClient
-    try {
-        `$iar = `$c.BeginConnect('$safeAddr', $($gameEp.Port), `$null, `$null)
-        if (`$iar.AsyncWaitHandle.WaitOne(250, `$false)) {
-            `$c.EndConnect(`$iar)
-            Start-Process -FilePath '$safeExe' -WorkingDirectory '$safeDir'
-            exit 0
-        }
-    } catch {
-    } finally {
-        `$c.Close()
-        `$c.Dispose()
-    }
-    Start-Sleep -Milliseconds 250
-}
-"@
-            $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($helperCmd))
-            $shellExe = (Get-Process -Id $PID).Path
-            $launchHelperProc = Start-Process -FilePath $shellExe `
-                -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", $encoded) `
-                -PassThru
-            Write-Host "==> Will auto-launch Endfield.exe once gamesv listens on $GameAddr" -ForegroundColor Green
-        }
-    }
+    $launchHelperProc = Start-ClientAutoLaunchHelper
 
-    Write-Host "==> LR/S endpoints:" -ForegroundColor Green
+    Write-Host "==> Legacy LR/S endpoints:" -ForegroundColor Green
     Write-Host "    confsv HTTP: http://$ConfAddr (logs: $confOutLog, $confErrLog)"
     Write-Host "    gamesv TCP:  tcp://$GameAddr (working dir: $ServerDir, saves: store/)"
     Write-Host "    Client exe:  $targetExe"
     Write-Host "    Login tip:   Wait for ASCII art console, then enter a digits-only numeric UID."
-    Write-Host "==> Starting lr-gamesv (press Ctrl+C here to stop both servers)..." -ForegroundColor Cyan
+    Write-Host "==> Starting legacy lr-gamesv (press Ctrl+C here to stop both servers)..." -ForegroundColor Cyan
     & $GamesvExe -l $GameAddr
 } finally {
     Pop-Location
