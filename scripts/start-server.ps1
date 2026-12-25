@@ -5,7 +5,8 @@ param(
     [string]$GameAddr = "127.0.0.1:30000",
     [string]$AdminAddr = "127.0.0.1:10080",
     [switch]$NoAdmin,
-    [switch]$SeparateWindows
+    [switch]$SeparateWindows,
+    [switch]$Overlay
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,6 +15,8 @@ $ErrorActionPreference = "Stop"
 $Root = Get-WorkspaceRoot
 $EfServerDir = Join-Path $Root "ef-server"
 $EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
+$OverlayCsproj = Join-Path $EfServerDir "src\Endfield.Overlay\Endfield.Overlay.csproj"
+$OverlayExe = Join-Path $EfServerDir "src\Endfield.Overlay\bin\Release\net9.0-windows\Endfield.Overlay.exe"
 $ServerDir = Join-Path $Root "server"
 $BinDir = Join-Path $ServerDir "zig-out\bin"
 $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
@@ -62,9 +65,39 @@ if ($Server -eq "New") {
     if (-not $NoAdmin) { Write-Host "    Web  Admin  : http://$AdminAddr" -ForegroundColor Yellow }
     Write-Host "    Assets Dir  : $assetsDir"
     Write-Host "    Store  Dir  : $storeDir"
-    Write-Host "    Press Ctrl+C to stop." -ForegroundColor Cyan
-    & dotnet @serverArgs
+    $overlayProc = $null
+    try {
+        if ($Overlay -and -not $NoAdmin) {
+            if (-not (Test-Path -LiteralPath $OverlayExe -PathType Leaf)) {
+                if (-not (Test-Path -LiteralPath $OverlayCsproj -PathType Leaf)) {
+                    throw "Endfield.Overlay project not found at: $OverlayCsproj"
+                }
+                Write-Host "==> Endfield.Overlay not built yet. Building Release..." -ForegroundColor Cyan
+                & dotnet build $OverlayCsproj -c Release -v minimal
+                if ($LASTEXITCODE -ne 0) { throw "Auto-build of Endfield.Overlay failed." }
+            }
+            $overlayDir = Split-Path -Parent $OverlayExe
+            $overlayProc = Start-Process -FilePath $OverlayExe `
+                -ArgumentList @("--admin-url", "http://$AdminAddr") `
+                -WorkingDirectory $overlayDir `
+                -PassThru
+            Write-Host "    Overlay     : PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan
+        } elseif ($Overlay -and $NoAdmin) {
+            Write-Host "[WARN] -Overlay skipped because -NoAdmin is set." -ForegroundColor Yellow
+        }
+        Write-Host "    Press Ctrl+C to stop." -ForegroundColor Cyan
+        & dotnet @serverArgs
+    } finally {
+        if ($overlayProc -and -not $overlayProc.HasExited) {
+            Write-Host "==> Stopping Endfield.Overlay (PID $($overlayProc.Id))..." -ForegroundColor DarkGray
+            Stop-Process -Id $overlayProc.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
     return
+}
+
+if ($Overlay -and -not $NoAdmin) {
+    Write-Host "[WARN] -Overlay requires -Server New (Web Admin API on $AdminAddr); skipping overlay launch." -ForegroundColor Yellow
 }
 
 if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or

@@ -9,7 +9,9 @@ param(
     [string]$AdminAddr = "127.0.0.1:10080",
     [switch]$NoAdmin,
     [switch]$NoLaunch,
-    [switch]$AllowOfficialDir
+    [switch]$AllowOfficialDir,
+    [switch]$ForceD3D11,
+    [switch]$Overlay
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +20,8 @@ $ErrorActionPreference = "Stop"
 $Root = Get-WorkspaceRoot
 $EfServerDir = Join-Path $Root "ef-server"
 $EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
+$OverlayCsproj = Join-Path $EfServerDir "src\Endfield.Overlay\Endfield.Overlay.csproj"
+$OverlayExe = Join-Path $EfServerDir "src\Endfield.Overlay\bin\Release\net9.0-windows\Endfield.Overlay.exe"
 $ServerDir = Join-Path $Root "server"
 $BinDir = Join-Path $ServerDir "zig-out\bin"
 $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
@@ -188,6 +192,7 @@ $confErrLog = Join-Path $logDir "confsv.stderr.log"
 
 $confProc = $null
 $launchHelperProc = $null
+$overlayProc = $null
 $gameDir = Split-Path -Parent $targetExe
 
 function Start-ClientAutoLaunchHelper {
@@ -201,6 +206,11 @@ function Start-ClientAutoLaunchHelper {
     $safeExe = $targetExe.Replace("'", "''")
     $safeDir = $gameDir.Replace("'", "''")
     $safeAddr = $gameEp.Addr.Replace("'", "''")
+    $launchLine = if ($ForceD3D11) {
+        "Start-Process -FilePath '$safeExe' -ArgumentList @('-force-d3d11') -WorkingDirectory '$safeDir'"
+    } else {
+        "Start-Process -FilePath '$safeExe' -WorkingDirectory '$safeDir'"
+    }
     $helperCmd = @"
 `$deadline = (Get-Date).AddSeconds(20)
 while ((Get-Date) -lt `$deadline) {
@@ -209,7 +219,7 @@ while ((Get-Date) -lt `$deadline) {
         `$iar = `$c.BeginConnect('$safeAddr', $($gameEp.Port), `$null, `$null)
         if (`$iar.AsyncWaitHandle.WaitOne(250, `$false)) {
             `$c.EndConnect(`$iar)
-            Start-Process -FilePath '$safeExe' -WorkingDirectory '$safeDir'
+            $launchLine
             exit 0
         }
     } catch {
@@ -225,6 +235,9 @@ while ((Get-Date) -lt `$deadline) {
     $proc = Start-Process -FilePath $shellExe `
         -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", $encoded) `
         -PassThru
+    if ($ForceD3D11) {
+        Write-Host "==> Launching Endfield.exe with -force-d3d11 (DX11 mode for ef-overlay learning)." -ForegroundColor Cyan
+    }
     Write-Host "==> Will auto-launch Endfield.exe once gamesv listens on $GameAddr" -ForegroundColor Green
     return $proc
 }
@@ -240,21 +253,49 @@ if ($Server -eq "New") {
     }
 
     try {
+        if ($Overlay -and -not $NoAdmin) {
+            if (-not (Test-Path -LiteralPath $OverlayExe -PathType Leaf)) {
+                if (-not (Test-Path -LiteralPath $OverlayCsproj -PathType Leaf)) {
+                    throw "Endfield.Overlay project not found at: $OverlayCsproj"
+                }
+                Write-Host "==> Endfield.Overlay not built yet. Building Release..." -ForegroundColor Cyan
+                & dotnet build $OverlayCsproj -c Release -v minimal
+                if ($LASTEXITCODE -ne 0) { throw "Auto-build of Endfield.Overlay failed." }
+            }
+        }
         $launchHelperProc = Start-ClientAutoLaunchHelper
+        if ($Overlay -and -not $NoAdmin) {
+            $overlayDir = Split-Path -Parent $OverlayExe
+            $overlayProc = Start-Process -FilePath $OverlayExe `
+                -ArgumentList @("--admin-url", "http://$AdminAddr") `
+                -WorkingDirectory $overlayDir `
+                -PassThru
+        } elseif ($Overlay -and $NoAdmin) {
+            Write-Host "[WARN] -Overlay skipped because -NoAdmin is set." -ForegroundColor Yellow
+        }
         Write-Host "==> Unified .NET 9 Server endpoints:" -ForegroundColor Green
         Write-Host "    confsv HTTP: http://$ConfAddr"
         Write-Host "    gamesv TCP:  tcp://$GameAddr (assets: $assetsDir, saves: $storeDir)"
         if (-not $NoAdmin) { Write-Host "    Web Admin:   http://$AdminAddr (GM Console / Box Importer / Save Export)" -ForegroundColor Yellow }
+        if ($overlayProc) { Write-Host "    Overlay:     PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan }
         Write-Host "    Client exe:  $targetExe"
         Write-Host "    Login tip:   Enter a digits-only or alphanumeric UID in the game's debug login window."
         Write-Host "==> Starting Endfield.Server (press Ctrl+C to stop)..." -ForegroundColor Cyan
         & dotnet @serverArgs
     } finally {
+        if ($overlayProc -and -not $overlayProc.HasExited) {
+            Write-Host "==> Stopping Endfield.Overlay (PID $($overlayProc.Id))..." -ForegroundColor DarkGray
+            Stop-Process -Id $overlayProc.Id -Force -ErrorAction SilentlyContinue
+        }
         if ($launchHelperProc -and -not $launchHelperProc.HasExited) {
             Stop-Process -Id $launchHelperProc.Id -Force -ErrorAction SilentlyContinue
         }
     }
     return
+}
+
+if ($Overlay -and -not $NoAdmin) {
+    Write-Host "[WARN] -Overlay requires -Server New (Web Admin API on $AdminAddr); skipping overlay launch." -ForegroundColor Yellow
 }
 
 Push-Location $ServerDir

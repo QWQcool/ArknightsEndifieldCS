@@ -103,6 +103,19 @@ OPTIONAL_MANAGED_HOOKS: tuple[tuple[str, str, str, str, int], ...] = (
     ("Gameplay.Beyond.dll", "Beyond.Gameplay", "SnapshotSystem", "CloseSnapshotMode", 1),
 )
 
+TRAINER_BRIDGE_HOOKS: tuple[tuple[str, str, str, str, int], ...] = (
+    ("Common.Beyond.dll", "Beyond", "TimeManager", "LateUpdate", 0),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "PlayerController", "DecreaseDashCount", 0),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "PlayerController", "OnSprintPressed", 2),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "MovementComponent", "GetGroundMoveMaxSpeed", 1),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "MovementComponent", "FixedTick", 1),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "Skill", "CheckCd", 0),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "Skill", "OnTick", 2),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "Skill", "CheckCost", 0),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "Skill", "_ApplyCost", 1),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "BattleManager", "CostAtb", 4),
+)
+
 DEFAULT_CLIENT_VERSION_CONFIG: dict[str, Any] = {
     "clientVersion": "1.7.2",
     "gameVersion": "1.7",
@@ -1328,23 +1341,37 @@ def run_check_4_il2cpp_metadata(data_root: Path) -> CheckResult:
         else:
             warnings.append(f"Optional hook missing: TimeManager parent get_instance(0) ({tm_parent_desc})")
 
+        trainer_results: list[dict[str, Any]] = []
+        trainer_ok = 0
+        for asm, ns, cls, meth, argc in TRAINER_BRIDGE_HOOKS:
+            ok, reason = check_target(asm, ns, cls, meth, argc)
+            label = f"{asm}::{ns}.{cls}.{meth}({argc})"
+            trainer_results.append({"target": label, "ok": ok, "reason": reason})
+            if ok:
+                trainer_ok += 1
+            else:
+                warnings.append(f"Trainer bridge hook missing: {label} ({reason})")
+
         details["critical"] = critical_results
         details["optional"] = optional_results
+        details["trainerBridge"] = trainer_results
         details["criticalPassed"] = crit_ok
         details["criticalTotal"] = len(CRITICAL_MANAGED_HOOKS)
         details["optionalPassed"] = opt_ok
         details["optionalTotal"] = len(OPTIONAL_MANAGED_HOOKS) + 1
+        details["trainerBridgePassed"] = trainer_ok
+        details["trainerBridgeTotal"] = len(TRAINER_BRIDGE_HOOKS)
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     if errors:
         status = "FAIL"
-        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1} (v{version}, {td_stride}B) — {errors[0]}"
+        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1}, trainer {trainer_ok}/{len(TRAINER_BRIDGE_HOOKS)} (v{version}, {td_stride}B) — {errors[0]}"
     elif warnings:
         status = "WARN"
-        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1} (v{version}, {td_stride}B)"
+        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1}, trainer {trainer_ok}/{len(TRAINER_BRIDGE_HOOKS)} (v{version}, {td_stride}B)"
     else:
         status = "PASS"
-        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1} (v{version}, td_stride={td_stride}B)"
+        summary = f"critical {crit_ok}/{len(CRITICAL_MANAGED_HOOKS)}, optional {opt_ok}/{len(OPTIONAL_MANAGED_HOOKS) + 1}, trainer {trainer_ok}/{len(TRAINER_BRIDGE_HOOKS)} (v{version}, td_stride={td_stride}B)"
 
     return CheckResult(
         id=4,

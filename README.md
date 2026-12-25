@@ -121,13 +121,43 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 - **`client/`（`LR/C`）**：**必需组件**，用于开源编译 `gfsdk.dll` / `hgsdk.dll` 客户端代理补丁，负责将隔离客户端流量重定向至本地并处理通信解密。
 - **`server/`（`Endfield-LR-S`）**：**只读上游参考子模块**，保留用于协议对照与旧版 `-Server Legacy` 临时回退对比，不再作为 `ef-server/` 的运行时数据来源。
 
+## 独立 ImGui 悬浮修改器（Endfield.Overlay）
+
+- **架构设计**：
+  - **独立悬浮窗（`Endfield.Overlay.exe`）**：基于 `.NET 9`（`net9.0-windows`）+ DX11 透明置顶 ImGui 窗口（支持鼠标穿透，**零注入、零游戏 DX11 Hook**）。
+  - **服务端权威联动（`ef-server`）**：通过 `http://127.0.0.1:10080/api/admin/trainer/*` 与本地服务端同步状态并下发操作。
+  - **可选零偏移 `LR/C` 桥接**：按需连接 `127.0.0.1:10081` 并读取共享内存快照 `Local\EndfieldBridgeSnapV1`，以零硬编码偏移的 IL2CPP 反射方式提供客户端侧辅助能力（未启用桥接时仍可正常使用服务端权威功能）。
+- **启动方式**：
+
+```powershell
+# 单独启动悬浮修改器（缺失 exe 时自动 Release 构建；支持 -Rebuild / -SelfTest）
+.\start-overlay.bat
+
+# 一键启动服务端 + 游戏客户端 + 悬浮修改器（Ctrl+C 随主进程自动退出）
+.\start-pc.bat -Overlay
+
+# 仅起服并联动悬浮修改器（不启动游戏客户端）
+.\scripts\start-server.ps1 -Overlay
+```
+
+- **全局热键与分页**：
+  - `Insert` / `F1`：显示或隐藏菜单
+  - `F2`：开关自由飞行（需可选 `LR/C` 桥接）
+  - `F3`：周围清怪
+  - `F4`：跳过当前任务
+  - **5 个功能分页**：战斗（无敌/一击必杀/伤害倍率/无限终结技/全队回血/周围清怪）、玩家与移动（自由飞行与位移辅助）、视觉与 ESP（实体投影与筛选）、传送与世界（传送点跳转与任务跳过）、物品与设置（掉落倍率/自动拾取/道具不消耗/接口与桥接状态）。
+
+> [!CAUTION]
+> **仅限隔离本地私服副本使用**：`Endfield.Overlay` 与可选 `LR/C` 桥接严格限定于本机隔离测试副本（配合 `ef-server` 本地私服），**严禁用于正式官服/B 服账号或 `Hypergryph Launcher` 原目录**。
+
 ## 端口与多项目隔离
 
 | 服务 | 默认端口 | 说明 |
 | :--- | :--- | :--- |
 | `Endfield.Server` HTTP ConfSv | `127.0.0.1:10001` | 配置/调度/资源版本 HTTP（与 `LR/C` 一致，拒绝 `/api/admin/*`） |
 | `Endfield.Server` TCP GameSv | `127.0.0.1:30000` | 游戏主 TCP 协议服务 |
-| `Endfield.Server` Web Admin | `127.0.0.1:10080` | 本地 GM 控制台 / Box 导入 / 存档导入导出（可 `-NoAdmin` 关闭） |
+| `Endfield.Server` Web Admin | `127.0.0.1:10080` | 本地 GM 控制台 / Trainer API / Box 导入 / 存档导入导出（可 `-NoAdmin` 关闭） |
+| `LR/C` IL2CPP 反射桥接（可选） | `127.0.0.1:10081` | 配合 `Endfield.Overlay` 与 `Local\EndfieldBridgeSnapV1` 共享快照使用 |
 | 本家 `ArknightsCS` | `127.0.0.1:8443` / `18443` | 完全隔离，互不冲突 |
 
 > [!WARNING]

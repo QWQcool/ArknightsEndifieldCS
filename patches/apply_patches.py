@@ -28,6 +28,10 @@ CLIENT_ROOT_FILE = CLIENT / "src" / "root.zig"
 LOGOUT_AND_REMOVE_MARKER = b"pub export fn HgSdkLogOutAndRemove("
 CN_CDN_MARKER = b"beyond.hycdn.cn"
 FILE_LOG_SAFE_INIT_MARKER = b"lrc.log"
+OPTIONAL_OVERLAY_MARKER = b"tryLoadOptionalOverlay"
+TRAINER_BRIDGE_MARKER = b"TrainerBridge.init("
+CLIENT_TRAINER_BRIDGE_FILE = CLIENT / "src" / "trainer_bridge.zig"
+CLIENT_INTERCEPTOR_FILE = CLIENT / "src" / "interceptor.zig"
 
 
 @dataclass(frozen=True)
@@ -404,6 +408,1874 @@ def _apply_lrc_file_log_and_safe_init() -> str:
     return "added lrc.log mirror and safe non-panicking IL2CPP init"
 
 
+def _check_optional_local_overlay_loader() -> bool:
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    return OPTIONAL_OVERLAY_MARKER in raw
+
+
+def _apply_optional_local_overlay_loader() -> str:
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    if OPTIONAL_OVERLAY_MARKER in raw:
+        return "already applied"
+
+    nl = _detect_nl(raw)
+
+    def j(lines: list[bytes]) -> bytes:
+        return nl.join(lines)
+
+    old_attach_end = j(
+        [
+            b'    log.info("Successfully initialized! Time to play Endfield!", .{});',
+            b"}",
+        ]
+    )
+    new_attach_end = j(
+        [
+            b'    log.info("Successfully initialized! Time to play Endfield!", .{});',
+            b"    tryLoadOptionalOverlay();",
+            b"}",
+        ]
+    )
+    raw = _replace_once(raw, old_attach_end, new_attach_end, "onAttach end overlay call")
+
+    old_thread_entry = b"fn threadEntry(_: ?*anyopaque) callconv(.winapi) windows.DWORD {"
+    new_overlay_block = j(
+        [
+            rb'extern "kernel32" fn GetModuleFileNameW(',
+            rb"    hModule: ?windows.HMODULE,",
+            rb"    lpFilename: [*]u16,",
+            rb"    nSize: windows.DWORD,",
+            rb") callconv(.winapi) windows.DWORD;",
+            rb'extern "kernel32" fn CreateFileW(',
+            rb"    lpFileName: [*:0]const u16,",
+            rb"    dwDesiredAccess: windows.DWORD,",
+            rb"    dwShareMode: windows.DWORD,",
+            rb"    lpSecurityAttributes: ?*anyopaque,",
+            rb"    dwCreationDisposition: windows.DWORD,",
+            rb"    dwFlagsAndAttributes: windows.DWORD,",
+            rb"    hTemplateFile: ?windows.HANDLE,",
+            rb") callconv(.winapi) windows.HANDLE;",
+            rb'extern "kernel32" fn ReadFile(',
+            rb"    hFile: windows.HANDLE,",
+            rb"    lpBuffer: [*]u8,",
+            rb"    nNumberOfBytesToRead: windows.DWORD,",
+            rb"    lpNumberOfBytesRead: ?*windows.DWORD,",
+            rb"    lpOverlapped: ?*anyopaque,",
+            rb") callconv(.winapi) windows.BOOL;",
+            rb'extern "kernel32" fn LoadLibraryW(lpLibFileName: [*:0]const u16) callconv(.winapi) ?windows.HMODULE;',
+            rb"",
+            rb"const OVERLAY_GENERIC_READ: windows.DWORD = 0x80000000;",
+            rb"const OVERLAY_FILE_SHARE_ALL: windows.DWORD = 0x00000007;",
+            rb"const OVERLAY_OPEN_EXISTING: windows.DWORD = 3;",
+            rb"const OVERLAY_FILE_ATTRIBUTE_NORMAL: windows.DWORD = 0x00000080;",
+            rb"",
+            rb"fn stripMatchingQuotes(s: []const u8) []const u8 {",
+            b'''    if (s.len >= 2 and s[0] == '"' and s[s.len - 1] == '"') {''',
+            rb"        return s[1 .. s.len - 1];",
+            rb"    }",
+            rb"    return s;",
+            rb"}",
+            rb"",
+            rb"fn normalizeOverlayPathInPlace(buf: []u8) []const u8 {",
+            rb"    for (buf) |*c| {",
+            rb"        if (c.* == '/') c.* = '\\';",
+            rb"    }",
+            rb"    var end = buf.len;",
+            rb"    while (end > 0 and buf[end - 1] == '\\') {",
+            rb"        end -= 1;",
+            rb"    }",
+            rb"    return buf[0..end];",
+            rb"}",
+            rb"",
+            rb"fn buildChildPathW(dst: []u16, dir_w: []const u16, leaf_utf8: []const u8) ?[*:0]const u16 {",
+            rb"    const leaf_len = unicode.calcUtf16LeLen(leaf_utf8) catch return null;",
+            rb"    if (dir_w.len + 1 + leaf_len + 1 > dst.len) return null;",
+            rb"    @memcpy(dst[0..dir_w.len], dir_w);",
+            rb"    dst[dir_w.len] = '\\';",
+            rb"    const written = unicode.utf8ToUtf16Le(dst[dir_w.len + 1 ..][0..leaf_len], leaf_utf8) catch return null;",
+            rb"    const total = dir_w.len + 1 + written;",
+            rb"    dst[total] = 0;",
+            rb"    return dst[0..total :0].ptr;",
+            rb"}",
+            rb"",
+            rb"fn tryLoadOptionalOverlay() void {",
+            rb"    const log = std.log.scoped(.lr);",
+            rb"",
+            rb"    var exe_path_w: [1024]u16 = undefined;",
+            rb"    const exe_len_u32 = GetModuleFileNameW(null, &exe_path_w, @intCast(exe_path_w.len));",
+            rb"    if (exe_len_u32 == 0 or exe_len_u32 >= exe_path_w.len) return;",
+            rb"",
+            rb"    const exe_path_slice_w = exe_path_w[0..exe_len_u32];",
+            rb"    const last_sep = std.mem.findScalarLast(u16, exe_path_slice_w, '\\') orelse",
+            rb"        std.mem.findScalarLast(u16, exe_path_slice_w, '/') orelse",
+            rb"        return;",
+            rb"    const exe_dir_w = exe_path_slice_w[0..last_sep];",
+            rb"",
+            rb"    var cfg_path_w_buf: [1024]u16 = undefined;",
+            rb'    const cfg_path_w = buildChildPathW(&cfg_path_w_buf, exe_dir_w, "ef-overlay.txt") orelse return;',
+            rb"",
+            rb"    const h = CreateFileW(",
+            rb"        cfg_path_w,",
+            rb"        OVERLAY_GENERIC_READ,",
+            rb"        OVERLAY_FILE_SHARE_ALL,",
+            rb"        null,",
+            rb"        OVERLAY_OPEN_EXISTING,",
+            rb"        OVERLAY_FILE_ATTRIBUTE_NORMAL,",
+            rb"        null,",
+            rb"    );",
+            rb"    if (h == windows.INVALID_HANDLE_VALUE) {",
+            rb'        log.info("ef-overlay.txt not found; optional overlay disabled.", .{});',
+            rb"        return;",
+            rb"    }",
+            rb"    defer _ = CloseHandle(h);",
+            rb"",
+            rb"    var raw_buf: [16 * 1024]u8 = undefined;",
+            rb"    var total_read: usize = 0;",
+            rb"    while (total_read < raw_buf.len) {",
+            rb"        var chunk_read: windows.DWORD = 0;",
+            rb"        const ok = ReadFile(",
+            rb"            h,",
+            rb"            raw_buf[total_read..].ptr,",
+            rb"            @intCast(raw_buf.len - total_read),",
+            rb"            &chunk_read,",
+            rb"            null,",
+            rb"        );",
+            rb"        if (ok == .FALSE or chunk_read == 0) break;",
+            rb"        total_read += chunk_read;",
+            rb"    }",
+            rb"",
+            rb"    var content: []const u8 = raw_buf[0..total_read];",
+            rb"    if (content.len >= 3 and content[0] == 0xEF and content[1] == 0xBB and content[2] == 0xBF) {",
+            rb"        content = content[3..];",
+            rb"    }",
+            rb"",
+            rb"    var exe_dir_utf8_buf: [3072]u8 = undefined;",
+            rb"    const exe_dir_utf8_len = unicode.utf16LeToUtf8(&exe_dir_utf8_buf, exe_dir_w) catch return;",
+            rb"    const norm_exe_dir = normalizeOverlayPathInPlace(exe_dir_utf8_buf[0..exe_dir_utf8_len]);",
+            rb"",
+            rb"    var exe_path_utf8_buf: [3072]u8 = undefined;",
+            rb"    const exe_path_utf8_len = unicode.utf16LeToUtf8(&exe_path_utf8_buf, exe_path_slice_w) catch return;",
+            rb"    const norm_exe_path = normalizeOverlayPathInPlace(exe_path_utf8_buf[0..exe_path_utf8_len]);",
+            rb"",
+            rb"    var norm_exe_endfield_buf: [3088]u8 = undefined;",
+            rb'    const norm_exe_endfield = std.fmt.bufPrint(&norm_exe_endfield_buf, "{s}\\Endfield.exe", .{norm_exe_dir}) catch "";',
+            rb"",
+            rb"    var allowed = false;",
+            rb"    var custom_dll_w: [1024]u16 = undefined;",
+            rb"    var custom_dll_len: usize = 0;",
+            rb"",
+            rb"    var lines = std.mem.splitScalar(u8, content, '\n');",
+            rb"    while (lines.next()) |raw_line| {",
+            rb'        const line = std.mem.trim(u8, raw_line, " \t\r");',
+            rb"        if (line.len == 0 or line[0] == '#' or line[0] == ';') continue;",
+            rb"",
+            rb'        if (std.ascii.startsWithIgnoreCase(line, "dll=")) {',
+            rb'            const val = stripMatchingQuotes(std.mem.trim(u8, line[4..], " \t\r"));',
+            rb"            if (val.len > 0) {",
+            rb"                const need = unicode.calcUtf16LeLen(val) catch continue;",
+            rb"                if (need + 1 <= custom_dll_w.len) {",
+            rb"                    const n = unicode.utf8ToUtf16Le(custom_dll_w[0..need], val) catch continue;",
+            rb"                    for (custom_dll_w[0..n]) |*ch| {",
+            rb"                        if (ch.* == '/') ch.* = '\\';",
+            rb"                    }",
+            rb"                    custom_dll_w[n] = 0;",
+            rb"                    custom_dll_len = n;",
+            rb"                }",
+            rb"            }",
+            rb"            continue;",
+            rb"        }",
+            rb"",
+            rb"        const entry = stripMatchingQuotes(line);",
+            rb"        var norm_entry_buf: [3072]u8 = undefined;",
+            rb"        if (entry.len > norm_entry_buf.len) continue;",
+            rb"        @memcpy(norm_entry_buf[0..entry.len], entry);",
+            rb"        const norm_entry = normalizeOverlayPathInPlace(norm_entry_buf[0..entry.len]);",
+            rb"        if (norm_entry.len == 0) continue;",
+            rb"",
+            rb"        if (std.ascii.eqlIgnoreCase(norm_entry, norm_exe_dir) or",
+            rb"            std.ascii.eqlIgnoreCase(norm_entry, norm_exe_path) or",
+            rb"            std.ascii.eqlIgnoreCase(norm_entry, norm_exe_endfield))",
+            rb"        {",
+            rb"            allowed = true;",
+            rb"        }",
+            rb"    }",
+            rb"",
+            rb"    if (!allowed) {",
+            rb'        log.warn("Current directory not listed in ef-overlay.txt; skipping optional overlay.", .{});',
+            rb"        return;",
+            rb"    }",
+            rb"",
+            rb"    var default_dll_w: [1024]u16 = undefined;",
+            rb"    const target_dll_w: [*:0]const u16 = if (custom_dll_len > 0)",
+            rb"        custom_dll_w[0..custom_dll_len :0].ptr",
+            rb"    else",
+            rb'        buildChildPathW(&default_dll_w, exe_dir_w, "ef-overlay.dll") orelse return;',
+            rb"",
+            rb"    if (LoadLibraryW(target_dll_w) != null) {",
+            rb'        log.info("Loaded optional overlay DLL successfully.", .{});',
+            rb"    } else {",
+            rb'        log.warn("Optional overlay DLL not loaded (file missing or LoadLibraryW returned null).", .{});',
+            rb"    }",
+            rb"}",
+            rb"",
+            old_thread_entry,
+        ]
+    )
+    raw = _replace_once(raw, old_thread_entry, new_overlay_block, "threadEntry overlay helpers")
+
+    CLIENT_ROOT_FILE.write_bytes(raw)
+    return "added optional local ef-overlay.dll loader gated by ef-overlay.txt"
+
+
+TRAINER_BRIDGE_ZIG = r'''const std = @import("std");
+const interceptor = @import("interceptor.zig");
+const Il2cpp = @import("Il2cpp.zig");
+
+const windows = std.os.windows;
+const log = std.log.scoped(.bridge);
+
+const SNAP_NAME: [*:0]const u8 = "Local\\EndfieldBridgeSnapV1";
+const SNAP_MAGIC: u32 = 0x45464253; // "EFBS"
+const SNAP_VERSION: u32 = 2;
+const TCP_PORT: u16 = 10081;
+const EXPECTED_HOOK_MASK: u32 = 0x3FF;
+
+const PHASE_NONE: u32 = 0;
+const PHASE_STARTING: u32 = 1;
+const PHASE_SHM_MAPPED: u32 = 2;
+const PHASE_TCP_LISTENING: u32 = 3;
+const PHASE_HOOKS_INSTALLING: u32 = 4;
+const PHASE_READY: u32 = 5;
+const PHASE_DEGRADED: u32 = 6;
+const PHASE_FAILED: u32 = 7;
+
+const ERR_OK: u32 = 0;
+const ERR_DUPLICATE_MUTEX: u32 = 1;
+const ERR_SHM_FAIL: u32 = 2;
+const ERR_TCP_THREAD_FAIL: u32 = 3;
+const ERR_TCP_BIND_FAIL: u32 = 4;
+const ERR_MISSING_LATE_UPDATE: u32 = 5;
+const ERR_PARTIAL_HOOKS: u32 = 6;
+
+const FLAG_IN_GAMEPLAY: u32 = 1 << 0;
+const FLAG_CAMERA_VALID: u32 = 1 << 1;
+const FLAG_PLAYER_VALID: u32 = 1 << 2;
+const FLAG_FLY_ENABLED: u32 = 1 << 3;
+const FLAG_INF_DASH: u32 = 1 << 4;
+const FLAG_NO_CD: u32 = 1 << 5;
+const FLAG_NO_COST: u32 = 1 << 6;
+const FLAG_TIME_SCALE_ACTIVE: u32 = 1 << 7;
+
+const HOOK_LATE_UPDATE: u32 = 1 << 0;
+const HOOK_DECREASE_DASH: u32 = 1 << 1;
+const HOOK_ON_SPRINT: u32 = 1 << 2;
+const HOOK_MOVE_SPEED: u32 = 1 << 3;
+const HOOK_FIXED_TICK: u32 = 1 << 4;
+const HOOK_CHECK_CD: u32 = 1 << 5;
+const HOOK_SKILL_ON_TICK: u32 = 1 << 6;
+const HOOK_CHECK_COST: u32 = 1 << 7;
+const HOOK_APPLY_COST: u32 = 1 << 8;
+const HOOK_COST_ATB: u32 = 1 << 9;
+
+pub const BridgeSnapshot = extern struct {
+    magic: u32 = SNAP_MAGIC,
+    version: u32 = SNAP_VERSION,
+    seq: u32 = 0, // seqlock: odd while writing, even when stable
+    flags: u32 = 0,
+    screen_width: i32 = 0,
+    screen_height: i32 = 0,
+    view_matrix: [16]f32 = @splat(0.0),
+    proj_matrix: [16]f32 = @splat(0.0),
+    cam_pos: [3]f32 = @splat(0.0),
+    cam_fwd: [3]f32 = @splat(0.0),
+    cam_right: [3]f32 = @splat(0.0),
+    player_pos: [3]f32 = @splat(0.0),
+    time_scale: f32 = 1.0,
+    speed_mult: f32 = 1.0,
+    fly_speed: f32 = 18.0,
+    fov: f32 = 0.0,
+    frame_counter: u64 = 0,
+    timestamp_ms: u64 = 0,
+    init_phase: u32 = PHASE_NONE, // offset 232
+    hook_mask: u32 = 0, // offset 236
+    expected_hook_mask: u32 = EXPECTED_HOOK_MASK, // offset 240
+    last_error_code: u32 = ERR_OK, // offset 244
+    host_pid: u32 = 0, // offset 248
+    reserved0: u32 = 0, // offset 252
+};
+
+comptime {
+    if (@sizeOf(BridgeSnapshot) != 256) @compileError("BridgeSnapshot must be exactly 256 bytes!");
+    if (@offsetOf(BridgeSnapshot, "init_phase") != 232) @compileError("BridgeSnapshot.init_phase must be at offset 232!");
+    if (@offsetOf(BridgeSnapshot, "hook_mask") != 236) @compileError("BridgeSnapshot.hook_mask must be at offset 236!");
+    if (@offsetOf(BridgeSnapshot, "expected_hook_mask") != 240) @compileError("BridgeSnapshot.expected_hook_mask must be at offset 240!");
+    if (@offsetOf(BridgeSnapshot, "last_error_code") != 244) @compileError("BridgeSnapshot.last_error_code must be at offset 244!");
+    if (@offsetOf(BridgeSnapshot, "host_pid") != 248) @compileError("BridgeSnapshot.host_pid must be at offset 248!");
+    if (@offsetOf(BridgeSnapshot, "reserved0") != 252) @compileError("BridgeSnapshot.reserved0 must be at offset 252!");
+}
+
+const FILETIME = extern struct {
+    dwLowDateTime: u32,
+    dwHighDateTime: u32,
+};
+
+const ERROR_ALREADY_EXISTS: windows.DWORD = 183;
+
+const SRWLOCK = extern struct {
+    ptr: ?*anyopaque = null,
+};
+
+const PAGE_READWRITE: windows.DWORD = 0x04;
+const FILE_MAP_ALL_ACCESS: windows.DWORD = 0x000F001F;
+
+extern "kernel32" fn CreateFileMappingA(
+    hFile: windows.HANDLE,
+    lpFileMappingAttributes: ?*anyopaque,
+    flProtect: windows.DWORD,
+    dwMaximumSizeHigh: windows.DWORD,
+    dwMaximumSizeLow: windows.DWORD,
+    lpName: ?[*:0]const u8,
+) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn MapViewOfFile(
+    hFileMappingObject: windows.HANDLE,
+    dwDesiredAccess: windows.DWORD,
+    dwFileOffsetHigh: windows.DWORD,
+    dwFileOffsetLow: windows.DWORD,
+    dwNumberOfBytesToMap: usize,
+) callconv(.winapi) ?*anyopaque;
+extern "kernel32" fn UnmapViewOfFile(lpBaseAddress: *const anyopaque) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn CloseHandle(hObject: windows.HANDLE) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn CreateThread(
+    lpThreadAttributes: ?*anyopaque,
+    dwStackSize: usize,
+    lpStartAddress: *const fn (?*anyopaque) callconv(.winapi) windows.DWORD,
+    lpParameter: ?*anyopaque,
+    dwCreationFlags: windows.DWORD,
+    lpThreadId: ?*windows.DWORD,
+) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn GetTickCount64() callconv(.winapi) u64;
+extern "kernel32" fn InitializeSRWLock(SRWLock: *SRWLOCK) callconv(.winapi) void;
+extern "kernel32" fn AcquireSRWLockExclusive(SRWLock: *SRWLOCK) callconv(.winapi) void;
+extern "kernel32" fn ReleaseSRWLockExclusive(SRWLock: *SRWLOCK) callconv(.winapi) void;
+extern "kernel32" fn Sleep(dwMilliseconds: windows.DWORD) callconv(.winapi) void;
+extern "kernel32" fn GetCurrentProcess() callconv(.winapi) windows.HANDLE;
+extern "kernel32" fn GetCurrentProcessId() callconv(.winapi) windows.DWORD;
+extern "kernel32" fn GetProcessTimes(
+    hProcess: windows.HANDLE,
+    lpCreationTime: *FILETIME,
+    lpExitTime: *FILETIME,
+    lpKernelTime: *FILETIME,
+    lpUserTime: *FILETIME,
+) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn CreateMutexA(
+    lpMutexAttributes: ?*anyopaque,
+    bInitialOwner: windows.BOOL,
+    lpName: ?[*:0]const u8,
+) callconv(.winapi) ?windows.HANDLE;
+extern "kernel32" fn GetLastError() callconv(.winapi) windows.DWORD;
+
+extern "user32" fn GetAsyncKeyState(vKey: i32) callconv(.winapi) i16;
+
+const SOCKET = usize;
+const INVALID_SOCKET: SOCKET = std.math.maxInt(usize);
+const AF_INET: i32 = 2;
+const SOCK_STREAM: i32 = 1;
+const IPPROTO_TCP: i32 = 6;
+const SOL_SOCKET: i32 = 0xFFFF;
+const SO_REUSEADDR: i32 = 0x0004;
+
+const SockAddrIn = extern struct {
+    sin_family: u16,
+    sin_port: u16,
+    sin_addr: u32,
+    sin_zero: [8]u8 = @splat(0),
+};
+
+extern "ws2_32" fn WSAStartup(wVersionRequested: u16, lpWSAData: *anyopaque) callconv(.winapi) i32;
+extern "ws2_32" fn socket(af: i32, sock_type: i32, protocol: i32) callconv(.winapi) SOCKET;
+extern "ws2_32" fn setsockopt(s: SOCKET, level: i32, optname: i32, optval: [*]const u8, optlen: i32) callconv(.winapi) i32;
+extern "ws2_32" fn bind(s: SOCKET, name: *const anyopaque, namelen: i32) callconv(.winapi) i32;
+extern "ws2_32" fn listen(s: SOCKET, backlog: i32) callconv(.winapi) i32;
+extern "ws2_32" fn accept(s: SOCKET, addr: ?*anyopaque, addrlen: ?*i32) callconv(.winapi) SOCKET;
+extern "ws2_32" fn recv(s: SOCKET, buf: [*]u8, len: i32, flags: i32) callconv(.winapi) i32;
+extern "ws2_32" fn send(s: SOCKET, buf: [*]const u8, len: i32, flags: i32) callconv(.winapi) i32;
+extern "ws2_32" fn closesocket(s: SOCKET) callconv(.winapi) i32;
+
+// Runtime state
+var g_initialized: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_il2cpp: *const Il2cpp = undefined;
+var g_domain: Il2cpp.Domain = undefined;
+
+var g_mutex_handle: ?windows.HANDLE = null;
+var g_snap_lock: SRWLOCK = .{};
+var g_map_handle: ?windows.HANDLE = null;
+var g_snap: ?*BridgeSnapshot = null;
+var g_snap_seq: u32 = 0;
+var g_frame_counter: u64 = 0;
+
+var g_hook_mask: std.atomic.Value(u32) = std.atomic.Value(u32).init(0);
+var g_init_phase: std.atomic.Value(u32) = std.atomic.Value(u32).init(PHASE_NONE);
+var g_last_error_code: std.atomic.Value(u32) = std.atomic.Value(u32).init(ERR_OK);
+var g_host_pid: u32 = 0;
+
+// Control settings (lock-free across TCP thread and main thread)
+var g_fly_enabled: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_inf_dash: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_no_cd: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_no_cost: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_fly_speed_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 18.0)));
+var g_speed_mult_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
+var g_time_scale_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
+var g_fov_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 0.0)));
+
+// Pending teleport queue (SRWLock guarded)
+var g_tp_lock: SRWLOCK = .{};
+var g_tp_pending: bool = false;
+var g_tp_pos: [3]f32 = @splat(0.0);
+
+// Main-thread cached player/camera state
+var g_main_char_move_comp: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
+var g_player_transform: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
+var g_cam_valid: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_cam_fwd: [3]f32 = [_]f32{ 0.0, 0.0, 1.0 };
+var g_cam_right: [3]f32 = [_]f32{ 1.0, 0.0, 0.0 };
+var g_player_pos: [3]f32 = @splat(0.0);
+var g_ts_was_active: bool = false;
+
+threadlocal var t_in_late_update: bool = false;
+threadlocal var t_in_fly: bool = false;
+
+// Unhooked Unity / gameplay function pointers
+var fn_cam_get_main: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_cam_get_w2c_injected: ?*const fn (cam: *anyopaque, ret: *[16]f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_cam_get_proj_injected: ?*const fn (cam: *anyopaque, ret: *[16]f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_cam_get_pixel_width: ?*const fn (cam: *anyopaque, mi: ?*anyopaque) callconv(.c) i32 = null;
+var fn_cam_get_pixel_height: ?*const fn (cam: *anyopaque, mi: ?*anyopaque) callconv(.c) i32 = null;
+var fn_cam_set_fov: ?*const fn (cam: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_comp_get_transform: ?*const fn (comp: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_transform_get_pos: ?*const fn (tr: *anyopaque, ret: *[3]f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_transform_set_pos: ?*const fn (tr: *anyopaque, val: *const [3]f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_time_set_scale: ?*const fn (value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+
+var fn_gi_is_in_gameplay: ?*const fn (mi: ?*anyopaque) callconv(.c) bool = null;
+var fn_gi_get_player_ctrl: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_pc_get_main_char: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_pc_get_max_dash: ?*const fn (pc: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
+var fn_pc_set_curr_dash: ?*const fn (pc: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_pc_set_dash_overdraft: ?*const fn (pc: *anyopaque, value: bool, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_entity_get_move_comp: ?*const fn (ent: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_entity_get_root_com: ?*const fn (ent: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_root_get_transform: ?*const fn (root: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_move_set_falling_speed: ?*const fn (mc: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var m_move_teleport_to: ?Il2cpp.Method = null;
+var fn_skill_get_owner: ?*const fn (skill: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_skill_set_cd_progress: ?*const fn (skill: *anyopaque, progress: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_ability_get_char_ctrl: ?*const fn (ability: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+
+// Original trampoline pointers for hooked methods
+var orig_LateUpdate: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_DecreaseDashCount: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_OnSprintPressed: *const fn (self: *anyopaque, need_cost: bool, skip_sprint_pressed: bool, mi: ?*anyopaque) callconv(.c) bool = undefined;
+var orig_GetGroundMoveMaxSpeed: *const fn (self: *anyopaque, gait: i32, mi: ?*anyopaque) callconv(.c) f32 = undefined;
+var orig_FixedTick: *const fn (self: *anyopaque, delta_time: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_CheckCd: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) bool = undefined;
+var orig_SkillOnTick: *const fn (self: *anyopaque, delta_time: f32, unscaled_delta_time: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_CheckCost: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) bool = undefined;
+var orig_ApplyCost: *const fn (self: *anyopaque, as_skill_cast: bool, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_CostAtb: *const fn (self: *anyopaque, source: ?*anyopaque, cost: f32, non_returned_atb_cost: ?*f32, pause_recover: bool, mi: ?*anyopaque) callconv(.c) bool = undefined;
+
+fn getAtomicF32(slot: *const std.atomic.Value(u32)) f32 {
+    return @bitCast(slot.load(.acquire));
+}
+
+fn setAtomicF32(slot: *std.atomic.Value(u32), val: f32) void {
+    slot.store(@bitCast(val), .release);
+}
+
+fn keyDown(vk: i32) bool {
+    const state: u16 = @bitCast(GetAsyncKeyState(vk));
+    return (state & 0x8000) != 0;
+}
+
+fn recordHookBit(bit: u32) void {
+    _ = g_hook_mask.fetchOr(bit, .acq_rel);
+}
+
+fn openImage(asm_name: [*:0]const u8) ?Il2cpp.Image {
+    const asm_obj = g_il2cpp.domain_assembly_open(g_domain, asm_name) orelse return null;
+    return g_il2cpp.assembly_get_image(asm_obj);
+}
+
+fn findMethod(image: ?Il2cpp.Image, ns: [*:0]const u8, cls_name: [*:0]const u8, method_name: [*:0]const u8, argc: i32) ?Il2cpp.Method {
+    const img = image orelse return null;
+    const cls = g_il2cpp.class_from_name(img, ns, cls_name) orelse return null;
+    return g_il2cpp.class_get_method_from_name(cls, method_name, argc);
+}
+
+fn methodPtr(comptime FnPtr: type, m: ?Il2cpp.Method) ?FnPtr {
+    const method = m orelse return null;
+    if (method.address == 0) return null;
+    return @ptrFromInt(method.address);
+}
+
+fn resetDefaults() void {
+    g_fly_enabled.store(false, .release);
+    g_inf_dash.store(false, .release);
+    g_no_cd.store(false, .release);
+    g_no_cost.store(false, .release);
+    setAtomicF32(&g_fly_speed_bits, 18.0);
+    setAtomicF32(&g_speed_mult_bits, 1.0);
+    setAtomicF32(&g_time_scale_bits, 1.0);
+    setAtomicF32(&g_fov_bits, 0.0);
+}
+
+fn acquireProcessMutex() bool {
+    const pid = GetCurrentProcessId();
+    var create_time: FILETIME = .{ .dwLowDateTime = 0, .dwHighDateTime = 0 };
+    var exit_time: FILETIME = .{ .dwLowDateTime = 0, .dwHighDateTime = 0 };
+    var kernel_time: FILETIME = .{ .dwLowDateTime = 0, .dwHighDateTime = 0 };
+    var user_time: FILETIME = .{ .dwLowDateTime = 0, .dwHighDateTime = 0 };
+    const ct_low: u32 = if (GetProcessTimes(GetCurrentProcess(), &create_time, &exit_time, &kernel_time, &user_time) != .FALSE)
+        create_time.dwLowDateTime
+    else
+        0;
+
+    var name_buf: [96]u8 = undefined;
+    const name_slice = std.fmt.bufPrint(name_buf[0 .. name_buf.len - 1], "Local\\EndfieldBridge.{d}.{x}", .{ pid, ct_low }) catch return true;
+    name_buf[name_slice.len] = 0;
+    const name_z: [*:0]const u8 = name_buf[0..name_slice.len :0].ptr;
+
+    const h = CreateMutexA(null, .FALSE, name_z) orelse {
+        log.warn("CreateMutexA failed (err={d}); continuing init.", .{GetLastError()});
+        return true;
+    };
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        _ = CloseHandle(h);
+        log.warn("Duplicate TrainerBridge init detected for {s}; skipping.", .{name_slice});
+        g_last_error_code.store(ERR_DUPLICATE_MUTEX, .release);
+        return false;
+    }
+    g_mutex_handle = h;
+    return true;
+}
+
+fn currentToggleFlags() u32 {
+    var flags: u32 = 0;
+    if (g_fly_enabled.load(.acquire)) flags |= FLAG_FLY_ENABLED;
+    if (g_inf_dash.load(.acquire)) flags |= FLAG_INF_DASH;
+    if (g_no_cd.load(.acquire)) flags |= FLAG_NO_CD;
+    if (g_no_cost.load(.acquire)) flags |= FLAG_NO_COST;
+    if (@abs(getAtomicF32(&g_time_scale_bits) - 1.0) >= 0.001) flags |= FLAG_TIME_SCALE_ACTIVE;
+    return flags;
+}
+
+fn publishDiagnosticSnapshotLocked(snap: *BridgeSnapshot) void {
+    g_snap_seq +%= 1; // odd = writer active
+    @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
+
+    snap.magic = SNAP_MAGIC;
+    snap.version = SNAP_VERSION;
+    snap.flags = (snap.flags & (FLAG_IN_GAMEPLAY | FLAG_CAMERA_VALID | FLAG_PLAYER_VALID)) | currentToggleFlags();
+    snap.time_scale = getAtomicF32(&g_time_scale_bits);
+    snap.speed_mult = getAtomicF32(&g_speed_mult_bits);
+    snap.fly_speed = getAtomicF32(&g_fly_speed_bits);
+    snap.fov = getAtomicF32(&g_fov_bits);
+    snap.frame_counter = g_frame_counter;
+    snap.timestamp_ms = GetTickCount64();
+    snap.init_phase = g_init_phase.load(.acquire);
+    snap.hook_mask = g_hook_mask.load(.acquire);
+    snap.expected_hook_mask = EXPECTED_HOOK_MASK;
+    snap.last_error_code = g_last_error_code.load(.acquire);
+    snap.host_pid = g_host_pid;
+    snap.reserved0 = 0;
+
+    g_snap_seq +%= 1; // even = stable
+    @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
+}
+
+fn publishDiagnosticSnapshot() void {
+    const snap = g_snap orelse return;
+    AcquireSRWLockExclusive(&g_snap_lock);
+    defer ReleaseSRWLockExclusive(&g_snap_lock);
+    publishDiagnosticSnapshotLocked(snap);
+}
+
+fn advancePhaseToTcpListening() void {
+    AcquireSRWLockExclusive(&g_snap_lock);
+    defer ReleaseSRWLockExclusive(&g_snap_lock);
+    if (g_init_phase.load(.acquire) < PHASE_HOOKS_INSTALLING) {
+        g_init_phase.store(PHASE_TCP_LISTENING, .release);
+        if (g_snap) |snap| publishDiagnosticSnapshotLocked(snap);
+    }
+}
+
+fn setTcpBindFailed() void {
+    AcquireSRWLockExclusive(&g_snap_lock);
+    defer ReleaseSRWLockExclusive(&g_snap_lock);
+    _ = g_last_error_code.cmpxchgStrong(ERR_OK, ERR_TCP_BIND_FAIL, .acq_rel, .acquire);
+    if (g_init_phase.load(.acquire) == PHASE_READY) {
+        g_init_phase.store(PHASE_DEGRADED, .release);
+    }
+    if (g_snap) |snap| publishDiagnosticSnapshotLocked(snap);
+}
+
+fn initSharedMemory() bool {
+    const h = CreateFileMappingA(
+        windows.INVALID_HANDLE_VALUE,
+        null,
+        PAGE_READWRITE,
+        0,
+        @sizeOf(BridgeSnapshot),
+        SNAP_NAME,
+    ) orelse {
+        log.warn("CreateFileMappingA failed for {s}", .{SNAP_NAME});
+        return false;
+    };
+    const view = MapViewOfFile(h, FILE_MAP_ALL_ACCESS, 0, 0, @sizeOf(BridgeSnapshot)) orelse {
+        _ = CloseHandle(h);
+        log.warn("MapViewOfFile failed for {s}", .{SNAP_NAME});
+        return false;
+    };
+    const snap: *BridgeSnapshot = @ptrCast(@alignCast(view));
+    snap.* = .{ .host_pid = g_host_pid };
+    g_map_handle = h;
+    g_snap = snap;
+    log.info("Shared memory mapped: {s} ({d} bytes)", .{ SNAP_NAME, @sizeOf(BridgeSnapshot) });
+    return true;
+}
+
+fn sendAll(s: SOCKET, data: []const u8) bool {
+    var off: usize = 0;
+    while (off < data.len) {
+        const sent = send(s, data[off..].ptr, @intCast(data.len - off), 0);
+        if (sent <= 0) return false;
+        off += @intCast(sent);
+    }
+    return true;
+}
+
+fn parseBool01(tok: []const u8) ?bool {
+    if (std.mem.eql(u8, tok, "1") or std.ascii.eqlIgnoreCase(tok, "true")) return true;
+    if (std.mem.eql(u8, tok, "0") or std.ascii.eqlIgnoreCase(tok, "false")) return false;
+    return null;
+}
+
+fn parseFiniteF32(tok: []const u8) ?f32 {
+    const val = std.fmt.parseFloat(f32, tok) catch return null;
+    if (!std.math.isFinite(val)) return null;
+    return val;
+}
+
+fn nextToken(iter: *std.mem.SplitIterator(u8, .scalar)) ?[]const u8 {
+    while (iter.next()) |raw| {
+        if (raw.len > 0) return raw;
+    }
+    return null;
+}
+
+fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
+    var it = std.mem.splitScalar(u8, line, ' ');
+    const cmd = nextToken(&it) orelse return "";
+
+    if (std.ascii.eqlIgnoreCase(cmd, "PING")) {
+        return "OK PONG\n";
+    }
+
+    if (std.ascii.eqlIgnoreCase(cmd, "STATUS")) {
+        return std.fmt.bufPrint(
+            resp_buf,
+            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d}\n",
+            .{
+                g_hook_mask.load(.acquire),
+                @intFromBool(g_fly_enabled.load(.acquire)),
+                getAtomicF32(&g_fly_speed_bits),
+                getAtomicF32(&g_speed_mult_bits),
+                @intFromBool(g_inf_dash.load(.acquire)),
+                @intFromBool(g_no_cd.load(.acquire)),
+                @intFromBool(g_no_cost.load(.acquire)),
+                getAtomicF32(&g_time_scale_bits),
+                getAtomicF32(&g_fov_bits),
+                g_init_phase.load(.acquire),
+                EXPECTED_HOOK_MASK,
+                g_last_error_code.load(.acquire),
+                SNAP_VERSION,
+                g_host_pid,
+            },
+        ) catch "ERR FMT\n";
+    }
+
+    if (std.ascii.eqlIgnoreCase(cmd, "RESET")) {
+        resetDefaults();
+        return "OK RESET\n";
+    }
+
+    if (std.ascii.eqlIgnoreCase(cmd, "TP")) {
+        const xs = nextToken(&it) orelse return "ERR TP_ARGS\n";
+        const ys = nextToken(&it) orelse return "ERR TP_ARGS\n";
+        const zs = nextToken(&it) orelse return "ERR TP_ARGS\n";
+        const x = parseFiniteF32(xs) orelse return "ERR TP_VAL\n";
+        const y = parseFiniteF32(ys) orelse return "ERR TP_VAL\n";
+        const z = parseFiniteF32(zs) orelse return "ERR TP_VAL\n";
+        AcquireSRWLockExclusive(&g_tp_lock);
+        g_tp_pos = .{ x, y, z };
+        g_tp_pending = true;
+        ReleaseSRWLockExclusive(&g_tp_lock);
+        return "OK TP_QUEUED\n";
+    }
+
+    if (std.ascii.eqlIgnoreCase(cmd, "SET")) {
+        const key = nextToken(&it) orelse return "ERR SET_ARGS\n";
+        const val_s = nextToken(&it) orelse return "ERR SET_ARGS\n";
+
+        if (std.ascii.eqlIgnoreCase(key, "fly")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_fly_enabled.store(b, .release);
+            return std.fmt.bufPrint(resp_buf, "OK fly={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "inf_dash")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_inf_dash.store(b, .release);
+            return std.fmt.bufPrint(resp_buf, "OK inf_dash={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "no_cd")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_no_cd.store(b, .release);
+            return std.fmt.bufPrint(resp_buf, "OK no_cd={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "no_cost")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_no_cost.store(b, .release);
+            return std.fmt.bufPrint(resp_buf, "OK no_cost={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "fly_speed")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            v = std.math.clamp(v, 1.0, 200.0);
+            setAtomicF32(&g_fly_speed_bits, v);
+            return std.fmt.bufPrint(resp_buf, "OK fly_speed={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "speed")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            v = std.math.clamp(v, 0.1, 10.0);
+            setAtomicF32(&g_speed_mult_bits, v);
+            return std.fmt.bufPrint(resp_buf, "OK speed={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "timescale")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            v = std.math.clamp(v, 0.05, 10.0);
+            setAtomicF32(&g_time_scale_bits, v);
+            return std.fmt.bufPrint(resp_buf, "OK timescale={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "fov")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            if (v != 0.0) v = std.math.clamp(v, 40.0, 120.0);
+            setAtomicF32(&g_fov_bits, v);
+            return std.fmt.bufPrint(resp_buf, "OK fov={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
+        return "ERR UNKNOWN_KEY\n";
+    }
+
+    return "ERR UNKNOWN_CMD\n";
+}
+
+fn handleClient(client: SOCKET) void {
+    var rx_buf: [512]u8 = undefined;
+    var line_buf: [512]u8 = undefined;
+    var line_len: usize = 0;
+    var overflow = false;
+    var resp_buf: [384]u8 = undefined;
+
+    while (true) {
+        const n = recv(client, &rx_buf, @intCast(rx_buf.len), 0);
+        if (n <= 0) break;
+        const chunk = rx_buf[0..@intCast(n)];
+        for (chunk) |ch| {
+            if (ch == '\n') {
+                if (overflow) {
+                    overflow = false;
+                    line_len = 0;
+                    _ = sendAll(client, "ERR LINE_TOO_LONG\n");
+                    continue;
+                }
+                const trimmed = std.mem.trim(u8, line_buf[0..line_len], " \t\r");
+                line_len = 0;
+                if (trimmed.len > 0) {
+                    const reply = processCommand(trimmed, &resp_buf);
+                    if (reply.len > 0 and !sendAll(client, reply)) return;
+                }
+            } else if (!overflow) {
+                if (line_len < line_buf.len) {
+                    line_buf[line_len] = ch;
+                    line_len += 1;
+                } else {
+                    overflow = true;
+                }
+            }
+        }
+    }
+}
+
+fn tcpServerThread(_: ?*anyopaque) callconv(.winapi) windows.DWORD {
+    var wsa_data: [408]u8 align(8) = @splat(0);
+    if (WSAStartup(0x0202, &wsa_data) != 0) {
+        log.warn("WSAStartup failed; TCP control server disabled.", .{});
+        setTcpBindFailed();
+        return 0;
+    }
+
+    const srv = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (srv == INVALID_SOCKET) {
+        log.warn("socket() failed; TCP control server disabled.", .{});
+        setTcpBindFailed();
+        return 0;
+    }
+    defer _ = closesocket(srv);
+
+    const reuse: i32 = 1;
+    _ = setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, std.mem.asBytes(&reuse).ptr, @sizeOf(i32));
+
+    const addr: SockAddrIn = .{
+        .sin_family = AF_INET,
+        .sin_port = std.mem.nativeToBig(u16, TCP_PORT),
+        .sin_addr = std.mem.nativeToBig(u32, 0x7F000001), // 127.0.0.1
+    };
+    if (bind(srv, &addr, @sizeOf(SockAddrIn)) != 0) {
+        log.warn("bind(127.0.0.1:{d}) failed; TCP control server disabled.", .{TCP_PORT});
+        setTcpBindFailed();
+        return 0;
+    }
+    if (listen(srv, 4) != 0) {
+        log.warn("listen() failed; TCP control server disabled.", .{});
+        setTcpBindFailed();
+        return 0;
+    }
+
+    advancePhaseToTcpListening();
+    log.info("TCP control server listening on 127.0.0.1:{d}", .{TCP_PORT});
+    while (true) {
+        const client = accept(srv, null, null);
+        if (client == INVALID_SOCKET) {
+            Sleep(50);
+            continue;
+        }
+        handleClient(client);
+        _ = closesocket(client);
+    }
+}
+
+fn applyTeleportOnMainThread(move_comp: ?*anyopaque, pos: [3]f32) void {
+    if (move_comp) |mc| {
+        if (m_move_teleport_to) |m_tp| {
+            var p = pos;
+            var show_warning: bool = false;
+            var args = [2]*anyopaque{ @ptrCast(&p), @ptrCast(&show_warning) };
+            var exc: ?*anyopaque = null;
+            _ = g_il2cpp.runtime_invoke(m_tp, mc, &args, &exc);
+            if (exc == null) return;
+        }
+    }
+    const tr_addr = g_player_transform.load(.acquire);
+    if (tr_addr != 0) {
+        if (fn_transform_set_pos) |set_pos| {
+            var p = pos;
+            set_pos(@ptrFromInt(tr_addr), &p, null);
+        }
+    }
+}
+
+fn isPlayerSkill(skill: *anyopaque) bool {
+    const get_owner = fn_skill_get_owner orelse return false;
+    const get_char_ctrl = fn_ability_get_char_ctrl orelse return false;
+    const owner = get_owner(skill, null) orelse return false;
+    return get_char_ctrl(owner, null) != null;
+}
+
+// ---------------------------------------------------------------------------
+// Hooks (all run on game thread)
+// ---------------------------------------------------------------------------
+
+fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
+    orig_LateUpdate(self, mi);
+    if (t_in_late_update) return;
+    t_in_late_update = true;
+    defer t_in_late_update = false;
+
+    const fly_enabled = g_fly_enabled.load(.acquire);
+    const inf_dash = g_inf_dash.load(.acquire);
+    const no_cd = g_no_cd.load(.acquire);
+    const no_cost = g_no_cost.load(.acquire);
+    const time_scale = getAtomicF32(&g_time_scale_bits);
+    const speed_mult = getAtomicF32(&g_speed_mult_bits);
+    const fly_speed = getAtomicF32(&g_fly_speed_bits);
+    const fov = getAtomicF32(&g_fov_bits);
+
+    var flags: u32 = 0;
+    var screen_w: i32 = 0;
+    var screen_h: i32 = 0;
+    var view_mat: [16]f32 = @splat(0.0);
+    var proj_mat: [16]f32 = @splat(0.0);
+    var cam_pos: [3]f32 = @splat(0.0);
+    var cam_fwd: [3]f32 = g_cam_fwd;
+    var cam_right: [3]f32 = g_cam_right;
+    var player_pos: [3]f32 = g_player_pos;
+
+    // 1. Camera snapshot & optional FOV override
+    if (fn_cam_get_main) |get_main| {
+        if (get_main(null)) |cam| {
+            var cam_ok = false;
+            if (fn_cam_get_w2c_injected) |get_w2c| {
+                get_w2c(cam, &view_mat, null);
+                cam_fwd = .{ -view_mat[2], -view_mat[6], -view_mat[10] };
+                cam_right = .{ view_mat[0], view_mat[4], view_mat[8] };
+                g_cam_fwd = cam_fwd;
+                g_cam_right = cam_right;
+                cam_ok = true;
+            }
+            if (fn_cam_get_proj_injected) |get_proj| {
+                get_proj(cam, &proj_mat, null);
+            }
+            if (fn_cam_get_pixel_width) |get_w| {
+                screen_w = get_w(cam, null);
+            }
+            if (fn_cam_get_pixel_height) |get_h| {
+                screen_h = get_h(cam, null);
+            }
+            if (fn_comp_get_transform) |get_tr| {
+                if (get_tr(cam, null)) |cam_tr| {
+                    if (fn_transform_get_pos) |get_pos| {
+                        get_pos(cam_tr, &cam_pos, null);
+                    }
+                }
+            }
+            if (fov >= 40.0 and fov <= 120.0) {
+                if (fn_cam_set_fov) |set_fov| {
+                    set_fov(cam, fov, null);
+                }
+            }
+            if (cam_ok) {
+                flags |= FLAG_CAMERA_VALID;
+                g_cam_valid.store(true, .release);
+            } else {
+                g_cam_valid.store(false, .release);
+            }
+        } else {
+            g_cam_valid.store(false, .release);
+        }
+    }
+
+    // 2. Gameplay state, player cache, infinite dash
+    const in_gameplay = if (fn_gi_is_in_gameplay) |fn_ig| fn_ig(null) else false;
+    var active_move_comp: ?*anyopaque = null;
+    if (in_gameplay) {
+        flags |= FLAG_IN_GAMEPLAY;
+        if (fn_gi_get_player_ctrl) |get_pc| {
+            if (get_pc(null)) |pc| {
+                if (inf_dash) {
+                    if (fn_pc_get_max_dash) |get_max| {
+                        if (fn_pc_set_curr_dash) |set_curr| {
+                            set_curr(pc, get_max(pc, null), null);
+                        }
+                    }
+                    if (fn_pc_set_dash_overdraft) |set_od| {
+                        set_od(pc, false, null);
+                    }
+                }
+            }
+        }
+        if (fn_pc_get_main_char) |get_mc| {
+            if (get_mc(null)) |main_char| {
+                if (fn_entity_get_move_comp) |get_move| {
+                    active_move_comp = get_move(main_char, null);
+                }
+                g_main_char_move_comp.store(if (active_move_comp) |mc| @intFromPtr(mc) else 0, .release);
+
+                var tr_opt: ?*anyopaque = null;
+                if (fn_entity_get_root_com) |get_root| {
+                    if (get_root(main_char, null)) |root_com| {
+                        if (fn_root_get_transform) |r_get_tr| {
+                            tr_opt = r_get_tr(root_com, null);
+                        }
+                    }
+                }
+                g_player_transform.store(if (tr_opt) |tr| @intFromPtr(tr) else 0, .release);
+                if (tr_opt) |tr| {
+                    if (fn_transform_get_pos) |get_pos| {
+                        get_pos(tr, &player_pos, null);
+                        g_player_pos = player_pos;
+                        flags |= FLAG_PLAYER_VALID;
+                    }
+                }
+            } else {
+                g_main_char_move_comp.store(0, .release);
+                g_player_transform.store(0, .release);
+            }
+        }
+    } else {
+        g_main_char_move_comp.store(0, .release);
+        g_player_transform.store(0, .release);
+    }
+
+    // 3. Time scale override (restore 1.0 once when deactivated)
+    if (fn_time_set_scale) |set_ts| {
+        if (@abs(time_scale - 1.0) >= 0.001) {
+            set_ts(time_scale, null);
+            g_ts_was_active = true;
+            flags |= FLAG_TIME_SCALE_ACTIVE;
+        } else if (g_ts_was_active) {
+            set_ts(1.0, null);
+            g_ts_was_active = false;
+        }
+    }
+
+    // 4. Consume pending teleport
+    var do_tp = false;
+    var tp_target: [3]f32 = @splat(0.0);
+    AcquireSRWLockExclusive(&g_tp_lock);
+    if (g_tp_pending) {
+        do_tp = true;
+        tp_target = g_tp_pos;
+        g_tp_pending = false;
+    }
+    ReleaseSRWLockExclusive(&g_tp_lock);
+    if (do_tp) {
+        applyTeleportOnMainThread(active_move_comp, tp_target);
+        player_pos = tp_target;
+        g_player_pos = tp_target;
+    }
+
+    if (fly_enabled) flags |= FLAG_FLY_ENABLED;
+    if (inf_dash) flags |= FLAG_INF_DASH;
+    if (no_cd) flags |= FLAG_NO_CD;
+    if (no_cost) flags |= FLAG_NO_COST;
+
+    // 5. Write seqlock snapshot
+    if (g_snap) |snap| {
+        AcquireSRWLockExclusive(&g_snap_lock);
+        defer ReleaseSRWLockExclusive(&g_snap_lock);
+
+        g_frame_counter +%= 1;
+        g_snap_seq +%= 1; // odd = writer active
+        @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
+
+        snap.magic = SNAP_MAGIC;
+        snap.version = SNAP_VERSION;
+        snap.flags = flags;
+        snap.screen_width = screen_w;
+        snap.screen_height = screen_h;
+        snap.view_matrix = view_mat;
+        snap.proj_matrix = proj_mat;
+        snap.cam_pos = cam_pos;
+        snap.cam_fwd = cam_fwd;
+        snap.cam_right = cam_right;
+        snap.player_pos = player_pos;
+        snap.time_scale = time_scale;
+        snap.speed_mult = speed_mult;
+        snap.fly_speed = fly_speed;
+        snap.fov = fov;
+        snap.frame_counter = g_frame_counter;
+        snap.timestamp_ms = GetTickCount64();
+        snap.init_phase = g_init_phase.load(.acquire);
+        snap.hook_mask = g_hook_mask.load(.acquire);
+        snap.expected_hook_mask = EXPECTED_HOOK_MASK;
+        snap.last_error_code = g_last_error_code.load(.acquire);
+        snap.host_pid = g_host_pid;
+        snap.reserved0 = 0;
+
+        g_snap_seq +%= 1; // even = stable
+        @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
+    } else {
+        g_frame_counter +%= 1;
+    }
+}
+
+fn hook_DecreaseDashCount(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
+    if (g_inf_dash.load(.acquire)) return;
+    orig_DecreaseDashCount(self, mi);
+}
+
+fn hook_OnSprintPressed(self: *anyopaque, need_cost: bool, skip_sprint_pressed: bool, mi: ?*anyopaque) callconv(.c) bool {
+    const eff_need_cost = if (g_inf_dash.load(.acquire)) false else need_cost;
+    return orig_OnSprintPressed(self, eff_need_cost, skip_sprint_pressed, mi);
+}
+
+fn hook_GetGroundMoveMaxSpeed(self: *anyopaque, gait: i32, mi: ?*anyopaque) callconv(.c) f32 {
+    const base_speed = orig_GetGroundMoveMaxSpeed(self, gait, mi);
+    const mc = g_main_char_move_comp.load(.acquire);
+    if (mc != 0 and @intFromPtr(self) == mc) {
+        const mult = getAtomicF32(&g_speed_mult_bits);
+        if (@abs(mult - 1.0) >= 0.001) {
+            return base_speed * mult;
+        }
+    }
+    return base_speed;
+}
+
+fn hook_FixedTick(self: *anyopaque, delta_time: f32, mi: ?*anyopaque) callconv(.c) void {
+    const mc = g_main_char_move_comp.load(.acquire);
+    if (!t_in_fly and g_fly_enabled.load(.acquire) and mc != 0 and @intFromPtr(self) == mc) {
+        t_in_fly = true;
+        defer t_in_fly = false;
+
+        if (fn_move_set_falling_speed) |set_fall| {
+            set_fall(self, 0.0, null);
+        }
+
+        var dt = delta_time;
+        if (!std.math.isFinite(dt) or dt <= 0.0 or dt > 0.1) dt = 0.0166667;
+
+        const has_cam = g_cam_valid.load(.acquire);
+        const fx = if (has_cam) g_cam_fwd[0] else 0.0;
+        const fy = if (has_cam) g_cam_fwd[1] else 0.0;
+        const fz = if (has_cam) g_cam_fwd[2] else 1.0;
+        const rx = if (has_cam) g_cam_right[0] else 1.0;
+        const ry = if (has_cam) g_cam_right[1] else 0.0;
+        const rz = if (has_cam) g_cam_right[2] else 0.0;
+
+        var dx: f32 = 0.0;
+        var dy: f32 = 0.0;
+        var dz: f32 = 0.0;
+
+        if (keyDown(0x57)) { // W
+            dx += fx;
+            dy += fy;
+            dz += fz;
+        }
+        if (keyDown(0x53)) { // S
+            dx -= fx;
+            dy -= fy;
+            dz -= fz;
+        }
+        if (keyDown(0x44)) { // D
+            dx += rx;
+            dy += ry;
+            dz += rz;
+        }
+        if (keyDown(0x41)) { // A
+            dx -= rx;
+            dy -= ry;
+            dz -= rz;
+        }
+        if (keyDown(0x20)) dy += 1.0; // Space
+        if (keyDown(0x11)) dy -= 1.0; // Ctrl
+
+        const len_sq = dx * dx + dy * dy + dz * dz;
+        if (len_sq > 0.0001) {
+            const inv_len = 1.0 / @sqrt(len_sq);
+            var spd = getAtomicF32(&g_fly_speed_bits);
+            if (keyDown(0x10)) spd *= 2.0; // Shift
+            const step = spd * dt * inv_len;
+
+            var pos = g_player_pos;
+            const tr_addr = g_player_transform.load(.acquire);
+            if (tr_addr != 0) {
+                if (fn_transform_get_pos) |get_pos| {
+                    get_pos(@ptrFromInt(tr_addr), &pos, null);
+                }
+            }
+            pos[0] += dx * step;
+            pos[1] += dy * step;
+            pos[2] += dz * step;
+            g_player_pos = pos;
+            applyTeleportOnMainThread(self, pos);
+        }
+        return;
+    }
+    orig_FixedTick(self, delta_time, mi);
+}
+
+fn hook_CheckCd(self: *anyopaque, mi: ?*anyopaque) callconv(.c) bool {
+    if (g_no_cd.load(.acquire) and isPlayerSkill(self)) return true;
+    return orig_CheckCd(self, mi);
+}
+
+fn hook_SkillOnTick(self: *anyopaque, delta_time: f32, unscaled_delta_time: f32, mi: ?*anyopaque) callconv(.c) void {
+    orig_SkillOnTick(self, delta_time, unscaled_delta_time, mi);
+    if (g_no_cd.load(.acquire) and isPlayerSkill(self)) {
+        if (fn_skill_set_cd_progress) |set_cd| {
+            set_cd(self, 1.0, null);
+        }
+    }
+}
+
+fn hook_CheckCost(self: *anyopaque, mi: ?*anyopaque) callconv(.c) bool {
+    if (g_no_cost.load(.acquire) and isPlayerSkill(self)) return true;
+    return orig_CheckCost(self, mi);
+}
+
+fn hook_ApplyCost(self: *anyopaque, as_skill_cast: bool, mi: ?*anyopaque) callconv(.c) void {
+    if (g_no_cost.load(.acquire) and isPlayerSkill(self)) return;
+    orig_ApplyCost(self, as_skill_cast, mi);
+}
+
+fn hook_CostAtb(
+    self: *anyopaque,
+    source: ?*anyopaque,
+    cost: f32,
+    non_returned_atb_cost: ?*f32,
+    pause_recover: bool,
+    mi: ?*anyopaque,
+) callconv(.c) bool {
+    if (g_no_cost.load(.acquire)) {
+        if (non_returned_atb_cost) |out_ptr| out_ptr.* = 0.0;
+        return true;
+    }
+    return orig_CostAtb(self, source, cost, non_returned_atb_cost, pause_recover, mi);
+}
+
+// ---------------------------------------------------------------------------
+// Hook installation helpers (isolated so partial failure still survives)
+// ---------------------------------------------------------------------------
+
+fn installHook(
+    comptime T: type,
+    m: ?Il2cpp.Method,
+    replacement: T,
+    out_orig: *T,
+    bit: u32,
+    label: []const u8,
+) void {
+    const method = m orelse {
+        log.warn("Hook target not found: {s}", .{label});
+        return;
+    };
+    if (method.address == 0) {
+        log.warn("Hook target address is null: {s}", .{label});
+        return;
+    }
+    out_orig.* = interceptor.hook(T, method.address, replacement) catch |err| {
+        log.warn("Hook install failed for {s}: {s}", .{ label, @errorName(err) });
+        return;
+    };
+    recordHookBit(bit);
+}
+
+pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
+    if (!acquireProcessMutex()) return;
+    if (g_initialized.swap(true, .acq_rel)) return;
+
+    g_host_pid = GetCurrentProcessId();
+    g_il2cpp = il2cpp_ptr;
+    g_domain = dom;
+    InitializeSRWLock(&g_tp_lock);
+    InitializeSRWLock(&g_snap_lock);
+    g_init_phase.store(PHASE_STARTING, .release);
+
+    const shm_ok = initSharedMemory();
+    if (shm_ok) {
+        g_init_phase.store(PHASE_SHM_MAPPED, .release);
+        publishDiagnosticSnapshot();
+    } else {
+        g_last_error_code.store(ERR_SHM_FAIL, .release);
+        g_init_phase.store(PHASE_FAILED, .release);
+    }
+
+    if (CreateThread(null, 0, tcpServerThread, null, 0, null)) |th| {
+        _ = CloseHandle(th);
+    } else {
+        log.warn("Failed to spawn TCP control server thread.", .{});
+        AcquireSRWLockExclusive(&g_snap_lock);
+        _ = g_last_error_code.cmpxchgStrong(ERR_OK, ERR_TCP_THREAD_FAIL, .acq_rel, .acquire);
+        if (g_snap) |snap| publishDiagnosticSnapshotLocked(snap);
+        ReleaseSRWLockExclusive(&g_snap_lock);
+    }
+
+    const common_img = openImage("Common.Beyond.dll");
+    const gameplay_img = openImage("Gameplay.Beyond.dll");
+    const unity_core_img = openImage("UnityEngine.CoreModule.dll");
+
+    // Resolve unhooked Unity helpers
+    fn_cam_get_main = methodPtr(@TypeOf(fn_cam_get_main.?), findMethod(unity_core_img, "UnityEngine", "Camera", "get_main", 0));
+    fn_cam_get_w2c_injected = methodPtr(@TypeOf(fn_cam_get_w2c_injected.?), findMethod(unity_core_img, "UnityEngine", "Camera", "get_worldToCameraMatrix_Injected", 1));
+    fn_cam_get_proj_injected = methodPtr(@TypeOf(fn_cam_get_proj_injected.?), findMethod(unity_core_img, "UnityEngine", "Camera", "get_projectionMatrix_Injected", 1));
+    fn_cam_get_pixel_width = methodPtr(@TypeOf(fn_cam_get_pixel_width.?), findMethod(unity_core_img, "UnityEngine", "Camera", "get_pixelWidth", 0));
+    fn_cam_get_pixel_height = methodPtr(@TypeOf(fn_cam_get_pixel_height.?), findMethod(unity_core_img, "UnityEngine", "Camera", "get_pixelHeight", 0));
+    fn_cam_set_fov = methodPtr(@TypeOf(fn_cam_set_fov.?), findMethod(unity_core_img, "UnityEngine", "Camera", "set_fieldOfView", 1));
+    fn_comp_get_transform = methodPtr(@TypeOf(fn_comp_get_transform.?), findMethod(unity_core_img, "UnityEngine", "Component", "get_transform", 0));
+    fn_transform_get_pos = methodPtr(@TypeOf(fn_transform_get_pos.?), findMethod(unity_core_img, "UnityEngine", "Transform", "get_position_Injected", 1));
+    fn_transform_set_pos = methodPtr(@TypeOf(fn_transform_set_pos.?), findMethod(unity_core_img, "UnityEngine", "Transform", "set_position_Injected", 1));
+    fn_time_set_scale = methodPtr(@TypeOf(fn_time_set_scale.?), findMethod(unity_core_img, "UnityEngine", "Time", "set_timeScale", 1));
+
+    // Resolve unhooked gameplay helpers
+    fn_gi_is_in_gameplay = methodPtr(@TypeOf(fn_gi_is_in_gameplay.?), findMethod(gameplay_img, "Beyond.Gameplay", "GameInstance", "get_isInGameplay", 0));
+    fn_gi_get_player_ctrl = methodPtr(@TypeOf(fn_gi_get_player_ctrl.?), findMethod(gameplay_img, "Beyond.Gameplay", "GameInstance", "get_playerController", 0));
+    fn_pc_get_main_char = methodPtr(@TypeOf(fn_pc_get_main_char.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "GetMainCharacter", 0));
+    fn_pc_get_max_dash = methodPtr(@TypeOf(fn_pc_get_max_dash.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "get_maxDashCount", 0));
+    fn_pc_set_curr_dash = methodPtr(@TypeOf(fn_pc_set_curr_dash.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "set_currentDashCount", 1));
+    fn_pc_set_dash_overdraft = methodPtr(@TypeOf(fn_pc_set_dash_overdraft.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "set_isInDashOverdraft", 1));
+    fn_entity_get_move_comp = methodPtr(@TypeOf(fn_entity_get_move_comp.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Entity", "get_movementComponent", 0));
+    fn_entity_get_root_com = methodPtr(@TypeOf(fn_entity_get_root_com.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Entity", "get_rootCom", 0));
+    fn_root_get_transform = methodPtr(@TypeOf(fn_root_get_transform.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "RootComponent", "get_transform", 0));
+    fn_move_set_falling_speed = methodPtr(@TypeOf(fn_move_set_falling_speed.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "MovementComponent", "set_fallingSpeed", 1));
+    m_move_teleport_to = findMethod(gameplay_img, "Beyond.Gameplay.Core", "MovementComponent", "TeleportTo", 2);
+    fn_skill_get_owner = methodPtr(@TypeOf(fn_skill_get_owner.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "get_owner", 0));
+    fn_skill_set_cd_progress = methodPtr(@TypeOf(fn_skill_set_cd_progress.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "SetCdProgress", 1));
+    fn_ability_get_char_ctrl = methodPtr(@TypeOf(fn_ability_get_char_ctrl.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "get_characterCtrl", 0));
+
+    // Install each hook independently
+    if (shm_ok) {
+        g_init_phase.store(PHASE_HOOKS_INSTALLING, .release);
+        publishDiagnosticSnapshot();
+    }
+
+    installHook(@TypeOf(orig_LateUpdate), findMethod(common_img, "Beyond", "TimeManager", "LateUpdate", 0), hook_LateUpdate, &orig_LateUpdate, HOOK_LATE_UPDATE, "TimeManager.LateUpdate(0)");
+    installHook(@TypeOf(orig_DecreaseDashCount), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "DecreaseDashCount", 0), hook_DecreaseDashCount, &orig_DecreaseDashCount, HOOK_DECREASE_DASH, "PlayerController.DecreaseDashCount(0)");
+    installHook(@TypeOf(orig_OnSprintPressed), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "OnSprintPressed", 2), hook_OnSprintPressed, &orig_OnSprintPressed, HOOK_ON_SPRINT, "PlayerController.OnSprintPressed(2)");
+    installHook(@TypeOf(orig_GetGroundMoveMaxSpeed), findMethod(gameplay_img, "Beyond.Gameplay.Core", "MovementComponent", "GetGroundMoveMaxSpeed", 1), hook_GetGroundMoveMaxSpeed, &orig_GetGroundMoveMaxSpeed, HOOK_MOVE_SPEED, "MovementComponent.GetGroundMoveMaxSpeed(1)");
+    installHook(@TypeOf(orig_FixedTick), findMethod(gameplay_img, "Beyond.Gameplay.Core", "MovementComponent", "FixedTick", 1), hook_FixedTick, &orig_FixedTick, HOOK_FIXED_TICK, "MovementComponent.FixedTick(1)");
+    installHook(@TypeOf(orig_CheckCd), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "CheckCd", 0), hook_CheckCd, &orig_CheckCd, HOOK_CHECK_CD, "Skill.CheckCd(0)");
+    installHook(@TypeOf(orig_SkillOnTick), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "OnTick", 2), hook_SkillOnTick, &orig_SkillOnTick, HOOK_SKILL_ON_TICK, "Skill.OnTick(2)");
+    installHook(@TypeOf(orig_CheckCost), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "CheckCost", 0), hook_CheckCost, &orig_CheckCost, HOOK_CHECK_COST, "Skill.CheckCost(0)");
+    installHook(@TypeOf(orig_ApplyCost), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "_ApplyCost", 1), hook_ApplyCost, &orig_ApplyCost, HOOK_APPLY_COST, "Skill._ApplyCost(1)");
+    installHook(@TypeOf(orig_CostAtb), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "CostAtb", 4), hook_CostAtb, &orig_CostAtb, HOOK_COST_ATB, "BattleManager.CostAtb(4)");
+
+    const mask = g_hook_mask.load(.acquire);
+    {
+        AcquireSRWLockExclusive(&g_snap_lock);
+        defer ReleaseSRWLockExclusive(&g_snap_lock);
+
+        if (!shm_ok) {
+            g_last_error_code.store(ERR_SHM_FAIL, .release);
+            g_init_phase.store(if (mask == 0) PHASE_FAILED else PHASE_DEGRADED, .release);
+        } else {
+            const prev_err = g_last_error_code.load(.acquire);
+            if ((mask & HOOK_LATE_UPDATE) == 0) {
+                g_last_error_code.store(ERR_MISSING_LATE_UPDATE, .release);
+                g_init_phase.store(if (mask == 0) PHASE_FAILED else PHASE_DEGRADED, .release);
+            } else if (mask != EXPECTED_HOOK_MASK) {
+                g_last_error_code.store(ERR_PARTIAL_HOOKS, .release);
+                g_init_phase.store(PHASE_DEGRADED, .release);
+            } else if (prev_err == ERR_TCP_BIND_FAIL or prev_err == ERR_TCP_THREAD_FAIL) {
+                g_init_phase.store(PHASE_DEGRADED, .release);
+            } else {
+                g_init_phase.store(PHASE_READY, .release);
+            }
+            if (g_snap) |snap| publishDiagnosticSnapshotLocked(snap);
+        }
+    }
+
+    log.info("TrainerBridge initialized (phase={d}, hook_mask=0x{x}, err={d}).", .{
+        g_init_phase.load(.acquire),
+        mask,
+        g_last_error_code.load(.acquire),
+    });
+}
+'''
+
+
+def _check_lrc_local_trainer_bridge() -> bool:
+    return (
+        CLIENT_TRAINER_BRIDGE_FILE.is_file()
+        and CLIENT_TRAINER_BRIDGE_FILE.read_bytes() == TRAINER_BRIDGE_ZIG.encode("utf-8")
+        and TRAINER_BRIDGE_MARKER in CLIENT_ROOT_FILE.read_bytes()
+    )
+
+
+def _apply_lrc_local_trainer_bridge() -> str:
+    actions: list[str] = []
+    bridge_bytes = TRAINER_BRIDGE_ZIG.encode("utf-8")
+    if not CLIENT_TRAINER_BRIDGE_FILE.is_file() or CLIENT_TRAINER_BRIDGE_FILE.read_bytes() != bridge_bytes:
+        CLIENT_TRAINER_BRIDGE_FILE.write_bytes(bridge_bytes)
+        actions.append("wrote client/src/trainer_bridge.zig")
+
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    if TRAINER_BRIDGE_MARKER not in raw:
+        nl = _detect_nl(raw)
+
+        def j(lines: list[bytes]) -> bytes:
+            return nl.join(lines)
+
+        old_import = b'const Il2cpp = @import("Il2cpp.zig");'
+        new_import = j(
+            [
+                b'const Il2cpp = @import("Il2cpp.zig");',
+                b'const TrainerBridge = @import("trainer_bridge.zig");',
+            ]
+        )
+        raw = _replace_once(raw, old_import, new_import, "root.zig TrainerBridge import")
+
+        old_after_goon = j(
+            [
+                b"    GoonCameraPatch.init() catch |err| {",
+                b'        log.warn("GoonCameraPatch skipped: {t}", .{err});',
+                b"    };",
+            ]
+        )
+        new_after_goon = j(
+            [
+                b"    GoonCameraPatch.init() catch |err| {",
+                b'        log.warn("GoonCameraPatch skipped: {t}", .{err});',
+                b"    };",
+                b'    log.info("step: TrainerBridge", .{});',
+                b"    TrainerBridge.init(&il2cpp, domain) catch |err| {",
+                b'        log.warn("TrainerBridge init skipped: {s}", .{@errorName(err)});',
+                b"    };",
+            ]
+        )
+        raw = _replace_once(raw, old_after_goon, new_after_goon, "root.zig TrainerBridge.init call")
+        CLIENT_ROOT_FILE.write_bytes(raw)
+        actions.append("patched client/src/root.zig")
+
+    return ", ".join(actions) if actions else "already applied"
+
+
+INTERCEPTOR_ZIG = r'''const std = @import("std");
+const windows = std.os.windows;
+
+const MEMORY_BASIC_INFORMATION = extern struct {
+    BaseAddress: ?*anyopaque,
+    AllocationBase: ?*anyopaque,
+    AllocationProtect: windows.DWORD,
+    PartitionId: u16,
+    RegionSize: usize,
+    State: windows.DWORD,
+    Protect: windows.DWORD,
+    Type: windows.DWORD,
+};
+
+comptime {
+    if (@sizeOf(MEMORY_BASIC_INFORMATION) != 48) {
+        @compileError("MEMORY_BASIC_INFORMATION must be exactly 48 bytes on x64 Windows!");
+    }
+}
+
+extern "kernel32" fn VirtualProtect(
+    ?*anyopaque,
+    windows.SIZE_T,
+    windows.PAGE,
+    *windows.PAGE,
+) callconv(.winapi) void;
+extern "kernel32" fn VirtualAlloc(
+    ?*anyopaque,
+    windows.SIZE_T,
+    windows.DWORD,
+    windows.PAGE,
+) callconv(.winapi) ?*anyopaque;
+extern "kernel32" fn VirtualFree(
+    lpAddress: ?*anyopaque,
+    dwSize: usize,
+    dwFreeType: windows.DWORD,
+) callconv(.winapi) windows.BOOL;
+extern "kernel32" fn VirtualQuery(
+    lpAddress: ?*const anyopaque,
+    lpBuffer: *MEMORY_BASIC_INFORMATION,
+    dwLength: usize,
+) callconv(.winapi) usize;
+
+const MEM_COMMIT: windows.DWORD = 0x1000;
+const MEM_RESERVE: windows.DWORD = 0x2000;
+const MEM_RELEASE: windows.DWORD = 0x8000;
+const MEM_FREE: windows.DWORD = 0x10000;
+const ALLOC_GRANULARITY: usize = 0x10000;
+const MAX_NEAR_DISTANCE: usize = 0x7800_0000; // ~1.875 GiB
+const HOOK_SIZE: usize = 12;
+
+pub fn replace(address: usize, comptime replacement: anytype) void {
+    const trampoline_size: usize = 12;
+    const replacement_address = &replacement;
+
+    var permissions: windows.PAGE = .{ .EXECUTE_READWRITE = true };
+    VirtualProtect(@ptrFromInt(address), trampoline_size, permissions, &permissions);
+
+    const location: [*]u8 = @ptrFromInt(address);
+    var writer: std.Io.Writer = .fixed(location[0..12]);
+    writer.writeAll(&.{ 0x48, 0xB8 }) catch unreachable; // mov ${}, %rax
+    writer.writeInt(u64, @intFromPtr(replacement_address), .little) catch unreachable; // ${}
+    writer.writeAll(&.{ 0x50, 0xC3 }) catch unreachable; // push %rax; ret
+
+    VirtualProtect(@ptrFromInt(address), trampoline_size, permissions, &permissions);
+}
+
+pub fn write(address: usize, data: []const u8) void {
+    var permissions: windows.PAGE = .{ .EXECUTE_READWRITE = true };
+    VirtualProtect(@ptrFromInt(address), data.len, permissions, &permissions);
+    const location: [*]u8 = @ptrFromInt(address);
+    @memcpy(location[0..data.len], data);
+    VirtualProtect(@ptrFromInt(address), data.len, permissions, &permissions);
+}
+
+fn jumpRax(target: usize) [12]u8 {
+    var b: [12]u8 = undefined;
+    b[0..2].* = .{ 0x48, 0xB8 };
+    std.mem.writeInt(u64, b[2..10], target, .little);
+    b[10..12].* = .{ 0xFF, 0xE0 };
+    return b;
+}
+
+fn jumpAbs(target: usize) [14]u8 {
+    var b: [14]u8 = undefined;
+    b[0..6].* = .{ 0xFF, 0x25, 0, 0, 0, 0 };
+    std.mem.writeInt(u64, b[6..14], target, .little);
+    return b;
+}
+
+fn alignForwardGranularity(addr: usize) ?usize {
+    const rem = addr % ALLOC_GRANULARITY;
+    if (rem == 0) return addr;
+    const add = ALLOC_GRANULARITY - rem;
+    if (addr > std.math.maxInt(usize) - add) return null;
+    return addr + add;
+}
+
+fn inNearRange(addr: usize, target: usize) bool {
+    const diff = if (addr >= target) addr - target else target - addr;
+    return diff <= MAX_NEAR_DISTANCE;
+}
+
+fn allocNear(target: usize, size: usize) ?*anyopaque {
+    const min_addr: usize = @max(@as(usize, ALLOC_GRANULARITY), target -| MAX_NEAR_DISTANCE);
+    const max_addr: usize = target +| MAX_NEAR_DISTANCE;
+
+    // Upward scan from target
+    if (alignForwardGranularity(target)) |start_up| {
+        var addr = start_up;
+        var iters: usize = 0;
+        while (iters < 4096 and addr <= max_addr) : (iters += 1) {
+            var mbi: MEMORY_BASIC_INFORMATION = undefined;
+            if (VirtualQuery(@ptrFromInt(addr), &mbi, @sizeOf(MEMORY_BASIC_INFORMATION)) == 0) break;
+            if (mbi.RegionSize == 0) break;
+            const base = @intFromPtr(mbi.BaseAddress);
+            const region_end = base +| mbi.RegionSize;
+            if (mbi.State == MEM_FREE) {
+                if (alignForwardGranularity(@max(addr, base))) |cand| {
+                    if (cand >= base and cand <= max_addr and region_end > cand and (region_end - cand) >= size and inNearRange(cand, target)) {
+                        if (VirtualAlloc(@ptrFromInt(cand), size, MEM_COMMIT | MEM_RESERVE, .{ .EXECUTE_READWRITE = true })) |p| {
+                            return p;
+                        }
+                        if (cand > std.math.maxInt(usize) - ALLOC_GRANULARITY) break;
+                        const step = cand + ALLOC_GRANULARITY;
+                        if (step <= addr) break;
+                        addr = step;
+                        continue;
+                    }
+                }
+            }
+            const next = alignForwardGranularity(region_end) orelse break;
+            if (next <= addr) break;
+            addr = next;
+        }
+    }
+
+    // Downward scan from target
+    var addr_opt: ?usize = std.mem.alignBackward(usize, target, ALLOC_GRANULARITY);
+    var iters: usize = 0;
+    while (iters < 4096) : (iters += 1) {
+        const cur = addr_opt orelse break;
+        if (cur < min_addr) break;
+        var mbi: MEMORY_BASIC_INFORMATION = undefined;
+        if (VirtualQuery(@ptrFromInt(cur), &mbi, @sizeOf(MEMORY_BASIC_INFORMATION)) == 0) break;
+        if (mbi.RegionSize == 0) break;
+        const base = @intFromPtr(mbi.BaseAddress);
+        const region_end = base +| mbi.RegionSize;
+        if (mbi.State == MEM_FREE and region_end > base) {
+            const max_cand_raw = @min(cur, region_end -| size);
+            const cand = std.mem.alignBackward(usize, max_cand_raw, ALLOC_GRANULARITY);
+            if (cand >= base and cand >= min_addr and region_end > cand and (region_end - cand) >= size and inNearRange(cand, target)) {
+                if (VirtualAlloc(@ptrFromInt(cand), size, MEM_COMMIT | MEM_RESERVE, .{ .EXECUTE_READWRITE = true })) |p| {
+                    return p;
+                }
+                if (cand < min_addr +| ALLOC_GRANULARITY) break;
+                const step = cand - ALLOC_GRANULARITY;
+                if (step >= cur) break;
+                addr_opt = step;
+                continue;
+            }
+        }
+        if (base <= min_addr or base < ALLOC_GRANULARITY) break;
+        const next_down = base - ALLOC_GRANULARITY;
+        if (next_down >= cur) break;
+        addr_opt = next_down;
+    }
+
+    return null;
+}
+
+const RelocKind = enum { none, rip_rel, call_rel32, jmp_rel32 };
+
+const DecodedInsn = struct {
+    len: usize,
+    reloc: RelocKind = .none,
+    disp_offset: usize = 0,
+};
+
+fn decodeInstruction(b: *const [15]u8) !DecodedInsn {
+    var i: usize = 0;
+    var opsize16 = false;
+    var rex_w = false;
+
+    while (i < b.len) : (i += 1) switch (b[i]) {
+        0x66 => opsize16 = true,
+        0x40...0x4F => rex_w = (b[i] & 8) != 0,
+        0x67, 0xF0, 0xF2, 0xF3, 0x2E, 0x36, 0x3E, 0x26, 0x64, 0x65 => {},
+        else => break,
+    };
+
+    if (i >= b.len) return error.InvalidLength;
+    var op = b[i];
+    i += 1;
+    const two_byte = op == 0x0F;
+    if (two_byte) {
+        if (i >= b.len) return error.InvalidLength;
+        op = b[i];
+        i += 1;
+    }
+
+    const imm32: usize = if (opsize16) 2 else 4;
+    var has_modrm = false;
+    var imm: usize = 0;
+    var reloc: RelocKind = .none;
+    var disp_offset: usize = 0;
+
+    if (!two_byte) switch (op) {
+        0x00...0x3B => {
+            const low = op & 7;
+            if (low < 4) {
+                has_modrm = true;
+            } else if (low == 4) {
+                imm = 1;
+            } else if (low == 5) {
+                imm = imm32;
+            } else {
+                return error.Unsupported;
+            }
+        },
+        0x63, 0x84...0x8B, 0x8D, 0xD0...0xD3, 0xFE, 0xFF => has_modrm = true,
+        0x69 => {
+            has_modrm = true;
+            imm = imm32;
+        },
+        0x6B, 0x80, 0x83, 0xC0, 0xC1, 0xC6 => {
+            has_modrm = true;
+            imm = 1;
+        },
+        0x81, 0xC7 => {
+            has_modrm = true;
+            imm = imm32;
+        },
+        0xF6, 0xF7 => {
+            if (i >= b.len) return error.InvalidLength;
+            has_modrm = true;
+            if (((b[i] >> 3) & 7) < 2) imm = if (op == 0xF6) 1 else imm32;
+        },
+        0x50...0x5F, 0x90, 0x98, 0x99, 0xC3, 0xCC => {},
+        0x68 => imm = imm32,
+        0x6A, 0xB0...0xB7 => imm = 1,
+        0xB8...0xBF => imm = if (rex_w) 8 else imm32,
+        0xE8 => {
+            if (i + 4 > b.len) return error.InvalidLength;
+            return .{ .len = i + 4, .reloc = .call_rel32, .disp_offset = i };
+        },
+        0xE9 => {
+            if (i + 4 > b.len) return error.InvalidLength;
+            return .{ .len = i + 4, .reloc = .jmp_rel32, .disp_offset = i };
+        },
+        0x70...0x7F, 0xEB => return error.Unsupported,
+        else => return error.Unsupported,
+    } else switch (op) {
+        0x80...0x8F => return error.Unsupported,
+        0x10...0x17, 0x1F, 0x28, 0x29, 0x2E, 0x2F, 0x40...0x4F, 0x51...0x5F, 0x6E, 0x6F, 0x7E, 0x7F, 0x90...0x9F, 0xAF, 0xB6, 0xB7, 0xBE, 0xBF => has_modrm = true,
+        else => return error.Unsupported,
+    }
+
+    if (has_modrm) {
+        if (i >= b.len) return error.InvalidLength;
+        const mod = b[i] >> 6;
+        const rm = b[i] & 7;
+        i += 1;
+        if (mod == 0 and rm == 5) {
+            reloc = .rip_rel;
+            disp_offset = i;
+            i += 4;
+        } else {
+            if (mod != 3 and rm == 4) {
+                if (i >= b.len) return error.InvalidLength;
+                const sib = b[i];
+                i += 1;
+                if (mod == 0 and (sib & 7) == 5) i += 4;
+            }
+            i += switch (mod) {
+                1 => 1,
+                2 => 4,
+                else => 0,
+            };
+        }
+    }
+
+    const total = i + imm;
+    if (total > b.len) return error.InvalidLength;
+    return .{ .len = total, .reloc = reloc, .disp_offset = disp_offset };
+}
+
+const PrologueInfo = struct {
+    stolen: usize,
+    needs_near: bool,
+};
+
+fn analyzePrologue(code: [*]const u8, min: usize) !PrologueInfo {
+    var n: usize = 0;
+    var needs_near = false;
+    while (n < min) {
+        const insn = try decodeInstruction(code[n..][0..15]);
+        if (insn.reloc != .none) needs_near = true;
+        n += insn.len;
+    }
+    return .{ .stolen = n, .needs_near = needs_near };
+}
+
+fn relocatePrologue(src: []const u8, src_base: usize, dst: []u8, dst_base: usize) !void {
+    if (dst.len < src.len) return error.BufferTooSmall;
+    var off: usize = 0;
+    while (off < src.len) {
+        var buf: [15]u8 = @splat(0);
+        const copy_len = @min(src.len - off, buf.len);
+        @memcpy(buf[0..copy_len], src[off .. off + copy_len]);
+
+        const insn = try decodeInstruction(&buf);
+        if (off + insn.len > src.len) return error.InvalidLength;
+        @memcpy(dst[off .. off + insn.len], src[off .. off + insn.len]);
+
+        if (insn.reloc != .none) {
+            const old_disp = std.mem.readInt(i32, src[off + insn.disp_offset ..][0..4], .little);
+            const src_next: i128 = @as(i128, src_base) + @as(i128, off) + @as(i128, insn.len);
+            const target_abs: i128 = src_next + @as(i128, old_disp);
+            if (insn.reloc == .call_rel32 or insn.reloc == .jmp_rel32) {
+                const src_start: i128 = @as(i128, src_base);
+                const src_end: i128 = src_start + @as(i128, src.len);
+                if (target_abs >= src_start and target_abs < src_end) {
+                    return error.RelocationIntoStolenRegion;
+                }
+            }
+            const dst_next: i128 = @as(i128, dst_base) + @as(i128, off) + @as(i128, insn.len);
+            const new_disp: i128 = target_abs - dst_next;
+            if (new_disp < std.math.minInt(i32) or new_disp > std.math.maxInt(i32)) {
+                return error.RelocationOutOfRange;
+            }
+            std.mem.writeInt(i32, dst[off + insn.disp_offset ..][0..4], @intCast(new_disp), .little);
+        }
+        off += insn.len;
+    }
+}
+
+pub fn hook(comptime T: type, address: usize, replacement: T) !T {
+    const info = try analyzePrologue(@ptrFromInt(address), HOOK_SIZE);
+    if (info.stolen > 32) return error.StolenTooLong;
+
+    const stub_size = info.stolen + 14;
+    const mem = if (info.needs_near)
+        allocNear(address, stub_size) orelse return error.NearAllocFailed
+    else
+        allocNear(address, stub_size) orelse VirtualAlloc(null, stub_size, MEM_COMMIT | MEM_RESERVE, .{ .EXECUTE_READWRITE = true }) orelse return error.VirtualAllocFailed;
+    errdefer _ = VirtualFree(mem, 0, MEM_RELEASE);
+
+    const stub: [*]u8 = @ptrCast(mem);
+    const original: [*]const u8 = @ptrFromInt(address);
+
+    try relocatePrologue(original[0..info.stolen], address, stub[0..info.stolen], @intFromPtr(mem));
+    stub[info.stolen..][0..14].* = jumpAbs(address + info.stolen);
+
+    var patch: [32]u8 = @splat(0x90);
+    patch[0..HOOK_SIZE].* = jumpRax(@intFromPtr(replacement));
+    write(address, patch[0..info.stolen]);
+
+    return @ptrCast(@alignCast(mem));
+}
+
+fn dummyNearTarget() void {}
+
+test "decode & relocate RIP-relative mov/cmp/movss and E8/E9" {
+    const src = [_]u8{
+        // mov rax, [rip + 0x1234] (offset 0, len 7, disp_offset 3)
+        0x48, 0x8B, 0x05, 0x34, 0x12, 0x00, 0x00,
+        // cmp dword ptr [rip + 0x2000], 0 (offset 7, len 7, disp_offset 2, imm 0x00)
+        0x83, 0x3D, 0x00, 0x20, 0x00, 0x00, 0x00,
+        // movss xmm0, [rip + 0x3000] (offset 14, len 8, disp_offset 4)
+        0xF3, 0x0F, 0x10, 0x05, 0x00, 0x30, 0x00, 0x00,
+        // movsxd rax, dword ptr [rip + 0x4000] (offset 22, len 7, disp_offset 3)
+        0x48, 0x63, 0x05, 0x00, 0x40, 0x00, 0x00,
+        // call rel32 (+0x5000) (offset 29, len 5, disp_offset 1)
+        0xE8, 0x00, 0x50, 0x00, 0x00,
+        // jmp rel32 (+0x6000) (offset 34, len 5, disp_offset 1)
+        0xE9, 0x00, 0x60, 0x00, 0x00,
+    };
+
+    const src_base: usize = 0x0000_7FF6_1000_0000;
+    const dst_base: usize = 0x0000_7FF6_0800_0000;
+    var dst: [src.len]u8 = @splat(0);
+
+    try relocatePrologue(&src, src_base, &dst, dst_base);
+
+    const expected = [_]struct { off: usize, len: usize, disp_off: usize, reloc: RelocKind }{
+        .{ .off = 0, .len = 7, .disp_off = 3, .reloc = .rip_rel },
+        .{ .off = 7, .len = 7, .disp_off = 2, .reloc = .rip_rel },
+        .{ .off = 14, .len = 8, .disp_off = 4, .reloc = .rip_rel },
+        .{ .off = 22, .len = 7, .disp_off = 3, .reloc = .rip_rel },
+        .{ .off = 29, .len = 5, .disp_off = 1, .reloc = .call_rel32 },
+        .{ .off = 34, .len = 5, .disp_off = 1, .reloc = .jmp_rel32 },
+    };
+
+    for (expected) |e| {
+        var buf: [15]u8 = @splat(0);
+        const copy_len = @min(src.len - e.off, buf.len);
+        @memcpy(buf[0..copy_len], src[e.off .. e.off + copy_len]);
+        const insn = try decodeInstruction(&buf);
+        try std.testing.expectEqual(e.len, insn.len);
+        try std.testing.expectEqual(e.disp_off, insn.disp_offset);
+        try std.testing.expectEqual(e.reloc, insn.reloc);
+
+        const old_disp = std.mem.readInt(i32, src[e.off + e.disp_off ..][0..4], .little);
+        const new_disp = std.mem.readInt(i32, dst[e.off + e.disp_off ..][0..4], .little);
+        const old_target = @as(i128, src_base) + @as(i128, e.off) + @as(i128, e.len) + @as(i128, old_disp);
+        const new_target = @as(i128, dst_base) + @as(i128, e.off) + @as(i128, e.len) + @as(i128, new_disp);
+        try std.testing.expectEqual(old_target, new_target);
+    }
+
+    // Trailing immediate byte on cmp dword ptr [rip+disp32], 0 must remain intact.
+    try std.testing.expectEqual(@as(u8, 0x00), dst[13]);
+}
+
+test "out-of-range relocation rejected" {
+    const src = [_]u8{ 0x48, 0x8B, 0x05, 0x00, 0x01, 0x00, 0x00 };
+    var dst: [src.len]u8 = @splat(0);
+    const src_base: usize = 0x0000_7FF6_1000_0000;
+    const dst_base: usize = 0x0000_7FF5_1000_0000; // 4 GiB away
+    try std.testing.expectError(error.RelocationOutOfRange, relocatePrologue(&src, src_base, &dst, dst_base));
+}
+
+test "self-targeted E9 rejected" {
+    const src_self = [_]u8{ 0xE9, 0xFB, 0xFF, 0xFF, 0xFF }; // -5 -> src_base + 0
+    var dst_self: [src_self.len]u8 = @splat(0);
+    const base: usize = 0x0000_7FF6_1000_0000;
+    try std.testing.expectError(error.RelocationIntoStolenRegion, relocatePrologue(&src_self, base, &dst_self, base + 0x10000));
+
+    const src_mid = [_]u8{ 0x90, 0xE8, 0xFA, 0xFF, 0xFF, 0xFF }; // -6 -> src_base + 0
+    var dst_mid: [src_mid.len]u8 = @splat(0);
+    try std.testing.expectError(error.RelocationIntoStolenRegion, relocatePrologue(&src_mid, base, &dst_mid, base + 0x10000));
+}
+
+test "allocNear within 2GB" {
+    const target = @intFromPtr(&dummyNearTarget);
+    const mem = allocNear(target, 64) orelse return error.NearAllocFailed;
+    defer _ = VirtualFree(mem, 0, MEM_RELEASE);
+    const addr = @intFromPtr(mem);
+    const diff = if (addr >= target) addr - target else target - addr;
+    try std.testing.expect(diff <= MAX_NEAR_DISTANCE);
+}
+'''
+
+
+def _check_lrc_interceptor_rip_reloc() -> bool:
+    return (
+        CLIENT_INTERCEPTOR_FILE.is_file()
+        and CLIENT_INTERCEPTOR_FILE.read_bytes() == INTERCEPTOR_ZIG.encode("utf-8")
+    )
+
+
+def _apply_lrc_interceptor_rip_reloc() -> str:
+    interceptor_bytes = INTERCEPTOR_ZIG.encode("utf-8")
+    if CLIENT_INTERCEPTOR_FILE.is_file() and CLIENT_INTERCEPTOR_FILE.read_bytes() == interceptor_bytes:
+        return "already applied"
+    CLIENT_INTERCEPTOR_FILE.write_bytes(interceptor_bytes)
+    return "wrote client/src/interceptor.zig with RIP-relative relocation"
+
+
 PATCHES: list[PatchSpec] = [
     PatchSpec(
         name="cn_hgsdk_logout_and_remove",
@@ -422,6 +2294,25 @@ PATCHES: list[PatchSpec] = [
         target="client",
         check=_check_lrc_file_log_and_safe_init,
         apply=_apply_lrc_file_log_and_safe_init,
+    ),
+    PatchSpec(
+        name="optional_local_overlay_loader",
+        target="client",
+        check=_check_optional_local_overlay_loader,
+        apply=_apply_optional_local_overlay_loader,
+    ),
+    PatchSpec(
+        name="lrc_local_trainer_bridge",
+        target="client",
+        check=_check_lrc_local_trainer_bridge,
+        apply=_apply_lrc_local_trainer_bridge,
+        created_files=[CLIENT_TRAINER_BRIDGE_FILE],
+    ),
+    PatchSpec(
+        name="lrc_interceptor_rip_reloc",
+        target="client",
+        check=_check_lrc_interceptor_rip_reloc,
+        apply=_apply_lrc_interceptor_rip_reloc,
     ),
 ]
 
