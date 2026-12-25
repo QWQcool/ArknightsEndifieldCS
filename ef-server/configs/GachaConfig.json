@@ -1,0 +1,39 @@
+{
+  "enabled": true,
+  "unlock_all_chars": true,
+  "starter_char_ids": [
+    "chr_0026_lastrite",
+    "chr_0040_sweetpie",
+    "chr_0036_jsspsi",
+    "chr_0034_typhoea"
+  ],
+  "char_rates": {
+    "rate_denominator": 10000,
+    "star6_base_rate": 80,
+    "star5_base_rate": 800,
+    "featured_star6_win_numerator": 1,
+    "featured_star6_win_denominator": 2,
+    "featured_star5_win_numerator": 1,
+    "featured_star5_win_denominator": 2,
+    "star6_hard_pity": 80,
+    "star6_soft_pity_start": 65,
+    "star6_soft_pity_step": 500,
+    "star5_hard_pity": 10,
+    "featured_hard_guarantee": 120
+  },
+  "weapon_rates": {
+    "rate_denominator": 10000,
+    "star6_base_rate": 400,
+    "star5_base_rate": 1500,
+    "featured_star6_win_numerator": 1,
+    "featured_star6_win_denominator": 4,
+    "featured_star5_win_numerator": 1,
+    "featured_star5_win_denominator": 2,
+    "star6_hard_pity": 40,
+    "star6_soft_pity_start": 40,
+    "star6_soft_pity_step": 0,
+    "star5_hard_pity": 10,
+    "featured_hard_guarantee": 80
+  },
+  "pools": []
+}

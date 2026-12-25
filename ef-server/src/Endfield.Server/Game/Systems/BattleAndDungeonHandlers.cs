@@ -1,0 +1,1098 @@
+using System.Collections.Concurrent;
+using Endfield.Proto;
+using Endfield.Server.Assets;
+using Endfield.Server.Storage;
+
+namespace Endfield.Server.Game.Systems;
+
+/// <summary>
+/// Authoritative M2 handlers for Combat / Battle Op Settlement, Scene Revival &amp; Rest,
+/// Scene Drops &amp; SP Interactive Pickups, Dungeon Lifecycle, Stamina Recovery, and Adventure Progression.
+/// </summary>
+public sealed class BattleAndDungeonHandlers
+{
+    private const int MonsterObjType = 3;
+    private const int OriginiumStaminaRecovery = 60;
+    private const uint DefaultApItemRecovery = 40;
+    private const long DefaultChallengeDurationSec = 600;
+    private const long DefaultForceLeaveGraceSec = 120;
+    private const long BaseEnemyKillAdventureExp = 20;
+    private const long BaseEnemyKillGold = 50;
+    private const long BaseDropGold = 100;
+
+    private sealed class ActiveDungeonSession
+    {
+        public string GameId { get; set; } = "";
+        public string GameInstId { get; set; } = "";
+        public long GameUniqueId { get; set; }
+        public long EnterTs { get; set; }
+        public long ChallengeStartTs { get; set; }
+        public long ChallengeExpireTs { get; set; }
+        public bool IsCompleted { get; set; }
+        public bool IsPass { get; set; }
+        public int PassTime { get; set; }
+    }
+
+    private readonly SceneService _sceneService;
+    private readonly InventoryService _inventory;
+    private readonly ILogger<BattleAndDungeonHandlers> _logger;
+
+    private readonly ConcurrentDictionary<ulong, Dictionary<string, long>> _pendingDrops = new();
+    private readonly ConcurrentDictionary<string, ActiveDungeonSession> _activeDungeons = new(StringComparer.Ordinal);
+
+    private long _nextDropId = 900_000_000_000L;
+    private long _nextGameUniqueId = 1_000L;
+
+    public BattleAndDungeonHandlers(
+        SceneService sceneService,
+        InventoryService inventory,
+        ILogger<BattleAndDungeonHandlers> logger)
+    {
+        _sceneService = sceneService;
+        _inventory = inventory;
+        _logger = logger;
+    }
+
+    // -------------------------------------------------------------------------
+    // Battle & Scene Combat Settlement
+    // -------------------------------------------------------------------------
+
+    public async Task OnSceneSetBattleAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_SET_BATTLE req,
+        CancellationToken ct)
+    {
+        _logger.LogDebug(
+            "UID {Uid}: scene battle state -> {InBattle} (enterTs={EnterTs}).",
+            ctx.Uid,
+            req.InBattle,
+            req.EnterBattleTs);
+
+        await ctx.SendAsync(new SC_SCENE_SET_BATTLE
+        {
+            InBattle = req.InBattle
+        }, ct);
+    }
+
+    public async Task OnBattleOpAsync(
+        PlayerSessionContext ctx,
+        CS_BATTLE_OP req,
+        CancellationToken ct)
+    {
+        if (req.ClientData is null || req.ClientData.OpList.Count == 0)
+            return;
+
+        var maxSeqId = -1;
+        var dirty = false;
+        var diedEntitiesInBatch = new HashSet<ulong>();
+
+        foreach (var op in req.ClientData.OpList)
+        {
+            if (op.SeqId > maxSeqId)
+                maxSeqId = op.SeqId;
+
+            switch (op.OpDataImplCase)
+            {
+                case BATTLE_CLIENT_OP_DATA.OpDataImplOneofCase.EntityDieOpData:
+                {
+                    var die = op.EntityDieOpData;
+                    if (die is null) break;
+
+                    var entityId = die.EntityInstId != 0 ? die.EntityInstId : op.OwnerId;
+                    if (entityId == 0 || !diedEntitiesInBatch.Add(entityId))
+                        break;
+
+                    var ch = ctx.Player.CharBag.FindByObjId(entityId);
+                    if (ch is not null)
+                    {
+                        ch.Hp = 0.0;
+                        ch.IsDead = true;
+                        SyncLevelCharHp(ctx, ch);
+                        dirty = true;
+
+                        await ctx.SendAsync(new SC_CHAR_SYNC_STATUS
+                        {
+                            Objid = ch.ObjId,
+                            IsDead = true,
+                            BattleInfo = new BATTLE_INFO
+                            {
+                                Hp = 0.0,
+                                Ultimatesp = ch.UltimateSp
+                            }
+                        }, ct);
+                    }
+                    else
+                    {
+                        await HandleEnemyDieAsync(ctx, entityId, ct);
+                        dirty = true;
+                    }
+                    break;
+                }
+
+                case BATTLE_CLIENT_OP_DATA.OpDataImplOneofCase.EntityValueModifyData:
+                {
+                    var mod = op.EntityValueModifyData;
+                    if (mod is null) break;
+
+                    var entityId = mod.EntityInstId != 0 ? mod.EntityInstId : op.OwnerId;
+                    var ch = ctx.Player.CharBag.FindByObjId(entityId);
+                    if (ch is null)
+                        break;
+
+                    var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                    if (mod.ModifyType == VALUE_MODIFY_TYPE.Hp)
+                    {
+                        if (mod.Value > 0.0)
+                        {
+                            ch.Hp = Math.Clamp(mod.Value, 0.0, maxHp);
+                        }
+                        else if (mod.DeltaValue != 0.0)
+                        {
+                            var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
+                            ch.Hp = Math.Clamp(ch.Hp + delta, 0.0, maxHp);
+                        }
+                        else if (mod.IsReduce)
+                        {
+                            ch.Hp = 0.0;
+                        }
+
+                        ch.IsDead = ch.Hp <= 0.0;
+                        SyncLevelCharHp(ctx, ch);
+                        dirty = true;
+
+                        await SendCharPropertyChangeAsync(ctx, ch, ct);
+                        if (ch.IsDead)
+                            await SendCharSyncStatusAsync(ctx, ch, ct);
+                    }
+                    else if (mod.ModifyType == VALUE_MODIFY_TYPE.Usp)
+                    {
+                        if (mod.Value > 0.0)
+                        {
+                            ch.UltimateSp = (float)Math.Clamp(mod.Value, 0.0, maxSp);
+                        }
+                        else if (mod.DeltaValue != 0.0)
+                        {
+                            var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
+                            ch.UltimateSp = (float)Math.Clamp(ch.UltimateSp + delta, 0.0, maxSp);
+                        }
+                        else if (mod.IsReduce)
+                        {
+                            ch.UltimateSp = 0f;
+                        }
+
+                        dirty = true;
+                        await SendCharPropertyChangeAsync(ctx, ch, ct);
+                    }
+                    break;
+                }
+
+                case BATTLE_CLIENT_OP_DATA.OpDataImplOneofCase.SetBackgroundCharUspOpData:
+                {
+                    var usp = op.SetBackgroundCharUspOpData;
+                    if (usp is null) break;
+
+                    var ch = ctx.Player.CharBag.FindByObjId(usp.CharId);
+                    if (ch is null) break;
+
+                    var (_, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                    ch.UltimateSp = Math.Clamp(usp.UspValue, 0f, maxSp);
+                    dirty = true;
+
+                    await SendCharPropertyChangeAsync(ctx, ch, ct);
+                    break;
+                }
+
+                case BATTLE_CLIENT_OP_DATA.OpDataImplOneofCase.TriggerActionOpData:
+                {
+                    var action = op.TriggerActionOpData?.Action;
+                    if (action is null) break;
+
+                    if (action.InstImplCase == BATTLE_ACTION_INST.InstImplOneofCase.DamageAction &&
+                        action.DamageAction is not null)
+                    {
+                        foreach (var detail in action.DamageAction.Details)
+                        {
+                            var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
+                            if (ch is null) continue;
+
+                            var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            ch.Hp = detail.CurHp > 0.0
+                                ? Math.Clamp(detail.CurHp, 0.0, maxHp)
+                                : Math.Clamp(ch.Hp - Math.Max(0.0, detail.Value), 0.0, maxHp);
+                            ch.IsDead = ch.Hp <= 0.0;
+                            SyncLevelCharHp(ctx, ch);
+                            dirty = true;
+
+                            await SendCharPropertyChangeAsync(ctx, ch, ct);
+                            if (ch.IsDead)
+                                await SendCharSyncStatusAsync(ctx, ch, ct);
+                        }
+                    }
+                    else if (action.InstImplCase == BATTLE_ACTION_INST.InstImplOneofCase.HealAction &&
+                             action.HealAction is not null)
+                    {
+                        foreach (var detail in action.HealAction.Details)
+                        {
+                            var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
+                            if (ch is null) continue;
+
+                            var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            ch.Hp = detail.CurHp > 0.0
+                                ? Math.Clamp(detail.CurHp, 0.0, maxHp)
+                                : Math.Clamp(ch.Hp + Math.Max(0.0, detail.Value), 0.0, maxHp);
+                            if (ch.Hp > 0.0)
+                                ch.IsDead = false;
+                            SyncLevelCharHp(ctx, ch);
+                            dirty = true;
+
+                            await SendCharPropertyChangeAsync(ctx, ch, ct);
+                        }
+                    }
+                    break;
+                }
+
+                case BATTLE_CLIENT_OP_DATA.OpDataImplOneofCase.ModifyBattleStateOpData:
+                {
+                    var stateOp = op.ModifyBattleStateOpData;
+                    if (stateOp is null) break;
+
+                    await ctx.SendAsync(new SC_SCENE_SET_BATTLE
+                    {
+                        InBattle = stateOp.IsInBattle
+                    }, ct);
+                    break;
+                }
+            }
+        }
+
+        if (maxSeqId >= 0)
+        {
+            await ctx.SendAsync(new SC_BATTLE_SYNC_SEQ_ID
+            {
+                LastMaxSeqId = maxSeqId
+            }, ct);
+        }
+
+        if (dirty)
+            await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnSceneRevivalAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_REVIVAL _,
+        CancellationToken ct)
+    {
+        var healedChars = HealActiveTeam(ctx, restoreSp: false, alsoHealDeadRoster: true);
+        _sceneService.RespawnCharTeam(ctx);
+
+        await ctx.SendAsync(new SC_SCENE_REVIVAL(), ct);
+        foreach (var ch in healedChars)
+            await SendCharSyncStatusAsync(ctx, ch, ct);
+
+        await _sceneService.SyncSelfSceneAsync(ctx, SELF_INFO_REASON_TYPE.SlrReviveDead, ct);
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnSceneRestAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_REST req,
+        CancellationToken ct)
+    {
+        _logger.LogDebug(
+            "UID {Uid}: scene rest at scene={SceneNumId}, camp={CampId}, hubNode={HubNodeId}.",
+            ctx.Uid,
+            req.SceneNumId,
+            req.CampId,
+            req.HubNodeId);
+
+        var healedChars = HealActiveTeam(ctx, restoreSp: true, alsoHealDeadRoster: true);
+        _sceneService.RespawnCharTeam(ctx);
+
+        foreach (var ch in healedChars)
+            await SendCharSyncStatusAsync(ctx, ch, ct);
+
+        await _sceneService.SyncSelfSceneAsync(ctx, SELF_INFO_REASON_TYPE.SlrReviveRest, ct);
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnInteractSpInteractiveAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_INTERACT_SP_INTERACTIVE req,
+        CancellationToken ct)
+    {
+        var dirty = false;
+
+        if (req.OpType == SP_INTERACTIVE_OP_TYPE.PickDropPackItem)
+        {
+            if (_pendingDrops.TryRemove(req.ObjId, out var dropItems))
+            {
+                foreach (var (itemId, count) in dropItems)
+                {
+                    if (count > 0)
+                        await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, itemId, count, ct);
+                }
+
+                await ctx.SendAsync(new SC_SCENE_DROP_DELETE { DropId = req.ObjId }, ct);
+                dirty = true;
+            }
+            else if (req.HasItemId && !string.IsNullOrWhiteSpace(req.ItemId))
+            {
+                await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, req.ItemId, 1, ct);
+                await ctx.SendAsync(new SC_SCENE_DROP_DELETE { DropId = req.ObjId }, ct);
+                dirty = true;
+            }
+        }
+        else if (req.OpType == SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak &&
+                 req.HasItemId &&
+                 !string.IsNullOrWhiteSpace(req.ItemId))
+        {
+            await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, req.ItemId, 1, ct);
+            dirty = true;
+        }
+
+        await ctx.SendAsync(new SC_SCENE_INTERACT_SP_INTERACTIVE
+        {
+            ObjId = req.ObjId
+        }, ct);
+
+        if (dirty)
+            await ctx.SaveAsync(ct);
+    }
+
+    // -------------------------------------------------------------------------
+    // Dungeon Lifecycle & Game Mechanics
+    // -------------------------------------------------------------------------
+
+    public async Task OnEnterDungeonAsync(
+        PlayerSessionContext ctx,
+        CS_ENTER_DUNGEON req,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(req.DungeonId))
+            return;
+
+        ctx.Assets.Extracted.Dungeons.TryGetValue(req.DungeonId, out var dungeon);
+        var (sceneStrId, targetLevel) = ResolveDungeonScene(ctx, dungeon);
+
+        var dungeonData = ctx.Player.Dungeon;
+        if (string.IsNullOrEmpty(dungeonData.ActiveDungeonId))
+        {
+            dungeonData.ReturnLevelId = ctx.Player.Scene.LevelId;
+            dungeonData.ReturnPosition = ctx.Player.Scene.Position.Length >= 3
+                ? [ctx.Player.Scene.Position[0], ctx.Player.Scene.Position[1], ctx.Player.Scene.Position[2]]
+                : [0f, 0f, 0f];
+        }
+
+        if (req.TeamIndex >= 0 &&
+            req.TeamIndex < ctx.Player.CharBag.Teams.Count &&
+            ctx.Player.CharBag.Teams[req.TeamIndex].CharObjIds.Count > 0)
+        {
+            ctx.Player.CharBag.CurrTeamIndex = req.TeamIndex;
+        }
+
+        var nowSec = PlayerSessionContext.ServerTimeSec();
+        dungeonData.ActiveDungeonId = req.DungeonId;
+
+        var record = GetOrAddDungeonRecord(dungeonData, req.DungeonId);
+        record.LastEnterTs = nowSec;
+
+        if (targetLevel is not null)
+        {
+            ctx.Player.Scene.LevelId = targetLevel.IdNum;
+            ctx.Player.Scene.Position = [targetLevel.PlayerInitPos.X, targetLevel.PlayerInitPos.Y, targetLevel.PlayerInitPos.Z];
+            ctx.Player.Scene.Rotation = [targetLevel.PlayerInitRot.X, targetLevel.PlayerInitRot.Y, targetLevel.PlayerInitRot.Z];
+        }
+
+        var uniqueId = Interlocked.Increment(ref _nextGameUniqueId);
+        var instId = $"inst_{req.DungeonId}_{uniqueId}";
+        _activeDungeons[ctx.Uid] = new ActiveDungeonSession
+        {
+            GameId = req.DungeonId,
+            GameInstId = instId,
+            GameUniqueId = uniqueId,
+            EnterTs = nowSec
+        };
+
+        _logger.LogInformation(
+            "UID {Uid}: entering dungeon '{DungeonId}' (scene='{SceneId}', instId='{InstId}').",
+            ctx.Uid,
+            req.DungeonId,
+            sceneStrId,
+            instId);
+
+        await ctx.SendAsync(new SC_ENTER_DUNGEON
+        {
+            DungeonId = req.DungeonId,
+            SceneId = sceneStrId
+        }, ct);
+
+        await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_ENTER_GAME_INST
+        {
+            GameId = req.DungeonId,
+            GameInstId = instId,
+            GameUniqueId = uniqueId,
+            IsHunterMode = false,
+            IsReenter = false
+        }, ct);
+
+        await ctx.SaveAsync(ct);
+        await _sceneService.BeginChangeSceneAsync(ctx, ct);
+    }
+
+    public async Task OnGameMechanicsStartAsync(
+        PlayerSessionContext ctx,
+        CS_GAME_MECHANICS_REQ_START req,
+        CancellationToken ct)
+    {
+        var gameId = !string.IsNullOrWhiteSpace(req.GameId)
+            ? req.GameId
+            : ctx.Player.Dungeon.ActiveDungeonId;
+        if (string.IsNullOrWhiteSpace(gameId))
+            return;
+
+        var nowSec = PlayerSessionContext.ServerTimeSec();
+        var expireTs = nowSec + DefaultChallengeDurationSec;
+
+        var session = _activeDungeons.GetOrAdd(ctx.Uid, _ =>
+        {
+            var uid = Interlocked.Increment(ref _nextGameUniqueId);
+            return new ActiveDungeonSession
+            {
+                GameId = gameId,
+                GameInstId = $"inst_{gameId}_{uid}",
+                GameUniqueId = uid,
+                EnterTs = nowSec
+            };
+        });
+
+        session.GameId = gameId;
+        session.ChallengeStartTs = nowSec;
+        session.ChallengeExpireTs = expireTs;
+        session.IsCompleted = false;
+        session.IsPass = false;
+
+        await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_START
+        {
+            GameId = gameId,
+            ChallengeStartTs = nowSec,
+            ChallengeExpireTs = expireTs,
+            PrepareChallengeSeconds = 0
+        }, ct);
+    }
+
+    public async Task OnGameMechanicsDoCompletionAsync(
+        PlayerSessionContext ctx,
+        CS_GAME_MECHANICS_REQ_DO_COMPLETION req,
+        CancellationToken ct)
+    {
+        var gameId = !string.IsNullOrWhiteSpace(req.GameId)
+            ? req.GameId
+            : ctx.Player.Dungeon.ActiveDungeonId;
+        if (string.IsNullOrWhiteSpace(gameId))
+            return;
+
+        var nowSec = PlayerSessionContext.ServerTimeSec();
+        var passTime = 1;
+
+        if (_activeDungeons.TryGetValue(ctx.Uid, out var session))
+        {
+            if (session.ChallengeStartTs > 0)
+                passTime = (int)Math.Clamp(nowSec - session.ChallengeStartTs, 1, 3600);
+            session.IsCompleted = true;
+            session.IsPass = req.IsPass;
+            session.PassTime = passTime;
+        }
+
+        var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
+        if (record.LastEnterTs == 0)
+            record.LastEnterTs = nowSec;
+
+        if (req.IsPass)
+        {
+            record.IsPass = true;
+            record.ClearCount++;
+            if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+                record.BestPassTime = passTime;
+        }
+
+        await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
+        {
+            GameId = gameId,
+            IsPass = req.IsPass,
+            ForceLeaveTs = nowSec + DefaultForceLeaveGraceSec,
+            PassTime = passTime,
+            PassedExtraChallengeCount = req.IsPass ? 1 : 0
+        }, ct);
+
+        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+        await ctx.SendAsync(modRecords, ct);
+
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnGameMechanicsReqRewardAsync(
+        PlayerSessionContext ctx,
+        CS_GAME_MECHANICS_REQ_REWARD req,
+        CancellationToken ct)
+    {
+        var gameId = !string.IsNullOrWhiteSpace(req.GameId)
+            ? req.GameId
+            : ctx.Player.Dungeon.ActiveDungeonId;
+        if (string.IsNullOrWhiteSpace(gameId))
+            return;
+
+        var multiplier = Math.Clamp(req.RewardMultiplier <= 0 ? 1 : req.RewardMultiplier, 1, 10);
+        ctx.Assets.Extracted.Dungeons.TryGetValue(gameId, out var dungeon);
+
+        var baseStaminaCost = dungeon?.CostStamina ?? 0u;
+        var staminaCost = req.WithoutStaminaReward ? 0u : baseStaminaCost * (uint)multiplier;
+
+        if (staminaCost > 0)
+        {
+            if (ctx.Player.Adventure.CurStamina < staminaCost)
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: insufficient stamina ({Cur} < {Cost}) for dungeon reward '{GameId}'.",
+                    ctx.Uid,
+                    ctx.Player.Adventure.CurStamina,
+                    staminaCost,
+                    gameId);
+                return;
+            }
+
+            await _inventory.ModifyStaminaAsync(ctx.Player, ctx, -(int)staminaCost, ct);
+        }
+
+        var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
+        if (record.LastEnterTs == 0)
+            record.LastEnterTs = PlayerSessionContext.ServerTimeSec();
+
+        long rewardAdvExpToAdd = 0;
+        var hasBuiltInAdvExp = false;
+
+        // First-pass reward granted at most once per dungeon
+        if (!record.OnceRewardGot)
+        {
+            if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.FirstPassRewardId))
+            {
+                var firstItems = await _inventory.GrantRewardByIdAsync(
+                    ctx.Player, ctx, ctx.Assets, dungeon.FirstPassRewardId, multiplier: 1, sendToast: true, ct: ct);
+                AccumulateAdventureExpInfo(firstItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
+            }
+
+            record.OnceRewardGot = true;
+        }
+
+        // Standard repeatable reward (multiplied) unless skipped via WithoutStaminaReward on stamina-gated dungeons
+        if (!req.WithoutStaminaReward || baseStaminaCost == 0)
+        {
+            if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.RewardId))
+            {
+                var mainItems = await _inventory.GrantRewardByIdAsync(
+                    ctx.Player, ctx, ctx.Assets, dungeon.RewardId, multiplier: multiplier, sendToast: true, ct: ct);
+                AccumulateAdventureExpInfo(mainItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
+            }
+
+            if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.ExtraRewardId))
+            {
+                var extraItems = await _inventory.GrantRewardByIdAsync(
+                    ctx.Player, ctx, ctx.Assets, dungeon.ExtraRewardId, multiplier: multiplier, sendToast: false, ct: ct);
+                AccumulateAdventureExpInfo(extraItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
+            }
+        }
+
+        // Grant Adventure EXP (extracted RewardTable uses "item_adventureexp"; fallback if no exp item in table)
+        if (rewardAdvExpToAdd > 0)
+        {
+            await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, rewardAdvExpToAdd, ct);
+        }
+        else if (!hasBuiltInAdvExp)
+        {
+            var fallbackExp = staminaCost > 0 ? staminaCost * 6L : 100L * multiplier;
+            await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, fallbackExp, ct);
+        }
+
+        record.IsPass = true;
+        if (record.ClearCount == 0)
+            record.ClearCount = 1;
+
+        await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
+        {
+            GameId = gameId,
+            IsPass = true,
+            ForceLeaveTs = PlayerSessionContext.ServerTimeSec() + DefaultForceLeaveGraceSec,
+            RewardMultiplier = multiplier,
+            WithoutStaminaReward = req.WithoutStaminaReward,
+            UseStaminaReduce = req.UseStaminaReduce
+        }, ct);
+
+        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+        await ctx.SendAsync(modRecords, ct);
+
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnRestartDungeonAsync(
+        PlayerSessionContext ctx,
+        CS_RESTART_DUNGEON req,
+        CancellationToken ct)
+    {
+        var dungeonId = !string.IsNullOrWhiteSpace(req.DungeonId)
+            ? req.DungeonId
+            : ctx.Player.Dungeon.ActiveDungeonId;
+
+        var healedChars = HealActiveTeam(ctx, restoreSp: true, alsoHealDeadRoster: true);
+        _sceneService.RespawnCharTeam(ctx);
+
+        if (_activeDungeons.TryGetValue(ctx.Uid, out var session))
+        {
+            session.ChallengeStartTs = 0;
+            session.IsCompleted = false;
+            session.IsPass = false;
+        }
+
+        await ctx.SendAsync(new SC_RESTART_DUNGEON_BEGIN
+        {
+            DungeonId = dungeonId
+        }, ct);
+
+        foreach (var ch in healedChars)
+            await SendCharSyncStatusAsync(ctx, ch, ct);
+
+        await ctx.SendAsync(new SC_RESTART_DUNGEON
+        {
+            DungeonId = dungeonId
+        }, ct);
+
+        await _sceneService.SyncSelfSceneAsync(ctx, SELF_INFO_REASON_TYPE.SlrReviveByDungeonRestart, ct);
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnLeaveDungeonAsync(
+        PlayerSessionContext ctx,
+        CS_LEAVE_DUNGEON req,
+        CancellationToken ct)
+    {
+        var dungeonData = ctx.Player.Dungeon;
+        var dungeonId = !string.IsNullOrWhiteSpace(req.DungeonId)
+            ? req.DungeonId
+            : dungeonData.ActiveDungeonId;
+
+        _activeDungeons.TryRemove(ctx.Uid, out var session);
+
+        if (dungeonData.ReturnLevelId > 0)
+        {
+            ctx.Player.Scene.LevelId = dungeonData.ReturnLevelId;
+            if (dungeonData.ReturnPosition.Length >= 3)
+            {
+                ctx.Player.Scene.Position =
+                [
+                    dungeonData.ReturnPosition[0],
+                    dungeonData.ReturnPosition[1],
+                    dungeonData.ReturnPosition[2]
+                ];
+            }
+        }
+        else if (ctx.Assets.LevelsByStrId.TryGetValue(DefaultPlayerFactory.DefaultLevel, out var defaultLevel))
+        {
+            ctx.Player.Scene.LevelId = defaultLevel.IdNum;
+            ctx.Player.Scene.Position = [.. DefaultPlayerFactory.DefaultPosition];
+        }
+
+        dungeonData.ActiveDungeonId = "";
+
+        _logger.LogInformation(
+            "UID {Uid}: leaving dungeon '{DungeonId}' (leaveType={LeaveType}) -> return levelId={LevelId}.",
+            ctx.Uid,
+            dungeonId,
+            req.LeaveType,
+            ctx.Player.Scene.LevelId);
+
+        await ctx.SendAsync(new SC_LEAVE_DUNGEON
+        {
+            DungeonId = dungeonId
+        }, ct);
+
+        await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_LEAVE_GAME_INST
+        {
+            GameId = dungeonId,
+            GameInstId = session?.GameInstId ?? "",
+            GameUniqueId = session?.GameUniqueId ?? 0L
+        }, ct);
+
+        await ctx.SaveAsync(ct);
+        await _sceneService.BeginChangeSceneAsync(ctx, ct);
+    }
+
+    public async Task OnDungeonRecoverApAsync(
+        PlayerSessionContext ctx,
+        CS_DUNGEON_RECOVER_AP req,
+        CancellationToken ct)
+    {
+        var totalRecovered = 0;
+
+        if (req.UseMoney)
+        {
+            var buyCount = req.ExpectMoneyBuyCount > 0 ? req.ExpectMoneyBuyCount : 1;
+            if (await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, "item_originium_recharge", buyCount, ct))
+            {
+                totalRecovered += buyCount * OriginiumStaminaRecovery;
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: insufficient item_originium_recharge to buy {Count}x stamina recovery.",
+                    ctx.Uid,
+                    buyCount);
+            }
+        }
+
+        foreach (var bundle in req.Items)
+        {
+            if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0)
+                continue;
+
+            var apPerItem = ctx.Assets.Extracted.RecoverApItems.TryGetValue(bundle.Id, out var apCfg)
+                ? apCfg.ApRecoverValue
+                : DefaultApItemRecovery;
+
+            if (await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, bundle.Id, bundle.Count, ct: ct))
+                totalRecovered += checked((int)(apPerItem * (uint)bundle.Count));
+        }
+
+        foreach (var inst in req.InstItems)
+        {
+            if (string.IsNullOrWhiteSpace(inst.Id) || inst.Count <= 0)
+                continue;
+
+            var apPerItem = ctx.Assets.Extracted.RecoverApItems.TryGetValue(inst.Id, out var apCfg)
+                ? apCfg.ApRecoverValue
+                : DefaultApItemRecovery;
+
+            if (await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, inst.Id, inst.Count, ct: ct))
+                totalRecovered += checked((int)(apPerItem * (uint)inst.Count));
+        }
+
+        if (totalRecovered > 0)
+        {
+            await _inventory.ModifyStaminaAsync(ctx.Player, ctx, totalRecovered, ct);
+            await ctx.SaveAsync(ct);
+        }
+        else
+        {
+            var adv = ctx.Player.Adventure;
+            await ctx.SendAsync(new SC_SYNC_STAMINA
+            {
+                CurStamina = adv.CurStamina,
+                MaxStamina = adv.MaxStamina,
+                NextRecoverTime = adv.NextRecoverTime,
+                Delta = 0
+            }, ct);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Adventure Level & World Level
+    // -------------------------------------------------------------------------
+
+    public async Task OnAdventureSetWorldLevelAsync(
+        PlayerSessionContext ctx,
+        CS_ADVENTURE_SET_WORLD_LEVEL req,
+        CancellationToken ct)
+    {
+        var adv = ctx.Player.Adventure;
+        var maxWorldLv = Math.Max(1, ctx.Assets.GetMaxWorldLevel());
+        var requestedWl = Math.Clamp(req.WorldLevel, 1, maxWorldLv);
+
+        if (ctx.Assets.Extracted.AdventureWorldLevels.TryGetValue(requestedWl, out var wlCfg) &&
+            adv.Level >= wlCfg.NeedAdventureLv &&
+            requestedWl > adv.UnlockWorldLevel)
+        {
+            adv.UnlockWorldLevel = requestedWl;
+        }
+
+        adv.UnlockWorldLevel = Math.Clamp(adv.UnlockWorldLevel, 1, maxWorldLv);
+        var maxAllowed = Math.Clamp(adv.UnlockWorldLevel, 1, maxWorldLv);
+        adv.WorldLevel = Math.Clamp(requestedWl, 1, maxAllowed);
+        adv.LastSetWorldLevelTs = PlayerSessionContext.ServerTimeSec();
+
+        await ctx.SendAsync(new SC_ADVENTURE_WORLD_LEVEL_MODIFY
+        {
+            WorldLevel = adv.WorldLevel,
+            UnlockWorldLevel = adv.UnlockWorldLevel,
+            LastSetWorldLevelTs = adv.LastSetWorldLevelTs
+        }, ct);
+
+        await LoginSyncService.SyncDoodadGroupsAsync(ctx, ct, asModify: true);
+
+        await ctx.SaveAsync(ct);
+    }
+
+    public async Task OnAdventureTakeRewardAllAsync(
+        PlayerSessionContext ctx,
+        CS_ADVENTURE_TAKE_REWARD_ALL _,
+        CancellationToken ct)
+    {
+        var adv = ctx.Player.Adventure;
+        var claimed = new HashSet<int>(adv.ClaimedAdventureLevels);
+        var anyClaimed = false;
+
+        foreach (var level in ctx.Assets.Extracted.AdventureLevels.Keys.OrderBy(k => k))
+        {
+            if (level > adv.Level)
+                break;
+            if (claimed.Contains(level))
+                continue;
+
+            var entry = ctx.Assets.Extracted.AdventureLevels[level];
+            if (string.IsNullOrWhiteSpace(entry.RewardId))
+                continue;
+
+            await _inventory.GrantRewardByIdAsync(
+                ctx.Player, ctx, ctx.Assets, entry.RewardId, multiplier: 1, sendToast: true, ct: ct);
+
+            adv.ClaimedAdventureLevels.Add(level);
+            claimed.Add(level);
+            anyClaimed = true;
+        }
+
+        if (anyClaimed)
+        {
+            adv.ClaimedAdventureLevels.Sort();
+            await ctx.SaveAsync(ct);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal Helpers
+    // -------------------------------------------------------------------------
+
+    private async Task HandleEnemyDieAsync(
+        PlayerSessionContext ctx,
+        ulong enemyEntityId,
+        CancellationToken ct)
+    {
+        ctx.Player.Dungeon.TotalEnemyKills++;
+
+        var leave = new SC_OBJECT_LEAVE_VIEW();
+        leave.ObjList.Add(new LEAVE_OBJECT_INFO
+        {
+            ObjType = MonsterObjType,
+            ObjId = enemyEntityId
+        });
+        await ctx.SendAsync(leave, ct);
+
+        var worldLv = Math.Max(1, ctx.Player.Adventure.WorldLevel);
+        await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, BaseEnemyKillAdventureExp, ct);
+        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", BaseEnemyKillGold * worldLv, ct);
+
+        var dropId = unchecked((ulong)Interlocked.Increment(ref _nextDropId));
+        var dropItems = BuildEnemyDropItems(ctx, worldLv);
+        _pendingDrops[dropId] = dropItems;
+
+        var dropProto = new SCENE_DROP { DropId = dropId };
+        foreach (var (itemId, count) in dropItems)
+            dropProto.StackableItems[itemId] = count;
+
+        await ctx.SendAsync(new SC_SCENE_DROP_CREATE
+        {
+            DropData = dropProto
+        }, ct);
+    }
+
+    private static Dictionary<string, long> BuildEnemyDropItems(PlayerSessionContext ctx, int worldLv)
+    {
+        var items = new Dictionary<string, long>(StringComparer.Ordinal)
+        {
+            ["item_gold"] = BaseDropGold * worldLv
+        };
+
+        const string defaultExpCard = "item_expcard_stage1_low";
+        if (ctx.Assets.Extracted.CharExpItems.ContainsKey(defaultExpCard))
+        {
+            items[defaultExpCard] = 1;
+        }
+        else
+        {
+            var fallbackExpItem = ctx.Assets.Extracted.CharExpItems.Keys.FirstOrDefault();
+            if (!string.IsNullOrEmpty(fallbackExpItem))
+                items[fallbackExpItem] = 1;
+        }
+
+        return items;
+    }
+
+    private static List<CharRecord> HealActiveTeam(
+        PlayerSessionContext ctx,
+        bool restoreSp,
+        bool alsoHealDeadRoster)
+    {
+        var healed = new List<CharRecord>();
+        var seen = new HashSet<ulong>();
+
+        var charBag = ctx.Player.CharBag;
+        if (charBag.CurrTeamIndex >= 0 && charBag.CurrTeamIndex < charBag.Teams.Count)
+        {
+            foreach (var objId in charBag.Teams[charBag.CurrTeamIndex].CharObjIds)
+            {
+                var ch = charBag.FindByObjId(objId);
+                if (ch is null || !seen.Add(ch.ObjId))
+                    continue;
+
+                var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                ch.IsDead = false;
+                ch.Hp = maxHp;
+                if (restoreSp)
+                    ch.UltimateSp = Math.Max(ch.UltimateSp, maxSp);
+                healed.Add(ch);
+            }
+        }
+
+        if (alsoHealDeadRoster)
+        {
+            foreach (var ch in charBag.Chars)
+            {
+                if (!ch.IsDead || !seen.Add(ch.ObjId))
+                    continue;
+
+                var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                ch.IsDead = false;
+                ch.Hp = maxHp;
+                if (restoreSp)
+                    ch.UltimateSp = Math.Max(ch.UltimateSp, maxSp);
+                healed.Add(ch);
+            }
+        }
+
+        return healed;
+    }
+
+    private static void SyncLevelCharHp(PlayerSessionContext ctx, CharRecord ch)
+    {
+        foreach (var obj in ctx.Level.Objects)
+        {
+            if (obj.CharObjId == ch.ObjId || obj.NetId == ch.ObjId)
+            {
+                obj.Hp = ch.Hp;
+                break;
+            }
+        }
+    }
+
+    private static (double MaxHp, float MaxSp) GetCharMaxVitals(AssetManager assets, CharRecord ch)
+    {
+        var hp = 100.0;
+        var sp = 100.0f;
+
+        if (assets.CharNumToStr.TryGetValue(ch.TemplateId, out var charIdStr) &&
+            assets.Characters.TryGetValue(charIdStr, out var charData) &&
+            charData.Attributes.Count > 0)
+        {
+            var idx = Math.Clamp(ch.Level - 1, 0, charData.Attributes.Count - 1);
+            foreach (var attr in charData.Attributes[idx].Attribute.Attrs)
+            {
+                if (attr.AttrType == EndfieldConstants.AttrMaxHp && attr.AttrValue > 0)
+                    hp = attr.AttrValue;
+                else if (attr.AttrType == EndfieldConstants.AttrMaxUltimateSp && attr.AttrValue > 0)
+                    sp = (float)attr.AttrValue;
+            }
+        }
+
+        return (hp, sp);
+    }
+
+    private static ValueTask SendCharPropertyChangeAsync(
+        PlayerSessionContext ctx,
+        CharRecord ch,
+        CancellationToken ct) =>
+        ctx.SendAsync(new SC_ENTITY_PROPERTY_CHANGE
+        {
+            InstId = ch.ObjId,
+            Info = new BATTLE_INFO
+            {
+                Hp = ch.Hp,
+                Ultimatesp = ch.UltimateSp
+            }
+        }, ct);
+
+    private static ValueTask SendCharSyncStatusAsync(
+        PlayerSessionContext ctx,
+        CharRecord ch,
+        CancellationToken ct) =>
+        ctx.SendAsync(new SC_CHAR_SYNC_STATUS
+        {
+            Objid = ch.ObjId,
+            IsDead = ch.IsDead,
+            BattleInfo = new BATTLE_INFO
+            {
+                Hp = ch.Hp,
+                Ultimatesp = ch.UltimateSp
+            }
+        }, ct);
+
+    private static (string SceneStrId, LevelConfigData? LevelCfg) ResolveDungeonScene(
+        PlayerSessionContext ctx,
+        DungeonTableEntry? dungeon)
+    {
+        if (dungeon is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(dungeon.SceneId) &&
+                ctx.Assets.LevelsByStrId.TryGetValue(dungeon.SceneId, out var sceneCfg))
+            {
+                return (dungeon.SceneId, sceneCfg);
+            }
+
+            if (!string.IsNullOrWhiteSpace(dungeon.LevelId) &&
+                ctx.Assets.LevelsByStrId.TryGetValue(dungeon.LevelId, out var levelCfg))
+            {
+                return (dungeon.LevelId, levelCfg);
+            }
+
+            if (!string.IsNullOrWhiteSpace(dungeon.SceneId))
+                return (dungeon.SceneId, null);
+        }
+
+        if (ctx.Assets.LevelsByNumId.TryGetValue(ctx.Player.Scene.LevelId, out var currentCfg))
+            return (currentCfg.Id, null);
+
+        return ("", null);
+    }
+
+    private static DungeonClearRecord GetOrAddDungeonRecord(PlayerDungeonData dungeonData, string dungeonId)
+    {
+        if (!dungeonData.Records.TryGetValue(dungeonId, out var rec))
+        {
+            rec = new DungeonClearRecord { DungeonId = dungeonId };
+            dungeonData.Records[dungeonId] = rec;
+        }
+        return rec;
+    }
+
+    private static SCD_GAME_MECHANICS_RECORD BuildMechanicsRecordProto(DungeonClearRecord rec) => new()
+    {
+        GameId = rec.DungeonId,
+        LastEnterGameTs = rec.LastEnterTs,
+        BestPassTime = rec.BestPassTime,
+        IsPass = rec.IsPass,
+        IsChallenged = rec.ClearCount > 0,
+        IsActive = true,
+        OnceRewardGot = rec.OnceRewardGot
+    };
+
+    private static void AccumulateAdventureExpInfo(
+        List<(string Id, long Count)> granted,
+        ref long advExpToAdd,
+        ref bool hasBuiltInAdvExp)
+    {
+        foreach (var (id, count) in granted)
+        {
+            if (string.Equals(id, "item_adventureexp", StringComparison.Ordinal))
+                advExpToAdd += count;
+            else if (string.Equals(id, "item_adventure_exp", StringComparison.Ordinal) ||
+                     string.Equals(id, "item_player_exp", StringComparison.Ordinal))
+                hasBuiltInAdvExp = true;
+        }
+    }
+}

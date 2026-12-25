@@ -1,0 +1,88 @@
+using Endfield.Server.Admin;
+using Endfield.Server.Assets;
+using Endfield.Server.ConfSv;
+using Endfield.Server.Game;
+using Endfield.Server.Game.Systems;
+using Endfield.Server.Network;
+using Endfield.Server.Options;
+using Endfield.Server.Storage;
+
+namespace Endfield.Server;
+
+public static class ServerHostFactory
+{
+    public static WebApplication CreateApp(ServerOptions options)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddSimpleConsole(c =>
+        {
+            c.SingleLine = true;
+            c.TimestampFormat = "HH:mm:ss ";
+        });
+        builder.Logging.SetMinimumLevel(LogLevel.Information);
+        builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+
+        var (confIp, confPort) = options.ParseConfEndpoint();
+        builder.WebHost.ConfigureKestrel(kestrel =>
+        {
+            kestrel.Listen(confIp, confPort);
+            if (options.EnableAdminConsole && !string.IsNullOrWhiteSpace(options.AdminAddr))
+            {
+                var (adminIp, adminPort) = options.ParseAdminEndpoint();
+                if (!(adminIp.Equals(confIp) && adminPort == confPort))
+                    kestrel.Listen(adminIp, adminPort);
+            }
+        });
+
+        builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton<AssetManager>();
+        builder.Services.AddSingleton<IPlayerStore, JsonPlayerStore>();
+        builder.Services.AddSingleton<SessionRegistry>();
+        builder.Services.AddSingleton<InventoryService>();
+        builder.Services.AddSingleton<SceneService>();
+        builder.Services.AddSingleton<LoginSyncService>();
+        builder.Services.AddSingleton<PlayerHandlers>();
+        builder.Services.AddSingleton<CharBagHandlers>();
+        builder.Services.AddSingleton<GachaHandlers>();
+        builder.Services.AddSingleton<GrowthHandlers>();
+        builder.Services.AddSingleton<ItemBagAndShopHandlers>();
+        builder.Services.AddSingleton<GmCommandService>();
+        builder.Services.AddSingleton<BoxImporterService>();
+        builder.Services.AddSingleton<BattleAndDungeonHandlers>();
+        builder.Services.AddSingleton<MissionAndDialogHandlers>();
+        builder.Services.AddSingleton<FactoryHandlers>();
+        builder.Services.AddSingleton<PacketDispatcher>();
+        builder.Services.AddSingleton<GameTcpServer>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());
+
+        var app = builder.Build();
+        app.MapConfEndpoints(options);
+        app.MapAdminEndpoints(options);
+        return app;
+    }
+}
+
+public static class Program
+{
+    public static async Task Main(string[] args)
+    {
+        var options = ServerOptions.ParseArgs(args);
+
+        Console.WriteLine("""
+            ===================================================
+             ArknightsEndifieldCS - Unified .NET 9 Game Server
+            ===================================================
+            """);
+
+        await using var app = ServerHostFactory.CreateApp(options);
+        Console.WriteLine($"  HTTP ConfSv : http://{options.ConfAddr}");
+        Console.WriteLine($"  TCP  GameSv : tcp://{options.GameAddr}");
+        if (options.EnableAdminConsole && !string.IsNullOrWhiteSpace(options.AdminAddr))
+            Console.WriteLine($"  Web  Admin  : http://{options.AdminAddr}");
+        Console.WriteLine($"  Assets Dir  : {options.ResolveAssetsDir()}");
+        Console.WriteLine($"  Store  Dir  : {options.ResolveStoreDir()}");
+        Console.WriteLine("  Press Ctrl+C to stop all services.");
+        await app.RunAsync();
+    }
+}

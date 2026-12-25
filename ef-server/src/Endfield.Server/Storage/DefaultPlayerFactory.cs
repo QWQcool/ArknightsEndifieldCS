@@ -1,0 +1,905 @@
+using Endfield.Server.Assets;
+
+namespace Endfield.Server.Storage;
+
+public static class DefaultPlayerFactory
+{
+    public const string DefaultLevel = "map01_lv001";
+    public static readonly float[] DefaultPosition = [-384.91837f, 107.49891f, -399.27106f];
+    public static readonly string[] DefaultStarterTeam =
+    [
+        "chr_0026_lastrite",
+        "chr_0040_sweetpie",
+        "chr_0036_jsspsi",
+        "chr_0034_typhoea"
+    ];
+
+    public static readonly (string Id, long Amount)[] DefaultCoreCurrencies =
+    [
+        ("item_diamond", 999_999),
+        ("item_gold", 999_999),
+        ("item_originium_recharge", 99_999),
+        ("item_gachabyproducts_weapongold", 999_999),
+        ("item_gachabyproducts_weaponticket", 99_999),
+        ("item_gachabyproducts_charticket", 99_999),
+        ("item_gachabyproducts_potentialticket", 99_999),
+        ("item_domain_tundra_coupon", 999_999),
+        ("item_domain_jinlong_coupon", 999_999)
+    ];
+
+    public const int BitsetMaxValue = 695;
+    public const int BitsetTypeCount = 134;
+
+    private const int BitsetAreaFirstView = 6;
+    private const int BitsetLevelHaveBeen = 12;
+    private const int BitsetLevelMapFirstView = 13;
+    private const int BitsetEquipTechFormula = 21;
+    private const int BitsetUnlockServerDungeonSeries = 24;
+    private const int BitsetChapterFirstView = 25;
+    private const int BitsetEquipTechTier = 28;
+    private const int BitsetInteractiveActive = 39;
+    private const int BitsetReadLevel = 50;
+    private const int BitsetUnlockSpaceshipRoomType = 54;
+    private const int BitsetMistMapUnlocked = 62;
+    private const int BitsetMistMapMvWatched = 67;
+    private const int BitsetUnlockDomainDepot = 73;
+    private const int BitsetReadMaxWorldLevel = 90;
+    private const int BitsetUnlockInnManagementExpansion = 109;
+
+    private static readonly int[] EndgameClientVarKeys =
+    [
+        43, 78, 82, 125, 126,
+        7, 8, 9, 10, 26, 71, 79, 83, 98, 99
+    ];
+
+    public static readonly int[] DefaultUnlockedSystems =
+    [
+        0, 1, 2, 3, 4, 5,
+        51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 69, 70, 71, 72, 73, 75, 76,
+        101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120,
+        121, 122, 123, 124, 125, 126, 127, 128, 130, 131,
+        201, 202, 203, 204, 205, 206,
+        251, 252, 253, 254, 255,
+        301, 302, 303, 304, 305, 306, 307, 308, 309,
+        401, 402, 403, 404, 405, 406, 407,
+        501, 502, 503, 504, 511, 512, 513,
+        601, 602, 603, 604, 605, 606,
+        651, 652, 661, 670, 680, 701,
+        801, 802, 803, 804,
+        1100, 1113, 1201, 1202, 1301
+    ];
+
+    public static PlayerSaveData CreateDefault(string uid, AssetManager assets)
+    {
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var player = new PlayerSaveData
+        {
+            SchemaVersion = PlayerSaveData.CurrentSchemaVersion,
+            Preset = "endgame",
+            Uid = uid,
+            Base = new PlayerBaseData
+            {
+                CreateTs = nowSec,
+                RoleName = "Endministrator",
+                RoleId = 1,
+                Level = 1,
+                Exp = 0,
+                CreateTsDisplay = nowSec,
+                Gender = 1
+            },
+            Adventure = new PlayerAdventureData
+            {
+                Level = 1,
+                Exp = 0,
+                WorldLevel = 1,
+                UnlockWorldLevel = 1,
+                CurStamina = 200,
+                MaxStamina = 200
+            },
+            GameVars = new PlayerGameVarsData
+            {
+                ServerVars = new Dictionary<int, long>
+                {
+                    [100003] = 1,
+                    [100006] = 240,
+                    [100007] = 1
+                },
+                ClientVars = new Dictionary<int, long>
+                {
+                    [43] = 1,
+                    [78] = 1,
+                    [82] = 1,
+                    [125] = 1,
+                    [126] = 1
+                }
+            },
+            UnlockedSystems = [.. DefaultUnlockedSystems],
+            Bitset = BuildDefaultBitset(assets),
+            ItemBag = new PlayerItemBagData(),
+            CharBag = new PlayerCharBagData(),
+            Scene = BuildDefaultScene(assets),
+            Gacha = new PlayerGachaData(),
+            Shop = new PlayerShopData(),
+            Mission = BuildDefaultMissionData(assets),
+            Dungeon = new PlayerDungeonData(),
+            Factory = BuildDefaultFactoryData(assets)
+        };
+
+        EnsureWalletAndDepotsInitialized(player, assets);
+        PopulateDefaultCharsAndTeams(player, assets);
+        ApplyEndgamePreset(player, assets, preserveCustomData: true);
+        return player;
+    }
+
+    public static QuestRecord? BuildActiveQuestRecord(string missionId, string questId, AssetManager assets)
+    {
+        if (!assets.Extracted.Quests.TryGetValue(questId, out var qCfg))
+            return null;
+
+        var quest = new QuestRecord
+        {
+            QuestId = questId,
+            MissionId = missionId,
+            State = 2,
+            IsPaused = false,
+            Objectives = []
+        };
+
+        if (qCfg.Objectives is not null)
+        {
+            foreach (var obj in qCfg.Objectives)
+            {
+                var condId = !string.IsNullOrWhiteSpace(obj.UniqueId) ? obj.UniqueId : questId;
+                quest.Objectives.Add(new QuestObjectiveRecord
+                {
+                    ConditionId = condId,
+                    IsComplete = false,
+                    TargetValue = Math.Max(1, obj.ProgressToCompare),
+                    Values = new Dictionary<string, int>(StringComparer.Ordinal)
+                    {
+                        [condId] = 0
+                    },
+                    DescriptionIndex = 0
+                });
+            }
+        }
+
+        return quest;
+    }
+
+    public static void EnsureDefaultFactoryHubs(PlayerSaveData player, AssetManager assets, int defaultPanelLevel = 3)
+    {
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.Factory.GetOrAddChapter(domainId);
+        }
+
+        foreach (var (chapterId, chapterPanels) in assets.Extracted.FactoryChapterPanels)
+        {
+            var ch = player.Factory.GetOrAddChapter(chapterId);
+            if (chapterPanels.Levels is null)
+                continue;
+
+            foreach (var lvl in chapterPanels.Levels)
+            {
+                if (lvl.Panels is { Count: > 0 })
+                {
+                    if (!ch.ScenePanelLevels.TryGetValue(lvl.SceneId, out var curLv) || curLv < defaultPanelLevel)
+                        ch.ScenePanelLevels[lvl.SceneId] = defaultPanelLevel;
+                }
+
+                if (lvl.DefaultHub is { } hub && !string.IsNullOrWhiteSpace(hub.TemplateId))
+                {
+                    var existing = ch.Nodes.FirstOrDefault(n =>
+                        (!string.IsNullOrEmpty(hub.InstKey) && string.Equals(n.InstKey, hub.InstKey, StringComparison.Ordinal)) ||
+                        (string.Equals(n.TemplateId, hub.TemplateId, StringComparison.Ordinal) &&
+                         n.PosX == hub.X && n.PosY == hub.Y && n.PosZ == hub.Z));
+
+                    if (existing is not null)
+                    {
+                        if (string.IsNullOrEmpty(existing.InstKey) && !string.IsNullOrEmpty(hub.InstKey))
+                            existing.InstKey = hub.InstKey;
+                        continue;
+                    }
+
+                    if (ch.NextNodeId == 0)
+                        ch.NextNodeId = 1;
+                    while (ch.Nodes.Any(n => n.NodeId == ch.NextNodeId))
+                        ch.NextNodeId++;
+                    var nodeId = ch.NextNodeId++;
+
+                    if (ch.NextComponentId < 100)
+                        ch.NextComponentId = 100;
+                    while (ch.Nodes.Any(n =>
+                        n.PrimaryComponentId == ch.NextComponentId ||
+                        n.PrimaryComponentId + 1 == ch.NextComponentId ||
+                        n.PrimaryComponentId == ch.NextComponentId + 1))
+                    {
+                        ch.NextComponentId += 20;
+                    }
+                    var compId = ch.NextComponentId;
+                    ch.NextComponentId += 20;
+
+                    var nodeType = assets.ResolveFcNodeType(hub.TemplateId);
+                    var powerGen = assets.Extracted.FactoryHubs.TryGetValue(hub.TemplateId, out var hubCfg)
+                        ? hubCfg.PowerGenerate
+                        : (string.Equals(hub.TemplateId, "sp_hub_1", StringComparison.Ordinal) ? 200L : 0L);
+
+                    ch.Nodes.Add(new FactoryNodeRecord
+                    {
+                        NodeId = nodeId,
+                        NodeType = nodeType,
+                        TemplateId = hub.TemplateId,
+                        InstKey = hub.InstKey ?? "",
+                        MapId = lvl.MapId,
+                        PosX = hub.X,
+                        PosY = hub.Y,
+                        PosZ = hub.Z,
+                        PowerGen = powerGen,
+                        PowerCost = 0,
+                        PrimaryComponentId = compId
+                    });
+                }
+            }
+        }
+
+        foreach (var ch in player.Factory.Chapters.Values)
+        {
+            foreach (var node in ch.Nodes)
+            {
+                if (!string.IsNullOrEmpty(node.TemplateId))
+                    node.NodeType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+            }
+        }
+    }
+
+    public static void ApplyEndgamePreset(PlayerSaveData player, AssetManager assets, bool preserveCustomData = true)
+    {
+        if (!preserveCustomData)
+            player.Scene = BuildDefaultScene(assets);
+
+        player.Preset = "endgame";
+
+        var maxAdv = Math.Max(1, assets.GetMaxAdventureLevel());
+        var maxWl = Math.Max(1, assets.GetMaxWorldLevel());
+
+        player.Adventure.Level = maxAdv;
+        player.Base.Level = (uint)maxAdv;
+        player.Adventure.Exp = 0;
+        player.Base.Exp = 0;
+        player.Adventure.WorldLevel = maxWl;
+        player.Adventure.UnlockWorldLevel = maxWl;
+        player.Adventure.MaxStamina = assets.ComputeMaxStaminaForLevel(maxAdv);
+        player.Adventure.CurStamina = Math.Max(player.Adventure.CurStamina, player.Adventure.MaxStamina);
+        player.Adventure.AdventureBookStage = 12;
+
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.DomainDevLevels[domainId] = assets.GetMaxDomainDevLevel(domainId);
+        }
+
+        player.GameVars.ServerVars[100003] = 1;
+        player.GameVars.ServerVars[100006] = 240;
+        player.GameVars.ServerVars[100007] = 1;
+
+        foreach (var key in EndgameClientVarKeys)
+        {
+            player.GameVars.ClientVars[key] = 1;
+        }
+
+        var unlockedSys = new HashSet<int>(player.UnlockedSystems);
+        foreach (var sysId in DefaultUnlockedSystems)
+            unlockedSys.Add(sysId);
+        player.UnlockedSystems = unlockedSys.OrderBy(x => x).ToList();
+
+        // Bitset union-merge (never removes existing client bits, never caps at BitsetMaxValue)
+        var levelIds = assets.LevelsByStrId.Values
+            .Where(l => l.IdNum >= 0)
+            .Select(l => l.IdNum)
+            .ToList();
+        MergeBitset(player.Bitset, BitsetLevelHaveBeen, levelIds);
+        MergeBitset(player.Bitset, BitsetLevelMapFirstView, levelIds);
+        MergeBitset(player.Bitset, BitsetReadLevel, levelIds);
+
+        var interactiveIds = new List<int>();
+        foreach (var shortEntry in assets.ShortEntityIds.Values)
+        {
+            foreach (var id in shortEntry.Ids.Values)
+            {
+                if (id <= int.MaxValue)
+                    interactiveIds.Add((int)id);
+            }
+        }
+        MergeBitset(player.Bitset, BitsetInteractiveActive, interactiveIds);
+
+        var mistIds = new List<int>(assets.Extracted.AllMistRegionIds.Count + assets.AllMapMarks.Count);
+        foreach (var mistId in assets.Extracted.AllMistRegionIds)
+        {
+            if (mistId >= 0)
+                mistIds.Add(mistId);
+        }
+        foreach (var mark in assets.AllMapMarks)
+        {
+            if (mark.BasicData.MistMap <= int.MaxValue)
+                mistIds.Add((int)mark.BasicData.MistMap);
+        }
+        MergeBitset(player.Bitset, BitsetMistMapUnlocked, mistIds);
+        MergeBitset(player.Bitset, BitsetMistMapMvWatched, mistIds);
+
+        MergeBitset(player.Bitset, BitsetAreaFirstView, GetStrIdNumValues(assets, "area_id"));
+        MergeBitset(player.Bitset, BitsetEquipTechFormula, GetStrIdNumValues(assets, "equip_formula_id"));
+        MergeBitset(player.Bitset, BitsetUnlockServerDungeonSeries, GetStrIdNumValues(assets, "dungeon_series_id"));
+        MergeBitset(player.Bitset, BitsetChapterFirstView, [1, 2]);
+        MergeBitset(player.Bitset, BitsetEquipTechTier, [1, 2, 3, 4]);
+        MergeBitset(player.Bitset, BitsetUnlockSpaceshipRoomType, [0, 1, 2, 3, 5]);
+        MergeBitset(player.Bitset, BitsetUnlockDomainDepot, GetStrIdNumValues(assets, "domain_depot_id", 4, 5, 6, 7, 8));
+        MergeBitset(player.Bitset, BitsetReadMaxWorldLevel, Enumerable.Range(1, maxWl));
+        MergeBitset(player.Bitset, BitsetUnlockInnManagementExpansion, GetStrIdNumValues(assets, "inn_management_expansion_id", 3, 4, 5, 6, 7, 8, 9));
+
+        // Mission progression
+        player.Mission.EarlyAcceptMissionChapters = 7;
+
+        (string MissionId, string QuestId)[] endgameActiveMissions =
+        [
+            ("e12m6d7", "e12m6d7_q#3"),
+            ("sm2l2m3", "sm2l2m3_q#1"),
+            ("gm02m11", "gm02m11_q#1")
+        ];
+
+        var alreadyCompletedActives = new HashSet<string>(StringComparer.Ordinal);
+        if (preserveCustomData)
+        {
+            foreach (var (missionId, _) in endgameActiveMissions)
+            {
+                if (player.Mission.Missions.TryGetValue(missionId, out var existingMission) &&
+                    existingMission.State == EndfieldConstants.MissionStateCompleted)
+                {
+                    alreadyCompletedActives.Add(missionId);
+                }
+            }
+        }
+
+        var completedIds = assets.ComputeEndgameCompletedMissionIds();
+        foreach (var mid in completedIds)
+        {
+            player.Mission.Missions[mid] = new MissionRecord
+            {
+                MissionId = mid,
+                State = EndfieldConstants.MissionStateCompleted,
+                SucceedId = 1
+            };
+        }
+
+        if (player.Mission.ActiveQuests.Count > 0)
+        {
+            var staleCompletedQuestKeys = player.Mission.ActiveQuests
+                .Where(kv => completedIds.Contains(kv.Value.MissionId))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var key in staleCompletedQuestKeys)
+                player.Mission.ActiveQuests.Remove(key);
+        }
+
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        foreach (var (missionId, questId) in endgameActiveMissions)
+        {
+            if (alreadyCompletedActives.Contains(missionId))
+                continue;
+
+            var questRec = BuildActiveQuestRecord(missionId, questId, assets);
+            if (questRec is null)
+                continue;
+
+            var staleKeys = player.Mission.ActiveQuests
+                .Where(kv => string.Equals(kv.Value.MissionId, missionId, StringComparison.Ordinal))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var staleKey in staleKeys)
+                player.Mission.ActiveQuests.Remove(staleKey);
+
+            player.Mission.ActiveQuests[questId] = questRec;
+            player.Mission.Missions[missionId] = new MissionRecord
+            {
+                MissionId = missionId,
+                State = 2,
+                AcceptTime = nowSec
+            };
+        }
+
+        if (player.Mission.Missions.TryGetValue("e12m6d7", out var mainMission) && mainMission.State == 2)
+            player.Mission.CurMainMissionId = "e12m6d7";
+        else if (completedIds.Contains(player.Mission.CurMainMissionId))
+            player.Mission.CurMainMissionId = "";
+
+        if (player.Mission.Missions.TryGetValue("sm2l2m3", out var trackMission) && trackMission.State == 2)
+            player.Mission.TrackMissionId = "sm2l2m3";
+        else if (completedIds.Contains(player.Mission.TrackMissionId))
+            player.Mission.TrackMissionId = "";
+
+        // Factory: sync chapter to scene, unlock all tech/layers/formulas, seed default Lv 3 panels & hubs
+        player.Factory.CurrentChapterId = assets.ResolveDomainForLevel(player.Scene.LevelId);
+        UnionStrings(player.Factory.UnlockedTechNodes, assets.Extracted.FacSttNodes.Keys);
+        UnionStrings(player.Factory.UnlockedTechLayers, assets.Extracted.FacSttLayers.Keys);
+
+        var allFormulas = assets.Extracted.FactoryManualCrafts.Keys
+            .Concat(assets.Extracted.FactoryHubCrafts.Keys)
+            .Concat(assets.Extracted.FactoryMachineCrafts.Keys)
+            .ToList();
+        UnionStrings(player.Factory.UnlockedFormulas, allFormulas);
+        UnionStrings(player.Factory.VisibleFormulas, allFormulas);
+
+        EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 3);
+        EnsureWalletAndDepotsInitialized(player, assets);
+    }
+
+    public static void ApplyStoryPreset(PlayerSaveData player, AssetManager assets, bool preserveCustomData = true)
+    {
+        if (!preserveCustomData)
+            player.Scene = BuildDefaultScene(assets);
+
+        player.Preset = "story";
+
+        player.Base.Level = 1;
+        player.Base.Exp = 0;
+        player.Adventure.Level = 1;
+        player.Adventure.Exp = 0;
+        player.Adventure.WorldLevel = 1;
+        player.Adventure.UnlockWorldLevel = 1;
+        player.Adventure.MaxStamina = 200;
+        player.Adventure.CurStamina = 200;
+        player.Adventure.AdventureBookStage = 1;
+
+        player.DomainDevLevels.Clear();
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.DomainDevLevels[domainId] = 1;
+        }
+
+        player.Factory.CurrentChapterId = assets.ResolveDomainForLevel(player.Scene.LevelId);
+        player.Factory.UnlockedTechNodes = assets.Extracted.FacSttNodes
+            .Where(kv => kv.Value.AlreadyUnlock)
+            .Select(kv => kv.Key)
+            .ToList();
+        player.Factory.UnlockedTechLayers.Clear();
+
+        var defaultFormulas = new List<string>();
+        var seenFormulas = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (fid, formula) in assets.Extracted.FactoryManualCrafts)
+        {
+            if (formula.DefaultUnlock && seenFormulas.Add(fid))
+                defaultFormulas.Add(fid);
+        }
+        foreach (var (fid, formula) in assets.Extracted.FactoryHubCrafts)
+        {
+            if (formula.DefaultUnlock && seenFormulas.Add(fid))
+                defaultFormulas.Add(fid);
+        }
+        player.Factory.UnlockedFormulas = [.. defaultFormulas];
+        player.Factory.VisibleFormulas = [.. defaultFormulas];
+
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.Factory.GetOrAddChapter(domainId);
+        }
+
+        if (!preserveCustomData)
+        {
+            foreach (var ch in player.Factory.Chapters.Values)
+            {
+                ch.Nodes.Clear();
+                ch.Wires.Clear();
+                ch.NextNodeId = 1;
+                ch.NextComponentId = 100;
+                ch.NextWireIndex = 1;
+            }
+        }
+
+        foreach (var (chapterId, chapterPanels) in assets.Extracted.FactoryChapterPanels)
+        {
+            var ch = player.Factory.GetOrAddChapter(chapterId);
+            if (chapterPanels.Levels is null)
+                continue;
+
+            foreach (var lvl in chapterPanels.Levels)
+            {
+                if (lvl.Panels is { Count: > 0 })
+                    ch.ScenePanelLevels[lvl.SceneId] = 1;
+            }
+        }
+
+        foreach (var ch in player.Factory.Chapters.Values)
+        {
+            foreach (var node in ch.Nodes)
+            {
+                if (!string.IsNullOrEmpty(node.TemplateId))
+                    node.NodeType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+            }
+        }
+
+        player.Mission.Missions.Clear();
+        player.Mission.ActiveQuests.Clear();
+        player.Mission.EarlyAcceptMissionChapters = 0;
+
+        player.Mission.Missions["e0m0"] = new MissionRecord
+        {
+            MissionId = "e0m0",
+            State = EndfieldConstants.MissionStateCompleted,
+            SucceedId = 1
+        };
+        player.Mission.Missions["e0m2"] = new MissionRecord
+        {
+            MissionId = "e0m2",
+            State = EndfieldConstants.MissionStateCompleted,
+            SucceedId = 1
+        };
+
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        player.Mission.Missions["e1m1"] = new MissionRecord
+        {
+            MissionId = "e1m1",
+            State = 2,
+            AcceptTime = nowSec
+        };
+
+        var e1m1Quest = BuildActiveQuestRecord("e1m1", "e1m1_q#49", assets);
+        if (e1m1Quest is null && assets.Extracted.Missions.TryGetValue("e1m1", out var e1m1Cfg))
+        {
+            var fallbackQuestId = e1m1Cfg.MainPathQuests?.FirstOrDefault(q => assets.Extracted.Quests.ContainsKey(q))
+                ?? e1m1Cfg.QuestIds?.FirstOrDefault(q => assets.Extracted.Quests.ContainsKey(q));
+            if (!string.IsNullOrEmpty(fallbackQuestId))
+                e1m1Quest = BuildActiveQuestRecord("e1m1", fallbackQuestId, assets);
+        }
+        if (e1m1Quest is not null)
+            player.Mission.ActiveQuests[e1m1Quest.QuestId] = e1m1Quest;
+
+        player.Mission.CurMainMissionId = "e1m1";
+        player.Mission.TrackMissionId = "e1m1";
+        player.Mission.DailyMissionId = "";
+
+        EnsureWalletAndDepotsInitialized(player, assets);
+    }
+
+    public static void EnsureSchemaV2Defaults(PlayerSaveData player, AssetManager assets) =>
+        _ = EnsureSchemaDefaults(player, assets);
+
+    public static bool EnsureSchemaDefaults(PlayerSaveData player, AssetManager assets)
+    {
+        var wasOldSchema = player.SchemaVersion < PlayerSaveData.CurrentSchemaVersion;
+        player.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
+        player.CharBag.EnsureSevenTeams();
+
+        if (wasOldSchema)
+        {
+            ApplyEndgamePreset(player, assets, preserveCustomData: true);
+        }
+
+        if (string.IsNullOrWhiteSpace(player.Preset))
+            player.Preset = "endgame";
+
+        if (player.Adventure.Level <= 0)
+            player.Adventure.Level = 1;
+        player.Base.Level = (uint)Math.Max(1, player.Adventure.Level);
+
+        var maxWl = Math.Max(1, assets.GetMaxWorldLevel());
+        player.Adventure.WorldLevel = Math.Clamp(player.Adventure.WorldLevel, 1, maxWl);
+        player.Adventure.UnlockWorldLevel = Math.Clamp(
+            Math.Max(player.Adventure.UnlockWorldLevel, player.Adventure.WorldLevel),
+            1,
+            maxWl);
+
+        if (player.Adventure.MaxStamina == 0)
+        {
+            player.Adventure.MaxStamina = assets.ComputeMaxStaminaForLevel(player.Adventure.Level);
+            if (player.Adventure.CurStamina == 0)
+                player.Adventure.CurStamina = player.Adventure.MaxStamina;
+        }
+
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            if (!player.DomainDevLevels.TryGetValue(domainId, out var devLv) || devLv < 1)
+                player.DomainDevLevels[domainId] = 1;
+        }
+
+        if (string.IsNullOrWhiteSpace(player.Factory.CurrentChapterId) ||
+            !assets.Domains.ContainsKey(player.Factory.CurrentChapterId))
+        {
+            player.Factory.CurrentChapterId = assets.ResolveDomainForLevel(player.Scene.LevelId);
+        }
+
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.Factory.GetOrAddChapter(domainId);
+        }
+
+        EnsureWalletAndDepotsInitialized(player, assets);
+
+        // Backfill per-char SkillLevels if empty from v1 saves
+        foreach (var ch in player.CharBag.Chars)
+        {
+            if (ch.SkillLevels.Count == 0 &&
+                assets.CharNumToStr.TryGetValue(ch.TemplateId, out var tmplId) &&
+                assets.CharSkillMap.TryGetValue(tmplId, out var skills))
+            {
+                var lv = (int)Math.Min(3 + ch.Talents.CharBreak * 3, 12);
+                foreach (var s in skills.AllSkills)
+                    ch.SkillLevels[s] = lv;
+            }
+        }
+
+        return wasOldSchema;
+    }
+
+    public static void EnsureWalletAndDepotsInitialized(PlayerSaveData player, AssetManager assets)
+    {
+        foreach (var (id, amount) in DefaultCoreCurrencies)
+        {
+            player.Wallet.TryAdd(id, amount);
+        }
+
+        foreach (var itemId in assets.WalletTicketItemIds)
+        {
+            player.Wallet.TryAdd(itemId, 9_999);
+        }
+
+        var depot4 = player.ItemBag.GetOrAddDepot(4);
+        var depot10 = player.ItemBag.GetOrAddDepot(10);
+        foreach (var itemId in assets.SpecialTicketItemIds)
+        {
+            depot4.TryAdd(itemId, 9_999);
+            depot10.TryAdd(itemId, 9_999);
+        }
+
+        // Seed starter growth materials for M1 usability
+        foreach (var expId in assets.Extracted.CharExpItems.Keys)
+            depot4.TryAdd(expId, 999);
+        foreach (var wpnExpId in assets.Extracted.WeaponExpItemsById.Keys)
+            depot4.TryAdd(wpnExpId, 999);
+    }
+
+    private static PlayerMissionData BuildDefaultMissionData(AssetManager assets)
+    {
+        var data = new PlayerMissionData();
+        foreach (var (missionId, mission) in assets.SyncAllMissionMessage.Missions)
+        {
+            data.Missions[missionId] = new MissionRecord
+            {
+                MissionId = missionId,
+                State = mission.MissionState,
+                SucceedId = mission.SucceedId
+            };
+        }
+        return data;
+    }
+
+    private static PlayerFactoryData BuildDefaultFactoryData(AssetManager assets)
+    {
+        var fac = new PlayerFactoryData { CurrentChapterId = assets.ResolveDomainForLevel(DefaultLevel) };
+        foreach (var chapterId in assets.Domains.Keys)
+        {
+            fac.GetOrAddChapter(chapterId);
+        }
+
+        foreach (var (techId, node) in assets.Extracted.FacSttNodes)
+        {
+            if (node.AlreadyUnlock)
+                fac.UnlockedTechNodes.Add(techId);
+        }
+
+        foreach (var (fid, formula) in assets.Extracted.FactoryManualCrafts)
+        {
+            if (formula.DefaultUnlock)
+            {
+                fac.UnlockedFormulas.Add(fid);
+                fac.VisibleFormulas.Add(fid);
+            }
+        }
+
+        foreach (var (fid, formula) in assets.Extracted.FactoryHubCrafts)
+        {
+            if (formula.DefaultUnlock && !fac.UnlockedFormulas.Contains(fid))
+            {
+                fac.UnlockedFormulas.Add(fid);
+                fac.VisibleFormulas.Add(fid);
+            }
+        }
+
+        return fac;
+    }
+
+    private static Dictionary<int, List<int>> BuildDefaultBitset(AssetManager assets)
+    {
+        var bitset = new Dictionary<int, List<int>>();
+
+        var levelIds = assets.LevelsByStrId.Values
+            .Where(l => l.IdNum >= 0)
+            .Select(l => l.IdNum)
+            .ToList();
+        MergeBitset(bitset, BitsetLevelHaveBeen, levelIds);
+        MergeBitset(bitset, BitsetLevelMapFirstView, levelIds);
+        MergeBitset(bitset, BitsetReadLevel, levelIds);
+
+        var interactiveIds = new List<int>();
+        foreach (var shortEntry in assets.ShortEntityIds.Values)
+        {
+            foreach (var id in shortEntry.Ids.Values)
+            {
+                if (id <= int.MaxValue)
+                    interactiveIds.Add((int)id);
+            }
+        }
+        MergeBitset(bitset, BitsetInteractiveActive, interactiveIds);
+
+        var mistIds = new List<int>(assets.Extracted.AllMistRegionIds.Count + assets.AllMapMarks.Count);
+        foreach (var mistId in assets.Extracted.AllMistRegionIds)
+        {
+            if (mistId >= 0)
+                mistIds.Add(mistId);
+        }
+        foreach (var mark in assets.AllMapMarks)
+        {
+            if (mark.BasicData.MistMap <= int.MaxValue)
+                mistIds.Add((int)mark.BasicData.MistMap);
+        }
+        MergeBitset(bitset, BitsetMistMapUnlocked, mistIds);
+        MergeBitset(bitset, BitsetMistMapMvWatched, mistIds);
+
+        return bitset;
+    }
+
+    private static IEnumerable<int> GetStrIdNumValues(
+        AssetManager assets,
+        string category,
+        params int[] fallback)
+    {
+        if (assets.StrIdNumCategories.TryGetValue(category, out var dict) && dict.Count > 0)
+            return dict.Values;
+        return fallback;
+    }
+
+    private static void MergeBitset(Dictionary<int, List<int>> bitset, int bitsetType, IEnumerable<int> bits)
+    {
+        HashSet<int> set = bitset.TryGetValue(bitsetType, out var existing)
+            ? new HashSet<int>(existing.Where(b => b >= 0))
+            : [];
+
+        foreach (var bit in bits)
+        {
+            if (bit >= 0)
+                set.Add(bit);
+        }
+
+        if (set.Count > 0)
+            bitset[bitsetType] = set.OrderBy(x => x).ToList();
+    }
+
+    private static void UnionStrings(List<string> target, IEnumerable<string> additions)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var merged = new List<string>(target.Count);
+        foreach (var item in target)
+        {
+            if (!string.IsNullOrEmpty(item) && seen.Add(item))
+                merged.Add(item);
+        }
+        foreach (var item in additions)
+        {
+            if (!string.IsNullOrEmpty(item) && seen.Add(item))
+                merged.Add(item);
+        }
+        target.Clear();
+        target.AddRange(merged);
+    }
+
+    private static PlayerSceneData BuildDefaultScene(AssetManager assets)
+    {
+        var levelId = assets.LevelsByStrId.TryGetValue(DefaultLevel, out var cfg)
+            ? cfg.IdNum
+            : assets.LevelsByNumId.Keys.FirstOrDefault();
+
+        return new PlayerSceneData
+        {
+            LevelId = levelId,
+            Position = [.. DefaultPosition],
+            Rotation = [0f, 0f, 0f]
+        };
+    }
+
+    private static void PopulateDefaultCharsAndTeams(PlayerSaveData player, AssetManager assets)
+    {
+        var gachaCfg = assets.GachaConfig;
+        var starterList = gachaCfg.StarterCharIds.Count > 0
+            ? (IReadOnlyList<string>)gachaCfg.StarterCharIds
+            : DefaultStarterTeam;
+        var starterSet = new HashSet<string>(starterList, StringComparer.Ordinal);
+
+        const uint defaultLevel = 90;
+        var breakStage = assets.BreakStageForLevel(defaultLevel);
+
+        foreach (var (charIdStr, charData) in assets.Characters)
+        {
+            if (!assets.CharStrToNum.TryGetValue(charIdStr, out var charIdNum))
+                continue;
+            if (!assets.CharSkillMap.TryGetValue(charIdStr, out var skills))
+                continue;
+            if (!gachaCfg.UnlockAllChars && !starterSet.Contains(charIdStr))
+                continue;
+
+            var weaponTemplateId = assets.ResolveDefaultWeaponTemplateId(charIdStr);
+            if (weaponTemplateId == 0)
+                continue;
+
+            var weapon = player.ItemBag.AddWeapon(weaponTemplateId, defaultLevel, breakStage);
+
+            double hp = 100.0;
+            float sp = 100.0f;
+            if (defaultLevel - 1 < charData.Attributes.Count)
+            {
+                foreach (var attr in charData.Attributes[(int)defaultLevel - 1].Attribute.Attrs)
+                {
+                    if (attr.AttrType == EndfieldConstants.AttrMaxHp) hp = attr.AttrValue;
+                    else if (attr.AttrType == EndfieldConstants.AttrMaxUltimateSp) sp = (float)attr.AttrValue;
+                }
+            }
+
+            var skillLevels = new Dictionary<string, int>(StringComparer.Ordinal);
+            var defaultSkillLv = (int)Math.Min(3 + breakStage * 3, 12);
+            foreach (var s in skills.AllSkills)
+                skillLevels[s] = defaultSkillLv;
+
+            player.CharBag.AddChar(new CharRecord
+            {
+                TemplateId = charIdNum,
+                Level = (int)defaultLevel,
+                Exp = 0,
+                IsDead = false,
+                Hp = hp,
+                UltimateSp = sp,
+                WeaponInstId = weapon.InstId,
+                OwnTime = 0,
+                EquipMedicineId = 0,
+                PotentialLevel = 5,
+                Talents = new CharTalentsRecord
+                {
+                    CharBreak = breakStage,
+                    Attr = breakStage,
+                    PassiveSkill = breakStage,
+                    FactorySkill = breakStage
+                },
+                SkillLevels = skillLevels
+            });
+        }
+
+        var team1Chars = new List<ulong>();
+        foreach (var starterIdStr in starterList)
+        {
+            if (team1Chars.Count >= TeamRecord.MaxSlots) break;
+            if (!assets.CharStrToNum.TryGetValue(starterIdStr, out var idNum)) continue;
+            var ch = player.CharBag.FindByTemplateId(idNum);
+            if (ch is null) continue;
+            team1Chars.Add(ch.ObjId);
+        }
+
+        if (team1Chars.Count == 0 && player.CharBag.Chars.Count > 0)
+            team1Chars.Add(player.CharBag.Chars[0].ObjId);
+
+        var defaultLeader = team1Chars.FirstOrDefault();
+        player.CharBag.Teams.Add(new TeamRecord
+        {
+            Name = "Team 1",
+            CharObjIds = team1Chars,
+            LeaderObjId = defaultLeader
+        });
+
+        for (var n = 2; n <= PlayerCharBagData.DefaultTeamCount; n++)
+        {
+            player.CharBag.Teams.Add(new TeamRecord
+            {
+                Name = $"Team {n}",
+                CharObjIds = [],
+                LeaderObjId = defaultLeader
+            });
+        }
+
+        player.CharBag.CurrTeamIndex = 0;
+    }
+}

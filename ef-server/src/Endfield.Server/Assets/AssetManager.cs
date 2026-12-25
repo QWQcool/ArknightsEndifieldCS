@@ -1,0 +1,873 @@
+using System.Collections.Frozen;
+using System.Text.Json;
+using Endfield.Proto;
+using Endfield.Server.Options;
+
+namespace Endfield.Server.Assets;
+
+public sealed class AssetManager : IDisposable
+{
+    private static readonly JsonSerializerOptions JsonOpts = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    private readonly ILogger<AssetManager> _logger;
+    private readonly ServerOptions _options;
+    private readonly string _assetsDir;
+    private FileSystemWatcher? _configWatcher;
+    private CancellationTokenSource? _reloadDebounceCts;
+    private volatile GachaConfigData _gachaConfig = new();
+    private readonly object _reloadLock = new();
+
+    public IReadOnlyDictionary<string, CharacterData> Characters { get; private set; } = FrozenDictionary<string, CharacterData>.Empty;
+    public IReadOnlyDictionary<string, WeaponBasicData> Weapons { get; private set; } = FrozenDictionary<string, WeaponBasicData>.Empty;
+    public IReadOnlyDictionary<string, CharWpnRecommendData> CharWpnRecommends { get; private set; } = FrozenDictionary<string, CharWpnRecommendData>.Empty;
+    public IReadOnlyDictionary<string, DomainData> Domains { get; private set; } = FrozenDictionary<string, DomainData>.Empty;
+    public IReadOnlyDictionary<string, EnemyAttributeTemplateData> EnemyAttributeTemplates { get; private set; } = FrozenDictionary<string, EnemyAttributeTemplateData>.Empty;
+    public IReadOnlyDictionary<string, CharGrowthData> CharGrowths { get; private set; } = FrozenDictionary<string, CharGrowthData>.Empty;
+    public IReadOnlyDictionary<uint, CharBreakStageData> CharBreakStages { get; private set; } = FrozenDictionary<uint, CharBreakStageData>.Empty;
+    public IReadOnlyDictionary<string, GachaCharPoolData> GachaCharPools { get; private set; } = FrozenDictionary<string, GachaCharPoolData>.Empty;
+    public IReadOnlyDictionary<string, GachaCharPoolContentData> GachaCharPoolContents { get; private set; } = FrozenDictionary<string, GachaCharPoolContentData>.Empty;
+    public IReadOnlyDictionary<string, GachaWeaponPoolData> GachaWeaponPools { get; private set; } = FrozenDictionary<string, GachaWeaponPoolData>.Empty;
+    public IReadOnlyDictionary<string, GachaWeaponPoolContentData> GachaWeaponPoolContents { get; private set; } = FrozenDictionary<string, GachaWeaponPoolContentData>.Empty;
+
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> StrIdNumCategories { get; private set; } =
+        FrozenDictionary<string, IReadOnlyDictionary<string, int>>.Empty;
+    public IReadOnlyDictionary<string, int> CharStrToNum { get; private set; } = FrozenDictionary<string, int>.Empty;
+    public IReadOnlyDictionary<int, string> CharNumToStr { get; private set; } = FrozenDictionary<int, string>.Empty;
+    public IReadOnlyDictionary<string, int> ItemStrToNum { get; private set; } = FrozenDictionary<string, int>.Empty;
+    public IReadOnlyDictionary<int, string> ItemNumToStr { get; private set; } = FrozenDictionary<int, string>.Empty;
+
+    public IReadOnlyDictionary<string, CharacterSkills> CharSkillMap { get; private set; } = FrozenDictionary<string, CharacterSkills>.Empty;
+    public IReadOnlyList<CommonSkillEntry> CommonCharacterSkills { get; private set; } = [];
+    public IReadOnlyDictionary<string, LevelConfigData> LevelsByStrId { get; private set; } = FrozenDictionary<string, LevelConfigData>.Empty;
+    public IReadOnlyDictionary<int, LevelConfigData> LevelsByNumId { get; private set; } = FrozenDictionary<int, LevelConfigData>.Empty;
+    public IReadOnlyList<ClientSingleMapMarkData> AllMapMarks { get; private set; } = [];
+    public IReadOnlyDictionary<string, TeleportValidationEntry> TeleportValidations { get; private set; } = FrozenDictionary<string, TeleportValidationEntry>.Empty;
+    public IReadOnlyDictionary<ulong, WorldEntityBriefInfo> WorldEntities { get; private set; } = FrozenDictionary<ulong, WorldEntityBriefInfo>.Empty;
+    public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> EnemiesByLevelId { get; private set; } =
+        FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
+    public IReadOnlyDictionary<string, ShortEntityIdEntry> ShortEntityIds { get; private set; } = FrozenDictionary<string, ShortEntityIdEntry>.Empty;
+    public SC_SYNC_ALL_MISSION SyncAllMissionMessage { get; private set; } = new();
+
+    public GachaConfigData GachaConfig => _gachaConfig;
+    public ClientVersionConfig ClientVersion { get; private set; } = new();
+    public ExtractedAssets Extracted { get; } = new();
+    public string AssetsDir => _assetsDir;
+    public IReadOnlyList<string> SpecialTicketItemIds { get; private set; } = [];
+    public IReadOnlyList<string> WalletTicketItemIds { get; private set; } = [];
+
+    public AssetManager(ServerOptions options, ILogger<AssetManager> logger)
+    {
+        _options = options;
+        _logger = logger;
+        _assetsDir = options.ResolveAssetsDir();
+    }
+
+    public async Task LoadAllAsync(bool enableHotReload = true, CancellationToken ct = default)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var tablesDir = Path.Combine(_assetsDir, "tables");
+        var configsDir = Path.Combine(_assetsDir, "configs");
+
+        if (!Directory.Exists(tablesDir) || !Directory.Exists(configsDir))
+        {
+            throw new DirectoryNotFoundException(
+                $"Assets directory not found at '{_assetsDir}'. Run 'python ef-server/scripts/sync-assets.py' first.");
+        }
+
+        // Load all tables & configs concurrently
+        var tChar = LoadKeyValueTableAsync<string, CharacterData>(Path.Combine(tablesDir, "CharacterTable.json"), ct);
+        var tWpn = LoadKeyValueTableAsync<string, WeaponBasicData>(Path.Combine(tablesDir, "WeaponBasicTable.json"), ct);
+        var tRec = LoadKeyValueTableAsync<string, CharWpnRecommendData>(Path.Combine(tablesDir, "CharWpnRecommendTable.json"), ct);
+        var tDom = LoadKeyValueTableAsync<string, DomainData>(Path.Combine(tablesDir, "DomainDataTable.json"), ct);
+        var tEnemy = LoadKeyValueTableAsync<string, EnemyAttributeTemplateData>(Path.Combine(tablesDir, "EnemyAttributeTemplateTable.json"), ct);
+        var tGrowth = LoadKeyValueTableAsync<string, CharGrowthData>(Path.Combine(tablesDir, "CharGrowthTable.json"), ct);
+        var tBreak = LoadKeyValueTableAsync<uint, CharBreakStageData>(Path.Combine(tablesDir, "CharBreakStageTable.json"), ct);
+        var tStrToNum = LoadKeyValueTableAsync<string, StrToNumContainer>(Path.Combine(tablesDir, "StrIdNumTable.json"), ct);
+        var tNumToStr = LoadKeyValueTableAsync<string, NumToStrContainer>(Path.Combine(tablesDir, "NumIdStrTable.json"), ct);
+        var tGachaChar = LoadKeyValueTableAsync<string, GachaCharPoolData>(Path.Combine(tablesDir, "GachaCharPoolTable.json"), ct);
+        var tGachaCharContent = LoadKeyValueTableAsync<string, GachaCharPoolContentData>(Path.Combine(tablesDir, "GachaCharPoolContentTable.json"), ct);
+        var tGachaWpn = LoadKeyValueTableAsync<string, GachaWeaponPoolData>(Path.Combine(tablesDir, "GachaWeaponPoolTable.json"), ct);
+        var tGachaWpnContent = LoadKeyValueTableAsync<string, GachaWeaponPoolContentData>(Path.Combine(tablesDir, "GachaWeaponPoolContentTable.json"), ct);
+
+        var tCommonSkill = LoadJsonAsync<CommonSkillConfigRoot>(Path.Combine(configsDir, "CommonSkillConfig.json"), ct);
+        var tLevels = LoadJsonAsync<Dictionary<string, LevelConfigData>>(Path.Combine(configsDir, "LevelConfigTable.json"), ct);
+        var tMapMarks = LoadJsonAsync<Dictionary<string, List<ClientSingleMapMarkData>>>(Path.Combine(configsDir, "MapMarkDataTable.json"), ct);
+        var tTeleport = LoadJsonAsync<TeleportValidationRoot>(Path.Combine(configsDir, "TeleportValidationDataTable.json"), ct);
+        var tWorldEntities = LoadJsonAsync<WorldEntityRegistryRoot>(Path.Combine(configsDir, "WorldEntityRegistry.json"), ct);
+        var tActivity = LoadJsonAsync<ActivityConstRoot>(Path.Combine(configsDir, "ActivityConst.json"), ct);
+        var tShortIds = LoadJsonAsync<Dictionary<string, ShortEntityIdEntry>>(Path.Combine(configsDir, "ShortEntityIdTable.json"), ct);
+
+        await Task.WhenAll(
+            tChar, tWpn, tRec, tDom, tEnemy, tGrowth, tBreak, tStrToNum, tNumToStr,
+            tGachaChar, tGachaCharContent, tGachaWpn, tGachaWpnContent,
+            tCommonSkill, tLevels, tMapMarks, tTeleport, tWorldEntities, tActivity, tShortIds);
+
+        Characters = tChar.Result;
+        Weapons = tWpn.Result;
+        CharWpnRecommends = tRec.Result;
+        Domains = tDom.Result;
+        EnemyAttributeTemplates = tEnemy.Result;
+        CharGrowths = tGrowth.Result;
+        CharBreakStages = tBreak.Result;
+        GachaCharPools = tGachaChar.Result;
+        GachaCharPoolContents = tGachaCharContent.Result;
+        GachaWeaponPools = tGachaWpn.Result;
+        GachaWeaponPoolContents = tGachaWpnContent.Result;
+
+        StrIdNumCategories = tStrToNum.Result.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyDictionary<string, int>)ToFrozenDict(kv.Value.Dic),
+            StringComparer.Ordinal);
+        CharStrToNum = StrIdNumCategories.TryGetValue("char_id", out var charStrToNum)
+            ? charStrToNum
+            : FrozenDictionary<string, int>.Empty;
+        CharNumToStr = ToFrozenDict(tNumToStr.Result["char_id"].Dic);
+        ItemStrToNum = StrIdNumCategories.TryGetValue("item_id", out var itemStrToNum)
+            ? itemStrToNum
+            : FrozenDictionary<string, int>.Empty;
+        ItemNumToStr = ToFrozenDict(tNumToStr.Result["item_id"].Dic);
+
+        CharSkillMap = BuildCharSkillMap(Characters, CharGrowths);
+        CommonCharacterSkills = tCommonSkill.Result.Config.Character.SkillConfigs;
+        LevelsByStrId = tLevels.Result.ToFrozenDictionary();
+        LevelsByNumId = tLevels.Result.Values.ToFrozenDictionary(v => v.IdNum);
+        AllMapMarks = tMapMarks.Result.Values.SelectMany(v => v).ToList();
+        TeleportValidations = tTeleport.Result.TeleportValidationDatas.ToFrozenDictionary();
+        WorldEntities = tWorldEntities.Result.WorldEntityBriefInfos;
+        EnemiesByLevelId = BuildEnemiesByLevelIndex(WorldEntities);
+        ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
+        SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
+
+        SpecialTicketItemIds = ItemStrToNum.Keys
+            .Where(id => id.Contains("ticketgacha", StringComparison.Ordinal) ||
+                         id.Contains("ticketweaponbox", StringComparison.Ordinal) ||
+                         id.Contains("gachabyproducts", StringComparison.Ordinal))
+            .ToList();
+
+        WalletTicketItemIds = ItemStrToNum.Keys
+            .Where(id => id.Contains("ticketgacha", StringComparison.Ordinal) ||
+                         id.Contains("ticketweaponbox", StringComparison.Ordinal))
+            .ToList();
+
+        ReloadGachaConfig();
+
+        var clientVersionPath = Path.Combine(configsDir, "ClientVersion.json");
+        if (File.Exists(clientVersionPath))
+        {
+            try
+            {
+                ClientVersion = await LoadJsonAsync<ClientVersionConfig>(clientVersionPath, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(ex, "Failed to load ClientVersion.json from '{Path}'; using built-in defaults.", clientVersionPath);
+                ClientVersion = new ClientVersionConfig();
+            }
+        }
+        else
+        {
+            ClientVersion = new ClientVersionConfig();
+        }
+
+        await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
+
+        if (enableHotReload)
+            StartGachaConfigWatcher(configsDir);
+
+        sw.Stop();
+        var effectiveClientVersion = _options.ResolveClientVersion(ClientVersion);
+        _logger.LogInformation(
+            "Loaded assets from {AssetsDir} in {ElapsedMs}ms (clientVersion={ClientVersion}, resVersion={ResVersion}, region={Region}): {Chars} playable chars, {Weapons} weapons, {Levels} levels, {Pools} gacha pools (char={CharPools}, weapon={WpnPools}).",
+            _assetsDir,
+            sw.ElapsedMilliseconds,
+            effectiveClientVersion,
+            ClientVersion.EffectiveResVersion,
+            ClientVersion.Region,
+            CharSkillMap.Count,
+            Weapons.Count,
+            LevelsByNumId.Count,
+            _gachaConfig.Pools.Count,
+            _gachaConfig.Pools.Count(p => p.GachaType == 0),
+            _gachaConfig.Pools.Count(p => p.GachaType == 1));
+    }
+
+    public bool ReloadGachaConfig()
+    {
+        lock (_reloadLock)
+        {
+            var gachaPath = Path.Combine(_assetsDir, "configs", "GachaConfig.json");
+            var rawJson = File.ReadAllText(gachaPath);
+            var cfg = JsonSerializer.Deserialize<GachaConfigData>(rawJson, JsonOpts) ?? new GachaConfigData();
+            PopulateGachaPools(cfg);
+            _gachaConfig = cfg;
+            return true;
+        }
+    }
+
+    public uint BreakStageForLevel(uint level)
+    {
+        uint? best = null;
+        uint highest = 0;
+        foreach (var stage in CharBreakStages.Values)
+        {
+            if (stage.BreakStage > highest)
+                highest = stage.BreakStage;
+            if (stage.MaxCharLevel >= level && (best is null || stage.BreakStage < best.Value))
+                best = stage.BreakStage;
+        }
+        return Math.Min(best ?? highest, 15u);
+    }
+
+    public int ResolveDefaultWeaponTemplateId(string charTemplateId)
+    {
+        if (CharWpnRecommends.TryGetValue(charTemplateId, out var rec) &&
+            rec.WeaponIds1.Count > 0 &&
+            ItemStrToNum.TryGetValue(rec.WeaponIds1[0], out var recNum))
+        {
+            return recNum;
+        }
+
+        if (Characters.TryGetValue(charTemplateId, out var charData))
+        {
+            foreach (var weapon in Weapons.Values)
+            {
+                if (weapon.WeaponType == charData.WeaponType &&
+                    ItemStrToNum.TryGetValue(weapon.WeaponId, out var num))
+                {
+                    return num;
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    public string ResolveDomainForLevel(int sceneNumId)
+    {
+        if (LevelsByNumId.TryGetValue(sceneNumId, out var level))
+            return ResolveDomainForLevel(level.Id);
+
+        foreach (var info in Extracted.LevelBasicInfos.Values)
+        {
+            if (info.IdNum == sceneNumId)
+                return ResolveDomainForLevel(info.Id);
+        }
+
+        return "domain_1";
+    }
+
+    public string ResolveDomainForLevel(string levelId)
+    {
+        if (string.IsNullOrEmpty(levelId))
+            return "domain_1";
+
+        foreach (var (domainId, domain) in Domains)
+        {
+            if (domain.LevelGroup.Contains(levelId))
+                return string.IsNullOrEmpty(domain.DomainId) ? domainId : domain.DomainId;
+        }
+
+        if (Extracted.LevelBasicInfos.TryGetValue(levelId, out var info) &&
+            !string.IsNullOrEmpty(info.DomainName))
+        {
+            return info.DomainName;
+        }
+
+        if (levelId.StartsWith("map02_", StringComparison.OrdinalIgnoreCase))
+            return "domain_2";
+
+        return "domain_1";
+    }
+
+    public int ResolveMapIdForChapter(string chapterId)
+    {
+        if (!string.IsNullOrEmpty(chapterId) &&
+            Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var cp) &&
+            cp.MapId > 0)
+        {
+            return cp.MapId;
+        }
+
+        return string.Equals(chapterId, "domain_2", StringComparison.Ordinal) ? 85 : 2;
+    }
+
+    public int ResolveMapIdForLevel(int sceneNumId)
+    {
+        if (LevelsByNumId.TryGetValue(sceneNumId, out var level) &&
+            !string.IsNullOrEmpty(level.MapIdStr) &&
+            Extracted.MapIds.MapIdStrToNum.TryGetValue(level.MapIdStr, out var mapId) &&
+            mapId > 0)
+        {
+            return mapId;
+        }
+
+        return ResolveMapIdForChapter(ResolveDomainForLevel(sceneNumId));
+    }
+
+    public int ResolveFcNodeType(string templateId, int fallbackBuildingType = 0)
+    {
+        var bldType = !string.IsNullOrEmpty(templateId) &&
+                      Extracted.FactoryBuildings.TryGetValue(templateId, out var bld)
+            ? bld.Type
+            : fallbackBuildingType;
+
+        if (Extracted.FactoryBuildingTypeToNodeType.TryGetValue(bldType, out var fcType))
+            return fcType;
+
+        return templateId switch
+        {
+            "sp_hub_1" => 3,
+            "sp_sub_hub_1" => 22,
+            "sp_hub_2" => 55,
+            _ => bldType
+        };
+    }
+
+    public (int Bandwidth, int TravelPoleLimit, int BattleLimit) ResolveLevelBandwidth(
+        string domainId, string levelId, uint domainDevLevel)
+    {
+        if (!string.IsNullOrEmpty(domainId) &&
+            !string.IsNullOrEmpty(levelId) &&
+            Domains.TryGetValue(domainId, out var domain) &&
+            domain.DomainDevelopmentLevel is { Count: > 0 } devLevels)
+        {
+            var targetLevel = Math.Max(1u, domainDevLevel);
+            DomainDevelopmentLevelEntry? best = null;
+            foreach (var entry in devLevels)
+            {
+                if (entry.DomainDevelopmentLevel <= targetLevel &&
+                    (best is null || entry.DomainDevelopmentLevel > best.DomainDevelopmentLevel))
+                {
+                    best = entry;
+                }
+            }
+
+            best ??= devLevels[0];
+
+            if (best.DomainDevelopmentLevelEffect is not null)
+            {
+                foreach (var effectKv in best.DomainDevelopmentLevelEffect)
+                {
+                    if (string.Equals(effectKv.Key, levelId, StringComparison.Ordinal) ||
+                        string.Equals(effectKv.Value.LevelId, levelId, StringComparison.Ordinal))
+                    {
+                        return (effectKv.Value.Bandwidth, effectKv.Value.TravelPoleLimit, effectKv.Value.BattleBuildingLimit);
+                    }
+                }
+            }
+        }
+
+        return (100, 10, 5);
+    }
+
+    public uint GetMaxDomainDevLevel(string domainId)
+    {
+        if (!string.IsNullOrEmpty(domainId) &&
+            Domains.TryGetValue(domainId, out var domain) &&
+            domain.DomainDevelopmentLevel is { Count: > 0 } devLevels)
+        {
+            uint max = 0;
+            foreach (var entry in devLevels)
+            {
+                if (entry.DomainDevelopmentLevel > max)
+                    max = entry.DomainDevelopmentLevel;
+            }
+            if (max > 0)
+                return max;
+        }
+
+        return string.Equals(domainId, "domain_2", StringComparison.Ordinal) ? 33u : 12u;
+    }
+
+    public int GetMaxAdventureLevel() =>
+        Extracted.AdventureLevels.Count > 0 ? Extracted.AdventureLevels.Keys.Max() : 60;
+
+    public int GetMaxWorldLevel() =>
+        Extracted.AdventureWorldLevels.Count > 0 ? Extracted.AdventureWorldLevels.Keys.Max() : 7;
+
+    public uint ComputeMaxStaminaForLevel(int adventureLevel)
+    {
+        uint sum = 0;
+        foreach (var (lv, entry) in Extracted.AdventureLevels)
+        {
+            if (lv <= adventureLevel)
+                sum += entry.RaiseMaxStamina;
+        }
+
+        return Math.Max(200u, 125u + sum);
+    }
+
+    public IReadOnlyList<string> GetUnlockAreasForLevel(string levelId)
+    {
+        if (string.IsNullOrEmpty(levelId))
+            return [];
+
+        return Extracted.SceneAreas.Values
+            .Where(a => string.Equals(a.SceneId, levelId, StringComparison.Ordinal) &&
+                        !string.IsNullOrEmpty(a.AreaId))
+            .OrderBy(a => a.AreaIndex)
+            .ThenBy(a => a.AreaId, StringComparer.Ordinal)
+            .Select(a => a.AreaId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetAllMainWorldSceneAreas()
+    {
+        return Extracted.SceneAreas.Values
+            .Where(a => !string.IsNullOrEmpty(a.SceneId) &&
+                        !string.IsNullOrEmpty(a.AreaId) &&
+                        !a.SceneId.Contains("blackbox", StringComparison.OrdinalIgnoreCase) &&
+                        !a.AreaId.Contains("blackbox", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(a => a.SceneId!, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<string>)g
+                    .OrderBy(a => a.AreaIndex)
+                    .ThenBy(a => a.AreaId, StringComparer.Ordinal)
+                    .Select(a => a.AreaId)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList(),
+                StringComparer.Ordinal);
+    }
+
+    public IReadOnlySet<string> ComputeEndgameCompletedMissionIds()
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var id in SyncAllMissionMessage.Missions.Keys)
+        {
+            if (!string.IsNullOrEmpty(id))
+                result.Add(id);
+        }
+
+        foreach (var mission in Extracted.Missions.Values)
+        {
+            if (mission.MissionType is 0 or 9 or 2 or 12 && !string.IsNullOrEmpty(mission.MissionId))
+                result.Add(mission.MissionId);
+        }
+
+        foreach (var id in Extracted.MissionExtraInfos.Keys)
+        {
+            if (!string.IsNullOrEmpty(id))
+                result.Add(id);
+        }
+
+        foreach (var group in Extracted.AdventureWorldLevelUnlockTaskGroups.Values)
+        {
+            if (group.UnlockTaskInfos is null)
+                continue;
+            foreach (var task in group.UnlockTaskInfos)
+            {
+                if (!string.IsNullOrEmpty(task.MissionId))
+                    result.Add(task.MissionId);
+            }
+        }
+
+        foreach (var cond in Extracted.GameMechanicConditions.Values)
+        {
+            if (cond.Parameter is null)
+                continue;
+            foreach (var param in cond.Parameter)
+            {
+                if (param.ValueStringList is null)
+                    continue;
+                foreach (var val in param.ValueStringList)
+                {
+                    if (!string.IsNullOrEmpty(val) && Extracted.Missions.ContainsKey(val))
+                        result.Add(val);
+                }
+            }
+        }
+
+        foreach (var wlv in Extracted.AdventureWorldLevels.Values)
+        {
+            if (!string.IsNullOrEmpty(wlv.UnlockMissionId) && Extracted.Missions.ContainsKey(wlv.UnlockMissionId))
+                result.Add(wlv.UnlockMissionId);
+        }
+
+        ReadOnlySpan<string> worldLevelMissions = ["m0m2", "m0m3", "m0m4", "m0m5"];
+        foreach (var mid in worldLevelMissions)
+        {
+            if (Extracted.Missions.ContainsKey(mid))
+                result.Add(mid);
+        }
+
+        result.Remove("e12m6d7");
+        result.Remove("sm2l2m3");
+        result.Remove("gm02m11");
+
+        return result;
+    }
+
+    private void PopulateGachaPools(GachaConfigData cfg)
+    {
+        var charStar6 = new List<string>();
+        var charStar5 = new List<string>();
+        var charStar4 = new List<string>();
+
+        foreach (var (id, charData) in Characters)
+        {
+            if (!CharStrToNum.ContainsKey(id) || !CharSkillMap.ContainsKey(id))
+                continue;
+            switch (charData.Rarity)
+            {
+                case 6: charStar6.Add(id); break;
+                case 5: charStar5.Add(id); break;
+                default: charStar4.Add(id); break;
+            }
+        }
+
+        var wpnStar6 = new List<string>();
+        var wpnStar5 = new List<string>();
+        var wpnStar4 = new List<string>();
+        var wpnStar3 = new List<string>();
+
+        foreach (var (id, wpnData) in Weapons)
+        {
+            if (!ItemStrToNum.ContainsKey(id))
+                continue;
+            switch (wpnData.Rarity)
+            {
+                case 6: wpnStar6.Add(id); break;
+                case 5: wpnStar5.Add(id); break;
+                case 4: wpnStar4.Add(id); break;
+                default: wpnStar3.Add(id); break;
+            }
+        }
+
+        if (cfg.Pools.Count == 0)
+        {
+            var allPools = new List<GachaPoolConfig>();
+
+            foreach (var pool in GachaCharPools.Values)
+            {
+                var featured = new List<string>();
+                var s6 = new List<string>();
+                var s5 = new List<string>();
+                var s4 = new List<string>();
+
+                if (pool.UpCharIds is not null)
+                {
+                    foreach (var cid in pool.UpCharIds)
+                    {
+                        if (!featured.Contains(cid, StringComparer.Ordinal))
+                            featured.Add(cid);
+                    }
+                }
+
+                if (GachaCharPoolContents.TryGetValue(pool.Id, out var content) && content.List is not null)
+                {
+                    foreach (var entry in content.List)
+                    {
+                        if (entry.IsHardGuaranteeItem && !featured.Contains(entry.CharId, StringComparer.Ordinal))
+                            featured.Add(entry.CharId);
+                        switch (entry.StarLevel)
+                        {
+                            case 6: s6.Add(entry.CharId); break;
+                            case 5: s5.Add(entry.CharId); break;
+                            default: s4.Add(entry.CharId); break;
+                        }
+                    }
+                }
+
+                if (s6.Count == 0) s6.AddRange(charStar6);
+                if (s5.Count == 0) s5.AddRange(charStar5);
+                if (s4.Count == 0) s4.AddRange(charStar4);
+
+                var costId = !string.IsNullOrEmpty(pool.TicketGachaSingleLt)
+                    ? pool.TicketGachaSingleLt
+                    : pool.Type switch
+                    {
+                        2 => "item_ticketgacha_standard_single",
+                        1 => "item_ticketgacha_beginner_ten",
+                        _ => "item_ticketgacha_special_single"
+                    };
+
+                allPools.Add(new GachaPoolConfig
+                {
+                    Id = pool.Id,
+                    GachaType = 0,
+                    PoolType = pool.Type,
+                    Version = pool.GachaPoolVersion,
+                    SortId = pool.SortId,
+                    CostItemId = costId,
+                    SingleCost = 1,
+                    TenCost = 10,
+                    FeaturedIds = featured,
+                    Star6Candidates = s6,
+                    Star5Candidates = s5,
+                    Star4Candidates = s4
+                });
+            }
+
+            foreach (var pool in GachaWeaponPools.Values)
+            {
+                var featured = new List<string>();
+                var s6 = new List<string>();
+                var s5 = new List<string>();
+                var s4 = new List<string>();
+                var s3 = new List<string>();
+
+                if (pool.UpWeaponIds is not null)
+                {
+                    foreach (var wid in pool.UpWeaponIds)
+                    {
+                        if (!featured.Contains(wid, StringComparer.Ordinal))
+                            featured.Add(wid);
+                    }
+                }
+
+                if (GachaWeaponPoolContents.TryGetValue(pool.Id, out var content) && content.List is not null)
+                {
+                    foreach (var entry in content.List)
+                    {
+                        if (entry.IsHardGuaranteeItem && !featured.Contains(entry.ItemId, StringComparer.Ordinal))
+                            featured.Add(entry.ItemId);
+                        switch (entry.StarLevel)
+                        {
+                            case 6: s6.Add(entry.ItemId); break;
+                            case 5: s5.Add(entry.ItemId); break;
+                            case 4: s4.Add(entry.ItemId); break;
+                            default: s3.Add(entry.ItemId); break;
+                        }
+                    }
+                }
+
+                if (s6.Count == 0) s6.AddRange(wpnStar6);
+                if (s5.Count == 0) s5.AddRange(wpnStar5);
+                if (s4.Count == 0) s4.AddRange(wpnStar4);
+                if (s3.Count == 0) s3.AddRange(wpnStar3);
+
+                var costId = !string.IsNullOrEmpty(pool.TicketGachaTenLt)
+                    ? pool.TicketGachaTenLt
+                    : "item_gachabyproducts_weapongold";
+
+                allPools.Add(new GachaPoolConfig
+                {
+                    Id = pool.Id,
+                    GachaType = 1,
+                    PoolType = pool.Type,
+                    Version = pool.GachaPoolVersion,
+                    SortId = pool.SortId,
+                    CostItemId = costId,
+                    SingleCost = 1,
+                    TenCost = 10,
+                    FeaturedIds = featured,
+                    Star6Candidates = s6,
+                    Star5Candidates = s5,
+                    Star4Candidates = s4,
+                    Star3Candidates = s3
+                });
+            }
+
+            allPools.Sort((a, b) =>
+            {
+                if (a.GachaType != b.GachaType)
+                    return a.GachaType.CompareTo(b.GachaType);
+                return a.GachaType == 0
+                    ? a.SortId.CompareTo(b.SortId)
+                    : b.SortId.CompareTo(a.SortId);
+            });
+
+            cfg.Pools = allPools;
+        }
+        else
+        {
+            foreach (var pool in cfg.Pools)
+            {
+                if (pool.GachaType == 0)
+                {
+                    if (pool.Star6Candidates.Count == 0) pool.Star6Candidates = [.. charStar6];
+                    if (pool.Star5Candidates.Count == 0) pool.Star5Candidates = [.. charStar5];
+                    if (pool.Star4Candidates.Count == 0) pool.Star4Candidates = [.. charStar4];
+                }
+                else
+                {
+                    if (pool.Star6Candidates.Count == 0) pool.Star6Candidates = [.. wpnStar6];
+                    if (pool.Star5Candidates.Count == 0) pool.Star5Candidates = [.. wpnStar5];
+                    if (pool.Star4Candidates.Count == 0) pool.Star4Candidates = [.. wpnStar4];
+                    if (pool.Star3Candidates.Count == 0) pool.Star3Candidates = [.. wpnStar3];
+                }
+            }
+        }
+    }
+
+    private void StartGachaConfigWatcher(string configsDir)
+    {
+        _configWatcher?.Dispose();
+        _configWatcher = new FileSystemWatcher(configsDir, "GachaConfig.json")
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.FileName,
+            EnableRaisingEvents = true
+        };
+
+        void OnChanged(object _, FileSystemEventArgs __)
+        {
+            CancellationToken token;
+            lock (_reloadLock)
+            {
+                _reloadDebounceCts?.Cancel();
+                _reloadDebounceCts?.Dispose();
+                _reloadDebounceCts = new CancellationTokenSource();
+                token = _reloadDebounceCts.Token;
+            }
+
+            Task.Run(async () =>
+            {
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        await Task.Delay(120, token);
+                        ReloadGachaConfig();
+                        _logger.LogInformation(
+                            "Hot-reloaded GachaConfig.json (enabled={Enabled}, unlock_all_chars={UnlockAll}, pools={PoolCount}).",
+                            _gachaConfig.Enabled,
+                            _gachaConfig.UnlockAllChars,
+                            _gachaConfig.Pools.Count);
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (IOException)
+                    {
+                        // Editor still holding file lock; retry briefly.
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to hot-reload GachaConfig.json; keeping previous config.");
+                        return;
+                    }
+                }
+            }, CancellationToken.None);
+        }
+
+        _configWatcher.Changed += OnChanged;
+        _configWatcher.Created += OnChanged;
+        _configWatcher.Renamed += (_, e) => OnChanged(_, e);
+    }
+
+    private static IReadOnlyDictionary<string, CharacterSkills> BuildCharSkillMap(
+        IReadOnlyDictionary<string, CharacterData> characters,
+        IReadOnlyDictionary<string, CharGrowthData> charGrowths)
+    {
+        var map = new Dictionary<string, CharacterSkills>(StringComparer.Ordinal);
+        foreach (var charId in characters.Keys)
+        {
+            if (!charGrowths.TryGetValue(charId, out var growth))
+                continue;
+
+            var allSkills = new List<string>();
+            string? combo = null, normal = null, attack = null, ultimate = null;
+
+            foreach (var entry in growth.SkillGroupMap)
+            {
+                if (!entry.Key.StartsWith(charId, StringComparison.Ordinal))
+                    continue;
+                allSkills.Add(entry.Key);
+                switch (entry.Value.SkillGroupType)
+                {
+                    case EndfieldConstants.SkillGroupNormalAttack: attack = entry.Key; break;
+                    case EndfieldConstants.SkillGroupNormalSkill: normal = entry.Key; break;
+                    case EndfieldConstants.SkillGroupComboSkill: combo = entry.Key; break;
+                    case EndfieldConstants.SkillGroupUltimateSkill: ultimate = entry.Key; break;
+                }
+            }
+
+            if (allSkills.Count == 0)
+                continue;
+            if (combo is null || normal is null || attack is null || ultimate is null)
+                continue;
+
+            map[charId] = new CharacterSkills(allSkills, combo, normal, attack, ultimate);
+        }
+
+        return map.ToFrozenDictionary();
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> BuildEnemiesByLevelIndex(
+        IReadOnlyDictionary<ulong, WorldEntityBriefInfo> entities)
+    {
+        var grouped = new Dictionary<int, List<(ulong, WorldEntityBriefInfo)>>();
+        foreach (var (id, info) in entities)
+        {
+            if (info.EntityType != EndfieldConstants.WorldEntityEnemy || string.IsNullOrEmpty(info.DetailId))
+                continue;
+
+            var levelId = (int)(id / 100_000_000UL);
+            if (!grouped.TryGetValue(levelId, out var list))
+            {
+                list = [];
+                grouped[levelId] = list;
+            }
+            list.Add((id, info));
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<(ulong, WorldEntityBriefInfo)>)kv.Value);
+    }
+
+    private static SC_SYNC_ALL_MISSION BuildSyncAllMission(ActivityConstRoot activityConst)
+    {
+        var msg = new SC_SYNC_ALL_MISSION();
+        foreach (var missionId in activityConst.ActivityBenefitsMainlineNormalMissionIds)
+        {
+            msg.Missions[missionId] = new MISSION
+            {
+                MissionId = missionId,
+                MissionState = EndfieldConstants.MissionStateCompleted
+            };
+        }
+        return msg;
+    }
+
+    private static async Task<T> LoadJsonAsync<T>(string path, CancellationToken ct)
+    {
+        await using var fs = File.OpenRead(path);
+        var result = await JsonSerializer.DeserializeAsync<T>(fs, JsonOpts, ct);
+        return result ?? throw new InvalidDataException($"Failed to deserialize JSON from {path}");
+    }
+
+    private static async Task<Dictionary<TKey, TValue>> LoadKeyValueTableAsync<TKey, TValue>(
+        string path, CancellationToken ct) where TKey : notnull
+    {
+        var entries = await LoadJsonAsync<List<KeyValueEntry<TKey, TValue>>>(path, ct);
+        var dict = new Dictionary<TKey, TValue>(entries.Count);
+        foreach (var entry in entries)
+        {
+            dict[entry.Key] = entry.Value;
+        }
+        return dict;
+    }
+
+    private static FrozenDictionary<TKey, TValue> ToFrozenDict<TKey, TValue>(
+        List<KeyValueEntry<TKey, TValue>> entries) where TKey : notnull
+    {
+        var dict = new Dictionary<TKey, TValue>(entries.Count);
+        foreach (var entry in entries)
+        {
+            dict[entry.Key] = entry.Value;
+        }
+        return dict.ToFrozenDictionary();
+    }
+
+    public void Dispose()
+    {
+        _configWatcher?.Dispose();
+        lock (_reloadLock)
+        {
+            _reloadDebounceCts?.Cancel();
+            _reloadDebounceCts?.Dispose();
+            _reloadDebounceCts = null;
+        }
+    }
+}

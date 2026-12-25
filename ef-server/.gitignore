@@ -1,0 +1,15 @@
+# Build artifacts
+**/bin/
+**/obj/
+
+# Synced runtime game data (run scripts/extract-client-tables.py --include-core or scripts/upgrade-version.ps1)
+/assets/
+/proto/endfield.proto
+/proto/generated/
+
+# Runtime player save store & logs
+/store/
+*.log
+
+# Local version-upgrade snapshots, run artifacts & diff reports
+/.upgrade/

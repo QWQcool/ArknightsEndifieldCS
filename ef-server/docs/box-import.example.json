@@ -1,0 +1,101 @@
+{
+  "preset": "endgame",
+  "roleName": "Endministrator",
+  "adventureLevel": 60,
+  "worldLevel": 7,
+  "replaceExistingRoster": false,
+  "characters": [
+    {
+      "charId": "chr_0026_lastrite",
+      "level": 90,
+      "breakStage": 4,
+      "potentialLevel": 5,
+      "allSkillLevel": 12,
+      "weapon": {
+        "weaponId": "wpn_claym_0013",
+        "level": 90,
+        "breakthroughLv": 4,
+        "refineLv": 5,
+        "isLocked": true
+      }
+    },
+    {
+      "charId": "chr_0040_sweetpie",
+      "level": 90,
+      "breakStage": 4,
+      "potentialLevel": 3,
+      "allSkillLevel": 10,
+      "weapon": {
+        "weaponId": "wpn_lance_0017",
+        "level": 80,
+        "breakthroughLv": 3,
+        "refineLv": 2,
+        "isLocked": true
+      }
+    },
+    {
+      "charId": "chr_0036_jsspsi",
+      "level": 80,
+      "potentialLevel": 2,
+      "allSkillLevel": 9,
+      "weapon": {
+        "weaponId": "wpn_claym_0018",
+        "level": 80,
+        "refineLv": 1,
+        "isLocked": true
+      }
+    },
+    {
+      "charId": "chr_0034_typhoea",
+      "level": 80,
+      "potentialLevel": 1,
+      "allSkillLevel": 9,
+      "weapon": {
+        "weaponId": "wpn_funnel_0019",
+        "level": 80,
+        "refineLv": 1,
+        "isLocked": false
+      }
+    }
+  ],
+  "extraWeapons": [
+    {
+      "weaponId": "wpn_claym_0003",
+      "level": 60,
+      "breakthroughLv": 2,
+      "refineLv": 5,
+      "isLocked": false
+    },
+    {
+      "weaponId": "wpn_sword_0007",
+      "level": 70,
+      "breakthroughLv": 3,
+      "refineLv": 3,
+      "isLocked": true
+    }
+  ],
+  "teams": [
+    {
+      "teamIndex": 0,
+      "name": "Alpha Squad",
+      "charIds": [
+        "chr_0026_lastrite",
+        "chr_0040_sweetpie",
+        "chr_0036_jsspsi",
+        "chr_0034_typhoea"
+      ],
+      "leaderCharId": "chr_0026_lastrite"
+    }
+  ],
+  "wallet": {
+    "item_diamond": 500000,
+    "item_gold": 2500000,
+    "item_originium_recharge": 50000,
+    "item_gachabyproducts_weapongold": 200000
+  },
+  "items": {
+    "item_expcard_stage1_high": 500,
+    "item_expcard_stage2_high": 500,
+    "item_weapon_expcard_high": 500
+  }
+}

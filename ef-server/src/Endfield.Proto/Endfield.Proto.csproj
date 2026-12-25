@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS1591;CS0612;CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.30.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.71.0" PrivateAssets="All" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <EfServerRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</EfServerRoot>
+    <RawProtoPath>$(EfServerRoot)\proto\endfield.proto</RawProtoPath>
+    <NormalizedProtoPath>$(EfServerRoot)\proto\generated\endfield.normalized.proto</NormalizedProtoPath>
+  </PropertyGroup>
+
+  <Target Name="SyncAndNormalizeProto" BeforeTargets="Protobuf_BeforeCompile;CoreCompile">
+    <Exec Condition="!Exists('$(RawProtoPath)')" Command="python &quot;$(EfServerRoot)\scripts\sync-assets.py&quot;" />
+    <Exec Command="python &quot;$(EfServerRoot)\scripts\normalize_proto.py&quot;" />
+  </Target>
+
+  <ItemGroup>
+    <Protobuf Include="$(NormalizedProtoPath)" GrpcServices="None" />
+  </ItemGroup>
+
+</Project>
