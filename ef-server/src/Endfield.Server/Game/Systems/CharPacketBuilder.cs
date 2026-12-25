@@ -6,7 +6,11 @@ namespace Endfield.Server.Game.Systems;
 
 public static class CharPacketBuilder
 {
-    public static CHAR_INFO? BuildCharInfo(CharRecord ch, AssetManager assets, bool includeTalents)
+    public static CHAR_INFO? BuildCharInfo(
+        CharRecord ch,
+        AssetManager assets,
+        bool includeTalents,
+        PlayerItemBagData? itemBag = null)
     {
         if (!assets.CharNumToStr.TryGetValue(ch.TemplateId, out var templateId))
             return null;
@@ -76,6 +80,12 @@ public static class CharPacketBuilder
         foreach (var (slotId, eqId) in ch.Equips)
             charInfo.EquipCol[slotId] = eqId;
 
+        if (itemBag is not null)
+        {
+            foreach (var (suitId, suitCount) in ComputeEquipSuitCounts(ch, itemBag, assets))
+                charInfo.EquipSuit[suitId] = suitCount;
+        }
+
         if (includeTalents && assets.CharGrowths.TryGetValue(templateId, out var growth))
         {
             var latestBreak = !string.IsNullOrEmpty(ch.LatestBreakNode)
@@ -141,6 +151,116 @@ public static class CharPacketBuilder
                 }
             }
         };
+    }
+
+    public static SCD_ITEM_GRID BuildEquipGrid(EquipRecord equip, ulong equipCharObjId)
+    {
+        var equipData = new EQUIP_DATA
+        {
+            Equipid = equip.InstId,
+            Templateid = equip.TemplateId,
+            EquipCharId = equipCharObjId,
+            CraftCostGoldNum = equip.CraftCostGoldNum,
+            CraftCostGoldId = equip.CraftCostGoldId
+        };
+
+        foreach (var (attrIdx, enhanceLv) in equip.Enhance)
+            equipData.Enhance[attrIdx] = enhanceLv;
+
+        if (equip.EnhanceFailedTimes.Count > 0)
+        {
+            var enhanceData = new EQUIP_ENHANCE_DATA();
+            foreach (var (attrIdx, byLevel) in equip.EnhanceFailedTimes)
+            {
+                var failed = new ATTR_ENHANCE_FAILED_DATA();
+                foreach (var (lv, count) in byLevel)
+                    failed.EnhanceFailedTimesByLevel[lv] = count;
+                enhanceData.EnhanceFailedDataByAttrIndex[attrIdx] = failed;
+            }
+            equipData.EquipEnhanceData = enhanceData;
+        }
+
+        return new SCD_ITEM_GRID
+        {
+            Count = 1,
+            Inst = new ITEM_INST
+            {
+                InstId = equip.InstId,
+                IsLock = equip.IsLocked,
+                IsNew = equip.IsNew,
+                ItemFlag = ResolveItemFlag(equip.ItemFlag, equip.IsLocked),
+                Equip = equipData
+            }
+        };
+    }
+
+    public static SCD_ITEM_GRID BuildGemGrid(GemRecord gem, ulong attachWeaponId)
+    {
+        var gemData = new GEM_DATA
+        {
+            GemId = gem.InstId,
+            TemplateId = gem.TemplateId,
+            TotalCost = gem.Terms.Sum(t => t.Cost),
+            WeaponId = attachWeaponId,
+            DomainId = gem.DomainId
+        };
+
+        foreach (var term in gem.Terms)
+        {
+            gemData.Terms.Add(new GEM_TERM
+            {
+                TermNumId = term.TermNumId,
+                Cost = term.Cost
+            });
+        }
+
+        return new SCD_ITEM_GRID
+        {
+            Count = 1,
+            Inst = new ITEM_INST
+            {
+                InstId = gem.InstId,
+                IsLock = gem.IsLocked,
+                IsNew = gem.IsNew,
+                ItemFlag = ResolveItemFlag(gem.ItemFlag, gem.IsLocked),
+                Gem = gemData
+            }
+        };
+    }
+
+    public static Dictionary<string, int> ComputeEquipSuitCounts(
+        CharRecord ch,
+        PlayerItemBagData itemBag,
+        AssetManager assets)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var equipInstId in ch.Equips.Values)
+        {
+            if (equipInstId == 0)
+                continue;
+            var equip = itemBag.FindEquip(equipInstId);
+            if (equip is null)
+                continue;
+            if (!assets.ItemNumToStr.TryGetValue(equip.TemplateId, out var templateStrId))
+                continue;
+            if (!assets.Extracted.Equips.TryGetValue(templateStrId, out var equipCfg))
+                continue;
+            if (string.IsNullOrEmpty(equipCfg.SuitId))
+                continue;
+
+            counts[equipCfg.SuitId] = counts.TryGetValue(equipCfg.SuitId, out var cur) ? cur + 1 : 1;
+        }
+
+        return counts;
+    }
+
+    private static ITEM_FLAG ResolveItemFlag(int itemFlag, bool isLocked)
+    {
+        if (isLocked)
+            return ITEM_FLAG.ItemLock;
+        if (itemFlag == (int)ITEM_FLAG.ItemTrash)
+            return ITEM_FLAG.ItemTrash;
+        return ITEM_FLAG.ItemNormal;
     }
 
     private static string ResolveLatestBreakNode(CharGrowthData growth, uint breakStage)

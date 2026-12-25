@@ -128,6 +128,7 @@ public static class DefaultPlayerFactory
         EnsureWalletAndDepotsInitialized(player, assets);
         PopulateDefaultCharsAndTeams(player, assets);
         ApplyEndgamePreset(player, assets, preserveCustomData: true);
+        EnsureNewSystemDefaults(player, assets);
         return player;
     }
 
@@ -430,6 +431,7 @@ public static class DefaultPlayerFactory
 
         EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 3);
         EnsureWalletAndDepotsInitialized(player, assets);
+        EnsureNewSystemDefaults(player, assets);
     }
 
     public static void ApplyStoryPreset(PlayerSaveData player, AssetManager assets, bool preserveCustomData = true)
@@ -556,7 +558,12 @@ public static class DefaultPlayerFactory
         player.Mission.TrackMissionId = "e1m1";
         player.Mission.DailyMissionId = "";
 
+        player.WorldPois.KiteStations.Clear();
+        player.WorldPois.DomainDepots.Clear();
+        player.WorldPois.RecycleBins.Clear();
+
         EnsureWalletAndDepotsInitialized(player, assets);
+        EnsureNewSystemDefaults(player, assets);
     }
 
     public static void EnsureSchemaV2Defaults(PlayerSaveData player, AssetManager assets) =>
@@ -612,6 +619,7 @@ public static class DefaultPlayerFactory
         }
 
         EnsureWalletAndDepotsInitialized(player, assets);
+        EnsureNewSystemDefaults(player, assets);
 
         // Backfill per-char SkillLevels if empty from v1 saves
         foreach (var ch in player.CharBag.Chars)
@@ -654,6 +662,232 @@ public static class DefaultPlayerFactory
             depot4.TryAdd(expId, 999);
         foreach (var wpnExpId in assets.Extracted.WeaponExpItemsById.Keys)
             depot4.TryAdd(wpnExpId, 999);
+    }
+
+    public static void EnsureNewSystemDefaults(PlayerSaveData player, AssetManager assets)
+    {
+        player.Spaceship ??= new PlayerSpaceshipData();
+        player.Spaceship.Rooms ??= [];
+        player.Spaceship.Chars ??= [];
+        player.Spaceship.BlackboardKvs ??= [];
+        player.Spaceship.ShowcaseInfo ??= [];
+        player.Spaceship.Assist ??= new SpaceshipAssistRecord();
+        player.Spaceship.GuestRoom ??= new SpaceshipGuestRoomRecord();
+        player.Spaceship.GuestRoom.UnlockedMusicItems ??= [];
+        player.Spaceship.Expedition ??= new SpaceshipExpeditionRecord();
+        player.Spaceship.Expedition.Regions ??= [];
+        player.WorldPois ??= new PlayerWorldPoisData();
+        player.WorldPois.KiteStations ??= [];
+        player.WorldPois.DomainDepots ??= [];
+        player.WorldPois.RecycleBins ??= [];
+        player.Mail ??= new PlayerMailData();
+        player.Mail.Mails ??= [];
+        player.RedDot ??= new PlayerRedDotData();
+        player.BattlePass ??= new PlayerBattlePassData();
+        player.BattlePass.Tracks ??= [];
+        player.BattlePass.TaskStates ??= [];
+
+        var isStory = string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase);
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var spConst = assets.Extracted.SpaceshipConst;
+
+        // Spaceship rooms
+        player.Spaceship.Rooms.TryAdd("control_center", new SpaceshipRoomRecord
+        {
+            RoomId = "control_center",
+            RoomType = 0,
+            Level = isStory ? 1 : 5,
+            SerialNum = 1
+        });
+
+        if (!isStory)
+        {
+            player.Spaceship.Rooms.TryAdd("room_a_1", new SpaceshipRoomRecord
+            {
+                RoomId = "room_a_1",
+                RoomType = 1,
+                Level = 3,
+                SerialNum = 1
+            });
+
+            if (!player.Spaceship.Rooms.TryGetValue("room_b_1", out var growCabin))
+            {
+                growCabin = new SpaceshipRoomRecord
+                {
+                    RoomId = "room_b_1",
+                    RoomType = 2,
+                    Level = 3,
+                    SerialNum = 1
+                };
+                player.Spaceship.Rooms["room_b_1"] = growCabin;
+            }
+
+            if (growCabin.GrowBoxes.Count == 0)
+            {
+                var boxCount = Math.Max(1, spConst.GrowCabinBoxCount);
+                for (var boxId = 1; boxId <= boxCount; boxId++)
+                {
+                    growCabin.GrowBoxes.Add(new SpaceshipGrowBoxRecord { BoxId = boxId });
+                }
+            }
+
+            player.Spaceship.Rooms.TryAdd("guest_room", new SpaceshipRoomRecord
+            {
+                RoomId = "guest_room",
+                RoomType = 3,
+                Level = 1,
+                SerialNum = 1
+            });
+
+            player.Spaceship.Rooms.TryAdd("guest_room_clue_extension", new SpaceshipRoomRecord
+            {
+                RoomId = "guest_room_clue_extension",
+                RoomType = 5,
+                Level = 3,
+                SerialNum = 1
+            });
+        }
+
+        // Guest room default music
+        var defaultMusic = string.IsNullOrWhiteSpace(spConst.MusicPlayerDefaultMusic)
+            ? "item_music_fac_dijiang"
+            : spConst.MusicPlayerDefaultMusic;
+        if (string.IsNullOrWhiteSpace(player.Spaceship.GuestRoom.CurMusicItem))
+            player.Spaceship.GuestRoom.CurMusicItem = defaultMusic;
+        if (!player.Spaceship.GuestRoom.UnlockedMusicItems.Contains(defaultMusic, StringComparer.Ordinal))
+            player.Spaceship.GuestRoom.UnlockedMusicItems.Add(defaultMusic);
+
+        // Spaceship character entries
+        foreach (var ch in player.CharBag.Chars)
+        {
+            if (!assets.CharNumToStr.TryGetValue(ch.TemplateId, out var charIdStr) ||
+                string.IsNullOrWhiteSpace(charIdStr))
+            {
+                continue;
+            }
+
+            player.Spaceship.Chars.TryAdd(charIdStr, new SpaceshipCharRecord
+            {
+                CharId = charIdStr,
+                PhysicalStrength = spConst.MaxPhysicalStrength,
+                Favorability = spConst.MaxFavorability
+            });
+        }
+
+        // Spaceship expedition default regions & starter available expeditions
+        var exp = player.Spaceship.Expedition;
+        foreach (var regionId in (ReadOnlySpan<string>)["domain_1", "domain_2"])
+        {
+            if (!exp.Regions.TryGetValue(regionId, out var region))
+            {
+                region = new SpaceshipExpeditionRegionRecord
+                {
+                    RegionId = regionId,
+                    Status = 1,
+                    Level = 1
+                };
+                exp.Regions[regionId] = region;
+            }
+
+            if (region.Expeditions.Count == 0)
+            {
+                for (var i = 1; i <= 2; i++)
+                {
+                    if (exp.NextExpeditionInstId == 0)
+                        exp.NextExpeditionInstId = 1;
+                    region.Expeditions.Add(new SpaceshipExpeditionItemRecord
+                    {
+                        InstanceId = exp.NextExpeditionInstId++,
+                        ExpeditionId = $"exp_{regionId}_{i}",
+                        Status = 0,
+                        ExpireTime = nowSec + 86400L * 3
+                    });
+                }
+            }
+        }
+
+        // World POIs
+        if (player.WorldPois.KiteStations.Count == 0 && !isStory)
+        {
+            foreach (var ksId in assets.Extracted.KiteStationLevels.Keys)
+            {
+                player.WorldPois.KiteStations[ksId] = new KiteStationRecord
+                {
+                    KiteStationId = ksId,
+                    CurLevel = 4,
+                    UnlockTms = nowMs
+                };
+            }
+        }
+
+        if (player.WorldPois.DomainDepots.Count == 0 && !isStory)
+        {
+            foreach (var ddId in assets.Extracted.DomainDepots.Keys)
+            {
+                player.WorldPois.DomainDepots[ddId] = new DomainDepotRecord
+                {
+                    DomainDepotId = ddId,
+                    Level = 4,
+                    CanPackage = true
+                };
+            }
+        }
+
+        if (player.WorldPois.RecycleBins.Count == 0)
+        {
+            foreach (var rbId in assets.Extracted.RecycleBins.Keys)
+            {
+                player.WorldPois.RecycleBins[rbId] = new RecycleBinRecord
+                {
+                    RecycleBinId = rbId,
+                    Lv = isStory ? 1 : 4,
+                    LastCollectTime = 0
+                };
+            }
+        }
+
+        // BattlePass defaults
+        if (player.BattlePass.Tracks.Count == 0)
+        {
+            player.BattlePass.Tracks["bp_track_free"] = new BattlePassTrackRecord
+            {
+                TrackId = "bp_track_free",
+                ActiveType = 0
+            };
+            player.BattlePass.Tracks["bp_track_originium"] = new BattlePassTrackRecord
+            {
+                TrackId = "bp_track_originium",
+                ActiveType = 0
+            };
+        }
+
+        if (player.BattlePass.TaskStates.Count == 0)
+        {
+            player.BattlePass.TaskStates["bp_task_daily_1"] = 2;
+            player.BattlePass.TaskStates["bp_task_weekly_1"] = 2;
+        }
+
+        // Starter welcome mail (only once; deleting all mails won't re-seed because NextMailId > 1)
+        if (player.Mail.NextMailId == 1 && player.Mail.Mails.Count == 0)
+        {
+            player.Mail.Mails.Add(new MailRecord
+            {
+                MailId = 1,
+                MailType = 0,
+                MailSubType = 0,
+                Title = "欢迎来到 ArknightsEndifieldCS",
+                Content = "感谢体验 ArknightsEndifieldCS 本地服务端！附件为初始补给。",
+                SenderName = "Endfield CS",
+                SendTime = nowSec,
+                ExpireTime = nowSec + 86400L * 365,
+                Attachments =
+                [
+                    new MailAttachmentRecord { ItemId = "item_gold", Count = 10000 }
+                ]
+            });
+            player.Mail.NextMailId = 2;
+        }
     }
 
     private static PlayerMissionData BuildDefaultMissionData(AssetManager assets)

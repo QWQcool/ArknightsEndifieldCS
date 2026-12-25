@@ -25,6 +25,8 @@ public sealed class InventoryService
         "item_diamond",
         "item_gold",
         "item_originium_recharge",
+        "item_domain_tundra_coupon",
+        "item_domain_jinlong_coupon",
         "item_gachabyproducts_weapongold",
         "item_gachabyproducts_weaponticket",
         "item_gachabyproducts_charticket",
@@ -196,6 +198,73 @@ public sealed class InventoryService
         return weapon;
     }
 
+    public async Task<EquipRecord?> GrantEquipAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        AssetManager assets,
+        string equipTemplateStrId,
+        CancellationToken ct = default)
+    {
+        if (!assets.ItemStrToNum.TryGetValue(equipTemplateStrId, out var tmplNum) || tmplNum == 0)
+            return null;
+
+        var equip = player.ItemBag.AddEquip(tmplNum);
+
+        if (liveCtx is not null)
+        {
+            var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, equipCharObjId: 0));
+            var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+            scopeMod.Depot[3] = depotMod;
+            await liveCtx.SendAsync(scopeMod, ct);
+        }
+
+        return equip;
+    }
+
+    public async Task<GemRecord?> GrantGemAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        AssetManager assets,
+        string gemTemplateStrId,
+        int domainId = 1,
+        List<GemTermRecord>? terms = null,
+        CancellationToken ct = default)
+    {
+        if (!assets.ItemStrToNum.TryGetValue(gemTemplateStrId, out var tmplNum) || tmplNum == 0)
+            return null;
+
+        var resolvedTerms = terms;
+        if (resolvedTerms is null)
+        {
+            resolvedTerms = [];
+            if (assets.StrIdNumCategories.TryGetValue("weapon_gem_term_id", out var termDict) && termDict.Count > 0)
+            {
+                foreach (var termNumId in termDict.Values.OrderBy(x => x).Take(3))
+                {
+                    resolvedTerms.Add(new GemTermRecord
+                    {
+                        TermNumId = termNumId,
+                        Cost = 1
+                    });
+                }
+            }
+        }
+
+        var gem = player.ItemBag.AddGem(tmplNum, domainId, resolvedTerms);
+
+        if (liveCtx is not null)
+        {
+            var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+            depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeaponId: 0));
+            var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+            scopeMod.Depot[2] = depotMod;
+            await liveCtx.SendAsync(scopeMod, ct);
+        }
+
+        return gem;
+    }
+
     public async Task<CharRecord?> GrantCharacterAsync(
         PlayerSaveData player,
         PlayerSessionContext? liveCtx,
@@ -298,6 +367,30 @@ public sealed class InventoryService
         {
             await AddAdventureExpAsync(player, liveCtx, assets, count, ct);
             return;
+        }
+
+        if (assets.Extracted.Items.TryGetValue(itemId, out var itemEntry))
+        {
+            if (itemEntry.Type == 6)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                    await GrantEquipAsync(player, liveCtx, assets, itemId, ct);
+                return;
+            }
+
+            if (itemEntry.Type == 19)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                    await GrantGemAsync(player, liveCtx, assets, itemId, ct: ct);
+                return;
+            }
+
+            if (itemEntry.Type == 5)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                    await GrantWeaponAsync(player, liveCtx, assets, itemId, ct: ct);
+                return;
+            }
         }
 
         if (assets.Weapons.ContainsKey(itemId))

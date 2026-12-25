@@ -358,12 +358,21 @@ public sealed record RecycleBinEntry(
     [property: JsonPropertyName("recycleBinId")] string RecycleBinId,
     [property: JsonPropertyName("domainId")] string? DomainId,
     [property: JsonPropertyName("levelId")] string? LevelId,
-    [property: JsonPropertyName("levelData")] Dictionary<string, RecycleBinLevelEntry>? LevelData = null);
+    [property: JsonPropertyName("levelData")] Dictionary<string, RecycleBinLevelEntry>? LevelData = null,
+    [property: JsonPropertyName("unlockCost")] int UnlockCost = 0,
+    [property: JsonPropertyName("refreshMode")] int RefreshMode = 0,
+    [property: JsonPropertyName("refreshParam")] int RefreshParam = 0);
+
+public sealed record LevelId2RecycleBinsEntry(
+    [property: JsonPropertyName("levelId")] string LevelId,
+    [property: JsonPropertyName("recycleBinIds")] List<string>? RecycleBinIds);
 
 public sealed record KiteStationLevelDetailEntry(
     [property: JsonPropertyName("level")] int Level,
     [property: JsonPropertyName("entrustSlotCnt")] int EntrustSlotCnt,
-    [property: JsonPropertyName("upgradeQuestId")] string? UpgradeQuestId = null);
+    [property: JsonPropertyName("upgradeQuestId")] string? UpgradeQuestId = null,
+    [property: JsonPropertyName("costItemCount")] List<long>? CostItemCount = null,
+    [property: JsonPropertyName("domainDevExp")] int DomainDevExp = 0);
 
 public sealed record KiteStationLevelEntry(
     [property: JsonPropertyName("kiteStation")] string KiteStation,
@@ -424,6 +433,208 @@ public sealed record SkipChapterFactoryEntry(
 public sealed record AdventureTaskGroupEntry(
     [property: JsonPropertyName("adventureTaskGroupType")] int AdventureTaskGroupType,
     [property: JsonPropertyName("domainId")] string? DomainId);
+
+// --- Equip ---
+public sealed record EquipTableEntry(
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("minWearLv")] int MinWearLv,
+    [property: JsonPropertyName("partType")] int PartType,
+    [property: JsonPropertyName("suitID")] string? SuitId,
+    [property: JsonPropertyName("domainId")] string? DomainId);
+
+public sealed record EquipFormulaTableEntry(
+    [property: JsonPropertyName("formulaId")] string FormulaId,
+    [property: JsonPropertyName("outcomeEquipId")] string OutcomeEquipId,
+    [property: JsonPropertyName("packId")] string? PackId,
+    [property: JsonPropertyName("level")] string? Level,
+    [property: JsonPropertyName("unlockType")] int UnlockType,
+    [property: JsonPropertyName("unlockValue")] int UnlockValue);
+
+public sealed record EquipEnhanceCostEntry(
+    [property: JsonPropertyName("domainId")] string DomainId,
+    [property: JsonPropertyName("consumeItemId")] string ConsumeItemId,
+    [property: JsonPropertyName("consumeItemCnt")] int ConsumeItemCnt,
+    [property: JsonPropertyName("allowPrimeItemIdList")] List<string>? AllowPrimeItemIdList,
+    [property: JsonPropertyName("returnbackItemId")] string? ReturnbackItemId,
+    [property: JsonPropertyName("returnbackItemCnt")] int ReturnbackItemCnt);
+
+public sealed record EquipSuitEffectEntry(
+    [property: JsonPropertyName("equipCnt")] int EquipCnt,
+    [property: JsonPropertyName("skillID")] string SkillId,
+    [property: JsonPropertyName("skillLv")] int SkillLv,
+    [property: JsonPropertyName("suitID")] string SuitId,
+    [property: JsonPropertyName("suitLogoName")] string? SuitLogoName = null,
+    [property: JsonPropertyName("suitName")] I18nText? SuitName = null);
+
+public sealed record EquipSuitTableEntry(
+    [property: JsonPropertyName("equipList")] List<string>? EquipList,
+    [property: JsonPropertyName("list")] List<EquipSuitEffectEntry>? List);
+
+public sealed class EquipConstData
+{
+    [JsonPropertyName("enhanceEquipRarity")] public int EnhanceEquipRarity { get; init; } = 5;
+    [JsonPropertyName("maxAttrEnhanceLevel")] public int MaxAttrEnhanceLevel { get; init; } = 3;
+    [JsonPropertyName("maxEnhanceIngredientCount")] public int MaxEnhanceIngredientCount { get; init; } = 25;
+}
+
+// --- Gem ---
+public sealed record GemTermTableEntry(
+    [property: JsonPropertyName("gemTermId")] string GemTermId,
+    [property: JsonPropertyName("isSkillTerm")] bool IsSkillTerm,
+    [property: JsonPropertyName("sortOrder")] int SortOrder,
+    [property: JsonPropertyName("tagId")] string TagId,
+    [property: JsonPropertyName("termType")] int TermType,
+    [property: JsonPropertyName("tagName")] I18nText? TagName = null);
+
+public sealed class GemConstData
+{
+    [JsonPropertyName("enhanceCostGemRarity")] public int EnhanceCostGemRarity { get; init; } = 5;
+    [JsonPropertyName("gemEnhancementItemId")] public string GemEnhancementItemId { get; init; } = "item_wpngem_enhance_dust";
+    [JsonPropertyName("gemEnhancementItemRefundNum")] public int GemEnhancementItemRefundNum { get; init; } = 10;
+}
+
+public sealed record GemEnhanceRuleEntry(
+    [property: JsonPropertyName("costEnhancementItem")] int CostEnhancementItem,
+    [property: JsonPropertyName("probStateName")] string ProbStateName,
+    [property: JsonPropertyName("successProbality")] int SuccessProbality,
+    [property: JsonPropertyName("termCost")] int TermCost);
+
+public sealed record GemEnhanceTableEntry(
+    [property: JsonPropertyName("list")] List<GemEnhanceRuleEntry>? List);
+
+public sealed record GemDismantleDomainEntry(
+    [property: JsonPropertyName("domainId")] string DomainId,
+    [property: JsonPropertyName("goldId")] string GoldId,
+    [property: JsonPropertyName("goldNum")] int GoldNum,
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("itemNum")] int ItemNum);
+
+public sealed record GemDismantleTableEntry(
+    [property: JsonPropertyName("list")] Dictionary<string, GemDismantleDomainEntry>? List);
+
+// --- Spaceship ---
+public sealed class SpaceshipConstData
+{
+    [JsonPropertyName("controlCenterRoomId")] public string ControlCenterRoomId { get; init; } = "control_center";
+    [JsonPropertyName("guestRoomId")] public string GuestRoomId { get; init; } = "guest_room";
+    [JsonPropertyName("guestRoomClueExtensionId")] public string GuestRoomClueExtensionId { get; init; } = "guest_room_clue_extension";
+    [JsonPropertyName("defaultBuiltRooms")] public List<string> DefaultBuiltRooms { get; init; } = ["control_center"];
+    [JsonPropertyName("creditItemId")] public string CreditItemId { get; init; } = "item_spaceship_credit";
+    [JsonPropertyName("infoTokenItemId")] public string InfoTokenItemId { get; init; } = "item_spaceship_intelligence";
+    [JsonPropertyName("musicPlayerDefaultMusic")] public string MusicPlayerDefaultMusic { get; init; } = "item_music_fac_dijiang";
+    [JsonPropertyName("maxPhysicalStrength")] public int MaxPhysicalStrength { get; init; } = 10000;
+    [JsonPropertyName("maxFavorability")] public int MaxFavorability { get; init; } = 1500;
+    [JsonPropertyName("charRecvGiftMaxCountPerDay")] public int CharRecvGiftMaxCountPerDay { get; init; } = 9;
+    [JsonPropertyName("growCabinBoxCount")] public int GrowCabinBoxCount { get; init; } = 9;
+    [JsonPropertyName("spaceshipGuestRoomClueTypeTotalCount")] public int SpaceshipGuestRoomClueTypeTotalCount { get; init; } = 7;
+    [JsonPropertyName("clueCollectPointMaxValue")] public long ClueCollectPointMaxValue { get; init; } = 8800000;
+    [JsonPropertyName("clueExpireDuration")] public long ClueExpireDuration { get; init; } = 864000;
+    [JsonPropertyName("spaceshipGuestRoomInformationExchangeDuration")] public long SpaceshipGuestRoomInformationExchangeDuration { get; init; } = 72000;
+    [JsonPropertyName("selfClueStorageMaxCount")] public int SelfClueStorageMaxCount { get; init; } = 20;
+    [JsonPropertyName("nonSelfClueStorageMaxCount")] public int NonSelfClueStorageMaxCount { get; init; } = 100;
+    [JsonPropertyName("charExhibitionMaxCount")] public int CharExhibitionMaxCount { get; init; } = 6;
+    [JsonPropertyName("charPictureMaxCount")] public int CharPictureMaxCount { get; init; } = 5;
+    [JsonPropertyName("claymoresExhibitionMaxCount")] public int ClaymoresExhibitionMaxCount { get; init; } = 3;
+    [JsonPropertyName("lanceExhibitionMaxCount")] public int LanceExhibitionMaxCount { get; init; } = 3;
+    [JsonPropertyName("pistolExhibitionMaxCount")] public int PistolExhibitionMaxCount { get; init; } = 4;
+    [JsonPropertyName("swordExhibitionMaxCount")] public int SwordExhibitionMaxCount { get; init; } = 4;
+    [JsonPropertyName("wandExhibitionMaxCount")] public int WandExhibitionMaxCount { get; init; } = 4;
+    [JsonPropertyName("dailyAddCreditCnt")] public int DailyAddCreditCnt { get; init; } = 300;
+    [JsonPropertyName("helpOthersCountLimit")] public int HelpOthersCountLimit { get; init; } = 5;
+    [JsonPropertyName("joinInfoExchangeCountLimit")] public int JoinInfoExchangeCountLimit { get; init; } = 5;
+    [JsonPropertyName("autoSwitchDefaultStartTs")] public long AutoSwitchDefaultStartTs { get; init; }
+    [JsonPropertyName("autoSwitchDefaultEndTs")] public long AutoSwitchDefaultEndTs { get; init; } = 43200;
+    [JsonPropertyName("baseSceneName")] public string BaseSceneName { get; init; } = "base01_lv001";
+    [JsonPropertyName("visitSceneName")] public string VisitSceneName { get; init; } = "base01_lv003";
+}
+
+public sealed record SpaceshipRoomTypeEntry(
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("allowBuildType")] int AllowBuildType,
+    [property: JsonPropertyName("name")] I18nText? Name,
+    [property: JsonPropertyName("sortId")] int SortId);
+
+public sealed record SpaceshipRoomLvEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("costItems")] List<ItemCountEntry>? CostItems,
+    [property: JsonPropertyName("conditionType")] int ConditionType,
+    [property: JsonPropertyName("parameter1")] GameMechanicParamEntry? Parameter1,
+    [property: JsonPropertyName("progressToCompare")] int ProgressToCompare);
+
+public sealed record SpaceshipManufactureFormulaEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("outcomeItemId")] string OutcomeItemId,
+    [property: JsonPropertyName("perCapacity")] int PerCapacity,
+    [property: JsonPropertyName("rarity")] int Rarity,
+    [property: JsonPropertyName("roomAttrType")] int RoomAttrType,
+    [property: JsonPropertyName("totalProgress")] long TotalProgress);
+
+public sealed record SpaceshipGrowCabinFormulaEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("outcomeItemId")] string OutcomeItemId,
+    [property: JsonPropertyName("outcomeItemCount")] int OutcomeItemCount,
+    [property: JsonPropertyName("seedFormulaId")] string? SeedFormulaId,
+    [property: JsonPropertyName("seedItemId")] string? SeedItemId,
+    [property: JsonPropertyName("seedItemCount")] int SeedItemCount,
+    [property: JsonPropertyName("roomAttrType")] int RoomAttrType,
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("totalProgress")] long TotalProgress,
+    [property: JsonPropertyName("rarity")] int Rarity);
+
+// --- KiteStation ---
+public sealed class KiteStationConstData
+{
+    [JsonPropertyName("ksRefreshInterval")] public int KsRefreshInterval { get; init; } = 2;
+}
+
+public sealed record KiteStationRewardItemEntry(
+    [property: JsonPropertyName("collectionCnt")] int CollectionCnt,
+    [property: JsonPropertyName("kiteStation")] string KiteStation,
+    [property: JsonPropertyName("rewardId")] string RewardId);
+
+public sealed record KiteStationRewardTableEntry(
+    [property: JsonPropertyName("rewardList")] List<KiteStationRewardItemEntry>? RewardList);
+
+// --- DomainDepot ---
+public sealed class DomainDepotConstData
+{
+    [JsonPropertyName("dailyTakeDelegateCount")] public int DailyTakeDelegateCount { get; init; } = 3;
+    [JsonPropertyName("delegateExtraRewardCreditCount")] public int DelegateExtraRewardCreditCount { get; init; } = 30;
+    [JsonPropertyName("delegateRewardTimeoutDayCount")] public int DelegateRewardTimeoutDayCount { get; init; } = 30;
+    [JsonPropertyName("depositRatio")] public int DepositRatio { get; init; } = 30;
+    [JsonPropertyName("expireFinalPaymentRatio")] public int ExpireFinalPaymentRatio { get; init; } = 50;
+    [JsonPropertyName("expireTime")] public int ExpireTime { get; init; } = 3;
+    [JsonPropertyName("nonConfigDepotBaseItemLimit")] public int NonConfigDepotBaseItemLimit { get; init; } = 10000;
+    [JsonPropertyName("depotDeliverMissionId")] public string DepotDeliverMissionId { get; init; } = "f1m25";
+}
+
+public sealed record DomainDepotLevelDetailEntry(
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("costDomainMoney")] long CostDomainMoney,
+    [property: JsonPropertyName("extraDepotLimit")] int ExtraDepotLimit,
+    [property: JsonPropertyName("deliverItemTypeList")] List<int>? DeliverItemTypeList,
+    [property: JsonPropertyName("deliverPackTypeList")] List<int>? DeliverPackTypeList,
+    [property: JsonPropertyName("isFinalMaxLevel")] bool IsFinalMaxLevel);
+
+public sealed record DomainDepotLevelTableEntry(
+    [property: JsonPropertyName("levelList")] Dictionary<string, DomainDepotLevelDetailEntry>? LevelList);
+
+// --- Mail ---
+public sealed record MailSenderEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("senderIcon")] string? SenderIcon,
+    [property: JsonPropertyName("senderName")] I18nText? SenderName);
+
+public sealed record MailTemplateEntry(
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("duration")] long Duration,
+    [property: JsonPropertyName("mailContent")] I18nText? MailContent,
+    [property: JsonPropertyName("rewardId")] string? RewardId,
+    [property: JsonPropertyName("senderId")] string? SenderId,
+    [property: JsonPropertyName("title")] I18nText? Title,
+    [property: JsonPropertyName("type")] int Type);
 
 public sealed class ExtractedAssets
 {
@@ -494,6 +705,34 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<string, SkipChapterFactoryEntry> SkipChapterFactories { get; private set; } = FrozenDictionary<string, SkipChapterFactoryEntry>.Empty;
     public IReadOnlyDictionary<int, AdventureTaskGroupEntry> AdventureTaskGroups { get; private set; } = FrozenDictionary<int, AdventureTaskGroupEntry>.Empty;
 
+    public IReadOnlyDictionary<string, EquipTableEntry> Equips { get; private set; } = FrozenDictionary<string, EquipTableEntry>.Empty;
+    public IReadOnlyDictionary<string, EquipFormulaTableEntry> EquipFormulas { get; private set; } = FrozenDictionary<string, EquipFormulaTableEntry>.Empty;
+    public IReadOnlyDictionary<string, EquipEnhanceCostEntry> EquipEnhanceCosts { get; private set; } = FrozenDictionary<string, EquipEnhanceCostEntry>.Empty;
+    public IReadOnlyDictionary<string, EquipSuitTableEntry> EquipSuits { get; private set; } = FrozenDictionary<string, EquipSuitTableEntry>.Empty;
+    public EquipConstData EquipConst { get; private set; } = new();
+
+    public IReadOnlyDictionary<string, GemTermTableEntry> GemTerms { get; private set; } = FrozenDictionary<string, GemTermTableEntry>.Empty;
+    public GemConstData GemConst { get; private set; } = new();
+    public IReadOnlyDictionary<string, GemEnhanceTableEntry> GemEnhanceRules { get; private set; } = FrozenDictionary<string, GemEnhanceTableEntry>.Empty;
+    public IReadOnlyDictionary<string, GemDismantleTableEntry> GemDismantleRules { get; private set; } = FrozenDictionary<string, GemDismantleTableEntry>.Empty;
+
+    public SpaceshipConstData SpaceshipConst { get; private set; } = new();
+    public IReadOnlyDictionary<int, SpaceshipRoomTypeEntry> SpaceshipRoomTypes { get; private set; } = FrozenDictionary<int, SpaceshipRoomTypeEntry>.Empty;
+    public IReadOnlyDictionary<string, SpaceshipRoomLvEntry> SpaceshipRoomLevels { get; private set; } = FrozenDictionary<string, SpaceshipRoomLvEntry>.Empty;
+    public IReadOnlyDictionary<string, SpaceshipManufactureFormulaEntry> SpaceshipManufactureFormulas { get; private set; } = FrozenDictionary<string, SpaceshipManufactureFormulaEntry>.Empty;
+    public IReadOnlyDictionary<string, SpaceshipGrowCabinFormulaEntry> SpaceshipGrowCabinFormulas { get; private set; } = FrozenDictionary<string, SpaceshipGrowCabinFormulaEntry>.Empty;
+
+    public KiteStationConstData KiteStationConst { get; private set; } = new();
+    public IReadOnlyDictionary<string, KiteStationRewardTableEntry> KiteStationRewards { get; private set; } = FrozenDictionary<string, KiteStationRewardTableEntry>.Empty;
+
+    public DomainDepotConstData DomainDepotConst { get; private set; } = new();
+    public IReadOnlyDictionary<string, DomainDepotLevelTableEntry> DomainDepotLevels { get; private set; } = FrozenDictionary<string, DomainDepotLevelTableEntry>.Empty;
+
+    public IReadOnlyDictionary<string, LevelId2RecycleBinsEntry> LevelId2RecycleBins { get; private set; } = FrozenDictionary<string, LevelId2RecycleBinsEntry>.Empty;
+
+    public IReadOnlyDictionary<string, MailSenderEntry> MailSenders { get; private set; } = FrozenDictionary<string, MailSenderEntry>.Empty;
+    public IReadOnlyDictionary<string, MailTemplateEntry> MailTemplates { get; private set; } = FrozenDictionary<string, MailTemplateEntry>.Empty;
+
     public async Task LoadIfPresentAsync(string extractedDir, ILogger logger, CancellationToken ct)
     {
         if (!Directory.Exists(extractedDir))
@@ -559,6 +798,34 @@ public sealed class ExtractedAssets
         var tSkipFac = LoadOptionalDictAsync<SkipChapterFactoryEntry>(Path.Combine(extractedDir, "SkipChapterFactoryTable.json"), ct);
         var tAdvTaskGrp = LoadOptionalIntDictAsync<AdventureTaskGroupEntry>(Path.Combine(extractedDir, "AdventureTaskGroupTable.json"), ct);
 
+        var tEquips = LoadOptionalDictAsync<EquipTableEntry>(Path.Combine(extractedDir, "EquipTable.json"), ct);
+        var tEquipFormulas = LoadOptionalDictAsync<EquipFormulaTableEntry>(Path.Combine(extractedDir, "EquipFormulaTable.json"), ct);
+        var tEquipEnhanceCosts = LoadOptionalDictAsync<EquipEnhanceCostEntry>(Path.Combine(extractedDir, "EquipEnhanceCostTable.json"), ct);
+        var tEquipSuits = LoadOptionalDictAsync<EquipSuitTableEntry>(Path.Combine(extractedDir, "EquipSuitTable.json"), ct);
+        var tEquipConst = LoadOptionalAsync<EquipConstData>(Path.Combine(extractedDir, "EquipConst.json"), ct);
+
+        var tGemTerms = LoadOptionalDictAsync<GemTermTableEntry>(Path.Combine(extractedDir, "GemTable.json"), ct);
+        var tGemConst = LoadOptionalAsync<GemConstData>(Path.Combine(extractedDir, "GemConst.json"), ct);
+        var tGemEnhance = LoadOptionalDictAsync<GemEnhanceTableEntry>(Path.Combine(extractedDir, "GemEnhanceTable.json"), ct);
+        var tGemDismantle = LoadOptionalDictAsync<GemDismantleTableEntry>(Path.Combine(extractedDir, "GemDismantleTable.json"), ct);
+
+        var tSpConst = LoadOptionalAsync<SpaceshipConstData>(Path.Combine(extractedDir, "SpaceshipConst.json"), ct);
+        var tSpRoomTypes = LoadOptionalIntDictAsync<SpaceshipRoomTypeEntry>(Path.Combine(extractedDir, "SpaceshipRoomTypeTable.json"), ct);
+        var tSpRoomLvs = LoadOptionalDictAsync<SpaceshipRoomLvEntry>(Path.Combine(extractedDir, "SpaceshipRoomLvTable.json"), ct);
+        var tSpMfg = LoadOptionalDictAsync<SpaceshipManufactureFormulaEntry>(Path.Combine(extractedDir, "SpaceshipManufactureFormulaTable.json"), ct);
+        var tSpGrow = LoadOptionalDictAsync<SpaceshipGrowCabinFormulaEntry>(Path.Combine(extractedDir, "SpaceshipGrowCabinFormulaTable.json"), ct);
+
+        var tKsConst = LoadOptionalAsync<KiteStationConstData>(Path.Combine(extractedDir, "KiteStationConst.json"), ct);
+        var tKsRewards = LoadOptionalDictAsync<KiteStationRewardTableEntry>(Path.Combine(extractedDir, "KiteStationRewardTable.json"), ct);
+
+        var tDdConst = LoadOptionalAsync<DomainDepotConstData>(Path.Combine(extractedDir, "DomainDepotConst.json"), ct);
+        var tDdLevels = LoadOptionalDictAsync<DomainDepotLevelTableEntry>(Path.Combine(extractedDir, "DomainDepotLevelTable.json"), ct);
+
+        var tLv2Rb = LoadOptionalDictAsync<LevelId2RecycleBinsEntry>(Path.Combine(extractedDir, "LevelId2RecycleBinsTable.json"), ct);
+
+        var tMailSenders = LoadOptionalDictAsync<MailSenderEntry>(Path.Combine(extractedDir, "MailSenderTable.json"), ct);
+        var tMailTemplates = LoadOptionalDictAsync<MailTemplateEntry>(Path.Combine(extractedDir, "MailTemplateTable.json"), ct);
+
         await Task.WhenAll(
             tItems, tMoneyEx, tCharExp, tWpnExp, tAp, tChests,
             tCharLv, tCharBreak, tCharPot, tWpnUp, tWpnBrk,
@@ -568,7 +835,11 @@ public sealed class ExtractedAssets
             tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tSttGrp, tSttLay, tSttCat, tSttNod,
             tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
-            tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp);
+            tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp,
+            tEquips, tEquipFormulas, tEquipEnhanceCosts, tEquipSuits, tEquipConst,
+            tGemTerms, tGemConst, tGemEnhance, tGemDismantle,
+            tSpConst, tSpRoomTypes, tSpRoomLvs, tSpMfg, tSpGrow,
+            tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates);
 
         Items = tItems.Result;
         MoneyExchanges = tMoneyEx.Result;
@@ -641,6 +912,35 @@ public sealed class ExtractedAssets
         GameMechanicConditions = tGameMechCond.Result;
         SkipChapterFactories = tSkipFac.Result;
         AdventureTaskGroups = tAdvTaskGrp.Result;
+
+        Equips = tEquips.Result;
+        EquipFormulas = tEquipFormulas.Result;
+        EquipEnhanceCosts = tEquipEnhanceCosts.Result;
+        EquipSuits = tEquipSuits.Result;
+        EquipConst = tEquipConst.Result ?? new EquipConstData();
+
+        GemTerms = tGemTerms.Result;
+        GemConst = tGemConst.Result ?? new GemConstData();
+        GemEnhanceRules = tGemEnhance.Result;
+        GemDismantleRules = tGemDismantle.Result;
+
+        SpaceshipConst = tSpConst.Result ?? new SpaceshipConstData();
+        SpaceshipRoomTypes = tSpRoomTypes.Result;
+        SpaceshipRoomLevels = tSpRoomLvs.Result;
+        SpaceshipManufactureFormulas = tSpMfg.Result;
+        SpaceshipGrowCabinFormulas = tSpGrow.Result;
+
+        KiteStationConst = tKsConst.Result ?? new KiteStationConstData();
+        KiteStationRewards = tKsRewards.Result;
+
+        DomainDepotConst = tDdConst.Result ?? new DomainDepotConstData();
+        DomainDepotLevels = tDdLevels.Result;
+
+        LevelId2RecycleBins = tLv2Rb.Result;
+
+        MailSenders = tMailSenders.Result;
+        MailTemplates = tMailTemplates.Result;
+
         IsLoaded = true;
 
         logger.LogInformation(
