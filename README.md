@@ -5,88 +5,136 @@
 ```text
 ArknightsEndifieldCS/
 ├── ef-server/                      # 自建 .NET 9 单进程服务端（M0 + M1 + M2）
-│   ├── ArknightsEndfield.sln       # Endfield.Proto / Endfield.Server / Endfield.Tests
+│   ├── ArknightsEndfield.sln       # Endfield.Proto / Endfield.Server / Endfield.Overlay / Endfield.Tests
 │   ├── scripts/
 │   │   ├── sync-assets.py          # 同步 endfield.proto 与静态配置（支持 --from-client 离线解包）
 │   │   ├── normalize_proto.py      # 构建期规范化 proto3 顶层枚举命名冲突（100% 线协议兼容）
-│   │   ├── inspect-client.py       # 客户端版本嗅探 + 5 项 LR/C 与 VFS 兼容性体检
+│   │   ├── inspect-client.py       # 客户端版本嗅探 + 5 项 LR/C 与 VFS 兼容性体检（含 trainer 10/10 符号）
 │   │   ├── extract-client-tables.py# 离线净室解包核心 21 + 扩展 133 张真实表与快照 diff
 │   │   └── extract-il2cpp-diff.py  # 离线 IL2CPP Protobuf / 玩法枚举提取、diff 与 Day-0 proto 导出
 │   ├── docs/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
 │   ├── src/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
-│   │   └── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080）
-│   └── tests/Endfield.Tests/       # 25 项无头 TCP Protobuf + HTTP + 跨进程重启持久化测试
+│   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，274/473 CS_*）
+│   │   └── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（含 UIPI/路径守卫/v2 协议校验）
+│   └── tests/Endfield.Tests/       # 45 项无头 TCP Protobuf + HTTP + 跨进程重启持久化测试
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
-├── patches/apply_patches.py        # 3 项幂等国服补丁（HgSdkLogOutAndRemove + beyond.hycdn.cn + 安全日志）
-├── start-pc.bat / restore-pc.bat   # 一键双击启动 / 还原客户端补丁
-├── scripts/                        # setup.ps1 / start-pc.ps1 / start-server.ps1 / test-server.ps1 / clone-client.ps1 / upgrade-version.ps1
+├── patches/apply_patches.py        # 6 项幂等补丁（国服适配 + 安全日志 + 桥接 v2 + RIP 相对重定位）
+├── start-pc.bat / start-overlay.bat / restore-pc.bat   # 一键启动 / 悬浮窗 / 还原客户端补丁
+├── scripts/                        # setup.ps1 / start-pc.ps1 / start-server.ps1 / start-overlay.ps1 / test-server.ps1 / clone-client.ps1 / upgrade-version.ps1
 └── endfield_ecosystem_summary.md   # 生态调研总结文档
 ```
 
-> 本仓库**不包含、不分发**任何游戏客户端本体、版权数据或闭源预编译 DLL；`ef-server/assets/` 与 `ef-server/store/` 均已 `.gitignore`，运行时表数据由 `sync-assets.py` 与离线净室脚本 `extract-client-tables.py` 在本机生成。
+> 本仓库**不包含、不分发**任何游戏客户端本体、版权数据或闭源预编译 DLL；1.7.2 运行时表/配置已通过离线净室脚本生成并入库方便多端同步，如需重新从本机隔离副本提取，执行 `python ef-server\scripts\extract-client-tables.py --client-dir "<隔离副本路径>" --include-core`。
 
-## 核心特性（M0 + M1 + M2）
+## 核心特性（已覆盖 `274 / 473` 条 `CS_*` 协议）
 
 - **M0 基线全对齐**：
   - 单进程承载 HTTP 配置服（`127.0.0.1:10001`，含国服 `appId=3` & 国际服 `appId=1003` AES-128-CBC 加密）与 TCP 游戏服（`127.0.0.1:30000`，CRC32 校验、`CS_MERGE_MSG` 解包）。
-  - 完整登录 16 系统同步、进场景/移动/传送/遣返、7 编队管理（含中文 UTF-8 15 字节安全截断）、`1.7.2` 21 干员池 + 25 武器池保底抽卡与 `GachaConfig.json` 热重载。
-  - Schema v2 可读 JSON 持久化（`ef-server/store/players/<uid>.json`，原子替换写入，兼容 v1 存档自动迁移）。
+  - 完整登录系统同步、进场景/移动/传送/遣返、7 编队管理（含中文 UTF-8 15 字节安全截断、连携技顺序、编队记录与培养计划）、`1.7.2` 21 干员池 + 25 武器池保底抽卡与 `GachaConfig.json` 热重载。
+  - Schema v3 可读 JSON 持久化（`ef-server/store/players/<uid>.json`，原子替换写入，兼容 v1/v2 存档无损自动升级）。
 - **M1 可玩性工具化**：
-  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线暗黑工业风单页应用；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出、`GachaConfig.json` 在线编辑热重载。
+  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线暗黑工业风单页应用；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出（`CopySaveDataIntoLive` 覆盖全部新系统字段）、**自定义邮件发送（在线实时推包）**、**未注册 `CS_*` 协议遥测面板**与 `GachaConfig.json` 在线编辑热重载。
   - **离线 Box 导入/导出器**：基于 [box-import.example.json](ef-server/docs/box-import.example.json) 一键映射干员、等级、突破、潜能、技能、武器精炼与 7 支编队（纯离线 JSON，不接触官服账号凭据与目录）。
-  - **干员/武器养成 + 背包/钱包 + 真实 1.7.2 商店**：支持干员升级/突破/天赋/潜能/技能、武器经验/突破/精炼/换装/锁星/分解、体力药/自选箱/仓库互转，以及基于 1.7.2 `ShopTable`（37 商店 / 1,133 商品）的限购购买、货币兑换与手动刷新。
+  - **干员/武器/装备/基质养成 + 背包/钱包/商店**：完整支持干员升级/突破/天赋/潜能/技能、武器经验/突破/精炼/换装/锁星/分解、装备制作/穿脱/套装/强化/预设方案/回收/战术药品（13 条 `CS_EQUIP_*`）、武器基质重铸/强化/拆解/镶嵌/心愿单（`CS_GEM_*` + `CS_WEAPON_*`）、背包仓库互转/销毁/倒瓶/失物招领与真实 1.7.2 商店（37 商店 / 1,133 商品 + 地区渠道升级与潜能兑换）。
 - **M2 核心玩法扩展与离线解包**：
-  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client "D:\ArknightsEndifieldClient_1.7.2"` 约 2 秒从隔离副本离线提取 **110 张真实 1.7.2 JSON 表**（3,334 道具、1,133 商品、591 任务 / 5,314 子目标、481 副本、8,692 奖励、136 工厂建筑、91 科技树节点等；内置路径守卫严禁读取 `Hypergryph Launcher` 官服目录）。
-  - **战斗结算与副本生命周期**：`CS_BATTLE_OP` 血量/技力同步、击杀怪物掉落与拾取、阵亡复活/营地休整，以及 481 个真实副本的进入、挑战开始/完成结算、倍率领奖（扣体力、发首通/常规奖励与冒险经验）、重开与离开。
-  - **任务/剧情/对话状态机**：基于真实 591 任务与 5,314 子目标的接取、追踪、目标推进与自动链式推进/完成发奖、对话结束（含道具提交）、引导组、Bitset 与客户端 GameVar 持久化。
-  - **基建/工厂 AIC 模拟**：基于 136 建筑与 91 科技树节点的 `CS_FACTORY_OP` 建筑放置/移动/拆解/开关/配方切换/连线/缓存互转、电力网络动态计算（发电/耗电/断电停机与备用电源）、产线模拟（`TickProductionAsync`）、手搓与枢纽工坊制造、快捷栏/图钉/统计。
+  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core` 从隔离副本离线提取 **核心 21 + 扩展 133 张真实 1.7.2 JSON 表**（内置路径守卫严禁读取 `Hypergryph Launcher` 官服目录）。
+  - **战斗结算、副本与能量淤积点**：`CS_BATTLE_OP` 血量/技力同步、击杀怪物掉落与拾取、阵亡复活/营地休整、481 个真实副本生命周期与倍率领奖，以及能量淤积点词条定制与真实基质掉落（`CS_WORLD_ENERGY_POINT_*`）。
+  - **任务/剧情/对话与探索交互**：基于真实 591 任务与 5,314 子目标的任务状态机、对话/引导/Bitset/`PRTS` 档案（`CS_PRTS_*`）、地图动静态标点与追踪、环境监测站（`CS_KITE_STATION_*`）、地区仓库货运委托（`CS_DOMAIN_DEPOT_*`）、回收站（`CS_RECYCLE_BIN_*`）、据点委任与物资出售（`CS_SETTLEMENT_*`）、地区建设领奖（`CS_DOMAIN_DEVELOPMENT_*`）。
+  - **基建/工厂 AIC 全量模拟（含进阶 26 条）**：建筑放置/移动/拆解/开关/配方/连线/缓存互转、电力网络动态计算、手搓与枢纽工坊制造，以及**蓝图系统（保存/编辑/分享码/导入/删除，无损 Protobuf 持久化）、农田种植/浇水/施肥/收获与自动农植机、枢纽跨区物流路线、面板商店（含区域扩大与公交上限副作用）、污水处理厂升级、奇观领奖、装饰获得与作用域选项**。
+  - **帝江号基地（全量 51 条）与日常系统**：舱室建造/升级/拆除、干员排班与送礼收礼、制造站、培养舱、会客室线索/信息交流/音乐/展示、远征派遣、展示柜与一键收获；另含邮件（8 条）、红点消除（6 条）、通行证（4 条）、成就展示、签到与日历、冒险手册/活跃度领奖及生日设置。
 
 > [!WARNING]
 > 1. **时间窗口提醒**：当前 `1.7` 版本周期预计持续至 `2027-01-07`；留存一份 `1.7.2` 冷备副本可保证后续官服升级到新大版本后仍能随时回测当前基线。
 
-## 快速开始
+## 新手快速上手指南（Quick Start）
 
-### 1. 环境要求
+### 1. 环境准备
 - Windows 10 / 11（x64）
-- **.NET 9 SDK**（主服务端与无头测试）
-- **Python 3.12+**（补丁管理、Proto 规范化与离线 1.7.2 表提取）
-- **Zig 0.17.0**（自动下载至 `tools/`，仅用于编译 `client/` 开源 `LR/C` 补丁及可选 `Legacy` 服务端）
+- **.NET 9 SDK**（主服务端、`Endfield.Overlay` 悬浮窗与无头测试）
+- **Python 3.12+**（补丁管理、Proto 规范化与离线表提取）
+- **Git**（拉取 `client/`、`server/` 子模块）
+- **Zig 0.17.0**（`setup.ps1` 自动下载至 `tools/`，仅用于编译开源 `LR/C` 客户端补丁及可选 `Legacy` 服务端）
 
-### 2. 初始化、同步与离线提取 1.7.2 扩展表
+### 2. 克隆仓库与子模块
 
 ```powershell
-# 编译 .NET 9 服务端 + 开源 LR/C 补丁 DLL（默认 -Server New；需要对比旧版可加 -Server Both）
+git clone --recursive https://github.com/QWQcool/ArknightsEndifieldCS.git
+cd ArknightsEndifieldCS
+
+# 如果克隆时漏了 --recursive，可补拉子模块：
+git submodule update --init --recursive
+```
+
+### 3. 创建隔离客户端副本（严禁直改官服目录）
+
+```powershell
+# 推荐：NTFS Junction 零额外空间轻量联接（绝不修改 Hypergryph Launcher 原目录）
+.\scripts\clone-client.ps1 `
+  -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" `
+  -TargetDir "D:\ArknightsEndifieldClient_1.7.2" `
+  -Junction
+
+# 或完整冷备克隆（去掉 -Junction 即可）
+.\scripts\clone-client.ps1 `
+  -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" `
+  -TargetDir "D:\ArknightsEndifieldClient_1.7.2"
+```
+
+### 4. 初始化编译与数据检查
+
+```powershell
+# 一键应用 6 项 LR/C 补丁（含桥接 v2 + RIP 相对重定位）、编译 gfsdk.dll 与 .NET 9 服务端
 .\scripts\setup.ps1
 
-# （推荐）从隔离客户端副本离线提取全部核心 + 扩展真实数据表（严禁指向官服目录）
+# 仓库已包含 1.7.2 提取表/配置可直接启动；如需从本机隔离副本重新离线提取：
 python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core
 ```
 
-### 3. 全链路无头测试与冒烟验收（无需拉起客户端）
+### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 31 项 xUnit 无头测试 + 新服务端 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 导出校验
+# 运行 45 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
-# 同时验收新 .NET 9 服务端与旧 Zig LR/S
+# 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
 .\scripts\test-server.ps1 -Server Both
+
+# 校验独立悬浮窗结构偏移、官服硬拦截与 UIPI 诊断逻辑
+.\ef-server\src\Endfield.Overlay\bin\Release\net9.0-windows\Endfield.Overlay.exe --self-test
 ```
 
-### 4. 一键启动游玩 / 仅起服
+### 6. 一键启动游玩、登录与日常使用
 
 ```powershell
-# 双击或命令行启动（默认使用 .NET 9 统一服务端 + Web GM 控制台 http://127.0.0.1:10080）
+# 方式 A：启动服务端 + 隔离客户端（Web GM 自动监听 http://127.0.0.1:10080）
 .\start-pc.bat
 
-# 仅起服不拉起游戏（适合调试 Web GM 控制台与无头测试）
+# 方式 B：同时联动独立 ImGui 悬浮修改器（Endfield.Overlay）
+.\start-pc.bat -Overlay
+
+# 方式 C：仅起服调试 Web GM 或跑无头脚本（不拉起游戏窗口）
 .\scripts\start-server.ps1
 
-# 如需临时回退旧版 Zig LR/S 对比
+# 临时回退旧版 Zig LR/S 参考实现
 .\start-pc.bat -Server Legacy
 ```
+
+- **登录说明**：客户端登录界面输入**任意字母数字 UID**（如 `player1` 或已有存档 `73y352y`），默认 `endgame` 预设即可体验完整养成与满探索度；如需从头体验主线，可在游戏内/Web GM 执行 `preset story`。
+- **Web GM 控制台**：浏览器打开 `http://127.0.0.1:10080`，支持在线发道具/干员/武器/装备/基质、切换预设/冒险等级/世界等级、**发送自定义附件邮件**、查看/清空**未注册 `CS_*` 协议遥测**、导出/在线导入存档与热重载抽卡池。
+- **常用 GM 指令**（游戏内或 Web GM 终端）：`help`、`preset story|endgame`、`advlv <lv>`、`worldlv <lv>`、`equip <equipId>`、`gem <gemId>`、`mail <title> [itemId] [count]`、`unhandled`。
+
+### 7. 常见排障与安全还原
+
+| 现象 | 处理方式 |
+| :--- | :--- |
+| 悬浮窗提示 **“安全拦截：检测到官服目录”** | 当前运行的是 `Hypergryph Launcher` 原目录进程，请关闭后改用 `.\start-pc.bat` 从隔离副本启动。 |
+| 悬浮窗提示 **UIPI 权限不匹配** | 游戏与悬浮窗运行权限不一致（一个管理员、一个普通权限），请保持两者同权限启动。 |
+| 悬浮窗提示 **协议版本不匹配（v1 vs v2）** | 重新运行 `.\start-pc.bat` 部署最新编译的 v2 `gfsdk.dll`（与 `Endfield.Overlay` 匹配）。 |
+| 点击某界面无响应或报未实现 | 打开 `http://127.0.0.1:10080` → **Unhandled CS Packets Telemetry** 刷新，即可看到实际触发的未注册 `CS_*` 包名与计数。 |
+| 还原隔离副本补丁 | 执行 `.\restore-pc.bat` 即可无损恢复备份的 `hgsdk.dll.bak`。 |
 
 ## 版本升级工具链（Version Upgrade Toolchain）
 
@@ -124,9 +172,10 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ## 独立 ImGui 悬浮修改器（Endfield.Overlay）
 
 - **架构设计**：
-  - **独立悬浮窗（`Endfield.Overlay.exe`）**：基于 `.NET 9`（`net9.0-windows`）+ DX11 透明置顶 ImGui 窗口（支持鼠标穿透，**零注入、零游戏 DX11 Hook**）。
+  - **独立悬浮窗（`Endfield.Overlay.exe`）**：基于 `.NET 9`（`net9.0-windows`）+ DX11 透明置顶 ImGui 窗口（支持鼠标穿透，嵌入 `asInvoker` + `PerMonitorV2` 清单，**零注入、零游戏 DX11 Hook**）。
+  - **安全守卫与权限诊断**：路径规范化（解析 Junction/软链接）+ 硬拦截 `Hypergryph Launcher` 官服进程 + 多开拒绝附着 + `(PID, CreationTime)` 防 PID 复用 + 只读 `TokenElevation`/`TokenIntegrityLevel` UIPI 权限不匹配警示横幅。
   - **服务端权威联动（`ef-server`）**：通过 `http://127.0.0.1:10080/api/admin/trainer/*` 与本地服务端同步状态并下发操作。
-  - **可选零偏移 `LR/C` 桥接**：按需连接 `127.0.0.1:10081` 并读取共享内存快照 `Local\EndfieldBridgeSnapV1`，以零硬编码偏移的 IL2CPP 反射方式提供客户端侧辅助能力（未启用桥接时仍可正常使用服务端权威功能）。
+  - **可选零偏移 `LR/C` 桥接（协议 v2 + RIP 重定位）**：按需连接 `127.0.0.1:10081` 并读取 256B 共享内存快照 `Local\EndfieldBridgeSnapV1`（含分阶段初始化状态机、每进程防重入互斥体、Hook 掩码进度与协议版本检测），配合升级后的 `interceptor.zig` x86-64 RIP 相对指令近距 trampoline 重定位。
 - **启动方式**：
 
 ```powershell
