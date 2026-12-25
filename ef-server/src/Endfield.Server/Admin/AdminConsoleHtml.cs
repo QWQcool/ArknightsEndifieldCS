@@ -341,6 +341,101 @@ public static class AdminConsoleHtml
   .notice.ok { border-left-color: var(--ok); }
   .notice.err { border-left-color: var(--err); }
   .muted { color: var(--muted); font-size: 11px; font-family: var(--mono); }
+
+  .sandbox-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 8px 10px;
+    margin-bottom: 10px;
+    background: #10141e;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--info);
+  }
+  .sandbox-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border-strong);
+  }
+  .active-missions-box {
+    margin-bottom: 10px;
+    background: #0d1016;
+    border: 1px solid var(--border);
+  }
+  .active-missions-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    background: #141822;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .active-missions-list {
+    max-height: 132px;
+    overflow-y: auto;
+  }
+  .mission-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    border-bottom: 1px solid #1b202b;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .mission-row:last-child { border-bottom: none; }
+  .mission-row:hover { background: #171c26; }
+  .full-width { grid-column: 1 / -1; }
+  .bm-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: #0e1118;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+  }
+  .pos-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: #151a24;
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--info);
+  }
+  .bm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .bm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 7px;
+    background: #121620;
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+  .bm-chip:hover { border-color: var(--accent); }
+  .bm-name { color: var(--text); font-weight: 700; }
+  .bm-coords { color: var(--muted); font-size: 10px; }
+  .world-table-wrap { max-height: 290px; overflow: auto; border: 1px solid var(--border); background: #0d1016; }
+  .badge.info { border-color: var(--info); color: var(--info); }
 </style>
 </head>
 <body>
@@ -459,6 +554,35 @@ public static class AdminConsoleHtml
           <button class="sm" id="btnMissionAccept">接取</button>
           <button class="sm" id="btnMissionComplete">完成</button>
           <button class="sm" id="btnMissionTrack">追踪</button>
+        </div>
+      </div>
+
+      <div class="sandbox-bar" id="sandboxBar">
+        <div class="prog-group">
+          <label for="sandboxStatMult">Stat Mult (0.1–100x)</label>
+          <input id="sandboxStatMult" type="number" min="0.1" max="100" step="0.1" value="1" style="width:74px;" />
+          <button class="sm" id="btnApplyStatMult">Apply</button>
+        </div>
+        <div class="prog-group">
+          <label for="sandboxMonsterLv">Monster Lv (0=Auto)</label>
+          <input id="sandboxMonsterLv" type="number" min="0" max="200" step="1" value="0" style="width:68px;" />
+          <button class="sm" id="btnApplyMonsterLv">Apply</button>
+        </div>
+        <span class="sandbox-divider"></span>
+        <button class="sm" data-gm="battle revive">Revive Team</button>
+        <button class="sm" data-gm="battle clearmonsters">Clear Scene Monsters</button>
+        <button class="sm" data-gm="doodad refill">Refill All 358 Mines</button>
+        <button class="sm primary" data-gm="supply all">Supply All Mats</button>
+        <button class="sm" data-gm="mission completecurrent">Complete Active Missions</button>
+      </div>
+
+      <div class="active-missions-box" id="activeMissionsPanel">
+        <div class="active-missions-hd">
+          <span>Active Missions (Processing) <span class="badge warn" id="activeMissionCount">0</span></span>
+          <span class="muted" id="activeMissionTrackLabel">Track: -</span>
+        </div>
+        <div class="active-missions-list" id="activeMissionList">
+          <div class="mission-row"><span class="muted">Select a player to inspect active missions...</span></div>
         </div>
       </div>
 
@@ -586,6 +710,59 @@ public static class AdminConsoleHtml
       </div>
     </section>
   </main>
+
+  <!-- FULL-WIDTH WORLD EXPLORER & COORDINATE BOOKMARKS -->
+  <section class="card full-width" id="worldExplorerCard">
+    <div class="card-hd">
+      <span>World Explorer &amp; Coordinate Bookmarks</span>
+      <span class="muted" id="worldResultCount">Ready</span>
+    </div>
+    <div class="card-bd stack">
+      <div>
+        <div class="bm-bar">
+          <span class="pos-pill" id="curPosDisplay">POS: -</span>
+          <input id="bookmarkNameInput" placeholder="Bookmark name (e.g. rare_mine_1)" maxlength="64" style="min-width:190px;" />
+          <button class="primary sm" id="btnSaveBookmark">Save Current Pos</button>
+          <span class="muted grow" id="bookmarkStatusMsg"></span>
+        </div>
+        <div class="bm-chips" id="bookmarkChips">
+          <span class="muted">No saved bookmarks yet.</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <select id="worldEntityType" aria-label="Entity Category">
+          <option value="teleport">Teleports</option>
+          <option value="doodad">Rare Mines &amp; Plants</option>
+          <option value="level">Levels</option>
+          <option value="dungeon">Dungeons</option>
+          <option value="enemy">Enemies</option>
+          <option value="mark">Map Marks</option>
+        </select>
+        <input id="worldLevelFilter" placeholder="Level filter (optional, e.g. map01_lv001 or 101)" style="width:230px;" />
+        <input id="worldSearchQuery" class="grow" placeholder="Search ID / scene / name / mark template..." />
+        <button class="primary" id="btnSearchWorld">Search</button>
+      </div>
+
+      <div class="world-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:96px;">Type</th>
+              <th>ID / Name</th>
+              <th>Scene / Level</th>
+              <th>Coordinates / Info</th>
+              <th style="width:155px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="worldResultsBody">
+            <tr><td colspan="5" class="muted">Click Search to browse teleports, rare mines/plants, levels, dungeons, enemies, or map marks...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice" id="worldNotice" style="display:none;margin-top:0;"></div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -597,12 +774,17 @@ public static class AdminConsoleHtml
     status: null,
     charNumToStr: {},
     itemNumToStr: {},
+    levelNumToStr: {},
+    levelStrSet: {},
+    bookmarks: [],
+    worldRows: [],
     cmdHistory: [],
     cmdHistIdx: -1
   };
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const fmtNum = v => Number.isFinite(Number(v)) ? Number(v).toFixed(1) : '0.0';
 
   async function api(url, opts) {
     const res = await fetch(url, opts);
@@ -610,7 +792,7 @@ public static class AdminConsoleHtml
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = { raw: text }; }
     if (!res.ok) {
-      const msg = (data && (data.error || data.output)) || ('HTTP ' + res.status);
+      const msg = (data && (data.error || data.output || data.message)) || ('HTTP ' + res.status);
       throw new Error(msg);
     }
     return data;
@@ -673,9 +855,16 @@ public static class AdminConsoleHtml
   }
 
   async function loadBaseCatalog() {
-    const cat = await api('/api/admin/catalog?limit=50');
+    const [cat, lvData] = await Promise.all([
+      api('/api/admin/catalog?limit=50'),
+      api('/api/admin/world/entities?type=level&limit=200').catch(() => null)
+    ]);
     for (const c of (cat.characters || [])) state.charNumToStr[c.numId] = c.id;
     for (const w of (cat.weapons || [])) state.itemNumToStr[w.numId] = w.id;
+    for (const lv of ((lvData && lvData.levels) || cat.levels || [])) {
+      if (lv.numId) state.levelNumToStr[lv.numId] = lv.id;
+      if (lv.id) state.levelStrSet[lv.id] = true;
+    }
     renderCatalogList(cat);
   }
 
@@ -743,9 +932,18 @@ public static class AdminConsoleHtml
 
   async function loadPlayerSave(uid) {
     if (!uid) return;
-    const save = await api('/api/admin/players/' + encodeURIComponent(uid));
+    const [save, bmRes] = await Promise.all([
+      api('/api/admin/players/' + encodeURIComponent(uid)),
+      api('/api/admin/players/' + encodeURIComponent(uid) + '/bookmarks').catch(() => null)
+    ]);
     state.currentSave = save;
+    const sb = save.sandbox || save.Sandbox || {};
+    state.bookmarks = (bmRes && Array.isArray(bmRes.bookmarks))
+      ? bmRes.bookmarks
+      : (sb.bookmarks || sb.Bookmarks || []);
     renderPlayerSummary(save);
+    renderActiveMissions(save);
+    renderBookmarks();
     renderRosterTables(save);
   }
 
@@ -760,6 +958,296 @@ public static class AdminConsoleHtml
     $('sumFactory').textContent = (s.factory?.unlockedTechNodes?.length ?? 0) + 'N / ' + (s.factory?.unlockedFormulas?.length ?? 0) + 'F';
     if (s.adventure?.level) $('progAdvLv').value = s.adventure.level;
     if (s.adventure?.worldLevel) $('progWorldLv').value = s.adventure.worldLevel;
+
+    const sb = s.sandbox || s.Sandbox || {};
+    const mult = Number(sb.charStatMultiplier ?? sb.CharStatMultiplier);
+    const mlv = Number(sb.monsterLevelOverride ?? sb.MonsterLevelOverride);
+    $('sandboxStatMult').value = (Number.isFinite(mult) && mult > 0) ? mult : 1;
+    $('sandboxMonsterLv').value = Number.isFinite(mlv) ? Math.max(0, Math.round(mlv)) : 0;
+
+    const lvId = s.scene?.levelId ?? 0;
+    const sceneName = state.levelNumToStr[lvId] || ('#' + lvId);
+    const pos = Array.isArray(s.scene?.position) ? s.scene.position : [0, 0, 0];
+    $('curPosDisplay').textContent = 'POS: ' + sceneName + ' (#' + lvId + ') @ (' + fmtNum(pos[0]) + ', ' + fmtNum(pos[1]) + ', ' + fmtNum(pos[2]) + ')';
+  }
+
+  function renderActiveMissions(s) {
+    const listEl = $('activeMissionList');
+    const trackId = s.mission?.trackMissionId || '';
+    const curMainId = s.mission?.curMainMissionId || '';
+    const missionMap = s.mission?.missions || {};
+    const active = [];
+    for (const [k, rec] of Object.entries(missionMap)) {
+      if (!rec) continue;
+      if (Number(rec.state) === 2) {
+        active.push({
+          id: rec.missionId || k,
+          isPaused: !!rec.isPaused
+        });
+      }
+    }
+    active.sort((a, b) => {
+      if (a.id === trackId && b.id !== trackId) return -1;
+      if (b.id === trackId && a.id !== trackId) return 1;
+      if (a.id === curMainId && b.id !== curMainId) return -1;
+      if (b.id === curMainId && a.id !== curMainId) return 1;
+      return a.id.localeCompare(b.id);
+    });
+
+    $('activeMissionCount').textContent = String(active.length);
+    $('activeMissionTrackLabel').textContent = 'Track: ' + (trackId || '-');
+
+    if (!active.length) {
+      listEl.innerHTML = '<div class="mission-row"><span class="muted">No active (state=2) missions.</span></div>';
+      return;
+    }
+
+    listEl.innerHTML = active.map(m => {
+      const badges = [];
+      if (m.id === trackId) badges.push('<span class="badge warn">TRACKED</span>');
+      if (m.id === curMainId) badges.push('<span class="badge ok">MAIN</span>');
+      if (m.isPaused) badges.push('<span class="badge">PAUSED</span>');
+      return '<div class="mission-row">' +
+        '<span><strong>' + esc(m.id) + '</strong> ' + badges.join(' ') + '</span>' +
+        '<span class="row" style="gap:4px;">' +
+          '<button class="sm" data-gm="mission track ' + esc(m.id) + '">Track</button>' +
+          '<button class="sm" data-gm="mission skip ' + esc(m.id) + '">Skip/Complete</button>' +
+        '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderBookmarks() {
+    const box = $('bookmarkChips');
+    const list = state.bookmarks || [];
+    if (!list.length) {
+      box.innerHTML = '<span class="muted">No saved bookmarks yet — enter a name and click Save Current Pos.</span>';
+      return;
+    }
+    box.innerHTML = list.map((bm, idx) => {
+      const name = bm.name ?? bm.Name ?? '';
+      const levelId = bm.levelId ?? bm.LevelId ?? 0;
+      const sceneId = bm.sceneId ?? bm.SceneId ?? state.levelNumToStr[levelId] ?? ('#' + levelId);
+      const x = bm.x ?? bm.X ?? 0;
+      const y = bm.y ?? bm.Y ?? 0;
+      const z = bm.z ?? bm.Z ?? 0;
+      const coordText = sceneId + ' (' + fmtNum(x) + ', ' + fmtNum(y) + ', ' + fmtNum(z) + ')';
+      return '<span class="bm-chip" title="' + esc(coordText) + '">' +
+        '<span class="bm-name">' + esc(name) + '</span>' +
+        '<span class="bm-coords">' + esc(coordText) + '</span>' +
+        '<button class="sm" data-bm-tp="' + idx + '">TP</button>' +
+        '<button class="sm danger" data-bm-del="' + idx + '" title="Delete bookmark">&times;</button>' +
+      '</span>';
+    }).join('');
+  }
+
+  async function teleportPlayer(payload, label) {
+    if (!state.uid) {
+      showNotice('worldNotice', false, 'Select or create a player UID first.');
+      appendLog('teleport', false, 'Select or create a player UID first.');
+      return;
+    }
+    try {
+      const res = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/teleport', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const msg = res.message || ('Teleported to ' + (label || 'target'));
+      showNotice('worldNotice', true, msg);
+      appendLog('tp ' + (label || JSON.stringify(payload)), true, msg);
+      await Promise.all([refreshStatus(), refreshPlayers()]);
+    } catch (e) {
+      showNotice('worldNotice', false, 'Teleport failed: ' + e.message);
+      appendLog('tp ' + (label || ''), false, e.message);
+    }
+  }
+
+  async function saveCurrentBookmark() {
+    if (!state.uid) {
+      showNotice('worldNotice', false, 'Select or create a player UID first.');
+      return;
+    }
+    const name = $('bookmarkNameInput').value.trim();
+    if (!name) {
+      showNotice('worldNotice', false, 'Enter a bookmark name first.');
+      $('bookmarkNameInput').focus();
+      return;
+    }
+    try {
+      const res = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/bookmarks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      state.bookmarks = res.bookmarks || [];
+      $('bookmarkNameInput').value = '';
+      renderBookmarks();
+      const bm = res.bookmark || {};
+      const msg = 'Saved bookmark "' + name + '" @ ' + (bm.sceneId || ('#' + (bm.levelId ?? 0))) + ' (' + fmtNum(bm.x) + ', ' + fmtNum(bm.y) + ', ' + fmtNum(bm.z) + ')';
+      $('bookmarkStatusMsg').textContent = msg;
+      showNotice('worldNotice', true, msg);
+      appendLog('bookmark save ' + name, true, msg);
+    } catch (e) {
+      showNotice('worldNotice', false, 'Save bookmark failed: ' + e.message);
+      appendLog('bookmark save ' + name, false, e.message);
+    }
+  }
+
+  async function deleteBookmark(idx) {
+    if (!state.uid) return;
+    const bm = state.bookmarks[idx];
+    if (!bm) return;
+    const name = bm.name ?? bm.Name ?? '';
+    if (!name) return;
+    try {
+      const res = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/bookmarks/' + encodeURIComponent(name), {
+        method: 'DELETE'
+      });
+      state.bookmarks = res.bookmarks || [];
+      renderBookmarks();
+      const msg = res.removed ? ('Deleted bookmark "' + name + '".') : ('Bookmark "' + name + '" not found.');
+      $('bookmarkStatusMsg').textContent = msg;
+      showNotice('worldNotice', true, msg);
+      appendLog('bookmark del ' + name, true, msg);
+    } catch (e) {
+      showNotice('worldNotice', false, 'Delete bookmark failed: ' + e.message);
+      appendLog('bookmark del ' + name, false, e.message);
+    }
+  }
+
+  async function searchWorldEntities() {
+    const type = $('worldEntityType').value || 'teleport';
+    const q = $('worldSearchQuery').value.trim();
+    const lv = $('worldLevelFilter').value.trim();
+    const qs = new URLSearchParams();
+    qs.set('type', type);
+    if (q) qs.set('q', q);
+    if (lv) qs.set('level', lv);
+    qs.set('limit', '80');
+
+    try {
+      const data = await api('/api/admin/world/entities?' + qs.toString());
+      renderWorldEntities(type, data);
+    } catch (e) {
+      showNotice('worldNotice', false, 'World query failed: ' + e.message);
+    }
+  }
+
+  function renderWorldEntities(type, data) {
+    const tbody = $('worldResultsBody');
+    const rows = [];
+
+    if (type === 'teleport') {
+      for (const t of (data.teleports || [])) {
+        rows.push({
+          badge: 'TP',
+          badgeClass: 'info',
+          title: t.id,
+          scene: (t.sceneId || '-') + (t.levelNumId ? ' (#' + t.levelNumId + ')' : ''),
+          info: '(' + fmtNum(t.x) + ', ' + fmtNum(t.y) + ', ' + fmtNum(t.z) + ')',
+          tpPayload: { tpPosId: t.id },
+          tpLabel: t.id
+        });
+      }
+    } else if (type === 'doodad') {
+      for (const d of (data.doodads || [])) {
+        const isRareMine = d.doodadGroupType === 3;
+        const isRarePlant = d.doodadGroupType === 2;
+        const badge = isRareMine ? 'RARE MINE' : (isRarePlant ? 'RARE PLANT' : 'MINE');
+        const badgeClass = isRareMine ? 'warn' : (isRarePlant ? 'ok' : '');
+        const title = d.mapMarkInstId ? (d.mapMarkInstId + ' [#' + d.groupId + ']') : ('#' + d.groupId);
+        const tpPayload = d.hasPos
+          ? { levelNumId: d.sceneNumId || undefined, levelId: d.sceneId || undefined, x: d.x, y: d.y, z: d.z }
+          : (d.sceneNumId ? { levelNumId: d.sceneNumId, levelId: d.sceneId || undefined } : null);
+        rows.push({
+          badge,
+          badgeClass,
+          title,
+          scene: (d.sceneId || '-') + (d.sceneNumId ? ' (#' + d.sceneNumId + ')' : ''),
+          info: d.hasPos ? ('(' + fmtNum(d.x) + ', ' + fmtNum(d.y) + ', ' + fmtNum(d.z) + ')') : 'no map coords',
+          tpPayload,
+          tpLabel: d.mapMarkInstId || String(d.groupId),
+          tpBtnText: d.hasPos ? 'TP' : 'TP Scene'
+        });
+      }
+    } else if (type === 'level') {
+      for (const l of (data.levels || [])) {
+        rows.push({
+          badge: 'LEVEL',
+          badgeClass: 'info',
+          title: l.id,
+          scene: '#' + l.numId + (l.domain ? ' · ' + l.domain : ''),
+          info: '(' + fmtNum(l.x) + ', ' + fmtNum(l.y) + ', ' + fmtNum(l.z) + ')',
+          tpPayload: { levelNumId: l.numId, levelId: l.id, x: l.x, y: l.y, z: l.z },
+          tpLabel: l.id
+        });
+      }
+    } else if (type === 'dungeon') {
+      for (const dg of (data.dungeons || [])) {
+        const canTp = !!(dg.levelId && state.levelStrSet[dg.levelId]);
+        rows.push({
+          badge: 'DUNGEON',
+          badgeClass: 'warn',
+          title: dg.id + (dg.name ? (' — ' + dg.name) : ''),
+          scene: (dg.levelId || '-') + (dg.category ? (' · ' + dg.category) : ''),
+          info: 'Rec Lv' + (dg.recommendLv ?? 0) + ' · AP ' + (dg.costStamina ?? 0),
+          clearDungeonId: dg.id,
+          tpPayload: canTp ? { levelId: dg.levelId } : null,
+          tpLabel: dg.levelId || dg.id
+        });
+      }
+    } else if (type === 'enemy') {
+      for (const e of (data.enemies || [])) {
+        rows.push({
+          badge: 'ENEMY',
+          badgeClass: 'err',
+          title: (e.detailId || '-') + ' [#' + e.entityId + ']',
+          scene: (e.sceneId || '-') + (e.sceneNumId ? ' (#' + e.sceneNumId + ')' : ''),
+          info: '(' + fmtNum(e.x) + ', ' + fmtNum(e.y) + ', ' + fmtNum(e.z) + ')',
+          tpPayload: { levelNumId: e.sceneNumId || undefined, levelId: e.sceneId || undefined, x: e.x, y: e.y, z: e.z },
+          tpLabel: (e.detailId || 'enemy') + ' #' + e.entityId
+        });
+      }
+    } else if (type === 'mark') {
+      for (const m of (data.marks || [])) {
+        const fallbackLv = state.currentSave?.scene?.levelId || undefined;
+        rows.push({
+          badge: 'MARK',
+          badgeClass: m.defaultVisible ? 'ok' : '',
+          title: (m.templateId || '-') + ' (' + (m.markInstId || '-') + ')',
+          scene: m.sceneId ? (m.sceneId + ' (#' + m.sceneNumId + ')') : ('mist ' + (m.mistMap ?? 0)),
+          info: '(' + fmtNum(m.x) + ', ' + fmtNum(m.y) + ', ' + fmtNum(m.z) + ')',
+          tpPayload: { levelNumId: m.sceneNumId || fallbackLv, levelId: m.sceneId || undefined, x: m.x, y: m.y, z: m.z },
+          tpLabel: m.templateId || m.markInstId
+        });
+      }
+    }
+
+    state.worldRows = rows;
+    $('worldResultCount').textContent = rows.length + ' result' + (rows.length === 1 ? '' : 's') + ' (' + type + ')';
+
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">No matching world entities found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map((r, idx) => {
+      const actions = [];
+      if (r.clearDungeonId) {
+        actions.push('<button class="sm primary" data-gm="dungeon clear ' + esc(r.clearDungeonId) + '">Clear Dungeon</button>');
+      }
+      if (r.tpPayload) {
+        actions.push('<button class="sm" data-world-tp="' + idx + '">' + esc(r.tpBtnText || 'TP') + '</button>');
+      }
+      return '<tr>' +
+        '<td><span class="badge ' + esc(r.badgeClass || '') + '">' + esc(r.badge) + '</span></td>' +
+        '<td>' + esc(r.title) + '</td>' +
+        '<td>' + esc(r.scene) + '</td>' +
+        '<td>' + esc(r.info) + '</td>' +
+        '<td class="row" style="gap:4px;">' + (actions.join('') || '<span class="muted">-</span>') + '</td>' +
+      '</tr>';
+    }).join('');
   }
 
   function renderRosterTables(s) {
@@ -836,6 +1324,34 @@ public static class AdminConsoleHtml
     const gmBtn = ev.target.closest('[data-gm]');
     if (gmBtn) {
       runGm(gmBtn.getAttribute('data-gm'));
+      return;
+    }
+    const bmTpBtn = ev.target.closest('[data-bm-tp]');
+    if (bmTpBtn) {
+      const idx = parseInt(bmTpBtn.getAttribute('data-bm-tp'), 10);
+      const bm = state.bookmarks[idx];
+      if (bm) {
+        teleportPlayer({
+          levelNumId: bm.levelId ?? bm.LevelId ?? undefined,
+          levelId: bm.sceneId ?? bm.SceneId ?? undefined,
+          x: bm.x ?? bm.X ?? 0,
+          y: bm.y ?? bm.Y ?? 0,
+          z: bm.z ?? bm.Z ?? 0
+        }, 'bookmark:' + (bm.name ?? bm.Name ?? ''));
+      }
+      return;
+    }
+    const bmDelBtn = ev.target.closest('[data-bm-del]');
+    if (bmDelBtn) {
+      const idx = parseInt(bmDelBtn.getAttribute('data-bm-del'), 10);
+      if (Number.isFinite(idx)) deleteBookmark(idx);
+      return;
+    }
+    const worldTpBtn = ev.target.closest('[data-world-tp]');
+    if (worldTpBtn) {
+      const idx = parseInt(worldTpBtn.getAttribute('data-world-tp'), 10);
+      const row = state.worldRows[idx];
+      if (row && row.tpPayload) teleportPlayer(row.tpPayload, row.tpLabel);
       return;
     }
     const pItem = ev.target.closest('.player-item[data-uid]');
@@ -938,6 +1454,44 @@ public static class AdminConsoleHtml
     const id = $('progMissionId').value.trim();
     if (!id) return;
     runGm('mission track ' + id);
+  });
+
+  $('btnApplyStatMult').addEventListener('click', () => {
+    const raw = parseFloat($('sandboxStatMult').value);
+    if (!Number.isFinite(raw)) return;
+    const clamped = Math.max(0.1, Math.min(100, raw));
+    $('sandboxStatMult').value = clamped;
+    runGm('sandbox mult ' + clamped);
+  });
+
+  $('sandboxStatMult').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') $('btnApplyStatMult').click();
+  });
+
+  $('btnApplyMonsterLv').addEventListener('click', () => {
+    const raw = parseInt($('sandboxMonsterLv').value, 10);
+    if (!Number.isFinite(raw)) return;
+    const clamped = Math.max(0, Math.min(200, raw));
+    $('sandboxMonsterLv').value = clamped;
+    runGm('sandbox monsterlv ' + clamped);
+  });
+
+  $('sandboxMonsterLv').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') $('btnApplyMonsterLv').click();
+  });
+
+  $('btnSaveBookmark').addEventListener('click', saveCurrentBookmark);
+  $('bookmarkNameInput').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') saveCurrentBookmark();
+  });
+
+  $('btnSearchWorld').addEventListener('click', searchWorldEntities);
+  $('worldEntityType').addEventListener('change', searchWorldEntities);
+  $('worldSearchQuery').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') searchWorldEntities();
+  });
+  $('worldLevelFilter').addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') searchWorldEntities();
   });
 
   $('btnAddChar').addEventListener('click', () => {
@@ -1090,7 +1644,7 @@ public static class AdminConsoleHtml
   (async () => {
     try {
       await Promise.all([refreshStatus(), loadBaseCatalog()]);
-      await refreshPlayers();
+      await Promise.all([refreshPlayers(), searchWorldEntities()]);
       appendLog('init', true, 'Connected to local Endfield GM Console. Type "help" for commands.');
     } catch (e) {
       appendLog('init', false, 'Initialization error: ' + e.message);

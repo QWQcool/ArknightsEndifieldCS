@@ -277,6 +277,12 @@ public sealed record MapRegionEntry(
     [property: JsonPropertyName("isMist")] bool IsMist,
     [property: JsonPropertyName("levelId")] string? LevelId);
 
+public sealed record MapMarkTempEntry(
+    [property: JsonPropertyName("markInfoId")] string MarkInfoId,
+    [property: JsonPropertyName("markType")] int MarkType,
+    [property: JsonPropertyName("name")] I18nText? Name,
+    [property: JsonPropertyName("isTpRelatedMark")] bool IsTpRelatedMark);
+
 public sealed record MapIdTableData(
     [property: JsonPropertyName("mapIdStrToNum")] Dictionary<string, int> MapIdStrToNum,
     [property: JsonPropertyName("mapIdNumToStr")] Dictionary<string, string> MapIdNumToStr)
@@ -469,6 +475,7 @@ public sealed class ExtractedAssets
 
     public IReadOnlyDictionary<string, List<DoodadGroupTableEntry>> DoodadGroups { get; private set; } = FrozenDictionary<string, List<DoodadGroupTableEntry>>.Empty;
     public IReadOnlyDictionary<string, List<MapRegionEntry>> MapRegions { get; private set; } = FrozenDictionary<string, List<MapRegionEntry>>.Empty;
+    public IReadOnlyDictionary<string, MapMarkTempEntry> MapMarkTemps { get; private set; } = FrozenDictionary<string, MapMarkTempEntry>.Empty;
     public IReadOnlyList<int> AllMistRegionIds { get; private set; } = [];
     public MapIdTableData MapIds { get; private set; } = MapIdTableData.Empty;
     public IReadOnlyDictionary<string, LevelBasicInfoEntry> LevelBasicInfos { get; private set; } = FrozenDictionary<string, LevelBasicInfoEntry>.Empty;
@@ -534,6 +541,7 @@ public sealed class ExtractedAssets
 
         var tDoodadGrp = LoadOptionalDictAsync<List<DoodadGroupTableEntry>>(Path.Combine(extractedDir, "DoodadGroupTable.json"), ct);
         var tMapReg = LoadOptionalDictAsync<List<MapRegionEntry>>(Path.Combine(extractedDir, "MapRegionTable.json"), ct);
+        var tMapMarkTemps = LoadOptionalDictAsync<MapMarkTempEntry>(Path.Combine(extractedDir, "MapMarkTempTable.json"), ct);
         var tMapIds = LoadOptionalAsync<MapIdTableData>(Path.Combine(extractedDir, "MapIdTable.json"), ct);
         var tLvBasic = LoadOptionalDictAsync<LevelBasicInfoEntry>(Path.Combine(extractedDir, "LevelBasicInfoTable.json"), ct);
         var tFacPanels = LoadOptionalDictAsync<FactoryChapterPanelsEntry>(Path.Combine(extractedDir, "FactoryChapterPanels.json"), ct);
@@ -558,7 +566,7 @@ public sealed class ExtractedAssets
             tMissions, tQuests, tAdvLv, tAdvWlv,
             tDungeons, tEnemies,
             tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tSttGrp, tSttLay, tSttCat, tSttNod,
-            tDoodadGrp, tMapReg, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
+            tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
             tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp);
 
@@ -604,6 +612,7 @@ public sealed class ExtractedAssets
 
         DoodadGroups = tDoodadGrp.Result;
         MapRegions = tMapReg.Result;
+        MapMarkTemps = tMapMarkTemps.Result;
         AllMistRegionIds = MapRegions.Values
             .SelectMany(list => list)
             .Where(r => r.IsMist && r.MapRegionId > 0)

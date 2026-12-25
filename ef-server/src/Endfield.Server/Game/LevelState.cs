@@ -21,6 +21,8 @@ public sealed class LevelState
     private readonly Dictionary<ulong, SceneObject> _objectsByNetId = [];
     private readonly List<SceneObject> _objects = [];
     private readonly List<ulong> _teamNetIds = [];
+    private readonly object _killedLock = new();
+    private readonly HashSet<ulong> _killedEnemyIds = [];
 
     public IReadOnlyList<SceneObject> Objects => _objects;
 
@@ -29,6 +31,26 @@ public sealed class LevelState
         _objectsByNetId.Clear();
         _objects.Clear();
         _teamNetIds.Clear();
+        lock (_killedLock)
+            _killedEnemyIds.Clear();
+    }
+
+    public void MarkEnemyKilled(ulong id)
+    {
+        lock (_killedLock)
+            _killedEnemyIds.Add(id);
+    }
+
+    public bool IsEnemyKilled(ulong id)
+    {
+        lock (_killedLock)
+            return _killedEnemyIds.Contains(id);
+    }
+
+    public void ClearKilledEnemies()
+    {
+        lock (_killedLock)
+            _killedEnemyIds.Clear();
     }
 
     public void DespawnTeam()
@@ -68,5 +90,19 @@ public sealed class LevelState
         obj.Position = position;
         obj.Rotation = rotation;
         return true;
+    }
+
+    public bool TryGetPosition(ulong netId, out Vec3 position, out Vec3 rotation)
+    {
+        if (_objectsByNetId.TryGetValue(netId, out var obj))
+        {
+            position = obj.Position;
+            rotation = obj.Rotation;
+            return true;
+        }
+
+        position = new Vec3(0, 0, 0);
+        rotation = new Vec3(0, 0, 0);
+        return false;
     }
 }

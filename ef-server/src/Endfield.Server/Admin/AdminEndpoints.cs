@@ -15,6 +15,26 @@ public sealed class GmCommandRequest
     [JsonPropertyName("command")] public string Command { get; set; } = "";
 }
 
+public sealed class TeleportRequest
+{
+    [JsonPropertyName("tpPosId")] public string? TpPosId { get; set; }
+    [JsonPropertyName("levelNumId")] public int? LevelNumId { get; set; }
+    [JsonPropertyName("levelId")] public string? LevelId { get; set; }
+    [JsonPropertyName("x")] public float? X { get; set; }
+    [JsonPropertyName("y")] public float? Y { get; set; }
+    [JsonPropertyName("z")] public float? Z { get; set; }
+}
+
+public sealed class SaveBookmarkRequest
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("levelId")] public int? LevelId { get; set; }
+    [JsonPropertyName("sceneId")] public string? SceneId { get; set; }
+    [JsonPropertyName("x")] public float? X { get; set; }
+    [JsonPropertyName("y")] public float? Y { get; set; }
+    [JsonPropertyName("z")] public float? Z { get; set; }
+}
+
 public static class AdminEndpoints
 {
     private static readonly JsonSerializerOptions ReadJsonOpts = new()
@@ -266,6 +286,349 @@ public static class AdminEndpoints
             }, PrettyJsonOpts);
         });
 
+        admin.MapGet("/api/admin/world/entities", (HttpRequest req, AssetManager assets) =>
+        {
+            var type = req.Query["type"].ToString().Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(type))
+                type = "all";
+
+            var levelFilter = req.Query["level"].ToString().Trim();
+            var query = req.Query["q"].ToString().Trim();
+            var limit = 60;
+            if (int.TryParse(req.Query["limit"].ToString(), out var parsedLimit))
+                limit = Math.Clamp(parsedLimit, 1, 200);
+
+            var wantAll = type == "all";
+            var wantTeleports = wantAll || type is "teleport" or "teleports";
+            var wantDoodads = wantAll || type is "doodad" or "doodads";
+            var wantEnemies = wantAll || type is "enemy" or "enemies";
+            var wantMarks = wantAll || type is "mark" or "marks";
+            var wantLevels = wantAll || type is "level" or "levels";
+            var wantDungeons = wantAll || type is "dungeon" or "dungeons";
+
+            var perCatLimit = wantAll ? Math.Min(limit, 50) : limit;
+
+            int? filterLevelNum = null;
+            string? filterLevelStr = null;
+            if (!string.IsNullOrEmpty(levelFilter))
+            {
+                if (int.TryParse(levelFilter, out var parsedLvNum))
+                {
+                    filterLevelNum = parsedLvNum;
+                    if (assets.LevelsByNumId.TryGetValue(parsedLvNum, out var lvByNum))
+                        filterLevelStr = lvByNum.Id;
+                }
+                else if (assets.LevelsByStrId.TryGetValue(levelFilter, out var lvByStr))
+                {
+                    filterLevelStr = lvByStr.Id;
+                    filterLevelNum = lvByStr.IdNum;
+                }
+            }
+
+            bool MatchesQuery(params string?[] fields)
+            {
+                if (string.IsNullOrEmpty(query))
+                    return true;
+                foreach (var f in fields)
+                {
+                    if (!string.IsNullOrEmpty(f) && f.Contains(query, StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                return false;
+            }
+
+            bool MatchesLevel(int? numId, string? strId)
+            {
+                if (string.IsNullOrEmpty(levelFilter))
+                    return true;
+                if (filterLevelNum.HasValue && numId.HasValue && numId.Value == filterLevelNum.Value)
+                    return true;
+                if (!string.IsNullOrEmpty(filterLevelStr) && !string.IsNullOrEmpty(strId) &&
+                    string.Equals(strId, filterLevelStr, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!string.IsNullOrEmpty(strId) &&
+                    strId.Contains(levelFilter, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (numId.HasValue && string.Equals(numId.Value.ToString(), levelFilter, StringComparison.Ordinal))
+                    return true;
+                return false;
+            }
+
+            object[] teleports = [];
+            if (wantTeleports)
+            {
+                teleports = assets.TeleportValidations.Values
+                    .OrderBy(tp => tp.Id, StringComparer.Ordinal)
+                    .Select(tp =>
+                    {
+                        var sid = tp.SceneId ?? "";
+                        var lvNum = !string.IsNullOrEmpty(sid) && assets.LevelsByStrId.TryGetValue(sid, out var lv)
+                            ? lv.IdNum
+                            : 0;
+                        return (tp, sid, lvNum);
+                    })
+                    .Where(x =>
+                        MatchesLevel(x.lvNum > 0 ? x.lvNum : null, x.sid) &&
+                        MatchesQuery(x.tp.Id, x.sid, x.lvNum > 0 ? x.lvNum.ToString() : null))
+                    .Take(perCatLimit)
+                    .Select(x => (object)new
+                    {
+                        id = x.tp.Id,
+                        sceneId = x.sid,
+                        levelNumId = x.lvNum,
+                        x = x.tp.Position.X,
+                        y = x.tp.Position.Y,
+                        z = x.tp.Position.Z
+                    })
+                    .ToArray();
+            }
+
+            object[] doodads = [];
+            if (wantDoodads)
+            {
+                var marksByInstId = new Dictionary<string, ClientSingleMapMarkData>(StringComparer.Ordinal);
+                var marksByComposite = new Dictionary<string, ClientSingleMapMarkData>(StringComparer.Ordinal);
+                foreach (var m in assets.AllMapMarks)
+                {
+                    var instId = m.BasicData.MarkInstId;
+                    if (!string.IsNullOrEmpty(instId))
+                    {
+                        marksByInstId.TryAdd(instId, m);
+                        var tmpl = m.BasicData.TemplateId;
+                        if (!string.IsNullOrEmpty(tmpl))
+                            marksByComposite.TryAdd(tmpl + instId, m);
+                    }
+                }
+
+                var doodadRows = new List<(ulong GroupId, int SceneNumId, string SceneId, int DoodadGroupType, string MapMarkInstId, float X, float Y, float Z, bool HasPos)>();
+                foreach (var (subKey, entries) in assets.Extracted.DoodadGroups)
+                {
+                    if (entries is null)
+                        continue;
+
+                    var hasSubId = long.TryParse(subKey, out var subId);
+                    var keySceneNumId = hasSubId ? (int)(subId / 100_000_000L) : 0;
+
+                    foreach (var entry in entries)
+                    {
+                        var sceneNumId = keySceneNumId > 0
+                            ? keySceneNumId
+                            : (int)(entry.DoodadGroupId / 100_000_000UL);
+                        var sceneId = assets.LevelsByNumId.TryGetValue(sceneNumId, out var lv) ? lv.Id : "";
+                        if (!MatchesLevel(sceneNumId > 0 ? sceneNumId : null, sceneId))
+                            continue;
+
+                        var groupIdStr = entry.DoodadGroupId.ToString();
+                        var mapMarkInstId = entry.MapMarkInstId ?? "";
+
+                        ClientSingleMapMarkData? mark = null;
+                        if (!marksByInstId.TryGetValue(groupIdStr, out mark) && !string.IsNullOrEmpty(mapMarkInstId))
+                        {
+                            if (!marksByComposite.TryGetValue(mapMarkInstId, out mark) &&
+                                !marksByInstId.TryGetValue(mapMarkInstId, out mark))
+                            {
+                                var bestLen = 0;
+                                foreach (var candidate in assets.AllMapMarks)
+                                {
+                                    var cInst = candidate.BasicData.MarkInstId;
+                                    if (!string.IsNullOrEmpty(cInst) &&
+                                        cInst.Length > bestLen &&
+                                        mapMarkInstId.EndsWith(cInst, StringComparison.Ordinal))
+                                    {
+                                        mark = candidate;
+                                        bestLen = cInst.Length;
+                                    }
+                                }
+                            }
+                        }
+
+                        var hasPos = mark is not null;
+                        var px = hasPos ? mark!.BasicData.Pos.X : 0f;
+                        var py = hasPos ? mark!.BasicData.Pos.Y : 0f;
+                        var pz = hasPos ? mark!.BasicData.Pos.Z : 0f;
+
+                        if (!MatchesQuery(groupIdStr, mapMarkInstId, sceneId, sceneNumId.ToString(), mark?.BasicData.TemplateId))
+                            continue;
+
+                        doodadRows.Add((entry.DoodadGroupId, sceneNumId, sceneId, entry.DoodadGroupType, mapMarkInstId, px, py, pz, hasPos));
+                    }
+                }
+
+                doodads = doodadRows
+                    .OrderBy(d => d.DoodadGroupType is 2 or 3 ? 0 : 1)
+                    .ThenBy(d => d.HasPos ? 0 : 1)
+                    .ThenBy(d => d.SceneNumId)
+                    .ThenBy(d => d.GroupId)
+                    .Take(perCatLimit)
+                    .Select(d => (object)new
+                    {
+                        groupId = d.GroupId,
+                        sceneNumId = d.SceneNumId,
+                        sceneId = d.SceneId,
+                        doodadGroupType = d.DoodadGroupType,
+                        mapMarkInstId = d.MapMarkInstId,
+                        x = d.X,
+                        y = d.Y,
+                        z = d.Z,
+                        hasPos = d.HasPos
+                    })
+                    .ToArray();
+            }
+
+            object[] enemies = [];
+            if (wantEnemies)
+            {
+                var enemyList = new List<object>(Math.Min(perCatLimit, 64));
+                foreach (var (sceneNumId, list) in assets.EnemiesByLevelId.OrderBy(kv => kv.Key))
+                {
+                    var sceneId = assets.LevelsByNumId.TryGetValue(sceneNumId, out var lv) ? lv.Id : "";
+                    if (!MatchesLevel(sceneNumId, sceneId))
+                        continue;
+
+                    foreach (var (entityId, info) in list)
+                    {
+                        var detailId = info.DetailId ?? "";
+                        if (!MatchesQuery(entityId.ToString(), detailId, sceneId, sceneNumId.ToString()))
+                            continue;
+
+                        enemyList.Add(new
+                        {
+                            entityId,
+                            detailId,
+                            sceneNumId,
+                            sceneId,
+                            x = info.Position.X,
+                            y = info.Position.Y,
+                            z = info.Position.Z
+                        });
+
+                        if (enemyList.Count >= perCatLimit)
+                            break;
+                    }
+
+                    if (enemyList.Count >= perCatLimit)
+                        break;
+                }
+                enemies = enemyList.ToArray();
+            }
+
+            object[] marks = [];
+            if (wantMarks)
+            {
+                var markList = new List<object>(Math.Min(perCatLimit, 64));
+                foreach (var m in assets.AllMapMarks)
+                {
+                    var bd = m.BasicData;
+                    var templateId = bd.TemplateId ?? "";
+                    var markInstId = bd.MarkInstId ?? "";
+
+                    var sceneNumId = 0;
+                    var sceneId = "";
+                    if (ulong.TryParse(markInstId, out var numericMarkId) && numericMarkId >= 100_000_000UL)
+                    {
+                        var candScene = (int)(numericMarkId / 100_000_000UL);
+                        if (assets.LevelsByNumId.TryGetValue(candScene, out var lv))
+                        {
+                            sceneNumId = candScene;
+                            sceneId = lv.Id;
+                        }
+                    }
+
+                    if (!string.IsNullOrEmpty(levelFilter) &&
+                        !MatchesLevel(sceneNumId > 0 ? sceneNumId : null, sceneId) &&
+                        !templateId.Contains(levelFilter, StringComparison.OrdinalIgnoreCase) &&
+                        !markInstId.Contains(levelFilter, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (!MatchesQuery(templateId, markInstId, sceneId, sceneNumId > 0 ? sceneNumId.ToString() : null))
+                        continue;
+
+                    markList.Add(new
+                    {
+                        templateId,
+                        markInstId,
+                        sceneNumId,
+                        sceneId,
+                        x = bd.Pos.X,
+                        y = bd.Pos.Y,
+                        z = bd.Pos.Z,
+                        mistMap = bd.MistMap,
+                        defaultVisible = bd.DefaultVisible
+                    });
+
+                    if (markList.Count >= perCatLimit)
+                        break;
+                }
+                marks = markList.ToArray();
+            }
+
+            object[] levels = [];
+            if (wantLevels)
+            {
+                levels = assets.LevelsByStrId.Values
+                    .OrderBy(lv => lv.Id, StringComparer.Ordinal)
+                    .Select(lv => (lv, domain: assets.ResolveDomainForLevel(lv.Id)))
+                    .Where(x =>
+                        MatchesLevel(x.lv.IdNum, x.lv.Id) &&
+                        MatchesQuery(x.lv.Id, x.lv.IdNum.ToString(), x.domain))
+                    .Take(perCatLimit)
+                    .Select(x => (object)new
+                    {
+                        id = x.lv.Id,
+                        numId = x.lv.IdNum,
+                        domain = x.domain,
+                        x = x.lv.PlayerInitPos.X,
+                        y = x.lv.PlayerInitPos.Y,
+                        z = x.lv.PlayerInitPos.Z
+                    })
+                    .ToArray();
+            }
+
+            object[] dungeons = [];
+            if (wantDungeons)
+            {
+                dungeons = assets.Extracted.Dungeons.Values
+                    .OrderBy(d => d.DungeonId, StringComparer.Ordinal)
+                    .Select(d =>
+                    {
+                        var lvId = !string.IsNullOrEmpty(d.LevelId) ? d.LevelId : (d.SceneId ?? "");
+                        var lvNum = !string.IsNullOrEmpty(lvId) && assets.LevelsByStrId.TryGetValue(lvId, out var lv)
+                            ? lv.IdNum
+                            : 0;
+                        return (d, lvId, lvNum, name: d.DungeonName?.Text ?? "");
+                    })
+                    .Where(x =>
+                        MatchesLevel(x.lvNum > 0 ? x.lvNum : null, x.lvId) &&
+                        MatchesQuery(x.d.DungeonId, x.name, x.lvId, x.d.SceneId, x.d.DungeonCategory, x.d.DomainId))
+                    .Take(perCatLimit)
+                    .Select(x => (object)new
+                    {
+                        id = x.d.DungeonId,
+                        name = x.name,
+                        levelId = x.lvId,
+                        recommendLv = x.d.RecommendLv,
+                        costStamina = x.d.CostStamina,
+                        category = x.d.DungeonCategory ?? ""
+                    })
+                    .ToArray();
+            }
+
+            return Results.Json(new
+            {
+                query,
+                type,
+                level = levelFilter,
+                teleports,
+                doodads,
+                enemies,
+                marks,
+                levels,
+                dungeons
+            }, PrettyJsonOpts);
+        });
+
         admin.MapGet("/api/admin/players", async (
             AssetManager assets,
             IPlayerStore store,
@@ -487,6 +850,208 @@ public static class AdminEndpoints
             return Results.Json(new { ok = res.Ok, output = res.Output }, PrettyJsonOpts);
         });
 
+        admin.MapPost("/api/admin/players/{uid}/teleport", async (
+            string uid,
+            HttpContext http,
+            GmCommandService gm,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+            {
+                return Results.Json(
+                    new { ok = false, message = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", scene = (PlayerSceneData?)null },
+                    PrettyJsonOpts,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            TeleportRequest? req;
+            try
+            {
+                req = await http.Request.ReadFromJsonAsync<TeleportRequest>(ReadJsonOpts, ct);
+            }
+            catch (JsonException ex)
+            {
+                return Results.Json(
+                    new { ok = false, message = $"Invalid JSON: {ex.Message}", scene = (PlayerSceneData?)null },
+                    PrettyJsonOpts,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (req is null)
+            {
+                return Results.Json(
+                    new { ok = false, message = "Request body must be a valid TeleportRequest JSON object.", scene = (PlayerSceneData?)null },
+                    PrettyJsonOpts,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var (ok, message, scene) = await gm.TeleportPlayerAsync(
+                uid,
+                req.TpPosId,
+                req.LevelNumId,
+                req.LevelId,
+                req.X,
+                req.Y,
+                req.Z,
+                ct);
+
+            if (!ok)
+            {
+                return Results.Json(
+                    new { ok = false, message, scene },
+                    PrettyJsonOpts,
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            return Results.Json(new { ok = true, message, scene }, PrettyJsonOpts);
+        });
+
+        admin.MapGet("/api/admin/players/{uid}/bookmarks", async (
+            string uid,
+            AssetManager assets,
+            IPlayerStore store,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+                return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
+
+            sessions.TryGet(uid, out var liveCtx);
+            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+            player.Sandbox ??= new PlayerSandboxData();
+            player.Sandbox.Bookmarks ??= [];
+
+            return Results.Json(new
+            {
+                uid,
+                bookmarks = player.Sandbox.Bookmarks
+            }, PrettyJsonOpts);
+        });
+
+        admin.MapPost("/api/admin/players/{uid}/bookmarks", async (
+            string uid,
+            HttpContext http,
+            AssetManager assets,
+            IPlayerStore store,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+                return Results.BadRequest(new { ok = false, error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
+
+            SaveBookmarkRequest? req;
+            try
+            {
+                req = await http.Request.ReadFromJsonAsync<SaveBookmarkRequest>(ReadJsonOpts, ct);
+            }
+            catch (JsonException ex)
+            {
+                return Results.BadRequest(new { ok = false, error = $"Invalid JSON: {ex.Message}" });
+            }
+
+            if (req is null || string.IsNullOrWhiteSpace(req.Name))
+                return Results.BadRequest(new { ok = false, error = "Missing bookmark 'name'." });
+
+            var name = req.Name.Trim();
+            if (name.Length > 64)
+                name = name[..64];
+
+            sessions.TryGet(uid, out var liveCtx);
+            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+            player.Sandbox ??= new PlayerSandboxData();
+            player.Sandbox.Bookmarks ??= [];
+
+            var levelId = player.Scene.LevelId;
+            if (req.LevelId.HasValue && req.LevelId.Value > 0)
+            {
+                levelId = req.LevelId.Value;
+            }
+            else if (!string.IsNullOrWhiteSpace(req.SceneId) &&
+                     assets.LevelsByStrId.TryGetValue(req.SceneId.Trim(), out var lvByStr))
+            {
+                levelId = lvByStr.IdNum;
+            }
+
+            var sceneId = assets.LevelsByNumId.TryGetValue(levelId, out var lvByNum)
+                ? lvByNum.Id
+                : (!string.IsNullOrWhiteSpace(req.SceneId) ? req.SceneId.Trim() : "");
+
+            var curPos = player.Scene.Position;
+            var fallbackX = curPos is { Length: > 0 } ? curPos[0] : 0f;
+            var fallbackY = curPos is { Length: > 1 } ? curPos[1] : 0f;
+            var fallbackZ = curPos is { Length: > 2 } ? curPos[2] : 0f;
+
+            if (req.X is null && req.Y is null && req.Z is null &&
+                levelId != player.Scene.LevelId &&
+                lvByNum is not null)
+            {
+                fallbackX = lvByNum.PlayerInitPos.X;
+                fallbackY = lvByNum.PlayerInitPos.Y;
+                fallbackZ = lvByNum.PlayerInitPos.Z;
+            }
+
+            var bookmark = new SceneBookmarkRecord
+            {
+                Name = name,
+                LevelId = levelId,
+                SceneId = sceneId,
+                X = req.X ?? fallbackX,
+                Y = req.Y ?? fallbackY,
+                Z = req.Z ?? fallbackZ,
+                CreatedTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+            };
+
+            var existingIdx = player.Sandbox.Bookmarks.FindIndex(b =>
+                string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (existingIdx >= 0)
+                player.Sandbox.Bookmarks[existingIdx] = bookmark;
+            else
+                player.Sandbox.Bookmarks.Add(bookmark);
+
+            await store.SaveAsync(player, ct);
+
+            return Results.Json(new
+            {
+                ok = true,
+                bookmark,
+                bookmarks = player.Sandbox.Bookmarks
+            }, PrettyJsonOpts);
+        });
+
+        admin.MapDelete("/api/admin/players/{uid}/bookmarks/{name}", async (
+            string uid,
+            string name,
+            AssetManager assets,
+            IPlayerStore store,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+                return Results.BadRequest(new { ok = false, error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
+
+            var targetName = (name ?? "").Trim();
+            if (string.IsNullOrEmpty(targetName))
+                return Results.BadRequest(new { ok = false, error = "Missing bookmark name." });
+
+            sessions.TryGet(uid, out var liveCtx);
+            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+            player.Sandbox ??= new PlayerSandboxData();
+            player.Sandbox.Bookmarks ??= [];
+
+            var removed = player.Sandbox.Bookmarks.RemoveAll(b =>
+                string.Equals(b.Name, targetName, StringComparison.OrdinalIgnoreCase)) > 0;
+
+            if (removed)
+                await store.SaveAsync(player, ct);
+
+            return Results.Json(new
+            {
+                ok = true,
+                removed,
+                bookmarks = player.Sandbox.Bookmarks
+            }, PrettyJsonOpts);
+        });
+
         admin.MapPost("/api/admin/gacha-config", async (
             HttpContext http,
             AssetManager assets,
@@ -531,6 +1096,7 @@ public static class AdminEndpoints
                 pool_count = updated.Pools.Count
             }, PrettyJsonOpts);
         });
+        admin.MapTrainerEndpoints();
     }
 
     private static void CopySaveDataIntoLive(PlayerSaveData target, PlayerSaveData source)
@@ -553,5 +1119,6 @@ public static class AdminEndpoints
         target.Mission = source.Mission;
         target.Dungeon = source.Dungeon;
         target.Factory = source.Factory;
+        target.Sandbox = source.Sandbox ?? new PlayerSandboxData();
     }
 }

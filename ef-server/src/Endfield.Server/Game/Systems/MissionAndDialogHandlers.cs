@@ -479,6 +479,174 @@ public sealed class MissionAndDialogHandlers
     }
 
     // -------------------------------------------------------------------------
+    // Trainer Helpers
+    // -------------------------------------------------------------------------
+
+    public async Task<(List<string> CompletedMissions, List<string> CompletedQuests, string? NextQuestId, List<(string Id, long Count)> Rewards)> ForceSkipMissionAsync(
+        PlayerSessionContext ctx,
+        string? missionId,
+        string mode,
+        CancellationToken ct)
+    {
+        var mData = ctx.Player.Mission;
+        var completedMissions = new List<string>();
+        var completedQuests = new List<string>();
+        string? nextQuestId = null;
+        var rewards = new List<(string Id, long Count)>();
+        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "mission" : mode.Trim().ToLowerInvariant();
+        var explicitMissionId = string.IsNullOrWhiteSpace(missionId) ? null : missionId.Trim();
+
+        switch (normalizedMode)
+        {
+            case "quest":
+            {
+                QuestRecord? quest = null;
+                if (explicitMissionId is not null)
+                {
+                    quest = mData.ActiveQuests.Values.FirstOrDefault(q =>
+                        string.Equals(q.MissionId, explicitMissionId, StringComparison.Ordinal));
+                }
+                else if (!string.IsNullOrWhiteSpace(mData.TrackMissionId))
+                {
+                    quest = mData.ActiveQuests.Values.FirstOrDefault(q =>
+                        string.Equals(q.MissionId, mData.TrackMissionId, StringComparison.Ordinal));
+                }
+                quest ??= mData.ActiveQuests.Values.FirstOrDefault();
+
+                if (quest is not null)
+                {
+                    var prevActiveIds = new HashSet<string>(mData.ActiveQuests.Keys, StringComparer.Ordinal);
+                    foreach (var obj in quest.Objectives)
+                    {
+                        var target = obj.TargetValue > 0 ? obj.TargetValue : 1;
+                        obj.Values[obj.ConditionId] = target;
+                        obj.IsComplete = true;
+                    }
+
+                    await ctx.SendAsync(BuildQuestObjectivesUpdate(quest), ct);
+                    await CompleteQuestAndAdvanceAsync(ctx, quest, ct, rewards);
+
+                    completedQuests.Add(quest.QuestId);
+                    nextQuestId = mData.ActiveQuests.Keys.FirstOrDefault(id => !prevActiveIds.Contains(id));
+                    if (!string.IsNullOrWhiteSpace(quest.MissionId) &&
+                        mData.Missions.TryGetValue(quest.MissionId, out var mRec) &&
+                        mRec.State == MissionStateCompleted)
+                    {
+                        completedMissions.Add(quest.MissionId);
+                    }
+
+                    await ctx.SaveAsync(ct);
+                }
+                break;
+            }
+
+            case "all_active":
+            {
+                var activeIds = mData.Missions.Values
+                    .Where(m => m.State == MissionStateProcessing)
+                    .Select(m => m.MissionId)
+                    .ToList();
+
+                foreach (var activeId in activeIds)
+                    await CompleteMissionDirectlyAsync(ctx, activeId, completedMissions, completedQuests, rewards, ct);
+
+                if (activeIds.Count > 0)
+                {
+                    await LoginSyncService.SyncMissionsAsync(ctx, ct);
+                    await ctx.SaveAsync(ct);
+                }
+                break;
+            }
+
+            default:
+            {
+                var targetMissionId = explicitMissionId;
+                if (targetMissionId is null &&
+                    !string.IsNullOrWhiteSpace(mData.TrackMissionId) &&
+                    mData.Missions.TryGetValue(mData.TrackMissionId, out var tracked) &&
+                    tracked.State == MissionStateProcessing)
+                {
+                    targetMissionId = mData.TrackMissionId;
+                }
+                targetMissionId ??= mData.Missions.Values
+                    .FirstOrDefault(m => m.State == MissionStateProcessing)?.MissionId;
+
+                if (!string.IsNullOrWhiteSpace(targetMissionId))
+                {
+                    await CompleteMissionDirectlyAsync(ctx, targetMissionId, completedMissions, completedQuests, rewards, ct);
+                    await LoginSyncService.SyncMissionsAsync(ctx, ct);
+                    await ctx.SaveAsync(ct);
+                }
+                break;
+            }
+        }
+
+        return (completedMissions, completedQuests, nextQuestId, rewards);
+    }
+
+    private async Task CompleteMissionDirectlyAsync(
+        PlayerSessionContext ctx,
+        string missionId,
+        List<string> completedMissions,
+        List<string> completedQuests,
+        List<(string Id, long Count)> rewards,
+        CancellationToken ct)
+    {
+        var mData = ctx.Player.Mission;
+        if (!mData.Missions.TryGetValue(missionId, out var missionRec))
+        {
+            missionRec = new MissionRecord { MissionId = missionId };
+            mData.Missions[missionId] = missionRec;
+        }
+
+        missionRec.State = MissionStateCompleted;
+        missionRec.SucceedId = 1;
+
+        if (string.Equals(mData.TrackMissionId, missionId, StringComparison.Ordinal))
+            mData.TrackMissionId = "";
+
+        var activeForMission = mData.ActiveQuests.Values
+            .Where(q => string.Equals(q.MissionId, missionId, StringComparison.Ordinal))
+            .ToList();
+
+        foreach (var q in activeForMission)
+        {
+            q.State = QuestStateCompleted;
+            mData.ActiveQuests.Remove(q.QuestId);
+            completedQuests.Add(q.QuestId);
+
+            await ctx.SendAsync(new SC_QUEST_STATE_UPDATE
+            {
+                QuestId = q.QuestId,
+                QuestState = QuestStateCompleted,
+                BRollback = false,
+                RoleBaseInfo = BuildRoleBaseInfo(ctx)
+            }, ct);
+        }
+
+        if (ctx.Assets.Extracted.Missions.TryGetValue(missionId, out var missionEntry) &&
+            !string.IsNullOrWhiteSpace(missionEntry.RewardId))
+        {
+            // GrantRewardByIdAsync already routes item_adventureexp to AddAdventureExpAsync.
+            var granted = await _inventory.GrantRewardByIdAsync(
+                ctx.Player, ctx, ctx.Assets, missionEntry.RewardId, multiplier: 1, sendToast: true, ct: ct);
+            rewards.AddRange(granted);
+        }
+
+        await ctx.SendAsync(new SC_MISSION_STATE_UPDATE
+        {
+            MissionId = missionId,
+            MissionState = MissionStateCompleted,
+            SucceedId = missionRec.SucceedId,
+            AcceptTime = missionRec.AcceptTime,
+            RoleBaseInfo = BuildRoleBaseInfo(ctx)
+        }, ct);
+
+        completedMissions.Add(missionId);
+        _logger.LogInformation("UID {Uid}: force-skipped mission '{MissionId}'.", ctx.Uid, missionId);
+    }
+
+    // -------------------------------------------------------------------------
     // Internal State Machine Helpers
     // -------------------------------------------------------------------------
 
@@ -546,7 +714,8 @@ public sealed class MissionAndDialogHandlers
     private async Task CompleteQuestAndAdvanceAsync(
         PlayerSessionContext ctx,
         QuestRecord quest,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<(string Id, long Count)>? grantedRewards = null)
     {
         var mData = ctx.Player.Mission;
         quest.State = QuestStateCompleted;
@@ -554,7 +723,7 @@ public sealed class MissionAndDialogHandlers
 
         ctx.Assets.Extracted.Quests.TryGetValue(quest.QuestId, out var qEntry);
         if (!string.IsNullOrWhiteSpace(qEntry?.RewardId))
-            await GrantRewardWithAdventureExpAsync(ctx, qEntry.RewardId, ct);
+            await GrantRewardWithAdventureExpAsync(ctx, qEntry.RewardId, ct, grantedRewards);
 
         await ctx.SendAsync(new SC_QUEST_STATE_UPDATE
         {
@@ -613,7 +782,7 @@ public sealed class MissionAndDialogHandlers
             mData.TrackMissionId = "";
 
         if (!string.IsNullOrWhiteSpace(missionEntry?.RewardId))
-            await GrantRewardWithAdventureExpAsync(ctx, missionEntry.RewardId, ct);
+            await GrantRewardWithAdventureExpAsync(ctx, missionEntry.RewardId, ct, grantedRewards);
 
         await ctx.SendAsync(new SC_MISSION_STATE_UPDATE
         {
@@ -630,10 +799,12 @@ public sealed class MissionAndDialogHandlers
     private async Task GrantRewardWithAdventureExpAsync(
         PlayerSessionContext ctx,
         string rewardId,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<(string Id, long Count)>? grantedRewards = null)
     {
         var granted = await _inventory.GrantRewardByIdAsync(
             ctx.Player, ctx, ctx.Assets, rewardId, multiplier: 1, sendToast: true, ct: ct);
+        grantedRewards?.AddRange(granted);
 
         long advExp = 0;
         foreach (var (id, count) in granted)

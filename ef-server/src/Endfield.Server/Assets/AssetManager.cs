@@ -46,9 +46,13 @@ public sealed class AssetManager : IDisposable
     public IReadOnlyDictionary<string, LevelConfigData> LevelsByStrId { get; private set; } = FrozenDictionary<string, LevelConfigData>.Empty;
     public IReadOnlyDictionary<int, LevelConfigData> LevelsByNumId { get; private set; } = FrozenDictionary<int, LevelConfigData>.Empty;
     public IReadOnlyList<ClientSingleMapMarkData> AllMapMarks { get; private set; } = [];
+    public IReadOnlyDictionary<int, IReadOnlyList<ClientSingleMapMarkData>> MapMarksBySceneNumId { get; private set; } =
+        FrozenDictionary<int, IReadOnlyList<ClientSingleMapMarkData>>.Empty;
     public IReadOnlyDictionary<string, TeleportValidationEntry> TeleportValidations { get; private set; } = FrozenDictionary<string, TeleportValidationEntry>.Empty;
     public IReadOnlyDictionary<ulong, WorldEntityBriefInfo> WorldEntities { get; private set; } = FrozenDictionary<ulong, WorldEntityBriefInfo>.Empty;
     public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> EnemiesByLevelId { get; private set; } =
+        FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
+    public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> InteractivesByLevelId { get; private set; } =
         FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
     public IReadOnlyDictionary<string, ShortEntityIdEntry> ShortEntityIds { get; private set; } = FrozenDictionary<string, ShortEntityIdEntry>.Empty;
     public SC_SYNC_ALL_MISSION SyncAllMissionMessage { get; private set; } = new();
@@ -137,9 +141,11 @@ public sealed class AssetManager : IDisposable
         LevelsByStrId = tLevels.Result.ToFrozenDictionary();
         LevelsByNumId = tLevels.Result.Values.ToFrozenDictionary(v => v.IdNum);
         AllMapMarks = tMapMarks.Result.Values.SelectMany(v => v).ToList();
+        MapMarksBySceneNumId = BuildMapMarksBySceneIndex(tMapMarks.Result);
         TeleportValidations = tTeleport.Result.TeleportValidationDatas.ToFrozenDictionary();
         WorldEntities = tWorldEntities.Result.WorldEntityBriefInfos;
         EnemiesByLevelId = BuildEnemiesByLevelIndex(WorldEntities);
+        InteractivesByLevelId = BuildInteractivesByLevelIndex(WorldEntities);
         ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
         SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
 
@@ -800,6 +806,74 @@ public sealed class AssetManager : IDisposable
         foreach (var (id, info) in entities)
         {
             if (info.EntityType != EndfieldConstants.WorldEntityEnemy || string.IsNullOrEmpty(info.DetailId))
+                continue;
+
+            var levelId = (int)(id / 100_000_000UL);
+            if (!grouped.TryGetValue(levelId, out var list))
+            {
+                list = [];
+                grouped[levelId] = list;
+            }
+            list.Add((id, info));
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<(ulong, WorldEntityBriefInfo)>)kv.Value);
+    }
+
+    private static readonly string[] InteractiveDetailPrefixes =
+    [
+        "int_trchest_",
+        "int_doodad_spcstone",
+        "int_doodad_core_spcstone",
+        "int_doodad_core_plant",
+        "int_doodad_crylplant",
+        "int_doodad_grass_spc"
+    ];
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<ClientSingleMapMarkData>> BuildMapMarksBySceneIndex(
+        IReadOnlyDictionary<string, List<ClientSingleMapMarkData>> mapMarks)
+    {
+        var grouped = new Dictionary<int, List<ClientSingleMapMarkData>>();
+        foreach (var (key, list) in mapMarks)
+        {
+            if (!ulong.TryParse(key, out var subId) || list is null || list.Count == 0)
+                continue;
+
+            var sceneNumId = (int)(subId / 100_000_000UL);
+            if (!grouped.TryGetValue(sceneNumId, out var target))
+            {
+                target = [];
+                grouped[sceneNumId] = target;
+            }
+            target.AddRange(list);
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<ClientSingleMapMarkData>)kv.Value);
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> BuildInteractivesByLevelIndex(
+        IReadOnlyDictionary<ulong, WorldEntityBriefInfo> entities)
+    {
+        var grouped = new Dictionary<int, List<(ulong, WorldEntityBriefInfo)>>();
+        foreach (var (id, info) in entities)
+        {
+            if (info.EntityType != 32 || string.IsNullOrEmpty(info.DetailId))
+                continue;
+
+            var matchesPrefix = false;
+            foreach (var prefix in InteractiveDetailPrefixes)
+            {
+                if (info.DetailId.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    matchesPrefix = true;
+                    break;
+                }
+            }
+            if (!matchesPrefix)
                 continue;
 
             var levelId = (int)(id / 100_000_000UL);

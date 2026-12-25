@@ -29,6 +29,15 @@ public sealed class GmCommandService
 {
     private const int MaxUidLength = 16;
 
+    private static readonly string[] SupplyCoreCurrencies =
+    [
+        "item_diamond",
+        "item_gold",
+        "item_originium_recharge",
+        "item_domain_tundra_coupon",
+        "item_domain_jinlong_coupon"
+    ];
+
     private static readonly SemaphoreSlim GachaConfigLock = new(1, 1);
 
     private static readonly JsonSerializerOptions GachaReadOpts = new()
@@ -179,6 +188,140 @@ public sealed class GmCommandService
         return await ExecuteCoreAsync(player, liveCtx, commandLine, ct);
     }
 
+    public async Task<(bool Ok, string Message, PlayerSceneData? Scene)> TeleportPlayerAsync(
+        string uid,
+        string? tpPosId,
+        int? levelNumId,
+        string? levelStrId,
+        float? x,
+        float? y,
+        float? z,
+        CancellationToken ct = default)
+    {
+        if (!IsValidUid(uid))
+            return (false, $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", null);
+
+        _sessions.TryGet(uid, out var liveCtx);
+        var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+        return await TeleportPlayerCoreAsync(player, liveCtx, tpPosId, levelNumId, levelStrId, x, y, z, ct);
+    }
+
+    private async Task<(bool Ok, string Message, PlayerSceneData? Scene)> TeleportPlayerCoreAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        string? tpPosId,
+        int? levelNumId,
+        string? levelStrId,
+        float? x,
+        float? y,
+        float? z,
+        CancellationToken ct)
+    {
+        int levelId;
+        string levelName;
+        float defaultX;
+        float defaultY;
+        float defaultZ;
+        float[] rot = [.. player.Scene.Rotation];
+
+        if (!string.IsNullOrWhiteSpace(tpPosId) &&
+            _assets.TeleportValidations.TryGetValue(tpPosId, out var tp))
+        {
+            if (!string.IsNullOrEmpty(tp.SceneId) &&
+                _assets.LevelsByStrId.TryGetValue(tp.SceneId, out var tpLv))
+            {
+                levelId = tpLv.IdNum;
+                levelName = tpLv.Id;
+            }
+            else
+            {
+                levelId = player.Scene.LevelId;
+                levelName = tp.SceneId ?? levelId.ToString(CultureInfo.InvariantCulture);
+            }
+
+            defaultX = tp.Position.X;
+            defaultY = tp.Position.Y;
+            defaultZ = tp.Position.Z;
+        }
+        else if (levelNumId is > 0 &&
+                 _assets.LevelsByNumId.TryGetValue(levelNumId.Value, out var lvByNum))
+        {
+            levelId = lvByNum.IdNum;
+            levelName = lvByNum.Id;
+            defaultX = lvByNum.PlayerInitPos.X;
+            defaultY = lvByNum.PlayerInitPos.Y;
+            defaultZ = lvByNum.PlayerInitPos.Z;
+            rot = [lvByNum.PlayerInitRot.X, lvByNum.PlayerInitRot.Y, lvByNum.PlayerInitRot.Z];
+        }
+        else if (!string.IsNullOrWhiteSpace(levelStrId) &&
+                 _assets.LevelsByStrId.TryGetValue(levelStrId, out var lvByStr))
+        {
+            levelId = lvByStr.IdNum;
+            levelName = lvByStr.Id;
+            defaultX = lvByStr.PlayerInitPos.X;
+            defaultY = lvByStr.PlayerInitPos.Y;
+            defaultZ = lvByStr.PlayerInitPos.Z;
+            rot = [lvByStr.PlayerInitRot.X, lvByStr.PlayerInitRot.Y, lvByStr.PlayerInitRot.Z];
+        }
+        else if (string.IsNullOrWhiteSpace(tpPosId) &&
+                 levelNumId is null &&
+                 string.IsNullOrWhiteSpace(levelStrId) &&
+                 x.HasValue && y.HasValue && z.HasValue)
+        {
+            levelId = player.Scene.LevelId;
+            levelName = _assets.LevelsByNumId.TryGetValue(levelId, out var curLv)
+                ? curLv.Id
+                : levelId.ToString(CultureInfo.InvariantCulture);
+            defaultX = x.Value;
+            defaultY = y.Value;
+            defaultZ = z.Value;
+        }
+        else
+        {
+            var targetLabel = !string.IsNullOrWhiteSpace(tpPosId)
+                ? $"teleport point '{tpPosId}'"
+                : !string.IsNullOrWhiteSpace(levelStrId)
+                    ? $"level '{levelStrId}'"
+                    : levelNumId.HasValue
+                        ? $"level ID '{levelNumId.Value}'"
+                        : "target (provide tpPosId, levelNumId, levelStrId, or x/y/z)";
+            return (false, $"Unknown or invalid {targetLabel}.", null);
+        }
+
+        var tx = x ?? defaultX;
+        var ty = y ?? defaultY;
+        var tz = z ?? defaultZ;
+
+        if (!float.IsFinite(tx) || !float.IsFinite(ty) || !float.IsFinite(tz))
+            return (false, "Invalid coordinates: x, y, z must be finite numbers.", null);
+
+        player.Scene.Rotation = rot;
+
+        if (liveCtx is not null)
+        {
+            await _sceneService.TeleportToPositionAsync(liveCtx, levelId, tx, ty, tz, ct);
+        }
+        else
+        {
+            player.Scene.LevelId = levelId;
+            player.Scene.Position = [tx, ty, tz];
+
+            var targetDomainId = _assets.ResolveDomainForLevel(levelId);
+            if (!string.IsNullOrEmpty(targetDomainId) &&
+                !string.Equals(targetDomainId, player.Factory.CurrentChapterId, StringComparison.Ordinal))
+            {
+                player.Factory.CurrentChapterId = targetDomainId;
+                player.Factory.GetOrAddChapter(targetDomainId);
+            }
+
+            await _store.SaveAsync(player, ct);
+        }
+
+        return (true,
+            $"Teleported UID {player.Uid} to '{levelName}' (levelId={levelId}) at ({tx:F2}, {ty:F2}, {tz:F2}).",
+            player.Scene);
+    }
+
     private async Task<GmCommandResult> ExecuteCoreAsync(
         PlayerSaveData player,
         PlayerSessionContext? liveCtx,
@@ -268,6 +411,30 @@ public sealed class GmCommandService
 
                 case "gacha":
                     result = await HandleGachaAsync(tokens, ct);
+                    break;
+
+                case "bookmark":
+                    (result, mutated, alreadySaved) = await HandleBookmarkAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "sandbox":
+                    (result, mutated, alreadySaved) = await HandleSandboxAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "battle":
+                    (result, mutated, alreadySaved) = await HandleBattleAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "dungeon":
+                    (result, mutated, alreadySaved) = await HandleDungeonAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "doodad":
+                    (result, mutated, alreadySaved) = await HandleDoodadAsync(liveCtx, tokens, ct);
+                    break;
+
+                case "supply":
+                    (result, mutated, alreadySaved) = await HandleSupplyAsync(player, liveCtx, tokens, ct);
                     break;
 
                 default:
@@ -652,10 +819,12 @@ public sealed class GmCommandService
         if (tokens.Count < 2)
             return (new GmCommandResult(false, "Usage: tp <tpPosId|levelStrId|levelNumId> [x y z]"), false, false);
 
-        int levelId;
-        string levelName;
-        float[] pos;
-        float[] rot = [.. player.Scene.Rotation];
+        string? tpPosId = null;
+        int? levelNumId = null;
+        string? levelStrId = null;
+        float? x = null;
+        float? y = null;
+        float? z = null;
 
         // Convenience: `tp <x> <y> <z>` teleports within the current level
         if (tokens.Count == 4 &&
@@ -663,42 +832,25 @@ public sealed class GmCommandService
             TryParseFloat(tokens[2], out var cy) &&
             TryParseFloat(tokens[3], out var cz))
         {
-            levelId = player.Scene.LevelId;
-            levelName = _assets.LevelsByNumId.TryGetValue(levelId, out var curLv) ? curLv.Id : levelId.ToString(CultureInfo.InvariantCulture);
-            pos = [cx, cy, cz];
+            x = cx;
+            y = cy;
+            z = cz;
         }
         else
         {
             var target = tokens[1];
-            if (_assets.TeleportValidations.TryGetValue(target, out var tpData))
+            if (_assets.TeleportValidations.ContainsKey(target))
             {
-                if (!string.IsNullOrEmpty(tpData.SceneId) && _assets.LevelsByStrId.TryGetValue(tpData.SceneId, out var tpLv))
-                {
-                    levelId = tpLv.IdNum;
-                    levelName = tpLv.Id;
-                }
-                else
-                {
-                    levelId = player.Scene.LevelId;
-                    levelName = tpData.SceneId ?? levelId.ToString(CultureInfo.InvariantCulture);
-                }
-
-                pos = [tpData.Position.X, tpData.Position.Y, tpData.Position.Z];
+                tpPosId = target;
             }
-            else if (_assets.LevelsByStrId.TryGetValue(target, out var lvByStr))
+            else if (_assets.LevelsByStrId.ContainsKey(target))
             {
-                levelId = lvByStr.IdNum;
-                levelName = lvByStr.Id;
-                pos = [lvByStr.PlayerInitPos.X, lvByStr.PlayerInitPos.Y, lvByStr.PlayerInitPos.Z];
-                rot = [lvByStr.PlayerInitRot.X, lvByStr.PlayerInitRot.Y, lvByStr.PlayerInitRot.Z];
+                levelStrId = target;
             }
             else if (int.TryParse(target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numId) &&
-                     _assets.LevelsByNumId.TryGetValue(numId, out var lvByNum))
+                     _assets.LevelsByNumId.ContainsKey(numId))
             {
-                levelId = lvByNum.IdNum;
-                levelName = lvByNum.Id;
-                pos = [lvByNum.PlayerInitPos.X, lvByNum.PlayerInitPos.Y, lvByNum.PlayerInitPos.Z];
-                rot = [lvByNum.PlayerInitRot.X, lvByNum.PlayerInitRot.Y, lvByNum.PlayerInitRot.Z];
+                levelNumId = numId;
             }
             else
             {
@@ -707,13 +859,15 @@ public sealed class GmCommandService
 
             if (tokens.Count >= 5)
             {
-                if (!TryParseFloat(tokens[2], out var x) ||
-                    !TryParseFloat(tokens[3], out var y) ||
-                    !TryParseFloat(tokens[4], out var z))
+                if (!TryParseFloat(tokens[2], out var px) ||
+                    !TryParseFloat(tokens[3], out var py) ||
+                    !TryParseFloat(tokens[4], out var pz))
                 {
                     return (new GmCommandResult(false, "Invalid coordinates: expected numeric 'x y z'."), false, false);
                 }
-                pos = [x, y, z];
+                x = px;
+                y = py;
+                z = pz;
             }
             else if (tokens.Count is 3 or 4)
             {
@@ -721,17 +875,8 @@ public sealed class GmCommandService
             }
         }
 
-        player.Scene.LevelId = levelId;
-        player.Scene.Position = pos;
-        player.Scene.Rotation = rot;
-
-        await _store.SaveAsync(player, ct);
-        if (liveCtx is not null)
-            await _sceneService.BeginChangeSceneAsync(liveCtx, ct);
-
-        return (new GmCommandResult(true,
-            $"Teleported UID {player.Uid} to '{levelName}' (levelId={levelId}) at ({pos[0]:F2}, {pos[1]:F2}, {pos[2]:F2})."),
-            true, true);
+        var (ok, message, _) = await TeleportPlayerCoreAsync(player, liveCtx, tpPosId, levelNumId, levelStrId, x, y, z, ct);
+        return (new GmCommandResult(ok, message), ok, ok);
     }
 
     private async Task<(GmCommandResult Result, bool Mutated)> HandleStaminaAsync(
@@ -957,10 +1102,124 @@ public sealed class GmCommandService
         CancellationToken ct)
     {
         if (tokens.Count < 2)
-            return (new GmCommandResult(false, "Usage: mission <accept|complete|reset|track|mainline> [missionId|clear]"), false, false);
+            return (new GmCommandResult(false, "Usage: mission <accept|complete|reset|skip|completecurrent|track|mainline> [missionId|clear]"), false, false);
 
         var action = tokens[1].ToLowerInvariant();
         var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        if (action == "skip")
+        {
+            if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                return (new GmCommandResult(false, "Usage: mission skip <missionId>"), false, false);
+
+            var skipId = tokens[2];
+            var (skipRec, removedQuests, granted) = await SkipSingleMissionAsync(player, liveCtx, skipId, nowSec, ct);
+
+            await _store.SaveAsync(player, ct);
+
+            if (liveCtx is not null)
+            {
+                foreach (var qid in removedQuests)
+                {
+                    await liveCtx.SendAsync(new SC_QUEST_STATE_UPDATE
+                    {
+                        QuestId = qid,
+                        QuestState = EndfieldConstants.MissionStateCompleted,
+                        BRollback = false
+                    }, ct);
+                }
+
+                await liveCtx.SendAsync(new SC_MISSION_STATE_UPDATE
+                {
+                    MissionId = skipRec.MissionId,
+                    MissionState = skipRec.State,
+                    SucceedId = skipRec.SucceedId,
+                    AcceptTime = skipRec.AcceptTime
+                }, ct);
+
+                await LoginSyncService.SyncMissionsAsync(liveCtx, ct);
+            }
+
+            var skipRewardSummary = granted.Count > 0
+                ? " Rewards: " + string.Join(", ", granted.Select(g => $"{g.Id}x{g.Count}"))
+                : "";
+            return (new GmCommandResult(true,
+                $"Skipped mission '{skipId}' (state={skipRec.State}, {removedQuests.Count} quest(s) completed).{skipRewardSummary}"),
+                true, true);
+        }
+
+        if (action == "completecurrent")
+        {
+            List<string> targetMissionIds;
+            var trackId = player.Mission.TrackMissionId;
+            if (!string.IsNullOrWhiteSpace(trackId) &&
+                player.Mission.Missions.TryGetValue(trackId, out var trackRec) &&
+                trackRec.State == 2)
+            {
+                targetMissionIds = [trackId];
+            }
+            else
+            {
+                targetMissionIds = player.Mission.Missions.Values
+                    .Where(m => m.State == 2)
+                    .Select(m => m.MissionId)
+                    .OrderBy(id => id, StringComparer.Ordinal)
+                    .ToList();
+            }
+
+            if (targetMissionIds.Count == 0)
+                return (new GmCommandResult(true, "No active (Processing) missions to complete."), false, false);
+
+            var completedRecs = new List<MissionRecord>(targetMissionIds.Count);
+            var allRemovedQuests = new List<string>();
+            var allGranted = new List<(string Id, long Count)>();
+
+            foreach (var mid in targetMissionIds)
+            {
+                var (cRec, removedQuests, granted) = await SkipSingleMissionAsync(player, liveCtx, mid, nowSec, ct);
+                completedRecs.Add(cRec);
+                allRemovedQuests.AddRange(removedQuests);
+                allGranted.AddRange(granted);
+            }
+
+            await _store.SaveAsync(player, ct);
+
+            if (liveCtx is not null)
+            {
+                foreach (var qid in allRemovedQuests)
+                {
+                    await liveCtx.SendAsync(new SC_QUEST_STATE_UPDATE
+                    {
+                        QuestId = qid,
+                        QuestState = EndfieldConstants.MissionStateCompleted,
+                        BRollback = false
+                    }, ct);
+                }
+
+                foreach (var cRec in completedRecs)
+                {
+                    await liveCtx.SendAsync(new SC_MISSION_STATE_UPDATE
+                    {
+                        MissionId = cRec.MissionId,
+                        MissionState = cRec.State,
+                        SucceedId = cRec.SucceedId,
+                        AcceptTime = cRec.AcceptTime
+                    }, ct);
+                }
+
+                await LoginSyncService.SyncMissionsAsync(liveCtx, ct);
+            }
+
+            var idPreview = targetMissionIds.Count <= 5
+                ? string.Join(", ", targetMissionIds)
+                : $"{string.Join(", ", targetMissionIds.Take(5))} (+{targetMissionIds.Count - 5} more)";
+            var ccRewardSummary = allGranted.Count > 0
+                ? $" Rewards: {allGranted.Count} item(s)."
+                : "";
+            return (new GmCommandResult(true,
+                $"Completed {completedRecs.Count} active mission(s) [{idPreview}] ({allRemovedQuests.Count} quest(s) cleared).{ccRewardSummary}"),
+                true, true);
+        }
 
         if (action == "mainline")
         {
@@ -1060,7 +1319,7 @@ public sealed class GmCommandService
         }
 
         if (action is not ("accept" or "complete" or "reset"))
-            return (new GmCommandResult(false, $"Unknown mission action '{tokens[1]}'. Expected: accept, complete, reset, track, mainline."), false, false);
+            return (new GmCommandResult(false, $"Unknown mission action '{tokens[1]}'. Expected: accept, complete, reset, skip, completecurrent, track, mainline."), false, false);
 
         if (tokens.Count < 3)
             return (new GmCommandResult(false, "Usage: mission <accept|complete|reset> <missionId>"), false, false);
@@ -1204,6 +1463,46 @@ public sealed class GmCommandService
         }
 
         return (new GmCommandResult(true, $"Mission '{missionId}' -> {action} (state={rec.State}).{questSummary}{rewardSummary}"), true, true);
+    }
+
+    private async Task<(MissionRecord Rec, List<string> RemovedQuests, List<(string Id, long Count)> GrantedRewards)> SkipSingleMissionAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        string missionId,
+        long nowSec,
+        CancellationToken ct)
+    {
+        if (!player.Mission.Missions.TryGetValue(missionId, out var rec))
+        {
+            rec = new MissionRecord { MissionId = missionId };
+            player.Mission.Missions[missionId] = rec;
+        }
+
+        rec.State = EndfieldConstants.MissionStateCompleted;
+        rec.SucceedId = 1;
+        if (rec.AcceptTime == 0)
+            rec.AcceptTime = nowSec;
+        rec.IsPaused = false;
+
+        var removedQuests = player.Mission.ActiveQuests
+            .Where(kv => string.Equals(kv.Value.MissionId, missionId, StringComparison.Ordinal))
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var qid in removedQuests)
+            player.Mission.ActiveQuests.Remove(qid);
+
+        if (string.Equals(player.Mission.TrackMissionId, missionId, StringComparison.Ordinal))
+            player.Mission.TrackMissionId = "";
+
+        var granted = new List<(string Id, long Count)>();
+        if (_assets.Extracted.Missions.TryGetValue(missionId, out var mEntry) &&
+            !string.IsNullOrWhiteSpace(mEntry.RewardId))
+        {
+            granted = await _inventory.GrantRewardByIdAsync(
+                player, liveCtx, _assets, mEntry.RewardId, multiplier: 1, sendToast: liveCtx is not null, ct: ct);
+        }
+
+        return (rec, removedQuests, granted);
     }
 
     private string? ResolveFirstQuestId(MissionTableEntry mission)
@@ -1350,6 +1649,545 @@ public sealed class GmCommandService
         }
     }
 
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleBookmarkAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: bookmark <add <name> | tp <name> | del <name> | list>"), false, false);
+
+        var sandbox = player.Sandbox ??= new PlayerSandboxData();
+        sandbox.Bookmarks ??= [];
+        var sub = tokens[1].ToLowerInvariant();
+
+        switch (sub)
+        {
+            case "add":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return (new GmCommandResult(false, "Usage: bookmark add <name>"), false, false);
+
+                var name = tokens[2].Trim();
+                var levelId = player.Scene.LevelId;
+                var sceneId = _assets.LevelsByNumId.TryGetValue(levelId, out var lvCfg) ? lvCfg.Id : "";
+                var pos = player.Scene.Position;
+                var x = pos.Length > 0 ? pos[0] : 0f;
+                var y = pos.Length > 1 ? pos[1] : 0f;
+                var z = pos.Length > 2 ? pos[2] : 0f;
+                var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+                var existing = sandbox.Bookmarks.FirstOrDefault(b =>
+                    string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (existing is not null)
+                {
+                    existing.Name = name;
+                    existing.LevelId = levelId;
+                    existing.SceneId = sceneId;
+                    existing.X = x;
+                    existing.Y = y;
+                    existing.Z = z;
+                    existing.CreatedTs = nowSec;
+                }
+                else
+                {
+                    sandbox.Bookmarks.Add(new SceneBookmarkRecord
+                    {
+                        Name = name,
+                        LevelId = levelId,
+                        SceneId = sceneId,
+                        X = x,
+                        Y = y,
+                        Z = z,
+                        CreatedTs = nowSec
+                    });
+                }
+
+                await _store.SaveAsync(player, ct);
+                var lvLabel = string.IsNullOrEmpty(sceneId) ? $"#{levelId}" : $"{sceneId} (#{levelId})";
+                return (new GmCommandResult(true,
+                    $"Saved bookmark '{name}' at {lvLabel} ({x:F2}, {y:F2}, {z:F2})."), true, true);
+            }
+
+            case "tp":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return (new GmCommandResult(false, "Usage: bookmark tp <name>"), false, false);
+
+                var name = tokens[2].Trim();
+                var bm = sandbox.Bookmarks.FirstOrDefault(b =>
+                    string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (bm is null)
+                    return (new GmCommandResult(false, $"Bookmark '{name}' not found."), false, false);
+
+                var (ok, message, _) = await TeleportPlayerCoreAsync(
+                    player,
+                    liveCtx,
+                    tpPosId: null,
+                    levelNumId: bm.LevelId > 0 ? bm.LevelId : null,
+                    levelStrId: string.IsNullOrWhiteSpace(bm.SceneId) ? null : bm.SceneId,
+                    x: bm.X,
+                    y: bm.Y,
+                    z: bm.Z,
+                    ct: ct);
+
+                return (new GmCommandResult(ok, ok ? $"Bookmark '{bm.Name}': {message}" : message), ok, ok);
+            }
+
+            case "del":
+            case "delete":
+            case "rm":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return (new GmCommandResult(false, "Usage: bookmark del <name>"), false, false);
+
+                var name = tokens[2].Trim();
+                var removed = sandbox.Bookmarks.RemoveAll(b =>
+                    string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (removed == 0)
+                    return (new GmCommandResult(false, $"Bookmark '{name}' not found."), false, false);
+
+                await _store.SaveAsync(player, ct);
+                return (new GmCommandResult(true, $"Deleted bookmark '{name}'."), true, true);
+            }
+
+            case "list":
+            {
+                if (sandbox.Bookmarks.Count == 0)
+                    return (new GmCommandResult(true, "No saved bookmarks."), false, false);
+
+                var sb = new StringBuilder();
+                sb.AppendLine($"Saved bookmarks ({sandbox.Bookmarks.Count}):");
+                foreach (var bm in sandbox.Bookmarks)
+                {
+                    var lvLabel = string.IsNullOrEmpty(bm.SceneId)
+                        ? $"#{bm.LevelId}"
+                        : $"{bm.SceneId} (#{bm.LevelId})";
+                    sb.AppendLine($"  - {bm.Name}: {lvLabel} @ ({bm.X:F2}, {bm.Y:F2}, {bm.Z:F2})");
+                }
+                return (new GmCommandResult(true, sb.ToString().TrimEnd()), false, false);
+            }
+
+            default:
+                return (new GmCommandResult(false, $"Unknown bookmark subcommand '{tokens[1]}'. Expected: add, tp, del, list."), false, false);
+        }
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleSandboxAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: sandbox <mult <0.1..100> | monsterlv <0..90> | status>"), false, false);
+
+        var sandbox = player.Sandbox ??= new PlayerSandboxData();
+        var sub = tokens[1].ToLowerInvariant();
+
+        switch (sub)
+        {
+            case "mult":
+            {
+                if (tokens.Count < 3)
+                    return (new GmCommandResult(false, "Usage: sandbox mult <0.1..100>"), false, false);
+
+                if (!double.TryParse(tokens[2], NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var rawMult) ||
+                    !double.IsFinite(rawMult))
+                {
+                    return (new GmCommandResult(false, $"Invalid multiplier '{tokens[2]}': expected number in 0.1..100."), false, false);
+                }
+
+                var mult = Math.Clamp(rawMult, 0.1, 100.0);
+                sandbox.CharStatMultiplier = mult;
+
+                await _store.SaveAsync(player, ct);
+                if (liveCtx is not null)
+                    await _sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrChangeTeam, ct);
+
+                return (new GmCommandResult(true,
+                    $"Sandbox character stat multiplier set to {mult:0.##}x (MaxHp/Atk/Def)."), true, true);
+            }
+
+            case "monsterlv":
+            {
+                if (tokens.Count < 3)
+                    return (new GmCommandResult(false, "Usage: sandbox monsterlv <0..90> (0 = auto/WorldLevel)"), false, false);
+
+                if (!int.TryParse(tokens[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var rawLv))
+                    return (new GmCommandResult(false, $"Invalid monster level '{tokens[2]}': expected integer 0..90."), false, false);
+
+                var lv = Math.Clamp(rawLv, 0, 90);
+                sandbox.MonsterLevelOverride = lv;
+
+                await _store.SaveAsync(player, ct);
+                if (liveCtx is not null)
+                    await _sceneService.RefreshVisibleObjectsAsync(liveCtx, ct);
+
+                var desc = lv == 0 ? "auto (WorldLevel)" : $"Lv {lv}";
+                return (new GmCommandResult(true, $"Sandbox monster level override set to {desc}."), true, true);
+            }
+
+            case "status":
+            {
+                var mult = Math.Clamp(sandbox.CharStatMultiplier <= 0 ? 1.0 : sandbox.CharStatMultiplier, 0.1, 100.0);
+                var mlvDesc = sandbox.MonsterLevelOverride > 0
+                    ? $"Lv {sandbox.MonsterLevelOverride}"
+                    : "auto (WorldLevel)";
+                var bmCount = sandbox.Bookmarks?.Count ?? 0;
+                return (new GmCommandResult(true,
+                    $"Sandbox: CharStatMultiplier={mult:0.##}x, MonsterLevelOverride={mlvDesc}, Bookmarks={bmCount}."),
+                    false, false);
+            }
+
+            default:
+                return (new GmCommandResult(false, $"Unknown sandbox subcommand '{tokens[1]}'. Expected: mult, monsterlv, status."), false, false);
+        }
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleBattleAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: battle <revive | clearmonsters [maxCount]>"), false, false);
+
+        var sub = tokens[1].ToLowerInvariant();
+        switch (sub)
+        {
+            case "revive":
+            {
+                foreach (var ch in player.CharBag.Chars)
+                {
+                    var (maxHp, maxSp) = _assets.CharNumToStr.TryGetValue(ch.TemplateId, out var strId)
+                        ? ComputeCharStats(_assets, strId, ch.Level)
+                        : (100.0, 100.0f);
+                    ch.IsDead = false;
+                    ch.Hp = maxHp > 0.0 ? maxHp : 100.0;
+                    ch.UltimateSp = maxSp > 0.0f ? maxSp : 100.0f;
+                }
+
+                await _store.SaveAsync(player, ct);
+
+                if (liveCtx is not null)
+                {
+                    _sceneService.RespawnCharTeam(liveCtx);
+
+                    var teamIdx = player.CharBag.CurrTeamIndex;
+                    if (teamIdx >= 0 && teamIdx < player.CharBag.Teams.Count)
+                    {
+                        var team = player.CharBag.Teams[teamIdx];
+                        foreach (var objId in team.CharObjIds)
+                        {
+                            var ch = player.CharBag.FindByObjId(objId);
+                            if (ch is null) continue;
+                            await liveCtx.SendAsync(new SC_CHAR_SYNC_STATUS
+                            {
+                                Objid = ch.ObjId,
+                                IsDead = ch.IsDead,
+                                BattleInfo = new BATTLE_INFO
+                                {
+                                    Hp = ch.Hp,
+                                    Ultimatesp = ch.UltimateSp
+                                }
+                            }, ct);
+                        }
+                    }
+
+                    await _sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrReviveDead, ct);
+                }
+
+                return (new GmCommandResult(true,
+                    $"Revived and restored HP/SP for {player.CharBag.Chars.Count} character(s)."), true, true);
+            }
+
+            case "clearmonsters":
+            {
+                var maxCount = 50;
+                if (tokens.Count >= 3)
+                {
+                    if (!int.TryParse(tokens[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out maxCount))
+                        return (new GmCommandResult(false, $"Invalid maxCount '{tokens[2]}': expected integer 1..200."), false, false);
+                    maxCount = Math.Clamp(maxCount, 1, 200);
+                }
+
+                if (!_assets.EnemiesByLevelId.TryGetValue(player.Scene.LevelId, out var enemies) || enemies.Count == 0)
+                {
+                    return (new GmCommandResult(true, $"No monsters found in current level (#{player.Scene.LevelId})."), false, false);
+                }
+
+                var clearedCount = Math.Min(enemies.Count, maxCount);
+                var worldLv = Math.Max(1, player.Adventure.WorldLevel);
+                var totalGold = 50L * worldLv * clearedCount;
+                var totalAdvExp = 20L * clearedCount;
+
+                player.Dungeon.TotalEnemyKills += clearedCount;
+                await _inventory.AddMoneyAsync(player, liveCtx, "item_gold", totalGold, ct);
+                await _inventory.AddAdventureExpAsync(player, liveCtx, _assets, totalAdvExp, ct);
+                await _store.SaveAsync(player, ct);
+
+                if (liveCtx is not null)
+                {
+                    var leave = new SC_OBJECT_LEAVE_VIEW();
+                    for (var i = 0; i < clearedCount; i++)
+                    {
+                        leave.ObjList.Add(new LEAVE_OBJECT_INFO
+                        {
+                            ObjType = 3,
+                            ObjId = enemies[i].EntityId
+                        });
+                    }
+                    await liveCtx.SendAsync(leave, ct);
+                }
+
+                return (new GmCommandResult(true,
+                    $"Cleared {clearedCount} monster(s) in level #{player.Scene.LevelId} (+{totalGold} gold, +{totalAdvExp} adv EXP, totalKills={player.Dungeon.TotalEnemyKills})."),
+                    true, true);
+            }
+
+            default:
+                return (new GmCommandResult(false, $"Unknown battle subcommand '{tokens[1]}'. Expected: revive, clearmonsters."), false, false);
+        }
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleDungeonAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: dungeon clear <dungeonId>"), false, false);
+
+        var sub = tokens[1].ToLowerInvariant();
+        if (sub != "clear")
+            return (new GmCommandResult(false, $"Unknown dungeon subcommand '{tokens[1]}'. Expected: clear."), false, false);
+
+        if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+            return (new GmCommandResult(false, "Usage: dungeon clear <dungeonId>"), false, false);
+
+        var dungeonId = tokens[2];
+        if (!_assets.Extracted.Dungeons.TryGetValue(dungeonId, out var cfg))
+            return (new GmCommandResult(false, $"Unknown dungeon '{dungeonId}'."), false, false);
+
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (!player.Dungeon.Records.TryGetValue(dungeonId, out var rec))
+        {
+            rec = new DungeonClearRecord { DungeonId = dungeonId };
+            player.Dungeon.Records[dungeonId] = rec;
+        }
+
+        rec.IsPass = true;
+        rec.ClearCount++;
+        rec.BestPassTime = rec.BestPassTime == 0 ? 30 : Math.Min(rec.BestPassTime, 30);
+        rec.LastEnterTs = nowSec;
+
+        var grantedAll = new List<(string Id, long Count)>();
+        if (!rec.OnceRewardGot && !string.IsNullOrEmpty(cfg.FirstPassRewardId))
+        {
+            rec.OnceRewardGot = true;
+            var firstGranted = await _inventory.GrantRewardByIdAsync(
+                player, liveCtx, _assets, cfg.FirstPassRewardId, multiplier: 1, sendToast: true, ct: ct);
+            grantedAll.AddRange(firstGranted);
+        }
+
+        if (!string.IsNullOrEmpty(cfg.RewardId))
+        {
+            var mainGranted = await _inventory.GrantRewardByIdAsync(
+                player, liveCtx, _assets, cfg.RewardId, multiplier: 1, sendToast: true, ct: ct);
+            grantedAll.AddRange(mainGranted);
+        }
+
+        await _store.SaveAsync(player, ct);
+
+        if (liveCtx is not null)
+        {
+            var gmSync = new SC_GAME_MECHANICS_SYNC();
+            foreach (var r in player.Dungeon.Records.Values)
+            {
+                gmSync.GameRecords.Add(new SCD_GAME_MECHANICS_RECORD
+                {
+                    GameId = r.DungeonId,
+                    LastEnterGameTs = r.LastEnterTs,
+                    BestPassTime = r.BestPassTime,
+                    IsPass = r.IsPass,
+                    IsChallenged = r.ClearCount > 0,
+                    IsActive = true,
+                    OnceRewardGot = r.OnceRewardGot
+                });
+            }
+            await liveCtx.SendAsync(gmSync, ct);
+        }
+
+        var rewardSummary = grantedAll.Count > 0
+            ? " Rewards: " + string.Join(", ", grantedAll.Select(g => $"{g.Id}x{g.Count}"))
+            : "";
+        return (new GmCommandResult(true,
+            $"Cleared dungeon '{dungeonId}' (clears={rec.ClearCount}, bestTime={rec.BestPassTime}s, onceRewardGot={rec.OnceRewardGot}).{rewardSummary}"),
+            true, true);
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleDoodadAsync(
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2 || !string.Equals(tokens[1], "refill", StringComparison.OrdinalIgnoreCase))
+            return (new GmCommandResult(false, "Usage: doodad refill"), false, false);
+
+        var count = _assets.Extracted.DoodadGroups.Values.Sum(v => v?.Count ?? 0);
+        if (liveCtx is not null)
+        {
+            await LoginSyncService.SyncDoodadGroupsAsync(liveCtx, ct, asModify: true);
+            return (new GmCommandResult(true, $"Refilled {count} doodad group(s) and pushed live sync."), false, false);
+        }
+
+        return (new GmCommandResult(true, $"Doodad refill ready ({count} doodad group(s); player is offline, full sync applies on login)."), false, false);
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleSupplyAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2 || !string.Equals(tokens[1], "all", StringComparison.OrdinalIgnoreCase))
+            return (new GmCommandResult(false, "Usage: supply all"), false, false);
+
+        var currenciesTopped = 0;
+        foreach (var currencyId in SupplyCoreCurrencies)
+        {
+            var cur = player.Wallet.TryGetValue(currencyId, out var amt) ? amt : 0L;
+            if (cur < 999_999L)
+            {
+                player.Wallet[currencyId] = 999_999L;
+                currenciesTopped++;
+            }
+        }
+
+        var depot4 = player.ItemBag.GetOrAddDepot(InventoryService.DefaultStackableDepotType);
+        var expItemCount = 0;
+        foreach (var expId in _assets.Extracted.CharExpItems.Keys)
+        {
+            var cur = depot4.TryGetValue(expId, out var c) ? c : 0;
+            depot4[expId] = Math.Min(999_999, cur + 999);
+            expItemCount++;
+        }
+
+        foreach (var wpnExpId in _assets.Extracted.WeaponExpItemsById.Keys)
+        {
+            var cur = depot4.TryGetValue(wpnExpId, out var c) ? c : 0;
+            depot4[wpnExpId] = Math.Min(999_999, cur + 999);
+            expItemCount++;
+        }
+
+        var apItemCount = 0;
+        foreach (var apId in _assets.Extracted.RecoverApItems.Keys)
+        {
+            var cur = depot4.TryGetValue(apId, out var c) ? c : 0;
+            depot4[apId] = Math.Min(99, cur + 99);
+            apItemCount++;
+        }
+
+        const int maxFactoryItems = 50;
+        const int manualCraftQuota = 35;
+        var factoryItems = new List<string>(maxFactoryItems);
+        var seenFactory = new HashSet<string>(StringComparer.Ordinal);
+
+        // First collect basic crafting ingredients from FactoryManualCrafts
+        foreach (var formula in _assets.Extracted.FactoryManualCrafts.Values.OrderBy(f => f.Id, StringComparer.Ordinal))
+        {
+            if (formula.Ingredients is null) continue;
+            foreach (var ing in formula.Ingredients)
+            {
+                if (string.IsNullOrWhiteSpace(ing.Id)) continue;
+                if (seenFactory.Add(ing.Id))
+                {
+                    factoryItems.Add(ing.Id);
+                    if (factoryItems.Count >= manualCraftQuota) break;
+                }
+            }
+            if (factoryItems.Count >= manualCraftQuota) break;
+        }
+
+        // Next include factory building items from FactoryHubCrafts outcomes (item_port_*)
+        if (factoryItems.Count < maxFactoryItems)
+        {
+            foreach (var formula in _assets.Extracted.FactoryHubCrafts.Values.OrderBy(f => f.Id, StringComparer.Ordinal))
+            {
+                if (formula.Outcomes is null) continue;
+                foreach (var outcome in formula.Outcomes)
+                {
+                    if (string.IsNullOrWhiteSpace(outcome.Id)) continue;
+                    if (seenFactory.Add(outcome.Id))
+                    {
+                        factoryItems.Add(outcome.Id);
+                        if (factoryItems.Count >= maxFactoryItems) break;
+                    }
+                }
+                if (factoryItems.Count >= maxFactoryItems) break;
+            }
+        }
+
+        // Fill any remaining slots up to 50 from remaining FactoryManualCrafts ingredients or FactoryBuildings
+        if (factoryItems.Count < maxFactoryItems)
+        {
+            foreach (var formula in _assets.Extracted.FactoryManualCrafts.Values.OrderBy(f => f.Id, StringComparer.Ordinal))
+            {
+                if (formula.Ingredients is null) continue;
+                foreach (var ing in formula.Ingredients)
+                {
+                    if (string.IsNullOrWhiteSpace(ing.Id)) continue;
+                    if (seenFactory.Add(ing.Id))
+                    {
+                        factoryItems.Add(ing.Id);
+                        if (factoryItems.Count >= maxFactoryItems) break;
+                    }
+                }
+                if (factoryItems.Count >= maxFactoryItems) break;
+            }
+        }
+
+        if (factoryItems.Count < maxFactoryItems)
+        {
+            foreach (var bldId in _assets.Extracted.FactoryBuildings.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            {
+                var candidate = $"item_port_{bldId}";
+                var itemId = _assets.ItemStrToNum.ContainsKey(candidate) || _assets.Extracted.Items.ContainsKey(candidate)
+                    ? candidate
+                    : bldId;
+                if (seenFactory.Add(itemId))
+                {
+                    factoryItems.Add(itemId);
+                    if (factoryItems.Count >= maxFactoryItems) break;
+                }
+            }
+        }
+
+        var facDepot1 = player.ItemBag.GetOrAddFactoryDepot("domain_1");
+        var facDepot2 = player.ItemBag.GetOrAddFactoryDepot("domain_2");
+        foreach (var itemId in factoryItems)
+        {
+            facDepot1[itemId] = Math.Min(999_999, (facDepot1.TryGetValue(itemId, out var c1) ? c1 : 0) + 999);
+            facDepot2[itemId] = Math.Min(999_999, (facDepot2.TryGetValue(itemId, out var c2) ? c2 : 0) + 999);
+        }
+
+        await _store.SaveAsync(player, ct);
+
+        if (liveCtx is not null)
+        {
+            await LoginSyncService.SyncItemBagScopesAsync(liveCtx, ct);
+            await LoginSyncService.SyncWalletAsync(liveCtx, ct);
+        }
+
+        return (new GmCommandResult(true,
+            $"Supplied UID {player.Uid}: topped {currenciesTopped}/{SupplyCoreCurrencies.Length} core currencies to >=999,999, added {expItemCount} EXP item types (+999) and {apItemCount} AP recovery item types (capped 99) to Depot[4], and added {factoryItems.Count} factory item(s) (+999) to domain_1 & domain_2."),
+            true, true);
+    }
+
     private List<CharRecord> ResolveCharacters(PlayerSaveData player, string selector)
     {
         if (string.Equals(selector, "all", StringComparison.OrdinalIgnoreCase))
@@ -1446,6 +2284,12 @@ public sealed class GmCommandService
         var completedMissions = player.Mission.Missions.Values.Count(m => m.State == EndfieldConstants.MissionStateCompleted);
         var activeMissions = player.Mission.Missions.Values.Count(m => m.State == 2);
         var factoryNodes = player.Factory.Chapters.Values.Sum(c => c.Nodes.Count);
+        var sandbox = player.Sandbox ??= new PlayerSandboxData();
+        var statMult = Math.Clamp(sandbox.CharStatMultiplier <= 0 ? 1.0 : sandbox.CharStatMultiplier, 0.1, 100.0);
+        var monsterLvStr = sandbox.MonsterLevelOverride > 0
+            ? $"Lv {sandbox.MonsterLevelOverride}"
+            : "auto";
+        var bookmarkCount = sandbox.Bookmarks?.Count ?? 0;
 
         var sb = new StringBuilder();
         sb.AppendLine($"UID: {player.Uid} ({(online ? "ONLINE" : "OFFLINE")}) | Role: {player.Base.RoleName} | Preset: {player.Preset}");
@@ -1455,6 +2299,7 @@ public sealed class GmCommandService
         sb.AppendLine($"Wallet: diamond={diamond}, gold={gold} ({player.Wallet.Count} currencies)");
         sb.AppendLine($"Progress: {completedMissions}/{player.Mission.Missions.Count} completed, ActiveMissions={activeMissions} ({player.Mission.ActiveQuests.Count} quests, track='{player.Mission.TrackMissionId}')");
         sb.AppendLine($"Factory: FactoryNodes={factoryNodes}, {player.Factory.UnlockedTechNodes.Count} STT nodes, {player.Factory.UnlockedTechLayers.Count} layers, {player.Factory.UnlockedFormulas.Count} formulas");
+        sb.AppendLine($"Sandbox: StatMult={statMult:0.##}x, MonsterLv={monsterLvStr}, Bookmarks={bookmarkCount}");
         return sb.ToString().TrimEnd();
     }
 
@@ -1473,6 +2318,16 @@ public sealed class GmCommandService
           weapon add <weaponId> [lv] [break] [ref]   Add weapon instance
           weapon max <instId|all>                    Max weapon(s) to Lv 90 / Break 4 / Refine 5
           tp <tpPosId|levelStr|levelNum> [x y z]     Teleport to point/level (or 'tp x y z' in current level)
+          bookmark <add|tp|del> <name>               Save, teleport to, or delete a scene position bookmark
+          bookmark list                              List all saved scene bookmarks
+          sandbox mult <0.1..100>                    Set character combat stat multiplier (MaxHp/Atk/Def)
+          sandbox monsterlv <0..90>                  Override spawned monster level (0 = auto/WorldLevel)
+          sandbox status                             Show current sandbox multipliers, monster level & bookmarks
+          battle revive                              Revive & restore full HP/SP for all characters
+          battle clearmonsters [maxCount]            Clear monsters in current scene (1..200, default 50) & grant drops
+          dungeon clear <dungeonId>                  Mark dungeon cleared, grant first-pass/clear rewards & sync
+          doodad refill                              Refill all world doodad/gatherable groups (live sync)
+          supply all                                 Top up currencies, EXP/AP items & factory depot materials
           stamina <amount|+delta|-delta>             Set or adjust stamina
           advexp <amount>                            Add adventure EXP
           advlv <1..60>                              Set adventure level directly (updates stamina & world level unlock)
@@ -1480,6 +2335,8 @@ public sealed class GmCommandService
           preset <endgame|story>                     Apply full endgame (Lv60/WL7/all unlock) or story progression preset
           unlock all                                 Unlock all systems, mist regions, domain dev, factory hubs & mainline
           mission <accept|complete|reset> <id>       Update mission state (accept seeds first quest; complete grants reward)
+          mission skip <missionId>                   Force-complete a mission, clear its quests, grant reward & sync
+          mission completecurrent                    Complete tracked active mission (or all active missions) & sync
           mission track <missionId|clear>            Set or clear tracked mission
           mission mainline                           Complete all mainline prerequisites & seed 3 active endgame missions
           factory unlockall | factory unlock         Unlock all STT tech/layers/formulas, max domain dev & default hubs

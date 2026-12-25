@@ -13,6 +13,13 @@ public sealed class InventoryService
 {
     public const int DefaultStackableDepotType = 4;
 
+    private readonly TrainerStateStore _trainers;
+
+    public InventoryService(TrainerStateStore trainers)
+    {
+        _trainers = trainers;
+    }
+
     private static readonly HashSet<string> WalletItemIds = new(StringComparer.Ordinal)
     {
         "item_diamond",
@@ -65,6 +72,7 @@ public sealed class InventoryService
         CancellationToken ct)
     {
         if (cost <= 0) return true;
+        if (_trainers.GetOrDefault(player.Uid).NoItemConsume) return true;
         if (GetMoney(player, moneyId) < cost) return false;
         await AddMoneyAsync(player, liveCtx, moneyId, -cost, ct);
         return true;
@@ -154,6 +162,7 @@ public sealed class InventoryService
         CancellationToken ct = default)
     {
         if (count <= 0) return true;
+        if (_trainers.GetOrDefault(player.Uid).NoItemConsume) return true;
         if (GetItemCount(player, itemId, depotType) < count) return false;
         await AddStackableItemAsync(player, liveCtx, itemId, -count, depotType, ct);
         return true;
@@ -451,6 +460,22 @@ public sealed class InventoryService
         CancellationToken ct = default)
     {
         var adv = player.Adventure;
+        if (delta < 0 && _trainers.GetOrDefault(player.Uid).InfiniteStamina)
+        {
+            adv.CurStamina = Math.Max(adv.CurStamina, adv.MaxStamina);
+            if (liveCtx is not null)
+            {
+                await liveCtx.SendAsync(new SC_SYNC_STAMINA
+                {
+                    CurStamina = adv.CurStamina,
+                    MaxStamina = adv.MaxStamina,
+                    NextRecoverTime = adv.NextRecoverTime,
+                    Delta = 0
+                }, ct);
+            }
+            return adv.CurStamina;
+        }
+
         var next = (long)adv.CurStamina + delta;
         adv.CurStamina = (uint)Math.Max(0L, next);
 

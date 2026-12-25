@@ -8,10 +8,48 @@ public sealed class SceneService
 {
     private const int ObjectsPerEnterViewMessage = 128;
     private readonly ILogger<SceneService> _logger;
+    private readonly TrainerStateStore _trainers;
 
-    public SceneService(ILogger<SceneService> logger)
+    public SceneService(ILogger<SceneService> logger, TrainerStateStore trainers)
     {
         _logger = logger;
+        _trainers = trainers;
+    }
+
+    public static Vec3 GetLiveLeaderPosition(PlayerSessionContext ctx)
+    {
+        var charBag = ctx.Player.CharBag;
+        var teamIdx = charBag.CurrTeamIndex;
+        var leaderObjId = teamIdx >= 0 && teamIdx < charBag.Teams.Count
+            ? charBag.Teams[teamIdx].LeaderObjId
+            : 0UL;
+
+        if (leaderObjId != 0 && ctx.Level.TryGetPosition(leaderObjId, out var pos, out _))
+            return pos;
+
+        var sp = ctx.Player.Scene.Position;
+        return new Vec3(
+            sp.Length > 0 ? sp[0] : 0f,
+            sp.Length > 1 ? sp[1] : 0f,
+            sp.Length > 2 ? sp[2] : 0f);
+    }
+
+    public static Vec3 GetLiveLeaderRotation(PlayerSessionContext ctx)
+    {
+        var charBag = ctx.Player.CharBag;
+        var teamIdx = charBag.CurrTeamIndex;
+        var leaderObjId = teamIdx >= 0 && teamIdx < charBag.Teams.Count
+            ? charBag.Teams[teamIdx].LeaderObjId
+            : 0UL;
+
+        if (leaderObjId != 0 && ctx.Level.TryGetPosition(leaderObjId, out _, out var rot))
+            return rot;
+
+        var sr = ctx.Player.Scene.Rotation;
+        return new Vec3(
+            sr.Length > 0 ? sr[0] : 0f,
+            sr.Length > 1 ? sr[1] : 0f,
+            sr.Length > 2 ? sr[2] : 0f);
     }
 
     public async Task BeginChangeSceneAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -78,6 +116,11 @@ public sealed class SceneService
             ? charBag.Teams[teamIdx].LeaderObjId
             : 0UL;
 
+        var sandbox = ctx.Player.Sandbox ??= new PlayerSandboxData();
+        var statMult = Math.Clamp(sandbox.CharStatMultiplier <= 0 ? 1.0 : sandbox.CharStatMultiplier, 0.1, 100.0);
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
+        var atkMult = trainer.OneHitKill ? Math.Max(trainer.DamageMultiplier, 1000.0) : trainer.DamageMultiplier;
+
         var detail = new SCENE_OBJECT_DETAIL_CONTAINER();
         foreach (var obj in ctx.Level.Objects)
         {
@@ -109,18 +152,92 @@ public sealed class SceneService
                 BattleInfo = battleInfo
             };
 
+            double scaledMaxHp = 0.0;
+            var hasDef = false;
+            var hasCrit = false;
+            var hasUspGain = false;
             if (ctx.Assets.Characters.TryGetValue(templateId, out var charData) && charData.Attributes.Count > 0)
             {
                 var attrIdx = Math.Clamp(obj.Level - 1, 0, charData.Attributes.Count - 1);
                 foreach (var attr in charData.Attributes[attrIdx].Attribute.Attrs)
                 {
+                    double scaledVal;
+                    switch (attr.AttrType)
+                    {
+                        case EndfieldConstants.AttrMaxHp:
+                            scaledVal = attr.AttrValue * statMult;
+                            if (scaledVal > 0.0)
+                                scaledMaxHp = scaledVal;
+                            break;
+                        case EndfieldConstants.AttrAtk:
+                            scaledVal = attr.AttrValue * statMult * atkMult;
+                            break;
+                        case EndfieldConstants.AttrDef:
+                            scaledVal = attr.AttrValue * statMult + (trainer.GodMode ? 1_000_000.0 : 0.0);
+                            hasDef = true;
+                            break;
+                        case EndfieldConstants.AttrCriticalRate:
+                            scaledVal = trainer.CritRate100 ? 1.0 : attr.AttrValue;
+                            hasCrit = true;
+                            break;
+                        case EndfieldConstants.AttrUltimateSpGainScalar:
+                            scaledVal = trainer.InfiniteUltimateSp ? 50.0 : attr.AttrValue;
+                            hasUspGain = true;
+                            break;
+                        default:
+                            scaledVal = attr.AttrValue;
+                            break;
+                    }
+
                     sceneChar.Attrs.Add(new ATTR_INFO
                     {
                         AttrType = attr.AttrType,
-                        BasicValue = attr.AttrValue,
-                        Value = attr.AttrValue
+                        BasicValue = scaledVal,
+                        Value = scaledVal
                     });
                 }
+            }
+
+            if (trainer.GodMode && !hasDef)
+            {
+                sceneChar.Attrs.Add(new ATTR_INFO
+                {
+                    AttrType = EndfieldConstants.AttrDef,
+                    BasicValue = 1_000_000.0,
+                    Value = 1_000_000.0
+                });
+            }
+
+            if (trainer.CritRate100 && !hasCrit)
+            {
+                sceneChar.Attrs.Add(new ATTR_INFO
+                {
+                    AttrType = EndfieldConstants.AttrCriticalRate,
+                    BasicValue = 1.0,
+                    Value = 1.0
+                });
+            }
+
+            if (trainer.InfiniteUltimateSp && !hasUspGain)
+            {
+                sceneChar.Attrs.Add(new ATTR_INFO
+                {
+                    AttrType = EndfieldConstants.AttrUltimateSpGainScalar,
+                    BasicValue = 50.0,
+                    Value = 50.0
+                });
+            }
+
+            if (chRecord is { IsDead: true })
+            {
+                sceneChar.CommonInfo.Hp = 0.0;
+            }
+            else
+            {
+                var scaledHp = obj.Hp * statMult;
+                sceneChar.CommonInfo.Hp = scaledMaxHp > 0.0
+                    ? Math.Min(scaledHp, scaledMaxHp)
+                    : scaledHp;
             }
 
             detail.CharList.Add(sceneChar);
@@ -155,13 +272,19 @@ public sealed class SceneService
         if (!ctx.Assets.EnemiesByLevelId.TryGetValue(levelId, out var enemies) || enemies.Count == 0)
             return;
 
-        var monsterLv = ctx.Assets.Extracted.AdventureWorldLevels.TryGetValue(ctx.Player.Adventure.WorldLevel, out var wlCfg) && wlCfg.MonsterBaseLv > 0
-            ? wlCfg.MonsterBaseLv
-            : 1;
+        var sandbox = ctx.Player.Sandbox ??= new PlayerSandboxData();
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
+        var monsterLv = sandbox.MonsterLevelOverride > 0
+            ? Math.Clamp(sandbox.MonsterLevelOverride, 1, 90)
+            : (ctx.Assets.Extracted.AdventureWorldLevels.TryGetValue(ctx.Player.Adventure.WorldLevel, out var wlCfg) && wlCfg.MonsterBaseLv > 0
+                ? wlCfg.MonsterBaseLv
+                : 1);
 
         var container = new SCENE_OBJECT_DETAIL_CONTAINER();
         foreach (var (id, info) in enemies)
         {
+            if (ctx.Level.IsEnemyKilled(id))
+                continue;
             if (info.DetailId is null)
                 continue;
             if (!ctx.Assets.EnemyAttributeTemplates.TryGetValue(info.DetailId, out var enemyAttrs))
@@ -182,6 +305,9 @@ public sealed class SceneService
                     }
                 }
             }
+
+            if (trainer.OneHitKill)
+                monsterHp = 1.0;
 
             var monster = new SCENE_MONSTER
             {
@@ -208,11 +334,14 @@ public sealed class SceneService
             {
                 foreach (var attr in levelAttrs)
                 {
+                    var attrVal = trainer.OneHitKill && attr.AttrType == EndfieldConstants.AttrMaxHp
+                        ? 1.0
+                        : attr.AttrValue;
                     monster.Attrs.Add(new ATTR_INFO
                     {
                         AttrType = attr.AttrType,
-                        BasicValue = attr.AttrValue,
-                        Value = attr.AttrValue
+                        BasicValue = attrVal,
+                        Value = attrVal
                     });
                 }
             }
@@ -272,11 +401,12 @@ public sealed class SceneService
             if (!ctx.Level.TryMoveObject(moveInfo.Objid, pos, rot))
                 continue;
 
-            if (moveInfo.Objid == leaderObjId && motion.State == MOTION_STATE.MotionWalk)
+            if (moveInfo.Objid == leaderObjId)
             {
                 ctx.Player.Scene.Position = [pos.X, pos.Y, pos.Z];
                 ctx.Player.Scene.Rotation = [rot.X, rot.Y, rot.Z];
-                sceneModified = true;
+                if (motion.State == MOTION_STATE.MotionWalk)
+                    sceneModified = true;
             }
         }
 
@@ -298,18 +428,18 @@ public sealed class SceneService
         await BeginChangeSceneAsync(ctx, ct);
     }
 
-    public async Task OnSceneTeleportAsync(PlayerSessionContext ctx, CS_SCENE_TELEPORT req, CancellationToken ct)
+    public async Task TeleportToPositionAsync(
+        PlayerSessionContext ctx,
+        int levelId,
+        float x,
+        float y,
+        float z,
+        CancellationToken ct = default)
     {
-        if (!ctx.Assets.TeleportValidations.TryGetValue(req.TpPosId, out var tpData))
-        {
-            _logger.LogWarning("UID {Uid}: invalid teleport id '{TpPosId}'.", ctx.Uid, req.TpPosId);
-            return;
-        }
+        ctx.Player.Scene.LevelId = levelId;
+        ctx.Player.Scene.Position = [x, y, z];
 
-        ctx.Player.Scene.LevelId = req.SceneNumId;
-        ctx.Player.Scene.Position = [tpData.Position.X, tpData.Position.Y, tpData.Position.Z];
-
-        var targetDomainId = ctx.Assets.ResolveDomainForLevel(req.SceneNumId);
+        var targetDomainId = ctx.Assets.ResolveDomainForLevel(levelId);
         FactoryChapterState? switchedChapter = null;
         if (!string.IsNullOrEmpty(targetDomainId) &&
             !string.Equals(targetDomainId, ctx.Player.Factory.CurrentChapterId, StringComparison.Ordinal))
@@ -317,15 +447,6 @@ public sealed class SceneService
             ctx.Player.Factory.CurrentChapterId = targetDomainId;
             switchedChapter = ctx.Player.Factory.GetOrAddChapter(targetDomainId);
         }
-
-        _logger.LogInformation(
-            "UID {Uid}: teleporting to scene '{SceneId}' (numId={NumId}) pos=({X}, {Y}, {Z}).",
-            ctx.Uid,
-            tpData.SceneId ?? "unknown",
-            req.SceneNumId,
-            tpData.Position.X,
-            tpData.Position.Y,
-            tpData.Position.Z);
 
         await ctx.SaveAsync(ct);
 
@@ -358,6 +479,32 @@ public sealed class SceneService
         }
 
         await BeginChangeSceneAsync(ctx, ct);
+    }
+
+    public async Task OnSceneTeleportAsync(PlayerSessionContext ctx, CS_SCENE_TELEPORT req, CancellationToken ct)
+    {
+        if (!ctx.Assets.TeleportValidations.TryGetValue(req.TpPosId, out var tpData))
+        {
+            _logger.LogWarning("UID {Uid}: invalid teleport id '{TpPosId}'.", ctx.Uid, req.TpPosId);
+            return;
+        }
+
+        _logger.LogInformation(
+            "UID {Uid}: teleporting to scene '{SceneId}' (numId={NumId}) pos=({X}, {Y}, {Z}).",
+            ctx.Uid,
+            tpData.SceneId ?? "unknown",
+            req.SceneNumId,
+            tpData.Position.X,
+            tpData.Position.Y,
+            tpData.Position.Z);
+
+        await TeleportToPositionAsync(
+            ctx,
+            req.SceneNumId,
+            tpData.Position.X,
+            tpData.Position.Y,
+            tpData.Position.Z,
+            ct);
     }
 
     private static void PackCharacterSkills(

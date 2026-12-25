@@ -24,6 +24,7 @@ public sealed class PlayerSaveData
     [JsonPropertyName("mission")] public PlayerMissionData Mission { get; set; } = new();
     [JsonPropertyName("dungeon")] public PlayerDungeonData Dungeon { get; set; } = new();
     [JsonPropertyName("factory")] public PlayerFactoryData Factory { get; set; } = new();
+    [JsonPropertyName("sandbox")] public PlayerSandboxData Sandbox { get; set; } = new();
 }
 
 public sealed class PlayerBaseData
@@ -425,4 +426,22 @@ public sealed class PlayerFactoryData
         }
         return chapter;
     }
+}
+
+public sealed class SceneBookmarkRecord
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("levelId")] public int LevelId { get; set; }
+    [JsonPropertyName("sceneId")] public string SceneId { get; set; } = "";
+    [JsonPropertyName("x")] public float X { get; set; }
+    [JsonPropertyName("y")] public float Y { get; set; }
+    [JsonPropertyName("z")] public float Z { get; set; }
+    [JsonPropertyName("createdTs")] public long CreatedTs { get; set; }
+}
+
+public sealed class PlayerSandboxData
+{
+    [JsonPropertyName("charStatMultiplier")] public double CharStatMultiplier { get; set; } = 1.0;
+    [JsonPropertyName("monsterLevelOverride")] public int MonsterLevelOverride { get; set; }
+    [JsonPropertyName("bookmarks")] public List<SceneBookmarkRecord> Bookmarks { get; set; } = [];
 }

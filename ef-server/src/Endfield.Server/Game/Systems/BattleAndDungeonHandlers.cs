@@ -35,6 +35,7 @@ public sealed class BattleAndDungeonHandlers
 
     private readonly SceneService _sceneService;
     private readonly InventoryService _inventory;
+    private readonly TrainerStateStore _trainers;
     private readonly ILogger<BattleAndDungeonHandlers> _logger;
 
     private readonly ConcurrentDictionary<ulong, Dictionary<string, long>> _pendingDrops = new();
@@ -46,10 +47,12 @@ public sealed class BattleAndDungeonHandlers
     public BattleAndDungeonHandlers(
         SceneService sceneService,
         InventoryService inventory,
+        TrainerStateStore trainers,
         ILogger<BattleAndDungeonHandlers> logger)
     {
         _sceneService = sceneService;
         _inventory = inventory;
+        _trainers = trainers;
         _logger = logger;
     }
 
@@ -85,6 +88,7 @@ public sealed class BattleAndDungeonHandlers
         var maxSeqId = -1;
         var dirty = false;
         var diedEntitiesInBatch = new HashSet<ulong>();
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
 
         foreach (var op in req.ClientData.OpList)
         {
@@ -105,21 +109,34 @@ public sealed class BattleAndDungeonHandlers
                     var ch = ctx.Player.CharBag.FindByObjId(entityId);
                     if (ch is not null)
                     {
-                        ch.Hp = 0.0;
-                        ch.IsDead = true;
-                        SyncLevelCharHp(ctx, ch);
-                        dirty = true;
-
-                        await ctx.SendAsync(new SC_CHAR_SYNC_STATUS
+                        if (trainer.GodMode)
                         {
-                            Objid = ch.ObjId,
-                            IsDead = true,
-                            BattleInfo = new BATTLE_INFO
+                            var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            ch.IsDead = false;
+                            ch.Hp = maxHp;
+                            SyncLevelCharHp(ctx, ch);
+                            dirty = true;
+                            await SendCharPropertyChangeAsync(ctx, ch, ct);
+                            await SendCharSyncStatusAsync(ctx, ch, ct);
+                        }
+                        else
+                        {
+                            ch.Hp = 0.0;
+                            ch.IsDead = true;
+                            SyncLevelCharHp(ctx, ch);
+                            dirty = true;
+
+                            await ctx.SendAsync(new SC_CHAR_SYNC_STATUS
                             {
-                                Hp = 0.0,
-                                Ultimatesp = ch.UltimateSp
-                            }
-                        }, ct);
+                                Objid = ch.ObjId,
+                                IsDead = true,
+                                BattleInfo = new BATTLE_INFO
+                                {
+                                    Hp = 0.0,
+                                    Ultimatesp = ch.UltimateSp
+                                }
+                            }, ct);
+                        }
                     }
                     else
                     {
@@ -142,7 +159,14 @@ public sealed class BattleAndDungeonHandlers
                     var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
                     if (mod.ModifyType == VALUE_MODIFY_TYPE.Hp)
                     {
-                        if (mod.Value > 0.0)
+                        var godBlocked = false;
+                        if (trainer.GodMode && (mod.IsReduce || mod.DeltaValue < 0.0 || (mod.Value > 0.0 && mod.Value < ch.Hp)))
+                        {
+                            ch.Hp = maxHp;
+                            ch.IsDead = false;
+                            godBlocked = true;
+                        }
+                        else if (mod.Value > 0.0)
                         {
                             ch.Hp = Math.Clamp(mod.Value, 0.0, maxHp);
                         }
@@ -161,27 +185,37 @@ public sealed class BattleAndDungeonHandlers
                         dirty = true;
 
                         await SendCharPropertyChangeAsync(ctx, ch, ct);
-                        if (ch.IsDead)
+                        if (ch.IsDead || godBlocked)
                             await SendCharSyncStatusAsync(ctx, ch, ct);
                     }
                     else if (mod.ModifyType == VALUE_MODIFY_TYPE.Usp)
                     {
-                        if (mod.Value > 0.0)
+                        if (trainer.InfiniteUltimateSp)
                         {
-                            ch.UltimateSp = (float)Math.Clamp(mod.Value, 0.0, maxSp);
+                            ch.UltimateSp = Math.Max(maxSp, 300f);
+                            dirty = true;
+                            await SendCharPropertyChangeAsync(ctx, ch, ct);
+                            await SendCharSyncStatusAsync(ctx, ch, ct);
                         }
-                        else if (mod.DeltaValue != 0.0)
+                        else
                         {
-                            var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
-                            ch.UltimateSp = (float)Math.Clamp(ch.UltimateSp + delta, 0.0, maxSp);
-                        }
-                        else if (mod.IsReduce)
-                        {
-                            ch.UltimateSp = 0f;
-                        }
+                            if (mod.Value > 0.0)
+                            {
+                                ch.UltimateSp = (float)Math.Clamp(mod.Value, 0.0, maxSp);
+                            }
+                            else if (mod.DeltaValue != 0.0)
+                            {
+                                var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
+                                ch.UltimateSp = (float)Math.Clamp(ch.UltimateSp + delta, 0.0, maxSp);
+                            }
+                            else if (mod.IsReduce)
+                            {
+                                ch.UltimateSp = 0f;
+                            }
 
-                        dirty = true;
-                        await SendCharPropertyChangeAsync(ctx, ch, ct);
+                            dirty = true;
+                            await SendCharPropertyChangeAsync(ctx, ch, ct);
+                        }
                     }
                     break;
                 }
@@ -195,7 +229,9 @@ public sealed class BattleAndDungeonHandlers
                     if (ch is null) break;
 
                     var (_, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
-                    ch.UltimateSp = Math.Clamp(usp.UspValue, 0f, maxSp);
+                    ch.UltimateSp = trainer.InfiniteUltimateSp
+                        ? Math.Max(maxSp, 300f)
+                        : Math.Clamp(usp.UspValue, 0f, maxSp);
                     dirty = true;
 
                     await SendCharPropertyChangeAsync(ctx, ch, ct);
@@ -213,9 +249,27 @@ public sealed class BattleAndDungeonHandlers
                         foreach (var detail in action.DamageAction.Details)
                         {
                             var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
-                            if (ch is null) continue;
+                            if (ch is null)
+                            {
+                                if (trainer.OneHitKill && detail.Value > 0.0 && detail.TargetId != 0 && diedEntitiesInBatch.Add(detail.TargetId))
+                                {
+                                    await HandleEnemyDieAsync(ctx, detail.TargetId, ct);
+                                    dirty = true;
+                                }
+                                continue;
+                            }
 
                             var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            if (trainer.GodMode)
+                            {
+                                ch.Hp = maxHp;
+                                ch.IsDead = false;
+                                SyncLevelCharHp(ctx, ch);
+                                dirty = true;
+                                await SendCharPropertyChangeAsync(ctx, ch, ct);
+                                continue;
+                            }
+
                             ch.Hp = detail.CurHp > 0.0
                                 ? Math.Clamp(detail.CurHp, 0.0, maxHp)
                                 : Math.Clamp(ch.Hp - Math.Max(0.0, detail.Value), 0.0, maxHp);
@@ -547,8 +601,9 @@ public sealed class BattleAndDungeonHandlers
 
         var baseStaminaCost = dungeon?.CostStamina ?? 0u;
         var staminaCost = req.WithoutStaminaReward ? 0u : baseStaminaCost * (uint)multiplier;
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
 
-        if (staminaCost > 0)
+        if (staminaCost > 0 && !trainer.InfiniteStamina)
         {
             if (ctx.Player.Adventure.CurStamina < staminaCost)
             {
@@ -866,6 +921,185 @@ public sealed class BattleAndDungeonHandlers
     }
 
     // -------------------------------------------------------------------------
+    // Trainer Helpers
+    // -------------------------------------------------------------------------
+
+    public async Task<(int KilledCount, List<ulong> KilledIds, long GoldGranted, long AdvExpGranted)> KillNearbyEnemiesAsync(
+        PlayerSessionContext ctx,
+        float radius,
+        int maxCount,
+        bool grantDrops,
+        CancellationToken ct)
+    {
+        var killedIds = new List<ulong>();
+        if (!ctx.Assets.EnemiesByLevelId.TryGetValue(ctx.Player.Scene.LevelId, out var enemies) || enemies.Count == 0)
+            return (0, killedIds, 0L, 0L);
+
+        var leaderPos = SceneService.GetLiveLeaderPosition(ctx);
+        var limit = Math.Clamp(maxCount, 1, 500);
+        var useRadius = radius > 0f;
+        var radiusSq = (double)radius * radius;
+
+        var candidates = new List<(ulong EntityId, double DistSq)>();
+        foreach (var (entityId, info) in enemies)
+        {
+            if (ctx.Level.IsEnemyKilled(entityId))
+                continue;
+
+            var dx = (double)info.Position.X - leaderPos.X;
+            var dy = (double)info.Position.Y - leaderPos.Y;
+            var dz = (double)info.Position.Z - leaderPos.Z;
+            var distSq = dx * dx + dy * dy + dz * dz;
+
+            if (useRadius && distSq > radiusSq)
+                continue;
+
+            candidates.Add((entityId, distSq));
+        }
+
+        if (candidates.Count == 0)
+            return (0, killedIds, 0L, 0L);
+
+        candidates.Sort((a, b) => a.DistSq.CompareTo(b.DistSq));
+        var killCount = Math.Min(candidates.Count, limit);
+        var leaveChunk = new SC_OBJECT_LEAVE_VIEW();
+
+        for (var i = 0; i < killCount; i++)
+        {
+            var id = candidates[i].EntityId;
+            ctx.Level.MarkEnemyKilled(id);
+            ctx.Player.Dungeon.TotalEnemyKills++;
+            killedIds.Add(id);
+
+            leaveChunk.ObjList.Add(new LEAVE_OBJECT_INFO
+            {
+                ObjType = MonsterObjType,
+                ObjId = id
+            });
+
+            if (leaveChunk.ObjList.Count >= 128)
+            {
+                await ctx.SendAsync(leaveChunk, ct);
+                leaveChunk = new SC_OBJECT_LEAVE_VIEW();
+            }
+        }
+
+        if (leaveChunk.ObjList.Count > 0)
+            await ctx.SendAsync(leaveChunk, ct);
+
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
+        var dropMult = Math.Clamp(trainer.DropMultiplier, 1, 50);
+        var worldLv = Math.Max(1, ctx.Player.Adventure.WorldLevel);
+        var advExpGranted = BaseEnemyKillAdventureExp * dropMult * killedIds.Count;
+        var goldGranted = BaseEnemyKillGold * worldLv * dropMult * killedIds.Count;
+
+        await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, advExpGranted, ct);
+        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", goldGranted, ct);
+
+        if (grantDrops)
+        {
+            var perKillDrops = BuildEnemyDropItems(ctx, worldLv, dropMult);
+            foreach (var (itemId, count) in perKillDrops)
+            {
+                var total = count * killedIds.Count;
+                if (total <= 0)
+                    continue;
+                await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, itemId, total, ct);
+                if (string.Equals(itemId, "item_gold", StringComparison.Ordinal))
+                    goldGranted += total;
+            }
+        }
+
+        await ctx.SaveAsync(ct);
+        return (killedIds.Count, killedIds, goldGranted, advExpGranted);
+    }
+
+    public async Task<int> RefillUltimateSpAsync(
+        PlayerSessionContext ctx,
+        bool allChars,
+        CancellationToken ct)
+    {
+        var activeTeamIds = GetActiveTeamObjIds(ctx);
+        var targets = allChars
+            ? ctx.Player.CharBag.Chars
+            : ctx.Player.CharBag.Chars.Where(c => activeTeamIds.Contains(c.ObjId)).ToList();
+
+        var count = 0;
+        foreach (var ch in targets)
+        {
+            var (_, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+            ch.UltimateSp = Math.Max(maxSp, 300f);
+            count++;
+
+            if (activeTeamIds.Contains(ch.ObjId))
+            {
+                await SendCharPropertyChangeAsync(ctx, ch, ct);
+                await SendCharSyncStatusAsync(ctx, ch, ct);
+            }
+        }
+
+        if (count > 0)
+            await ctx.SaveAsync(ct);
+
+        return count;
+    }
+
+    public async Task<(int HealedCount, int RevivedCount)> HealAndReviveAllAsync(
+        PlayerSessionContext ctx,
+        bool restoreSp,
+        bool allChars,
+        CancellationToken ct)
+    {
+        var activeTeamIds = GetActiveTeamObjIds(ctx);
+        var targets = allChars
+            ? ctx.Player.CharBag.Chars
+            : ctx.Player.CharBag.Chars.Where(c => activeTeamIds.Contains(c.ObjId)).ToList();
+
+        var healedCount = 0;
+        var revivedCount = 0;
+
+        foreach (var ch in targets)
+        {
+            var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+            if (ch.IsDead)
+            {
+                ch.IsDead = false;
+                revivedCount++;
+            }
+
+            ch.Hp = maxHp;
+            if (restoreSp)
+                ch.UltimateSp = Math.Max(ch.UltimateSp, Math.Max(maxSp, 300f));
+
+            SyncLevelCharHp(ctx, ch);
+            healedCount++;
+
+            if (activeTeamIds.Contains(ch.ObjId))
+            {
+                await SendCharPropertyChangeAsync(ctx, ch, ct);
+                await SendCharSyncStatusAsync(ctx, ch, ct);
+            }
+        }
+
+        if (healedCount > 0)
+            await ctx.SaveAsync(ct);
+
+        return (healedCount, revivedCount);
+    }
+
+    private static HashSet<ulong> GetActiveTeamObjIds(PlayerSessionContext ctx)
+    {
+        var ids = new HashSet<ulong>();
+        var charBag = ctx.Player.CharBag;
+        if (charBag.CurrTeamIndex >= 0 && charBag.CurrTeamIndex < charBag.Teams.Count)
+        {
+            foreach (var objId in charBag.Teams[charBag.CurrTeamIndex].CharObjIds)
+                ids.Add(objId);
+        }
+        return ids;
+    }
+
+    // -------------------------------------------------------------------------
     // Internal Helpers
     // -------------------------------------------------------------------------
 
@@ -874,6 +1108,7 @@ public sealed class BattleAndDungeonHandlers
         ulong enemyEntityId,
         CancellationToken ct)
     {
+        ctx.Level.MarkEnemyKilled(enemyEntityId);
         ctx.Player.Dungeon.TotalEnemyKills++;
 
         var leave = new SC_OBJECT_LEAVE_VIEW();
@@ -884,41 +1119,55 @@ public sealed class BattleAndDungeonHandlers
         });
         await ctx.SendAsync(leave, ct);
 
+        var trainer = _trainers.GetOrDefault(ctx.Uid);
+        var dropMult = Math.Clamp(trainer.DropMultiplier, 1, 50);
         var worldLv = Math.Max(1, ctx.Player.Adventure.WorldLevel);
-        await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, BaseEnemyKillAdventureExp, ct);
-        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", BaseEnemyKillGold * worldLv, ct);
+        await _inventory.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, BaseEnemyKillAdventureExp * dropMult, ct);
+        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", BaseEnemyKillGold * worldLv * dropMult, ct);
 
-        var dropId = unchecked((ulong)Interlocked.Increment(ref _nextDropId));
-        var dropItems = BuildEnemyDropItems(ctx, worldLv);
-        _pendingDrops[dropId] = dropItems;
-
-        var dropProto = new SCENE_DROP { DropId = dropId };
-        foreach (var (itemId, count) in dropItems)
-            dropProto.StackableItems[itemId] = count;
-
-        await ctx.SendAsync(new SC_SCENE_DROP_CREATE
+        var dropItems = BuildEnemyDropItems(ctx, worldLv, dropMult);
+        if (trainer.AutoLootDrops)
         {
-            DropData = dropProto
-        }, ct);
+            foreach (var (itemId, count) in dropItems)
+            {
+                if (count > 0)
+                    await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, itemId, count, ct);
+            }
+        }
+        else
+        {
+            var dropId = unchecked((ulong)Interlocked.Increment(ref _nextDropId));
+            _pendingDrops[dropId] = dropItems;
+
+            var dropProto = new SCENE_DROP { DropId = dropId };
+            foreach (var (itemId, count) in dropItems)
+                dropProto.StackableItems[itemId] = count;
+
+            await ctx.SendAsync(new SC_SCENE_DROP_CREATE
+            {
+                DropData = dropProto
+            }, ct);
+        }
     }
 
-    private static Dictionary<string, long> BuildEnemyDropItems(PlayerSessionContext ctx, int worldLv)
+    private static Dictionary<string, long> BuildEnemyDropItems(PlayerSessionContext ctx, int worldLv, int dropMult = 1)
     {
+        var mult = Math.Clamp(dropMult, 1, 50);
         var items = new Dictionary<string, long>(StringComparer.Ordinal)
         {
-            ["item_gold"] = BaseDropGold * worldLv
+            ["item_gold"] = BaseDropGold * worldLv * mult
         };
 
         const string defaultExpCard = "item_expcard_stage1_low";
         if (ctx.Assets.Extracted.CharExpItems.ContainsKey(defaultExpCard))
         {
-            items[defaultExpCard] = 1;
+            items[defaultExpCard] = mult;
         }
         else
         {
             var fallbackExpItem = ctx.Assets.Extracted.CharExpItems.Keys.FirstOrDefault();
             if (!string.IsNullOrEmpty(fallbackExpItem))
-                items[fallbackExpItem] = 1;
+                items[fallbackExpItem] = mult;
         }
 
         return items;

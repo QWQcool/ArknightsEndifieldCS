@@ -313,7 +313,15 @@ public sealed record CharacterSkills(
 public static class EndfieldConstants
 {
     public const int AttrMaxHp = 1;
+    public const int AttrAtk = 2;
+    public const int AttrDef = 3;
+    public const int AttrCriticalRate = 9;
     public const int AttrMaxUltimateSp = 22;
+    public const int AttrStr = 39;
+    public const int AttrAgi = 40;
+    public const int AttrWisd = 41;
+    public const int AttrWill = 42;
+    public const int AttrUltimateSpGainScalar = 44;
 
     public const uint SkillGroupNormalAttack = 0;
     public const uint SkillGroupNormalSkill = 1;
