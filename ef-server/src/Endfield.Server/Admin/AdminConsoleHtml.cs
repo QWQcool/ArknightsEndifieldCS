@@ -435,6 +435,11 @@ public static class AdminConsoleHtml
   .bm-name { color: var(--text); font-weight: 700; }
   .bm-coords { color: var(--muted); font-size: 10px; }
   .world-table-wrap { max-height: 290px; overflow: auto; border: 1px solid var(--border); background: #0d1016; }
+  .diag-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 14px;
+  }
   .badge.info { border-color: var(--info); color: var(--info); }
 </style>
 </head>
@@ -763,6 +768,59 @@ public static class AdminConsoleHtml
       <div class="notice" id="worldNotice" style="display:none;margin-top:0;"></div>
     </div>
   </section>
+
+  <!-- MAIL SENDER & UNHANDLED PACKETS -->
+  <div class="full-width diag-grid">
+    <section class="card" id="mailSenderCard">
+      <div class="card-hd">
+        <span>Custom Mail Sender</span>
+        <span class="badge" id="mailTargetBadge">UID: -</span>
+      </div>
+      <div class="card-bd stack">
+        <div class="row-nowrap">
+          <input id="mailTitle" class="grow" placeholder="Mail title (e.g. Compensation)" maxlength="120" />
+          <input id="mailSender" value="Endfield CS" placeholder="Sender" style="width:150px;" maxlength="64" />
+        </div>
+        <textarea id="mailContent" rows="2" placeholder="Mail content / message body..."></textarea>
+        <div class="row">
+          <input id="mailAttachItemId" class="grow" placeholder="Attachment itemId (optional, e.g. item_diamond)" style="min-width:190px;" />
+          <input id="mailAttachCount" type="number" min="1" value="1000" style="width:100px;" title="Attachment count" />
+          <button class="primary sm" id="btnSendMail">Send Mail</button>
+        </div>
+        <div class="notice" id="mailNotice" style="display:none;margin-top:0;"></div>
+      </div>
+    </section>
+
+    <section class="card" id="unhandledPacketsCard">
+      <div class="card-hd">
+        <span>Unhandled CS Packets Telemetry</span>
+        <div class="row-nowrap" style="gap:6px;">
+          <span class="badge warn" id="unhandledSummaryBadge">0 / 0</span>
+          <button class="sm" id="btnRefreshUnhandled">Refresh</button>
+          <button class="sm danger" id="btnClearUnhandled">Clear</button>
+        </div>
+      </div>
+      <div class="card-bd stack">
+        <div class="table-wrap" style="max-height:220px;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:68px;">Count</th>
+                <th>Msg Name</th>
+                <th style="width:74px;">Msg ID</th>
+                <th style="width:86px;">Last Bytes</th>
+                <th style="width:96px;">Last UID</th>
+              </tr>
+            </thead>
+            <tbody id="unhandledTableBody">
+              <tr><td colspan="5" class="muted">No unhandled CS packets recorded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="notice" id="unhandledNotice" style="display:none;margin-top:0;"></div>
+      </div>
+    </section>
+  </div>
 </div>
 
 <script>
@@ -926,6 +984,7 @@ public static class AdminConsoleHtml
   async function selectPlayer(uid) {
     state.uid = uid;
     $('activeUidBadge').textContent = uid || 'NONE';
+    $('mailTargetBadge').textContent = 'UID: ' + (uid || '-');
     renderPlayers();
     await loadPlayerSave(uid);
   }
@@ -1290,6 +1349,82 @@ public static class AdminConsoleHtml
     }).join('') || '<tr><td colspan="7" class="muted">No weapons</td></tr>';
   }
 
+  async function sendCustomMail() {
+    if (!state.uid) {
+      showNotice('mailNotice', false, 'Select or create a player UID first.');
+      return;
+    }
+    const title = $('mailTitle').value.trim();
+    if (!title) {
+      showNotice('mailNotice', false, 'Enter a mail title first.');
+      $('mailTitle').focus();
+      return;
+    }
+    const content = $('mailContent').value;
+    const senderName = $('mailSender').value.trim() || 'Endfield CS';
+    const itemId = $('mailAttachItemId').value.trim();
+    const count = parseInt($('mailAttachCount').value, 10);
+    const attachments = [];
+    if (itemId) {
+      if (!Number.isFinite(count) || count <= 0) {
+        showNotice('mailNotice', false, 'Attachment count must be a positive integer.');
+        return;
+      }
+      attachments.push({ itemId, count });
+    }
+    try {
+      const res = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/mail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, content, senderName, attachments })
+      });
+      const mode = res.online ? 'live push' : 'offline queued';
+      const attachMsg = attachments.length ? (' + ' + attachments[0].count + 'x ' + attachments[0].itemId) : '';
+      const msg = 'Sent mail #' + res.mailId + ' ("' + title + '"' + attachMsg + ') to UID ' + state.uid + ' (' + mode + ').';
+      showNotice('mailNotice', true, msg);
+      appendLog('mail "' + title + '"' + (itemId ? (' ' + itemId + ' ' + count) : ''), true, msg);
+    } catch (e) {
+      showNotice('mailNotice', false, 'Send mail failed: ' + e.message);
+      appendLog('mail', false, e.message);
+    }
+  }
+
+  async function refreshUnhandledPackets() {
+    try {
+      const snap = await api('/api/admin/diagnostics/unhandled-packets');
+      const total = snap.totalUnhandledCount ?? 0;
+      const unique = snap.uniqueMsgTypes ?? 0;
+      const list = snap.byMessage || [];
+      $('unhandledSummaryBadge').textContent = total + ' total / ' + unique + ' unique';
+      const tbody = $('unhandledTableBody');
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="muted">No unhandled CS packets recorded.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(row =>
+        '<tr>' +
+          '<td><strong>' + esc(row.count) + '</strong></td>' +
+          '<td>' + esc(row.msgName || '(unknown)') + '</td>' +
+          '<td>' + esc(row.msgId) + '</td>' +
+          '<td>' + esc(row.lastPayloadBytes) + '</td>' +
+          '<td>' + esc(row.lastUid || '-') + '</td>' +
+        '</tr>'
+      ).join('');
+    } catch (e) {
+      showNotice('unhandledNotice', false, 'Telemetry query failed: ' + e.message);
+    }
+  }
+
+  async function clearUnhandledPackets() {
+    try {
+      await api('/api/admin/diagnostics/unhandled-packets/clear', { method: 'POST' });
+      showNotice('unhandledNotice', true, 'Cleared unhandled packet telemetry.');
+      await refreshUnhandledPackets();
+    } catch (e) {
+      showNotice('unhandledNotice', false, 'Clear failed: ' + e.message);
+    }
+  }
+
   async function runGm(command) {
     const cmd = (command || '').trim();
     if (!cmd) return;
@@ -1376,7 +1511,7 @@ public static class AdminConsoleHtml
 
   $('btnRefreshAll').addEventListener('click', async () => {
     try {
-      await Promise.all([refreshStatus(), refreshPlayers()]);
+      await Promise.all([refreshStatus(), refreshPlayers(), refreshUnhandledPackets()]);
     } catch (e) {
       appendLog('refresh', false, e.message);
     }
@@ -1640,11 +1775,15 @@ public static class AdminConsoleHtml
     }
   });
 
+  $('btnSendMail').addEventListener('click', sendCustomMail);
+  $('btnRefreshUnhandled').addEventListener('click', refreshUnhandledPackets);
+  $('btnClearUnhandled').addEventListener('click', clearUnhandledPackets);
+
   // Boot
   (async () => {
     try {
       await Promise.all([refreshStatus(), loadBaseCatalog()]);
-      await Promise.all([refreshPlayers(), searchWorldEntities()]);
+      await Promise.all([refreshPlayers(), searchWorldEntities(), refreshUnhandledPackets()]);
       appendLog('init', true, 'Connected to local Endfield GM Console. Type "help" for commands.');
     } catch (e) {
       appendLog('init', false, 'Initialization error: ' + e.message);

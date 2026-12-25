@@ -11,6 +11,7 @@ public sealed class PacketDispatcher
     private delegate Task RawHandler(PlayerSessionContext ctx, ReadOnlyMemory<byte> body, CancellationToken ct);
 
     private readonly FrozenDictionary<int, RawHandler> _handlers;
+    private readonly UnhandledPacketTracker _unhandledTracker;
     private readonly ILogger<PacketDispatcher> _logger;
 
     public int RegisteredHandlerCount => _handlers.Count;
@@ -26,8 +27,14 @@ public sealed class PacketDispatcher
         BattleAndDungeonHandlers battleAndDungeonHandlers,
         MissionAndDialogHandlers missionAndDialogHandlers,
         FactoryHandlers factoryHandlers,
+        UnhandledPacketTracker unhandledTracker,
+        EquipAndGemHandlers equipAndGemHandlers,
+        SpaceshipHandlers spaceshipHandlers,
+        WorldPoiAndExplorationHandlers worldPoiAndExplorationHandlers,
+        MailRedDotAndBpHandlers mailRedDotAndBpHandlers,
         ILogger<PacketDispatcher> logger)
     {
+        _unhandledTracker = unhandledTracker;
         _logger = logger;
         var map = new Dictionary<int, RawHandler>();
 
@@ -158,6 +165,134 @@ public sealed class PacketDispatcher
         Register(CS_FACTORY_STATISTIC_REQUIRE.Parser, factoryHandlers.OnStatisticRequireAsync);
         Register(CS_FACTORY_HS_FB.Parser, factoryHandlers.OnHsFbAsync);
 
+        // --- M3: Equip, Gem & Weapon-Gem (19) ---
+        Register(CS_EQUIP_PUTON.Parser, equipAndGemHandlers.OnEquipPutOnAsync);
+        Register(CS_EQUIP_PUTOFF.Parser, equipAndGemHandlers.OnEquipPutOffAsync);
+        Register(CS_EQUIP_MEDICINE_MODIFY.Parser, equipAndGemHandlers.OnEquipMedicineModifyAsync);
+        Register(CS_EQUIP_RECYCLE.Parser, equipAndGemHandlers.OnEquipRecycleAsync);
+        Register(CS_EQUIP_ENHANCE.Parser, equipAndGemHandlers.OnEquipEnhanceAsync);
+        Register(CS_EQUIP_PRODUCE.Parser, equipAndGemHandlers.OnEquipProduceAsync);
+        Register(CS_EQUIP_SET_FORMULA_CHAIN_ID.Parser, equipAndGemHandlers.OnEquipSetFormulaChainIdAsync);
+        Register(CS_EQUIP_CREATE_PRESET_GROUP.Parser, equipAndGemHandlers.OnEquipCreatePresetGroupAsync);
+        Register(CS_EQUIP_APPLY_PRESET_GROUP.Parser, equipAndGemHandlers.OnEquipApplyPresetGroupAsync);
+        Register(CS_EQUIP_DELETE_PRESET_GROUP.Parser, equipAndGemHandlers.OnEquipDeletePresetGroupAsync);
+        Register(CS_EQUIP_RENAME_PRESET_GROUP.Parser, equipAndGemHandlers.OnEquipRenamePresetGroupAsync);
+        Register(CS_EQUIP_PRESET_GROUP_PIN_TO_TOP.Parser, equipAndGemHandlers.OnEquipPresetGroupPinToTopAsync);
+        Register(CS_EQUIP_READ_PRESET_DELETE_NOTIFY.Parser, equipAndGemHandlers.OnEquipReadPresetDeleteNotifyAsync);
+        Register(CS_GEM_RECAST.Parser, equipAndGemHandlers.OnGemRecastAsync);
+        Register(CS_GEM_ENHANCE.Parser, equipAndGemHandlers.OnGemEnhanceAsync);
+        Register(CS_GEM_DISMANTLE.Parser, equipAndGemHandlers.OnGemDismantleAsync);
+        Register(CS_WEAPON_ATTACH_GEM.Parser, equipAndGemHandlers.OnWeaponAttachGemAsync);
+        Register(CS_WEAPON_DETACH_GEM.Parser, equipAndGemHandlers.OnWeaponDetachGemAsync);
+        Register(CS_WEAPON_SET_GEM_WISH_LIST.Parser, equipAndGemHandlers.OnWeaponSetGemWishListAsync);
+
+        // --- M3: Spaceship / Base (51) ---
+        Register(CS_SPACESHIP_BUILD_ROOM.Parser, spaceshipHandlers.OnBuildRoomAsync);
+        Register(CS_SPACESHIP_LEVEL_UP_ROOM.Parser, spaceshipHandlers.OnLevelUpRoomAsync);
+        Register(CS_SPACESHIP_DECONSTRUCT_ROOM.Parser, spaceshipHandlers.OnDeconstructRoomAsync);
+        Register(CS_SPACESHIP_STATION_CHAR.Parser, spaceshipHandlers.OnStationCharAsync);
+        Register(CS_SPACESHIP_SET_STATION_CHAR.Parser, spaceshipHandlers.OnSetStationCharAsync);
+        Register(CS_SPACESHIP_EDIT_SCHEDULE.Parser, spaceshipHandlers.OnEditScheduleAsync);
+        Register(CS_SPACESHIP_MANUAL_SWITCH_CHARLIST.Parser, spaceshipHandlers.OnManualSwitchCharlistAsync);
+        Register(CS_SPACESHIP_MODIFY_TEAM.Parser, spaceshipHandlers.OnModifyTeamAsync);
+        Register(CS_SPACESHIP_STATION_CHAR_CHANGE_WORK_STATE.Parser, spaceshipHandlers.OnStationCharChangeWorkStateAsync);
+        Register(CS_SPACESHIP_PRESENT_GIFT_TO_CHAR.Parser, spaceshipHandlers.OnPresentGiftToCharAsync);
+        Register(CS_SPACESHIP_RECV_GIFT_FROM_CHAR.Parser, spaceshipHandlers.OnRecvGiftFromCharAsync);
+        Register(CS_SPACESHIP_MANUFACTURING_STATION_START.Parser, spaceshipHandlers.OnManufacturingStationStartAsync);
+        Register(CS_SPACESHIP_MANUFACTURING_STATION_COLLECT.Parser, spaceshipHandlers.OnManufacturingStationCollectAsync);
+        Register(CS_SPACESHIP_MANUFACTURING_STATION_CANCEL.Parser, spaceshipHandlers.OnManufacturingStationCancelAsync);
+        Register(CS_SPACESHIP_MANUFACTURING_STATION_CHANGE_ORDER.Parser, spaceshipHandlers.OnManufacturingStationChangeOrderAsync);
+        Register(CS_SPACESHIP_GROW_CABIN_BREED.Parser, spaceshipHandlers.OnGrowCabinBreedAsync);
+        Register(CS_SPACESHIP_GROW_CABIN_SOW.Parser, spaceshipHandlers.OnGrowCabinSowAsync);
+        Register(CS_SPACESHIP_GROW_CABIN_HARVEST.Parser, spaceshipHandlers.OnGrowCabinHarvestAsync);
+        Register(CS_SPACESHIP_GROW_CABIN_CANCEL.Parser, spaceshipHandlers.OnGrowCabinCancelAsync);
+        Register(CS_SPACESHIP_GROW_CABIN_CLEAR_PREVIEW_RECIPE.Parser, spaceshipHandlers.OnGrowCabinClearPreviewRecipeAsync);
+        Register(CS_SPACESHIP_VISIT_REQ.Parser, spaceshipHandlers.OnVisitReqAsync);
+        Register(CS_SPACESHIP_LEAVE_VISIT_REQ.Parser, spaceshipHandlers.OnLeaveVisitReqAsync);
+        Register(CS_SPACESHIP_HELP_ROOM.Parser, spaceshipHandlers.OnHelpRoomAsync);
+        Register(CS_SPACESHIP_USE_HELP_CREDIT.Parser, spaceshipHandlers.OnUseHelpCreditAsync);
+        Register(CS_FRIEND_VISIT_SPACESHIP.Parser, spaceshipHandlers.OnFriendVisitSpaceshipAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_RECV_CLUE.Parser, spaceshipHandlers.OnGuestRoomRecvClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_RECV_FRIEND_CLUE.Parser, spaceshipHandlers.OnGuestRoomRecvFriendClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_PRESENT_FRIEND_CLUE.Parser, spaceshipHandlers.OnGuestRoomPresentFriendClueAsync);
+        Register(CS_SPACESHIP_BATCH_PRESENT_CLUE.Parser, spaceshipHandlers.OnBatchPresentClueAsync);
+        Register(CS_SPACESHIP_AUTO_PLACE_CLUE.Parser, spaceshipHandlers.OnAutoPlaceClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_PLACE_CLUE.Parser, spaceshipHandlers.OnGuestRoomPlaceClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_CANCEL_PLACE_CLUE.Parser, spaceshipHandlers.OnGuestRoomCancelPlaceClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_DELETE_CLUE.Parser, spaceshipHandlers.OnGuestRoomDeleteClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_READ_CLUE.Parser, spaceshipHandlers.OnGuestRoomReadClueAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_GET_CLUE_INFO.Parser, spaceshipHandlers.OnGuestRoomGetClueInfoAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_OPEN_INFO_EXCHANGE.Parser, spaceshipHandlers.OnGuestRoomOpenInfoExchangeAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_SETTLE_INFO_EXCHANGE.Parser, spaceshipHandlers.OnGuestRoomSettleInfoExchangeAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_JOIN_FRIEND_INFO_EXCHANGE.Parser, spaceshipHandlers.OnGuestRoomJoinFriendInfoExchangeAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_SET_CHAR_PICTURE_LIST.Parser, spaceshipHandlers.OnGuestRoomSetCharPictureListAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_SET_PLAYING_MUSIC.Parser, spaceshipHandlers.OnGuestRoomSetPlayingMusicAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_QUERY_VISIT_LIST.Parser, spaceshipHandlers.OnGuestRoomQueryVisitListAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_RECV_VISIT_LIST_REWARD.Parser, spaceshipHandlers.OnGuestRoomRecvVisitListRewardAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_WEAPON_CHANGE.Parser, spaceshipHandlers.OnGuestRoomWeaponChangeAsync);
+        Register(CS_SPACESHIP_GUEST_ROOM_CHAR_CHANGE.Parser, spaceshipHandlers.OnGuestRoomCharChangeAsync);
+        Register(CS_SPACESHIP_EXPEDITION_START.Parser, spaceshipHandlers.OnExpeditionStartAsync);
+        Register(CS_SPACESHIP_EXPEDITION_CANCEL.Parser, spaceshipHandlers.OnExpeditionCancelAsync);
+        Register(CS_SPACESHIP_EXPEDITION_COLLECT.Parser, spaceshipHandlers.OnExpeditionCollectAsync);
+        Register(CS_SPACESHIP_EXPEDITION_REFRESH.Parser, spaceshipHandlers.OnExpeditionRefreshAsync);
+        Register(CS_SPACESHIP_SHOWCASE_MODIFY.Parser, spaceshipHandlers.OnShowcaseModifyAsync);
+        Register(CS_SPACESHIP_ONE_KEY_HARVEST.Parser, spaceshipHandlers.OnOneKeyHarvestAsync);
+        Register(CS_ITEM_BAG_CHG_SPACESHIP_CHAPTER.Parser, spaceshipHandlers.OnChgSpaceshipChapterAsync);
+
+        // --- M3: World POIs, Map Marks, Scene QoL, KiteStation, DomainDepot, RecycleBin (32) ---
+        Register(CS_SCENE_STATIC_MAP_MARK_UPDATE.Parser, worldPoiAndExplorationHandlers.OnStaticMapMarkUpdateAsync);
+        Register(CS_SCENE_SET_TRACK_POINT.Parser, worldPoiAndExplorationHandlers.OnSetTrackPointAsync);
+        Register(CS_SCENE_DYNAMIC_MAP_MARK_ADD.Parser, worldPoiAndExplorationHandlers.OnDynamicMapMarkAddAsync);
+        Register(CS_SCENE_DYNAMIC_MAP_MARK_DELETE.Parser, worldPoiAndExplorationHandlers.OnDynamicMapMarkDeleteAsync);
+        Register(CS_SCENE_DYNAMIC_MAP_MARK_UPDATE.Parser, worldPoiAndExplorationHandlers.OnDynamicMapMarkUpdateAsync);
+        Register(CS_SCENE_TELEPORT_FINISH.Parser, worldPoiAndExplorationHandlers.OnTeleportFinishAsync);
+        Register(CS_SCENE_GET_UNSTUCK_REQ.Parser, worldPoiAndExplorationHandlers.OnGetUnstuckReqAsync);
+        Register(CS_SCENE_SET_LAST_RECORD_CAMPID.Parser, worldPoiAndExplorationHandlers.OnSetLastRecordCampIdAsync);
+        Register(CS_SCENE_SET_SAFE_ZONE.Parser, worldPoiAndExplorationHandlers.OnSetSafeZoneAsync);
+        Register(CS_SCENE_INTERACT_SP_INTERACTIVE_LIST.Parser, worldPoiAndExplorationHandlers.OnInteractSpInteractiveListAsync);
+        Register(CS_SCENE_SUBMIT_ETHER.Parser, worldPoiAndExplorationHandlers.OnSubmitEtherAsync);
+        Register(CS_SCENE_INTERACT_NPC.Parser, worldPoiAndExplorationHandlers.OnInteractNpcAsync);
+        Register(CS_SCENE_SET_INTERACTIVE_CLIENT_META.Parser, worldPoiAndExplorationHandlers.OnSetInteractiveClientMetaAsync);
+        Register(CS_KITE_STATION_LEVEL_UP.Parser, worldPoiAndExplorationHandlers.OnKiteStationLevelUpAsync);
+        Register(CS_KITE_STATION_ACCEPT_TASK.Parser, worldPoiAndExplorationHandlers.OnKiteStationAcceptTaskAsync);
+        Register(CS_KITE_STATION_COLLECT_REWARD.Parser, worldPoiAndExplorationHandlers.OnKiteStationCollectRewardAsync);
+        Register(CS_DOMAIN_DEPOT_UNLOCK_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotUnlockAsync);
+        Register(CS_DOMAIN_DEPOT_LEVEL_UPGRADE_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotLevelUpgradeAsync);
+        Register(CS_REDUCE_CARGO_INTEGRITY_REQ.Parser, worldPoiAndExplorationHandlers.OnReduceCargoIntegrityAsync);
+        Register(CS_DOMAIN_DEPOT_PACK_ITEM_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotPackItemAsync);
+        Register(CS_DOMAIN_DEPOT_SELECT_BUYER_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotSelectBuyerAsync);
+        Register(CS_DOMAIN_DEPOT_FETCH_DELEGATE_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotFetchDelegateAsync);
+        Register(CS_DOMAIN_DEPOT_DELEGATE_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotDelegateAsync);
+        Register(CS_DOMAIN_DEPOT_SELECT_BUYER_AND_DELEGATE_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotSelectBuyerAndDelegateAsync);
+        Register(CS_DOMAIN_DEPOT_TAKE_DELEGATE_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotTakeDelegateAsync);
+        Register(CS_DOMAIN_DEPOT_RECV_PACKAGE_FOR_DELIVER_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotRecvPackageForDeliverAsync);
+        Register(CS_DOMAIN_DEPOT_SEND_PACKAGE_FOR_DELIVER_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotSendPackageForDeliverAsync);
+        Register(CS_DOMAIN_DEPOT_COLLECT_DELEGATE_REWARD_REQ.Parser, worldPoiAndExplorationHandlers.OnDomainDepotCollectDelegateRewardAsync);
+        Register(CS_RECYCLE_BIN_UNLOCK.Parser, worldPoiAndExplorationHandlers.OnRecycleBinUnlockAsync);
+        Register(CS_RECYCLE_BIN_LEVEL_UP.Parser, worldPoiAndExplorationHandlers.OnRecycleBinLevelUpAsync);
+        Register(CS_RECYCLE_BIN_COLLECT.Parser, worldPoiAndExplorationHandlers.OnRecycleBinCollectAsync);
+        Register(CS_RECYCLE_BIN_COLLECT_ALL.Parser, worldPoiAndExplorationHandlers.OnRecycleBinCollectAllAsync);
+
+        // --- M3: Mail, RedDot & Battle Pass (18) ---
+        Register(CS_GET_MAIL.Parser, mailRedDotAndBpHandlers.OnGetMailAsync);
+        Register(CS_READ_MAIL.Parser, mailRedDotAndBpHandlers.OnReadMailAsync);
+        Register(CS_DELETE_MAIL.Parser, mailRedDotAndBpHandlers.OnDeleteMailAsync);
+        Register(CS_DELETE_ALL_MAIL.Parser, mailRedDotAndBpHandlers.OnDeleteAllMailAsync);
+        Register(CS_GET_MAIL_ATTACHMENT.Parser, mailRedDotAndBpHandlers.OnGetMailAttachmentAsync);
+        Register(CS_GET_ALL_MAIL_ATTACHMENT.Parser, mailRedDotAndBpHandlers.OnGetAllMailAttachmentAsync);
+        Register(CS_MARK_STAR_MAIL.Parser, mailRedDotAndBpHandlers.OnMarkStarMailAsync);
+        Register(CS_RED_DOT_READ_MAIL.Parser, mailRedDotAndBpHandlers.OnRedDotReadMailAsync);
+        Register(CS_REMOVE_ITEM_NEW_TAGS.Parser, mailRedDotAndBpHandlers.OnRemoveItemNewTagsAsync);
+        Register(CS_RED_DOT_READ_FORMULA.Parser, mailRedDotAndBpHandlers.OnRedDotReadFormulaAsync);
+        Register(CS_RED_DOT_READ_CHAR_DOC.Parser, mailRedDotAndBpHandlers.OnRedDotReadCharDocAsync);
+        Register(CS_RED_DOT_READ_CHAR_VOICE.Parser, mailRedDotAndBpHandlers.OnRedDotReadCharVoiceAsync);
+        Register(CS_RED_DOT_READ_EQUIP_FORMULA.Parser, mailRedDotAndBpHandlers.OnRedDotReadEquipFormulaAsync);
+        Register(CS_RED_DOT_READ_WEEK_RAID_MISSION.Parser, mailRedDotAndBpHandlers.OnRedDotReadWeekRaidMissionAsync);
+        Register(CS_BP_TAKE_TRACK_REWARD.Parser, mailRedDotAndBpHandlers.OnBpTakeTrackRewardAsync);
+        Register(CS_BP_TAKE_TASK_REWARD.Parser, mailRedDotAndBpHandlers.OnBpTakeTaskRewardAsync);
+        Register(CS_BP_BUY_LEVEL.Parser, mailRedDotAndBpHandlers.OnBpBuyLevelAsync);
+        Register(CS_BP_BUY_ORIGINIUM_TRACK.Parser, mailRedDotAndBpHandlers.OnBpBuyOriginiumTrackAsync);
+
         _handlers = map.ToFrozenDictionary();
     }
 
@@ -165,6 +300,7 @@ public sealed class PacketDispatcher
     {
         if (!_handlers.TryGetValue(msgId, out var handler))
         {
+            _unhandledTracker.Record(msgId, MessageRegistry.GetCsName(msgId), ctx.Uid, body.Length);
             _logger.LogDebug("UID {Uid}: no handler for {MsgName} ({MsgId}).", ctx.Uid, MessageRegistry.GetCsName(msgId), msgId);
             return true;
         }

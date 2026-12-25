@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Game;
 using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Options;
@@ -33,6 +34,21 @@ public sealed class SaveBookmarkRequest
     [JsonPropertyName("x")] public float? X { get; set; }
     [JsonPropertyName("y")] public float? Y { get; set; }
     [JsonPropertyName("z")] public float? Z { get; set; }
+}
+
+public sealed class MailAttachmentRequest
+{
+    [JsonPropertyName("itemId")] public string ItemId { get; set; } = "";
+    [JsonPropertyName("count")] public long Count { get; set; } = 1;
+}
+
+public sealed class SendMailRequest
+{
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("content")] public string Content { get; set; } = "";
+    [JsonPropertyName("senderName")] public string SenderName { get; set; } = "Endfield CS";
+    [JsonPropertyName("durationSec")] public int? DurationSec { get; set; }
+    [JsonPropertyName("attachments")] public List<MailAttachmentRequest>? Attachments { get; set; }
 }
 
 public static class AdminEndpoints
@@ -1096,6 +1112,96 @@ public static class AdminEndpoints
                 pool_count = updated.Pools.Count
             }, PrettyJsonOpts);
         });
+
+        admin.MapGet("/api/admin/diagnostics/unhandled-packets", (UnhandledPacketTracker tracker) =>
+            Results.Json(tracker.GetSnapshot(), PrettyJsonOpts));
+
+        admin.MapPost("/api/admin/diagnostics/unhandled-packets/clear", (UnhandledPacketTracker tracker) =>
+        {
+            tracker.Clear();
+            return Results.Json(new { ok = true }, PrettyJsonOpts);
+        });
+
+        admin.MapGet("/api/admin/players/{uid}/mail", async (
+            string uid,
+            AssetManager assets,
+            IPlayerStore store,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+                return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
+
+            sessions.TryGet(uid, out var liveCtx);
+            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+            player.Mail ??= new PlayerMailData();
+            player.Mail.Mails ??= [];
+
+            var mails = player.Mail.Mails
+                .OrderByDescending(m => m.SendTime)
+                .ThenByDescending(m => m.MailId)
+                .ToList();
+
+            return Results.Json(new { uid, mails }, PrettyJsonOpts);
+        });
+
+        admin.MapPost("/api/admin/players/{uid}/mail", async (
+            string uid,
+            HttpContext http,
+            AssetManager assets,
+            IPlayerStore store,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            if (!GmCommandService.IsValidUid(uid))
+                return Results.BadRequest(new { ok = false, error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
+
+            SendMailRequest? req;
+            try
+            {
+                req = await http.Request.ReadFromJsonAsync<SendMailRequest>(ReadJsonOpts, ct);
+            }
+            catch (JsonException ex)
+            {
+                return Results.BadRequest(new { ok = false, error = $"Invalid JSON: {ex.Message}" });
+            }
+
+            if (req is null || string.IsNullOrWhiteSpace(req.Title))
+                return Results.BadRequest(new { ok = false, error = "Missing mail 'title'." });
+
+            sessions.TryGet(uid, out var liveCtx);
+            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+            player.Mail ??= new PlayerMailData();
+            player.Mail.Mails ??= [];
+
+            var attachments = req.Attachments?
+                .Where(a => a is not null && !string.IsNullOrWhiteSpace(a.ItemId) && a.Count > 0)
+                .Select(a => (a.ItemId.Trim(), a.Count))
+                .ToList();
+
+            var senderName = string.IsNullOrWhiteSpace(req.SenderName) ? "Endfield CS" : req.SenderName.Trim();
+            var durationSec = req.DurationSec is > 0 ? req.DurationSec.Value : 2592000;
+
+            var record = await MailRedDotAndBpHandlers.SendMailAsync(
+                player,
+                liveCtx,
+                req.Title.Trim(),
+                req.Content ?? "",
+                senderName,
+                attachments,
+                durationSec,
+                ct);
+
+            await store.SaveAsync(player, ct);
+
+            return Results.Json(new
+            {
+                ok = true,
+                mailId = record.MailId,
+                online = liveCtx is not null
+            }, PrettyJsonOpts);
+        });
+
         admin.MapTrainerEndpoints();
     }
 

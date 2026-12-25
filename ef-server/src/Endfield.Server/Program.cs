@@ -53,6 +53,11 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<BattleAndDungeonHandlers>();
         builder.Services.AddSingleton<MissionAndDialogHandlers>();
         builder.Services.AddSingleton<FactoryHandlers>();
+        builder.Services.AddSingleton<UnhandledPacketTracker>();
+        builder.Services.AddSingleton<EquipAndGemHandlers>();
+        builder.Services.AddSingleton<SpaceshipHandlers>();
+        builder.Services.AddSingleton<WorldPoiAndExplorationHandlers>();
+        builder.Services.AddSingleton<MailRedDotAndBpHandlers>();
         builder.Services.AddSingleton<PacketDispatcher>();
         builder.Services.AddSingleton<GameTcpServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());

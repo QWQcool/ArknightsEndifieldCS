@@ -23,6 +23,7 @@ public sealed class LoginSyncService
         await SyncUnlockAsync(ctx, ct);
         await SyncItemBagScopesAsync(ctx, ct);
         await SyncCharBagAsync(ctx, ct);
+        await SyncEquipAndGemExtrasAsync(ctx, ct);
         await SyncBitsetAsync(ctx, ct);
         await SyncDungeonAsync(ctx, ct);
         await SyncDomainDevAsync(ctx, ct);
@@ -106,6 +107,22 @@ public sealed class LoginSyncService
         }
         msg.Depot[1] = weaponDepot;
 
+        var gemDepot = new SCD_ITEM_DEPOT();
+        foreach (var gem in bagData.Gems)
+        {
+            var attachWeapon = bagData.FindWeaponWithGem(gem.InstId);
+            gemDepot.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+        }
+        msg.Depot[2] = gemDepot;
+
+        var equipDepot = new SCD_ITEM_DEPOT();
+        foreach (var equip in bagData.Equips)
+        {
+            var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
+            equipDepot.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+        }
+        msg.Depot[3] = equipDepot;
+
         foreach (var (depotType, items) in bagData.StackableDepot)
         {
             var depot = new SCD_ITEM_DEPOT();
@@ -155,12 +172,19 @@ public sealed class LoginSyncService
 
         foreach (var ch in bag.Chars)
         {
-            var info = CharPacketBuilder.BuildCharInfo(ch, ctx.Assets, includeTalents: true);
+            var info = CharPacketBuilder.BuildCharInfo(ch, ctx.Assets, includeTalents: true, ctx.Player.ItemBag);
             if (info is not null)
                 msg.CharInfo.Add(info);
         }
 
         return ctx.SendAsync(msg, ct);
+    }
+
+    public static async Task SyncEquipAndGemExtrasAsync(PlayerSessionContext ctx, CancellationToken ct)
+    {
+        await ctx.SendAsync(EquipAndGemHandlers.BuildEquipFormulaSync(ctx.Player), ct);
+        await ctx.SendAsync(EquipAndGemHandlers.BuildEquipPresetSync(ctx.Player), ct);
+        await ctx.SendAsync(EquipAndGemHandlers.BuildWeaponGemWishListSync(ctx.Player), ct);
     }
 
     public static ValueTask SyncBitsetAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -926,21 +950,8 @@ public sealed class LoginSyncService
     {
         var isStory = string.Equals(ctx.Player.Preset, "story", StringComparison.OrdinalIgnoreCase);
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        var kiteMsg = new SC_KITE_STATION_SYNC_ALL();
-        if (!isStory)
-        {
-            foreach (var kiteId in ctx.Assets.Extracted.KiteStationLevels.Keys)
-            {
-                kiteMsg.KiteStations[kiteId] = new SCD_KITE_STATION_DATA
-                {
-                    CurLevel = 4,
-                    UnlockTms = nowMs
-                };
-            }
-        }
-        await ctx.SendAsync(kiteMsg, ct);
+        await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildKiteStationSyncMessage(ctx.Player, ctx.Assets), ct);
 
         var stmMsg = new SC_SETTLEMENT_SYNC_ALL { LastTickTime = nowSec };
         var stmLevel = isStory ? 1 : 4;
@@ -957,33 +968,9 @@ public sealed class LoginSyncService
         }
         await ctx.SendAsync(stmMsg, ct);
 
-        var depotMsg = new SC_DOMAIN_DEPOT_SYNC_ALL_INFO();
-        if (!isStory)
-        {
-            foreach (var depotId in ctx.Assets.Extracted.DomainDepots.Keys)
-            {
-                depotMsg.DomainDepotInfoList.Add(new DOMAIN_DEPOT_INFO
-                {
-                    DomainDepotId = depotId,
-                    Level = 4,
-                    CanPackage = true
-                });
-            }
-        }
-        await ctx.SendAsync(depotMsg, ct);
+        await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildDomainDepotSyncMessage(ctx.Player, ctx.Assets), ct);
 
-        var binMsg = new SC_RECYCLE_BIN_SYSTEM_SYNC_ALL();
-        var binLv = isStory ? 1 : 4;
-        foreach (var binId in ctx.Assets.Extracted.RecycleBins.Keys)
-        {
-            binMsg.RecycleBins.Add(new RECYCLE_BIN
-            {
-                RecycleBinId = binId,
-                Lv = binLv,
-                LastCollectTime = 0
-            });
-        }
-        await ctx.SendAsync(binMsg, ct);
+        await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildRecycleBinSyncMessage(ctx.Player, ctx.Assets), ct);
 
         var roleSceneMsg = new SC_SYNC_ALL_ROLE_SCENE();
         foreach (var (sceneId, areas) in ctx.Assets.GetAllMainWorldSceneAreas())
@@ -994,24 +981,7 @@ public sealed class LoginSyncService
         }
         await ctx.SendAsync(roleSceneMsg, ct);
 
-        var mapMarkMsg = new SC_SCENE_MAP_MARK_SYNC
-        {
-            TrackPoint = new SCENE_TRACK_POINT()
-        };
-        var seenMarkIndices = new HashSet<int>();
-        foreach (var mark in ctx.Assets.AllMapMarks)
-        {
-            if (mark.BasicData.DefaultVisible &&
-                mark.BasicData.ServerMarkIndex >= 0 &&
-                seenMarkIndices.Add(mark.BasicData.ServerMarkIndex))
-            {
-                mapMarkMsg.SceneStaticMapMarkList.Add(new SCENE_STATIC_MAP_MARK
-                {
-                    Index = mark.BasicData.ServerMarkIndex
-                });
-            }
-        }
-        await ctx.SendAsync(mapMarkMsg, ct);
+        await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildMapMarkSyncMessage(ctx.Player, ctx.Assets), ct);
 
         if (!isStory)
         {
@@ -1047,19 +1017,13 @@ public sealed class LoginSyncService
     {
         await SyncAdventureAsync(ctx, ct);
         await ctx.SendAsync(new SC_SYNC_ALL_MINI_GAME(), ct);
-        await ctx.SendAsync(new SC_SYNC_ALL_MAIL(), ct);
+        await ctx.SendAsync(MailRedDotAndBpHandlers.BuildMailSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(new SC_GLOBAL_EFFECT_SYNC_ALL(), ct);
         await SyncDoodadGroupsAsync(ctx, ct, asModify: false);
         await SyncWorldPoisAsync(ctx, ct);
         await ctx.SendAsync(new SC_SYNC_ALL_WIKI(), ct);
         await ctx.SendAsync(new SC_SYNC_ALL_STAT(), ct);
-        await ctx.SendAsync(new SC_BP_SYNC_ALL
-        {
-            SeasonData = new SCD_BP_SEASON_DATA(),
-            LevelData = new SCD_BP_LEVEL_DATA(),
-            BpTrackMgr = new SCD_BP_TRACK_MGR(),
-            BpTaskMgr = new SCD_BP_TASK_MGR()
-        }, ct);
+        await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(new SC_ACHIEVE_SYNC
         {
             AchieveDisplayInfo = new SCD_ACHIEVE_DISPLAY_INFO()
@@ -1184,27 +1148,8 @@ public sealed class LoginSyncService
         await ctx.SendAsync(guideMsg, ct);
     }
 
-    private static ValueTask SyncSpaceshipAsync(PlayerSessionContext ctx, CancellationToken ct)
-    {
-        var msg = new SC_SPACESHIP_SYNC
-        {
-            AssistData = new SCD_SPACESHIP_ASSIST(),
-            ExpeditionData = new SCD_SPACESHIP_EXPEDITION()
-        };
-
-        foreach (var ch in ctx.Player.CharBag.Chars)
-        {
-            if (!ctx.Assets.CharNumToStr.TryGetValue(ch.TemplateId, out var templateId))
-                continue;
-            msg.Chars.Add(new SCD_SPACESHIP_CHAR
-            {
-                CharId = templateId,
-                Favorability = 1500
-            });
-        }
-
-        return ctx.SendAsync(msg, ct);
-    }
+    private static ValueTask SyncSpaceshipAsync(PlayerSessionContext ctx, CancellationToken ct) =>
+        ctx.SendAsync(SpaceshipHandlers.BuildSyncMessage(ctx.Player, ctx.Assets), ct);
 
     public static ValueTask SyncWalletAsync(PlayerSessionContext ctx, CancellationToken ct)
     {

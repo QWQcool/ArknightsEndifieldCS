@@ -58,6 +58,7 @@ public sealed class GmCommandService
     private readonly InventoryService _inventory;
     private readonly SceneService _sceneService;
     private readonly ILogger<GmCommandService> _logger;
+    private readonly UnhandledPacketTracker? _unhandledTracker;
 
     public GmCommandService(
         AssetManager assets,
@@ -65,7 +66,8 @@ public sealed class GmCommandService
         SessionRegistry sessions,
         InventoryService inventory,
         SceneService sceneService,
-        ILogger<GmCommandService> logger)
+        ILogger<GmCommandService> logger,
+        UnhandledPacketTracker? unhandledTracker = null)
     {
         _assets = assets;
         _store = store;
@@ -73,6 +75,7 @@ public sealed class GmCommandService
         _inventory = inventory;
         _sceneService = sceneService;
         _logger = logger;
+        _unhandledTracker = unhandledTracker;
     }
 
     public static bool IsValidUid(string? uid)
@@ -437,6 +440,22 @@ public sealed class GmCommandService
                     (result, mutated, alreadySaved) = await HandleSupplyAsync(player, liveCtx, tokens, ct);
                     break;
 
+                case "equip":
+                    (result, mutated) = await HandleEquipAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "gem":
+                    (result, mutated) = await HandleGemAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "mail":
+                    (result, mutated) = await HandleMailAsync(player, liveCtx, tokens, ct);
+                    break;
+
+                case "unhandled":
+                    result = HandleUnhandled();
+                    break;
+
                 default:
                     result = new GmCommandResult(false, $"Unknown command '{tokens[0]}'. Type 'help' for available commands.");
                     break;
@@ -481,6 +500,96 @@ public sealed class GmCommandService
                         : "item";
 
         return (new GmCommandResult(true, $"Granted {count}x '{itemId}' ({kind}) to UID {player.Uid}."), true);
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated)> HandleEquipAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: equip <equipId>"), false);
+
+        var equipId = tokens[1];
+        var equip = await _inventory.GrantEquipAsync(player, liveCtx, _assets, equipId, ct);
+        if (equip is null)
+            return (new GmCommandResult(false, $"Unknown equip '{equipId}'."), false);
+
+        return (new GmCommandResult(true, $"Granted equip '{equipId}' (instId={equip.InstId}) to UID {player.Uid}."), true);
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated)> HandleGemAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: gem <gemId>"), false);
+
+        var gemId = tokens[1];
+        var gem = await _inventory.GrantGemAsync(player, liveCtx, _assets, gemId, ct: ct);
+        if (gem is null)
+            return (new GmCommandResult(false, $"Unknown gem '{gemId}'."), false);
+
+        return (new GmCommandResult(true, $"Granted gem '{gemId}' (instId={gem.InstId}) to UID {player.Uid}."), true);
+    }
+
+    private async Task<(GmCommandResult Result, bool Mutated)> HandleMailAsync(
+        PlayerSaveData player,
+        PlayerSessionContext? liveCtx,
+        List<string> tokens,
+        CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return (new GmCommandResult(false, "Usage: mail <title> [itemId] [count]"), false);
+
+        var title = tokens[1];
+        List<(string ItemId, long Count)>? attachments = null;
+        if (tokens.Count >= 3)
+        {
+            var itemId = tokens[2];
+            long count = 1;
+            if (tokens.Count >= 4 && (!long.TryParse(tokens[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out count) || count <= 0))
+                return (new GmCommandResult(false, $"Invalid count '{tokens[3]}': must be a positive integer."), false);
+
+            attachments = [(itemId, count)];
+        }
+
+        var record = await MailRedDotAndBpHandlers.SendMailAsync(
+            player,
+            liveCtx,
+            title,
+            "GM mail from Endfield Console",
+            "Endfield CS",
+            attachments,
+            ct: ct);
+
+        var attachSummary = attachments is { Count: > 0 }
+            ? $" with {attachments[0].Count}x '{attachments[0].ItemId}'"
+            : "";
+        return (new GmCommandResult(true,
+            $"Sent mail #{record.MailId} ('{record.Title}'{attachSummary}) to UID {player.Uid} ({(liveCtx is not null ? "live push" : "offline queued")})."), true);
+    }
+
+    private GmCommandResult HandleUnhandled()
+    {
+        if (_unhandledTracker is null)
+            return new GmCommandResult(false, "UnhandledPacketTracker is not available.");
+
+        var snap = _unhandledTracker.GetSnapshot(topLimit: 20, recentLimit: 0);
+        if (snap.TotalUnhandledCount == 0)
+            return new GmCommandResult(true, "No unhandled CS packets recorded.");
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"Unhandled CS packets: total={snap.TotalUnhandledCount}, unique={snap.UniqueMsgTypes}");
+        foreach (var s in snap.ByMessage)
+        {
+            var name = string.IsNullOrEmpty(s.MsgName) ? "(unknown)" : s.MsgName;
+            sb.AppendLine($"  {s.Count}x {name} ({s.MsgId}) lastBytes={s.LastPayloadBytes} lastUid={s.LastUid}");
+        }
+        return new GmCommandResult(true, sb.ToString().TrimEnd());
     }
 
     private async Task<(GmCommandResult Result, bool Mutated)> HandleMoneyAsync(
@@ -2317,6 +2426,10 @@ public sealed class GmCommandService
           char skill <charId|all> <1..12>            Set all skill levels on character
           weapon add <weaponId> [lv] [break] [ref]   Add weapon instance
           weapon max <instId|all>                    Max weapon(s) to Lv 90 / Break 4 / Refine 5
+          equip <equipId>                            Grant equipment instance to bag
+          gem <gemId>                                Grant weapon gem instance to bag
+          mail <title> [itemId] [count]              Send in-game mail with optional attachment
+          unhandled                                  Show top unhandled CS packet summary
           tp <tpPosId|levelStr|levelNum> [x y z]     Teleport to point/level (or 'tp x y z' in current level)
           bookmark <add|tp|del> <name>               Save, teleport to, or delete a scene position bookmark
           bookmark list                              List all saved scene bookmarks
