@@ -561,6 +561,12 @@ public static class DefaultPlayerFactory
         player.WorldPois.KiteStations.Clear();
         player.WorldPois.DomainDepots.Clear();
         player.WorldPois.RecycleBins.Clear();
+        player.WorldPois.Settlements?.Clear();
+        player.Factory.PurchasedPanelStoreGoods?.Clear();
+        player.Factory.SewageTreatPlantLevels?.Clear();
+        player.Factory.SoilMgrs?.Clear();
+        player.Factory.Wonder ??= new FactoryWonderRecord();
+        player.Factory.Wonder.Stage = 0;
 
         EnsureWalletAndDepotsInitialized(player, assets);
         EnsureNewSystemDefaults(player, assets);
@@ -680,12 +686,57 @@ public static class DefaultPlayerFactory
         player.WorldPois.KiteStations ??= [];
         player.WorldPois.DomainDepots ??= [];
         player.WorldPois.RecycleBins ??= [];
+        player.WorldPois.WorldEnergyGroups ??= [];
+        player.WorldPois.Settlements ??= [];
+        player.WorldPois.DomainDevExps ??= [];
+        player.WorldPois.DomainDevRewardedLevels ??= [];
+        player.WorldPois.DomainDevReadVersions ??= [];
+        player.Factory ??= new PlayerFactoryData();
+        player.Factory.TransportRoutes ??= [];
+        player.Factory.SoilMgrs ??= [];
+        player.Factory.SewageTreatPlantLevels ??= [];
+        player.Factory.Wonder ??= new FactoryWonderRecord();
+        player.Factory.Wonder.RepeatedRewardCnt ??= [];
+        player.Factory.Wonder.Inventory ??= [];
+        player.Factory.ObtainedDecorateIds ??= [];
+        player.Factory.Decorates ??= [];
+        player.Factory.PurchasedPanelStoreGoods ??= [];
+        player.Factory.BusFreeLimits ??= [];
+        player.Factory.Blueprints ??= [];
+        player.Factory.ShareCodeToBpUid ??= [];
+        player.CharBag ??= new PlayerCharBagData();
+        player.CharBag.TeamRecords ??= [];
+        player.CharBag.CharCultivatePlans ??= [];
+        player.CharBag.CharPriorityList ??= [];
+        if (player.CharBag.Teams is not null)
+        {
+            foreach (var team in player.CharBag.Teams)
+                team.ComboSkillOrder ??= [];
+        }
+        foreach (var team in player.CharBag.TeamRecords.Values)
+            team.ComboSkillOrder ??= [];
+        player.ItemBag ??= new PlayerItemBagData();
+        player.ItemBag.LostAndFoundItems ??= [];
+        player.ItemBag.ConfirmedExpireRecordIds ??= [];
+        player.Shop ??= new PlayerShopData();
+        player.Shop.DomainChannels ??= [];
+        player.Shop.DomainPositions ??= [];
+        player.Adventure ??= new PlayerAdventureData();
+        player.Adventure.DailyActivationGatheredRewardIds ??= [];
+        player.Adventure.Tasks ??= [];
         player.Mail ??= new PlayerMailData();
         player.Mail.Mails ??= [];
         player.RedDot ??= new PlayerRedDotData();
         player.BattlePass ??= new PlayerBattlePassData();
         player.BattlePass.Tracks ??= [];
         player.BattlePass.TaskStates ??= [];
+        player.ProfileExtras ??= new PlayerProfileExtrasData();
+        player.ProfileExtras.AchieveDisplay ??= [];
+        player.ProfileExtras.AchieveDisplayDepot ??= [];
+        player.ProfileExtras.CheckInRewardDays ??= [];
+        player.ProfileExtras.CalendarCheckInCounts ??= [];
+        player.ProfileExtras.CalendarCheckInLastDay ??= [];
+        player.ProfileExtras.ActivityTakenMilestones ??= [];
 
         var isStory = string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase);
         var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -843,6 +894,118 @@ public static class DefaultPlayerFactory
                     RecycleBinId = rbId,
                     Lv = isStory ? 1 : 4,
                     LastCollectTime = 0
+                };
+            }
+        }
+
+        if (player.WorldPois.Settlements.Count == 0)
+        {
+            foreach (var settlementId in assets.Extracted.Settlements.Keys)
+            {
+                player.WorldPois.Settlements[settlementId] = new SettlementRecord
+                {
+                    SettlementId = settlementId,
+                    Level = isStory ? 1 : 4,
+                    UnlockTs = nowSec,
+                    RemainMoney = 999_999
+                };
+            }
+        }
+
+        if (player.WorldPois.WorldEnergyGroups.Count == 0)
+        {
+            foreach (var groupId in assets.Extracted.WorldEnergyPointGroups.Keys)
+            {
+                player.WorldPois.WorldEnergyGroups[groupId] = new WorldEnergyGroupRecord
+                {
+                    GameGroupId = groupId
+                };
+            }
+        }
+
+        foreach (var domainId in assets.Domains.Keys)
+        {
+            player.WorldPois.DomainDevRewardedLevels.TryAdd(domainId, 0UL);
+        }
+
+        // Factory AIC advanced defaults
+        if (player.Factory.SoilMgrs.Count == 0)
+        {
+            foreach (var soilMgrId in assets.Extracted.SoilMgrs.Keys)
+            {
+                player.Factory.SoilMgrs[soilMgrId] = new FactorySoilMgrRecord
+                {
+                    Id = soilMgrId,
+                    Level = isStory ? 1u : 4u
+                };
+            }
+        }
+
+        if (player.Factory.SewageTreatPlantLevels.Count == 0 && !isStory)
+        {
+            foreach (var (plantId, plant) in assets.Extracted.FactorySewageTreatPlants)
+            {
+                var maxLv = plant.LevelList is { Count: > 0 }
+                    ? plant.LevelList.Max(l => l.Level)
+                    : 0;
+                player.Factory.SewageTreatPlantLevels[plantId] = Math.Max(4, maxLv);
+            }
+        }
+
+        if (!isStory && player.Factory.Wonder.Stage == 0 && player.Factory.Wonder.ClaimedRewards == 0)
+        {
+            player.Factory.Wonder.Stage = 4;
+        }
+
+        if (player.Factory.PurchasedPanelStoreGoods.Count == 0 && !isStory)
+        {
+            player.Factory.PurchasedPanelStoreGoods.AddRange(assets.Extracted.FactoryPanelStores.Keys);
+        }
+
+        // Domain shop channels
+        if (player.Shop.DomainChannels.Count == 0)
+        {
+            foreach (var (shopGroupId, entry) in assets.Extracted.ShopGroupDomains)
+            {
+                var channels = new Dictionary<string, int>(StringComparer.Ordinal);
+                if (entry.ChannelPartnerList is not null)
+                {
+                    foreach (var channelId in entry.ChannelPartnerList)
+                    {
+                        if (!string.IsNullOrWhiteSpace(channelId))
+                            channels[channelId] = 1;
+                    }
+                }
+                player.Shop.DomainChannels[shopGroupId] = channels;
+            }
+        }
+
+        // Adventure tasks (seed first 3 daily + first 1 book stage task as claimable)
+        if (player.Adventure.Tasks.Count == 0 && assets.Extracted.AdventureTasks.Count > 0)
+        {
+            foreach (var task in assets.Extracted.AdventureTasks.Values
+                         .Where(t => t.TaskType == 1)
+                         .OrderBy(t => t.TaskId, StringComparer.Ordinal)
+                         .Take(3))
+            {
+                player.Adventure.Tasks[task.TaskId] = new AdventureTaskRecord
+                {
+                    TaskId = task.TaskId,
+                    Progress = 1,
+                    State = 1
+                };
+            }
+
+            foreach (var task in assets.Extracted.AdventureTasks.Values
+                         .Where(t => t.TaskType == 2)
+                         .OrderBy(t => t.TaskId, StringComparer.Ordinal)
+                         .Take(1))
+            {
+                player.Adventure.Tasks[task.TaskId] = new AdventureTaskRecord
+                {
+                    TaskId = task.TaskId,
+                    Progress = 1,
+                    State = 1
                 };
             }
         }

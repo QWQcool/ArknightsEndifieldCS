@@ -90,13 +90,17 @@ public sealed record DomainDevelopmentLevelEffect(
 
 public sealed record DomainDevelopmentLevelEntry(
     [property: JsonPropertyName("domainDevelopmentLevel")] uint DomainDevelopmentLevel,
-    [property: JsonPropertyName("domainDevelopmentLevelEffect")] List<KeyValueEntry<string, DomainDevelopmentLevelEffect>>? DomainDevelopmentLevelEffect = null);
+    [property: JsonPropertyName("domainDevelopmentLevelEffect")] List<KeyValueEntry<string, DomainDevelopmentLevelEffect>>? DomainDevelopmentLevelEffect = null,
+    [property: JsonPropertyName("levelUpExp")] long LevelUpExp = 0,
+    [property: JsonPropertyName("rewardId")] string RewardId = "",
+    [property: JsonPropertyName("versionStart")] string VersionStart = "");
 
 public sealed record DomainData(
     [property: JsonPropertyName("domainId")] string DomainId,
     [property: JsonPropertyName("levelGroup")] List<string> LevelGroup,
     [property: JsonPropertyName("facTechPackageId")] string? FacTechPackageId = null,
-    [property: JsonPropertyName("domainDevelopmentLevel")] List<DomainDevelopmentLevelEntry>? DomainDevelopmentLevel = null);
+    [property: JsonPropertyName("domainDevelopmentLevel")] List<DomainDevelopmentLevelEntry>? DomainDevelopmentLevel = null,
+    [property: JsonPropertyName("domainGoldItemId")] string DomainGoldItemId = "");
 
 public sealed record EnemyAttributeTemplateData(
     [property: JsonPropertyName("templateId")] string TemplateId,

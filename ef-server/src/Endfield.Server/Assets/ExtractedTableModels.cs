@@ -332,16 +332,27 @@ public sealed record FactoryChapterPanelsEntry(
     [property: JsonPropertyName("mapId")] int MapId,
     [property: JsonPropertyName("levels")] List<FactoryLevelPanelsEntry>? Levels);
 
+public sealed record ActionParamsWrapper(
+    [property: JsonPropertyName("actionParams")] List<string>? ActionParams);
+
 public sealed record FactoryPanelStoreEntry(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("regionId")] string? RegionId,
     [property: JsonPropertyName("regionIndex")] int RegionIndex,
     [property: JsonPropertyName("goodType")] int GoodType,
     [property: JsonPropertyName("cost")] int Cost,
-    [property: JsonPropertyName("currencyType")] string? CurrencyType = null);
+    [property: JsonPropertyName("currencyType")] string? CurrencyType = null,
+    [property: JsonPropertyName("actions")] List<int>? Actions = null,
+    [property: JsonPropertyName("actionParamsList")] List<ActionParamsWrapper>? ActionParamsList = null,
+    [property: JsonPropertyName("busFreeShowCounts")] List<int>? BusFreeShowCounts = null,
+    [property: JsonPropertyName("sortId")] int SortId = 0);
 
 public sealed record FactorySewageTreatPlantLevelEntry(
-    [property: JsonPropertyName("level")] int Level);
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("cost")] int Cost = 0,
+    [property: JsonPropertyName("domainDevExp")] int DomainDevExp = 0,
+    [property: JsonPropertyName("action")] int Action = 0,
+    [property: JsonPropertyName("actionParams")] List<string>? ActionParams = null);
 
 public sealed record FactorySewageTreatPlantEntry(
     [property: JsonPropertyName("id")] string Id,
@@ -386,12 +397,22 @@ public sealed record SceneAreaEntry(
     [property: JsonPropertyName("sceneId")] string? SceneId,
     [property: JsonPropertyName("bandwidth")] int Bandwidth);
 
+public sealed record SettlementTradeItemEntry(
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("rewardMoneyCount")] int RewardMoneyCount,
+    [property: JsonPropertyName("stmExp")] int StmExp);
+
 public sealed record SettlementLevelEntry(
     [property: JsonPropertyName("bandwidth")] int Bandwidth,
     [property: JsonPropertyName("battleBuildingLimit")] int BattleBuildingLimit,
     [property: JsonPropertyName("travelPoleLimit")] int TravelPoleLimit = 5,
     [property: JsonPropertyName("moneyMax")] int MoneyMax = 0,
-    [property: JsonPropertyName("upgradeMissionId")] string? UpgradeMissionId = null);
+    [property: JsonPropertyName("upgradeMissionId")] string? UpgradeMissionId = null,
+    [property: JsonPropertyName("levelUpExp")] long LevelUpExp = 0,
+    [property: JsonPropertyName("moneyPeriod")] int MoneyPeriod = 0,
+    [property: JsonPropertyName("isFinalMaxLevel")] bool IsFinalMaxLevel = false,
+    [property: JsonPropertyName("versionStart")] string VersionStart = "",
+    [property: JsonPropertyName("settlementTradeItemMap")] Dictionary<string, SettlementTradeItemEntry>? SettlementTradeItemMap = null);
 
 public sealed record SettlementBasicDataEntry(
     [property: JsonPropertyName("settlementId")] string SettlementId,
@@ -636,6 +657,82 @@ public sealed record MailTemplateEntry(
     [property: JsonPropertyName("title")] I18nText? Title,
     [property: JsonPropertyName("type")] int Type);
 
+// --- Soil / World Energy Point / Domain Shop / Adventure / CheckIn ---
+public sealed record SoilMgrLevelEntry(
+    [property: JsonPropertyName("level")] int Level,
+    [property: JsonPropertyName("levelUpCost")] int LevelUpCost,
+    [property: JsonPropertyName("depotCapacity")] int DepotCapacity,
+    [property: JsonPropertyName("autoHarvest")] bool AutoHarvest,
+    [property: JsonPropertyName("autoReclaim")] bool AutoReclaim,
+    [property: JsonPropertyName("enableMutation")] bool EnableMutation,
+    [property: JsonPropertyName("enableNeighborIncrease")] bool EnableNeighborIncrease,
+    [property: JsonPropertyName("unlockInnLevel")] int UnlockInnLevel);
+
+public sealed record SoilMgrEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("sceneId")] string SceneId,
+    [property: JsonPropertyName("panelIndex")] int PanelIndex,
+    [property: JsonPropertyName("levelUpMoney")] string LevelUpMoney,
+    [property: JsonPropertyName("levelList")] List<SoilMgrLevelEntry>? LevelList);
+
+public sealed class WorldEnergyPointConstData
+{
+    [JsonPropertyName("worldLevelEnergyPointFull")] public int WorldLevelEnergyPointFull { get; init; } = 4;
+    [JsonPropertyName("worldLevelEnergyPointWeakTimes")] public int WorldLevelEnergyPointWeakTimes { get; init; } = 10;
+}
+
+public sealed record WorldEnergyPointGroupEntry(
+    [property: JsonPropertyName("gameGroupId")] string GameGroupId,
+    [property: JsonPropertyName("firstPassRewardId")] string? FirstPassRewardId,
+    [property: JsonPropertyName("gemCustomItemId")] string? GemCustomItemId,
+    [property: JsonPropertyName("gemRandId")] string? GemRandId,
+    [property: JsonPropertyName("primAttrTermIds")] List<string>? PrimAttrTermIds,
+    [property: JsonPropertyName("secAttrTermIds")] List<string>? SecAttrTermIds,
+    [property: JsonPropertyName("skillTermIds")] List<string>? SkillTermIds,
+    [property: JsonPropertyName("worldLevel2GameMechanicsIdMap")] Dictionary<string, string>? WorldLevel2GameMechanicsIdMap);
+
+public sealed record WorldEnergyPointEntry(
+    [property: JsonPropertyName("gameMechanicsId")] string GameMechanicsId,
+    [property: JsonPropertyName("costStamina")] int CostStamina,
+    [property: JsonPropertyName("regularItemIds")] List<string>? RegularItemIds,
+    [property: JsonPropertyName("regularItemCount")] List<int>? RegularItemCount,
+    [property: JsonPropertyName("probGemItemIds")] List<string>? ProbGemItemIds,
+    [property: JsonPropertyName("worldLevel")] int WorldLevel,
+    [property: JsonPropertyName("gameGroupId")] string? GameGroupId,
+    [property: JsonPropertyName("levelId")] string? LevelId);
+
+public sealed record ShopGroupDomainEntry(
+    [property: JsonPropertyName("domainId")] string DomainId,
+    [property: JsonPropertyName("channelPartnerList")] List<string>? ChannelPartnerList);
+
+public sealed record DailyActivationRewardEntry(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("activation")] int Activation,
+    [property: JsonPropertyName("rewardId")] string RewardId);
+
+public sealed record AdventureTaskEntry(
+    [property: JsonPropertyName("adventureTaskId")] string TaskId,
+    [property: JsonPropertyName("taskType")] int TaskType,
+    [property: JsonPropertyName("adventureBookStage")] int AdventureBookStage,
+    [property: JsonPropertyName("rewardId")] string? RewardId);
+
+public sealed record AdventureBookStageRewardEntry(
+    [property: JsonPropertyName("adventureBookStage")] int AdventureBookStage,
+    [property: JsonPropertyName("rewardId")] string? RewardId,
+    [property: JsonPropertyName("taskIds")] List<string>? TaskIds);
+
+public sealed record CheckInStageEntry(
+    [property: JsonPropertyName("activityId")] string ActivityId,
+    [property: JsonPropertyName("day")] int Day,
+    [property: JsonPropertyName("rewardId")] string? RewardId,
+    [property: JsonPropertyName("charId")] string? CharId,
+    [property: JsonPropertyName("weaponId")] string? WeaponId,
+    [property: JsonPropertyName("isKeyReward")] bool IsKeyReward,
+    [property: JsonPropertyName("isPopup")] bool IsPopup);
+
+public sealed record CheckInRewardTableEntry(
+    [property: JsonPropertyName("stageList")] List<CheckInStageEntry>? StageList);
+
 public sealed class ExtractedAssets
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -733,6 +830,16 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<string, MailSenderEntry> MailSenders { get; private set; } = FrozenDictionary<string, MailSenderEntry>.Empty;
     public IReadOnlyDictionary<string, MailTemplateEntry> MailTemplates { get; private set; } = FrozenDictionary<string, MailTemplateEntry>.Empty;
 
+    public IReadOnlyDictionary<string, SoilMgrEntry> SoilMgrs { get; private set; } = FrozenDictionary<string, SoilMgrEntry>.Empty;
+    public WorldEnergyPointConstData WorldEnergyPointConst { get; private set; } = new();
+    public IReadOnlyDictionary<string, WorldEnergyPointGroupEntry> WorldEnergyPointGroups { get; private set; } = FrozenDictionary<string, WorldEnergyPointGroupEntry>.Empty;
+    public IReadOnlyDictionary<string, WorldEnergyPointEntry> WorldEnergyPoints { get; private set; } = FrozenDictionary<string, WorldEnergyPointEntry>.Empty;
+    public IReadOnlyDictionary<string, ShopGroupDomainEntry> ShopGroupDomains { get; private set; } = FrozenDictionary<string, ShopGroupDomainEntry>.Empty;
+    public IReadOnlyDictionary<int, DailyActivationRewardEntry> DailyActivationRewards { get; private set; } = FrozenDictionary<int, DailyActivationRewardEntry>.Empty;
+    public IReadOnlyDictionary<string, AdventureTaskEntry> AdventureTasks { get; private set; } = FrozenDictionary<string, AdventureTaskEntry>.Empty;
+    public IReadOnlyDictionary<int, AdventureBookStageRewardEntry> AdventureBookStageRewards { get; private set; } = FrozenDictionary<int, AdventureBookStageRewardEntry>.Empty;
+    public IReadOnlyDictionary<string, CheckInRewardTableEntry> CheckInRewards { get; private set; } = FrozenDictionary<string, CheckInRewardTableEntry>.Empty;
+
     public async Task LoadIfPresentAsync(string extractedDir, ILogger logger, CancellationToken ct)
     {
         if (!Directory.Exists(extractedDir))
@@ -826,6 +933,16 @@ public sealed class ExtractedAssets
         var tMailSenders = LoadOptionalDictAsync<MailSenderEntry>(Path.Combine(extractedDir, "MailSenderTable.json"), ct);
         var tMailTemplates = LoadOptionalDictAsync<MailTemplateEntry>(Path.Combine(extractedDir, "MailTemplateTable.json"), ct);
 
+        var tSoilMgrs = LoadOptionalDictAsync<SoilMgrEntry>(Path.Combine(extractedDir, "SoilMgrTable.json"), ct);
+        var tWepConst = LoadOptionalAsync<WorldEnergyPointConstData>(Path.Combine(extractedDir, "WorldEnergyPointConst.json"), ct);
+        var tWepGroups = LoadOptionalDictAsync<WorldEnergyPointGroupEntry>(Path.Combine(extractedDir, "WorldEnergyPointGroupTable.json"), ct);
+        var tWepPoints = LoadOptionalDictAsync<WorldEnergyPointEntry>(Path.Combine(extractedDir, "WorldEnergyPointTable.json"), ct);
+        var tShopGroupDomains = LoadOptionalDictAsync<ShopGroupDomainEntry>(Path.Combine(extractedDir, "ShopGroupDomainTable.json"), ct);
+        var tDailyActRewards = LoadOptionalIntDictAsync<DailyActivationRewardEntry>(Path.Combine(extractedDir, "DailyActivationRewardTable.json"), ct);
+        var tAdvTasks = LoadOptionalDictAsync<AdventureTaskEntry>(Path.Combine(extractedDir, "AdventureTaskTable.json"), ct);
+        var tAdvBookRewards = LoadOptionalIntDictAsync<AdventureBookStageRewardEntry>(Path.Combine(extractedDir, "AdventureBookStageRewardTable.json"), ct);
+        var tCheckInRewards = LoadOptionalDictAsync<CheckInRewardTableEntry>(Path.Combine(extractedDir, "CheckInRewardTable.json"), ct);
+
         await Task.WhenAll(
             tItems, tMoneyEx, tCharExp, tWpnExp, tAp, tChests,
             tCharLv, tCharBreak, tCharPot, tWpnUp, tWpnBrk,
@@ -839,7 +956,9 @@ public sealed class ExtractedAssets
             tEquips, tEquipFormulas, tEquipEnhanceCosts, tEquipSuits, tEquipConst,
             tGemTerms, tGemConst, tGemEnhance, tGemDismantle,
             tSpConst, tSpRoomTypes, tSpRoomLvs, tSpMfg, tSpGrow,
-            tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates);
+            tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates,
+            tSoilMgrs, tWepConst, tWepGroups, tWepPoints, tShopGroupDomains,
+            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards);
 
         Items = tItems.Result;
         MoneyExchanges = tMoneyEx.Result;
@@ -940,6 +1059,16 @@ public sealed class ExtractedAssets
 
         MailSenders = tMailSenders.Result;
         MailTemplates = tMailTemplates.Result;
+
+        SoilMgrs = tSoilMgrs.Result;
+        WorldEnergyPointConst = tWepConst.Result ?? new WorldEnergyPointConstData();
+        WorldEnergyPointGroups = tWepGroups.Result;
+        WorldEnergyPoints = tWepPoints.Result;
+        ShopGroupDomains = tShopGroupDomains.Result;
+        DailyActivationRewards = tDailyActRewards.Result;
+        AdventureTasks = tAdvTasks.Result;
+        AdventureBookStageRewards = tAdvBookRewards.Result;
+        CheckInRewards = tCheckInRewards.Result;
 
         IsLoaded = true;
 

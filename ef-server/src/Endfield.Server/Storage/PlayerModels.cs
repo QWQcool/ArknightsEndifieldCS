@@ -30,6 +30,7 @@ public sealed class PlayerSaveData
     [JsonPropertyName("mail")] public PlayerMailData Mail { get; set; } = new();
     [JsonPropertyName("redDot")] public PlayerRedDotData RedDot { get; set; } = new();
     [JsonPropertyName("battlePass")] public PlayerBattlePassData BattlePass { get; set; } = new();
+    [JsonPropertyName("profileExtras")] public PlayerProfileExtrasData ProfileExtras { get; set; } = new();
 }
 
 public sealed class PlayerBaseData
@@ -41,6 +42,13 @@ public sealed class PlayerBaseData
     [JsonPropertyName("exp")] public uint Exp { get; set; }
     [JsonPropertyName("createTsDisplay")] public long CreateTsDisplay { get; set; }
     [JsonPropertyName("gender")] public int Gender { get; set; } = 1; // 1 = Male, 2 = Female
+}
+
+public sealed class AdventureTaskRecord
+{
+    [JsonPropertyName("taskId")] public string TaskId { get; set; } = "";
+    [JsonPropertyName("progress")] public int Progress { get; set; }
+    [JsonPropertyName("state")] public int State { get; set; }
 }
 
 public sealed class PlayerAdventureData
@@ -55,6 +63,9 @@ public sealed class PlayerAdventureData
     [JsonPropertyName("nextRecoverTime")] public long NextRecoverTime { get; set; }
     [JsonPropertyName("claimedAdventureLevels")] public List<int> ClaimedAdventureLevels { get; set; } = [];
     [JsonPropertyName("adventureBookStage")] public int AdventureBookStage { get; set; } = 12;
+    [JsonPropertyName("dailyActivation")] public int DailyActivation { get; set; }
+    [JsonPropertyName("dailyActivationGatheredRewardIds")] public List<int> DailyActivationGatheredRewardIds { get; set; } = [];
+    [JsonPropertyName("tasks")] public Dictionary<string, AdventureTaskRecord> Tasks { get; set; } = [];
 }
 
 public sealed class PlayerGameVarsData
@@ -144,6 +155,9 @@ public sealed class PlayerItemBagData
     [JsonPropertyName("bagGrids")] public Dictionary<int, BagGridRecord> BagGrids { get; set; } = [];
     [JsonPropertyName("quickBar")] public List<string> QuickBar { get; set; } = [];
     [JsonPropertyName("quickBarPos")] public int QuickBarPos { get; set; }
+    [JsonPropertyName("batchMoveFlag")] public long BatchMoveFlag { get; set; }
+    [JsonPropertyName("lostAndFoundItems")] public Dictionary<string, int> LostAndFoundItems { get; set; } = [];
+    [JsonPropertyName("confirmedExpireRecordIds")] public List<int> ConfirmedExpireRecordIds { get; set; } = [];
 
     public WeaponRecord AddWeapon(int templateId, uint weaponLv, uint breakthroughLv)
     {
@@ -276,6 +290,7 @@ public sealed class TeamRecord
     [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("charObjIds")] public List<ulong> CharObjIds { get; set; } = [];
     [JsonPropertyName("leaderObjId")] public ulong LeaderObjId { get; set; }
+    [JsonPropertyName("comboSkillOrder")] public List<ulong> ComboSkillOrder { get; set; } = [];
 }
 
 public sealed class PlayerCharBagData
@@ -286,6 +301,9 @@ public sealed class PlayerCharBagData
     [JsonPropertyName("currTeamIndex")] public int CurrTeamIndex { get; set; }
     [JsonPropertyName("chars")] public List<CharRecord> Chars { get; set; } = [];
     [JsonPropertyName("teams")] public List<TeamRecord> Teams { get; set; } = [];
+    [JsonPropertyName("teamRecords")] public Dictionary<int, TeamRecord> TeamRecords { get; set; } = [];
+    [JsonPropertyName("charCultivatePlans")] public Dictionary<int, int> CharCultivatePlans { get; set; } = [];
+    [JsonPropertyName("charPriorityList")] public List<int> CharPriorityList { get; set; } = [];
 
     public CharRecord? FindByObjId(ulong objId) => Chars.FirstOrDefault(c => c.ObjId == objId);
     public CharRecord? FindByTemplateId(int templateId) => Chars.FirstOrDefault(c => c.TemplateId == templateId);
@@ -396,10 +414,18 @@ public sealed class PlayerGachaData
     }
 }
 
+public sealed class DomainShopPositionRecord
+{
+    [JsonPropertyName("quantity")] public long Quantity { get; set; }
+    [JsonPropertyName("avgPrice")] public int AvgPrice { get; set; }
+}
+
 public sealed class PlayerShopData
 {
     [JsonPropertyName("purchasedCounts")] public Dictionary<string, int> PurchasedCounts { get; set; } = [];
     [JsonPropertyName("manualRefreshCounts")] public Dictionary<string, int> ManualRefreshCounts { get; set; } = [];
+    [JsonPropertyName("domainChannels")] public Dictionary<string, Dictionary<string, int>> DomainChannels { get; set; } = [];
+    [JsonPropertyName("domainPositions")] public Dictionary<string, Dictionary<string, DomainShopPositionRecord>> DomainPositions { get; set; } = [];
 }
 
 // --- M2 Mission / Quest / Dialog ---
@@ -470,6 +496,78 @@ public sealed class PlayerDungeonData
 }
 
 // --- M2 Factory / AIC ---
+public sealed class FactorySoilNodeState
+{
+    [JsonPropertyName("stepCursor")] public int StepCursor { get; set; }
+    [JsonPropertyName("waterGot")] public int WaterGot { get; set; }
+    [JsonPropertyName("inGrowTms")] public long InGrowTms { get; set; }
+    [JsonPropertyName("growMs")] public int GrowMs { get; set; }
+    [JsonPropertyName("increasedType")] public int IncreasedType { get; set; }
+    [JsonPropertyName("ripenCount")] public int RipenCount { get; set; }
+    [JsonPropertyName("soilExtraStatus")] public int SoilExtraStatus { get; set; }
+    [JsonPropertyName("usedFertilizerItemIds")] public List<int> UsedFertilizerItemIds { get; set; } = [];
+    [JsonPropertyName("harvestItems")] public Dictionary<string, int> HarvestItems { get; set; } = [];
+}
+
+public sealed class FactoryTransportRouteRecord
+{
+    [JsonPropertyName("chapterId")] public string ChapterId { get; set; } = "";
+    [JsonPropertyName("index")] public int Index { get; set; }
+    [JsonPropertyName("targetChapterId")] public string TargetChapterId { get; set; } = "";
+    [JsonPropertyName("itemId")] public string ItemId { get; set; } = "";
+    [JsonPropertyName("itemNum")] public int ItemNum { get; set; }
+    [JsonPropertyName("itemNumMax")] public int ItemNumMax { get; set; }
+    [JsonPropertyName("status")] public int Status { get; set; }
+    [JsonPropertyName("progress")] public long Progress { get; set; }
+    [JsonPropertyName("lossless")] public bool Lossless { get; set; }
+}
+
+public sealed class FactorySoilMgrRecord
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("level")] public uint Level { get; set; } = 1;
+    [JsonPropertyName("depotGrids")] public Dictionary<int, uint> DepotGrids { get; set; } = [];
+}
+
+public sealed class FactoryWonderRecord
+{
+    [JsonPropertyName("stage")] public int Stage { get; set; }
+    [JsonPropertyName("curExp")] public int CurExp { get; set; }
+    [JsonPropertyName("claimedRewards")] public uint ClaimedRewards { get; set; }
+    [JsonPropertyName("repeatedRewardCnt")] public Dictionary<int, int> RepeatedRewardCnt { get; set; } = [];
+    [JsonPropertyName("submitTimes")] public int SubmitTimes { get; set; }
+    [JsonPropertyName("inventory")] public Dictionary<string, int> Inventory { get; set; } = [];
+    [JsonPropertyName("lastTrySubmitTs")] public long LastTrySubmitTs { get; set; }
+}
+
+public sealed class FactoryDecorateRecord
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("gotCnt")] public int GotCnt { get; set; }
+    [JsonPropertyName("placedCnt")] public int PlacedCnt { get; set; }
+}
+
+public sealed class FactoryBusFreeLimitRecord
+{
+    [JsonPropertyName("busStartLimit")] public int BusStartLimit { get; set; }
+    [JsonPropertyName("busFreeLimit")] public int BusFreeLimit { get; set; }
+}
+
+public sealed class FactoryBlueprintRecord
+{
+    [JsonPropertyName("bpUid")] public ulong BpUid { get; set; }
+    [JsonPropertyName("sourceType")] public int SourceType { get; set; }
+    [JsonPropertyName("key")] public string Key { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("desc")] public string Desc { get; set; } = "";
+    [JsonPropertyName("reviewStatus")] public int ReviewStatus { get; set; }
+    [JsonPropertyName("useCount")] public int UseCount { get; set; }
+    [JsonPropertyName("isNew")] public bool IsNew { get; set; }
+    [JsonPropertyName("fetchTime")] public long FetchTime { get; set; }
+    [JsonPropertyName("shareCode")] public string ShareCode { get; set; } = "";
+    [JsonPropertyName("rawProtoBase64")] public string RawProtoBase64 { get; set; } = "";
+}
+
 public sealed class FactoryNodeRecord
 {
     [JsonPropertyName("nodeId")] public uint NodeId { get; set; }
@@ -491,6 +589,7 @@ public sealed class FactoryNodeRecord
     [JsonPropertyName("powerGen")] public long PowerGen { get; set; }
     [JsonPropertyName("primaryComponentId")] public uint PrimaryComponentId { get; set; }
     [JsonPropertyName("cacheItems")] public Dictionary<string, int> CacheItems { get; set; } = [];
+    [JsonPropertyName("soilState")] public FactorySoilNodeState? SoilState { get; set; }
 }
 
 public sealed class FactoryWireRecord
@@ -533,6 +632,23 @@ public sealed class PlayerFactoryData
     [JsonPropertyName("visibleFormulas")] public List<string> VisibleFormulas { get; set; } = [];
     [JsonPropertyName("productManual")] public List<string> ProductManual { get; set; } = [];
     [JsonPropertyName("chapters")] public Dictionary<string, FactoryChapterState> Chapters { get; set; } = [];
+    [JsonPropertyName("transportUpdateTs")] public long TransportUpdateTs { get; set; }
+    [JsonPropertyName("transportRoutes")] public List<FactoryTransportRouteRecord> TransportRoutes { get; set; } = [];
+    [JsonPropertyName("soilMgrs")] public Dictionary<string, FactorySoilMgrRecord> SoilMgrs { get; set; } = [];
+    [JsonPropertyName("openAutoSoil")] public bool OpenAutoSoil { get; set; }
+    [JsonPropertyName("onlySameSoil")] public bool OnlySameSoil { get; set; }
+    [JsonPropertyName("sewageTreatPlantLevels")] public Dictionary<string, int> SewageTreatPlantLevels { get; set; } = [];
+    [JsonPropertyName("wonder")] public FactoryWonderRecord Wonder { get; set; } = new();
+    [JsonPropertyName("obtainedDecorateIds")] public List<string> ObtainedDecorateIds { get; set; } = [];
+    [JsonPropertyName("decorates")] public Dictionary<string, FactoryDecorateRecord> Decorates { get; set; } = [];
+    [JsonPropertyName("purchasedPanelStoreGoods")] public List<string> PurchasedPanelStoreGoods { get; set; } = [];
+    [JsonPropertyName("busFreeLimits")] public Dictionary<string, Dictionary<int, FactoryBusFreeLimitRecord>> BusFreeLimits { get; set; } = [];
+    [JsonPropertyName("disableBackPowerAutoStartup")] public bool DisableBackPowerAutoStartup { get; set; }
+    [JsonPropertyName("nextBlueprintUid")] public ulong NextBlueprintUid { get; set; } = 1;
+    [JsonPropertyName("blueprints")] public List<FactoryBlueprintRecord> Blueprints { get; set; } = [];
+    [JsonPropertyName("shareCodeToBpUid")] public Dictionary<string, ulong> ShareCodeToBpUid { get; set; } = [];
+    [JsonPropertyName("forbidShare")] public bool ForbidShare { get; set; }
+    [JsonPropertyName("forbidFetch")] public bool ForbidFetch { get; set; }
 
     public FactoryChapterState GetOrAddChapter(string chapterId)
     {
@@ -780,6 +896,26 @@ public sealed class RecycleBinRecord
     [JsonPropertyName("lastCollectTime")] public long LastCollectTime { get; set; }
 }
 
+public sealed class WorldEnergyGroupRecord
+{
+    [JsonPropertyName("gameGroupId")] public string GameGroupId { get; set; } = "";
+    [JsonPropertyName("lastEnterTs")] public long LastEnterTs { get; set; }
+    [JsonPropertyName("rewardedTypes")] public List<int> RewardedTypes { get; set; } = [];
+    [JsonPropertyName("selectTerms")] public List<string> SelectTerms { get; set; } = [];
+    [JsonPropertyName("unreceivedRewardGameId")] public string UnreceivedRewardGameId { get; set; } = "";
+    [JsonPropertyName("dailyStartCount")] public int DailyStartCount { get; set; }
+}
+
+public sealed class SettlementRecord
+{
+    [JsonPropertyName("settlementId")] public string SettlementId { get; set; } = "";
+    [JsonPropertyName("level")] public int Level { get; set; } = 1;
+    [JsonPropertyName("exp")] public long Exp { get; set; }
+    [JsonPropertyName("officerCharTemplateId")] public int OfficerCharTemplateId { get; set; }
+    [JsonPropertyName("unlockTs")] public long UnlockTs { get; set; }
+    [JsonPropertyName("remainMoney")] public long RemainMoney { get; set; } = 999_999;
+}
+
 public sealed class PlayerWorldPoisData
 {
     [JsonPropertyName("nextDynamicMarkId")] public uint NextDynamicMarkId { get; set; } = 1;
@@ -798,6 +934,11 @@ public sealed class PlayerWorldPoisData
     [JsonPropertyName("interactiveClientMetas")] public Dictionary<ulong, int> InteractiveClientMetas { get; set; } = [];
     [JsonPropertyName("lastCampId")] public string LastCampId { get; set; } = "";
     [JsonPropertyName("lastSafeZoneId")] public string LastSafeZoneId { get; set; } = "";
+    [JsonPropertyName("worldEnergyGroups")] public Dictionary<string, WorldEnergyGroupRecord> WorldEnergyGroups { get; set; } = [];
+    [JsonPropertyName("settlements")] public Dictionary<string, SettlementRecord> Settlements { get; set; } = [];
+    [JsonPropertyName("domainDevExps")] public Dictionary<string, ulong> DomainDevExps { get; set; } = [];
+    [JsonPropertyName("domainDevRewardedLevels")] public Dictionary<string, ulong> DomainDevRewardedLevels { get; set; } = [];
+    [JsonPropertyName("domainDevReadVersions")] public Dictionary<string, string> DomainDevReadVersions { get; set; } = [];
 }
 
 // --- Mail ---
@@ -861,4 +1002,18 @@ public sealed class PlayerBattlePassData
     [JsonPropertyName("originiumTrackUnlocked")] public bool OriginiumTrackUnlocked { get; set; }
     [JsonPropertyName("tracks")] public Dictionary<string, BattlePassTrackRecord> Tracks { get; set; } = [];
     [JsonPropertyName("taskStates")] public Dictionary<string, int> TaskStates { get; set; } = [];
+}
+
+// --- Profile Extras ---
+public sealed class PlayerProfileExtrasData
+{
+    [JsonPropertyName("achieveDisplay")] public Dictionary<int, int> AchieveDisplay { get; set; } = [];
+    [JsonPropertyName("achieveDisplayDepot")] public List<int> AchieveDisplayDepot { get; set; } = [];
+    [JsonPropertyName("birthdayMonth")] public int BirthdayMonth { get; set; }
+    [JsonPropertyName("birthdayDay")] public int BirthdayDay { get; set; }
+    [JsonPropertyName("birthdayVisible")] public bool BirthdayVisible { get; set; } = true;
+    [JsonPropertyName("checkInRewardDays")] public Dictionary<string, List<uint>> CheckInRewardDays { get; set; } = [];
+    [JsonPropertyName("calendarCheckInCounts")] public Dictionary<string, int> CalendarCheckInCounts { get; set; } = [];
+    [JsonPropertyName("calendarCheckInLastDay")] public Dictionary<string, string> CalendarCheckInLastDay { get; set; } = [];
+    [JsonPropertyName("activityTakenMilestones")] public Dictionary<string, List<string>> ActivityTakenMilestones { get; set; } = [];
 }
