@@ -1,0 +1,305 @@
+{
+  "clientDir": "D:\\ArknightsEndifieldClient_1.7.2",
+  "lrcDll": "D:\\ArknightsEndifieldCS\\client\\zig-out\\bin\\gfsdk.dll",
+  "metadata": {
+    "clientVersion": "1.7.2",
+    "bundleVersion": "1.7.2",
+    "versionCrossCheckOk": true,
+    "gameVersion": "1.7",
+    "unityVersion": "2021.3.34f5",
+    "devVersion": "1.7.2-11793826-1-Release_v1d7",
+    "branch": "Release_v1d7",
+    "branchVersionMajor": 1,
+    "branchVersionMinor": 7,
+    "lastCL": "11793826",
+    "lastEngineCL": "",
+    "globalOptionsResVersion": "11793826-1",
+    "selectedServer": "",
+    "globalOptionsLocator": "ClassID=114 (PathID=5134)",
+    "region": "CN",
+    "appId": "3",
+    "remoteBootHost": "game-config.hypergryph.com",
+    "initialResVersion": "12641590-7",
+    "initialSource": "Persistent/index_initial.json",
+    "mainResVersion": "12641590-7",
+    "mainSource": "Persistent/index_main.json",
+    "resVersion": "initial_12641590-7_main_12641590-7",
+    "gameFilesMd5": "accfe4e3b6af7344fc43b799fe2640bf",
+    "companyName": "Hypergryph",
+    "productName": "Endfield"
+  },
+  "checks": [
+    {
+      "id": 1,
+      "name": "SDK PE Export Parity",
+      "status": "PASS",
+      "summary": "official 24/24, u8 IAT 21/21, CN(HgSdkLogOutAndRemove+beyond.hycdn.cn) OK",
+      "details": {
+        "lrcDll": "D:\\ArknightsEndifieldCS\\client\\zig-out\\bin\\gfsdk.dll",
+        "region": "CN",
+        "officialSdkDll": "D:\\ArknightsEndifieldClient_1.7.2\\hgsdk.dll.bak",
+        "u8ChannelDll": "D:\\ArknightsEndifieldClient_1.7.2\\u8_channel.dll",
+        "lrcExportCount": 57,
+        "lrcHasBeyondHycdn": true,
+        "officialExportCount": 24,
+        "missing_vs_official": [],
+        "u8ImportCount": 21,
+        "missing_vs_u8_iat": [],
+        "cnHasHgSdkLogOutAndRemove": true
+      },
+      "warnings": [],
+      "errors": [],
+      "elapsed_ms": 1.1943000135943294
+    },
+    {
+      "id": 2,
+      "name": "OneChannelLC.dll Ordinal Hook",
+      "status": "PASS",
+      "summary": "ordinals #1/#2 present (3 total), steal_length=14B >= 12B (4 insns)",
+      "details": {
+        "dll": "D:\\ArknightsEndifieldClient_1.7.2\\OneChannelLC.dll",
+        "namedExportCount": 0,
+        "ordinalExportCount": 3,
+        "ordinals": [
+          1,
+          2,
+          3
+        ],
+        "ordinal1Rva": "0x2d9d0",
+        "ordinal2Rva": "0x2dc60",
+        "ordinal1FileOffset": "0x2cdd0",
+        "ordinal1PrologueHex": "48895c241848897c242055488bec4883ec40488bfae836fa",
+        "stealLength": 14,
+        "stolenInstructions": [
+          "48895c2418",
+          "48897c2420",
+          "55",
+          "488bec"
+        ]
+      },
+      "warnings": [],
+      "errors": [],
+      "elapsed_ms": 0.15400000847876072
+    },
+    {
+      "id": 3,
+      "name": "GameAssembly.dll il2cpp_* Exports",
+      "status": "PASS",
+      "summary": "34/34 required il2cpp_* exports present (417 total)",
+      "details": {
+        "dll": "D:\\ArknightsEndifieldClient_1.7.2\\GameAssembly.dll",
+        "requiredCount": 34,
+        "totalExports": 417,
+        "foundCount": 34,
+        "missing": []
+      },
+      "warnings": [],
+      "errors": [],
+      "elapsed_ms": 0.6374999647960067
+    },
+    {
+      "id": 4,
+      "name": "IL2CPP global-metadata.dat Hooks",
+      "status": "PASS",
+      "summary": "critical 6/6, optional 7/7 (v29, td_stride=92B)",
+      "details": {
+        "path": "D:\\ArknightsEndifieldClient_1.7.2\\Endfield_Data\\il2cpp_data\\Metadata\\global-metadata.dat",
+        "magic": "0xFAB11BAF",
+        "version": 29,
+        "imageCount": 168,
+        "typeCount": 62019,
+        "tdStride": 92,
+        "critical": [
+          {
+            "target": "UnityEngine.UnityWebRequestModule.dll::UnityEngineInternal.WebRequestUtils.MakeInitialUrl(2)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "UnityEngine.UnityWebRequestModule.dll::UnityEngine.Networking.UnityWebRequest.InternalSetUrl(1)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "UnityEngine.UnityWebRequestModule.dll::UnityEngine.Networking.UnityWebRequest.set_url(1)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Network.Beyond.dll::Beyond.Network.HGNetSession._HandleLoginEncryp(2)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Network.Beyond.dll::Beyond.Network.HGNetSession._ReadMessageInSessionThread(3)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Network.Beyond.dll::Beyond.Network.HGNetSession._WriteMessageInSessionThread(3)",
+            "ok": true,
+            "reason": "ok"
+          }
+        ],
+        "optional": [
+          {
+            "target": "Gameplay.Beyond.dll::Beyond.Gameplay.View.CameraMono._ProcessDitherByPitch(0)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Gameplay.Beyond.dll::Beyond.Gameplay.View.CameraMono.ForceClearDither(0)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Common.Beyond.dll::Beyond.TimeManager.StartChangeTimeScale(3)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Common.Beyond.dll::Beyond.TimeManager.StopChangeTimeScale(1)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Gameplay.Beyond.dll::Beyond.Gameplay.SnapshotSystem.OpenSnapshotMode(2)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "Gameplay.Beyond.dll::Beyond.Gameplay.SnapshotSystem.CloseSnapshotMode(1)",
+            "ok": true,
+            "reason": "ok"
+          },
+          {
+            "target": "TimeManager.parent.get_instance(0)",
+            "ok": true,
+            "reason": "Common.Beyond.dll::Beyond.ExplicitSingleton`1.get_instance(0) (via vtable ['OnDestroy', 'OnInit'])"
+          }
+        ],
+        "criticalPassed": 6,
+        "criticalTotal": 6,
+        "optionalPassed": 7,
+        "optionalTotal": 7
+      },
+      "warnings": [],
+      "errors": [],
+      "elapsed_ms": 8.962800027802587
+    },
+    {
+      "id": 5,
+      "name": "VFS ChaCha20 BLC Probe",
+      "status": "PASS",
+      "summary": "4/4 BLCs decrypted & parsed [S:Table(v5,799f,full+crc32), S:JsonData(v5,43205f,prefix-64KiB), P:Table(v5,799f,full+crc32), P:JsonData(v5,43273f,prefix-64KiB)]",
+      "details": {
+        "probes": [
+          {
+            "path": "D:\\ArknightsEndifieldClient_1.7.2\\Endfield_Data\\StreamingAssets\\VFS\\42A8FCA6\\42A8FCA6.blc",
+            "sizeBytes": 97895,
+            "mode": "full+crc32",
+            "codeVersion": 5,
+            "catalogVersion": 28793826,
+            "blockName": "Table",
+            "fileCount": 799,
+            "chunkCount": 68,
+            "parsedEntries": 799,
+            "sampleEntry": "Data/TableCfg/CharInfoWeaponPanelConfigTable.bytes",
+            "ok": true,
+            "source": "StreamingAssets",
+            "blockId": "42A8FCA6"
+          },
+          {
+            "path": "D:\\ArknightsEndifieldClient_1.7.2\\Endfield_Data\\StreamingAssets\\VFS\\775A31D1\\775A31D1.blc",
+            "sizeBytes": 7128518,
+            "mode": "prefix-64KiB",
+            "codeVersion": 5,
+            "catalogVersion": 28793826,
+            "blockName": "JsonData",
+            "fileCount": 43205,
+            "chunkCount": 129,
+            "parsedEntries": 454,
+            "sampleEntry": "Data/Json/AIConfig/GroupAIConfig/ContingencyContract_Main.json",
+            "ok": true,
+            "source": "StreamingAssets",
+            "blockId": "775A31D1"
+          },
+          {
+            "path": "D:\\ArknightsEndifieldClient_1.7.2\\Endfield_Data\\Persistent\\VFS\\42A8FCA6\\42A8FCA6.blc",
+            "sizeBytes": 97895,
+            "mode": "full+crc32",
+            "codeVersion": 5,
+            "catalogVersion": 29645590,
+            "blockName": "Table",
+            "fileCount": 799,
+            "chunkCount": 68,
+            "parsedEntries": 799,
+            "sampleEntry": "Data/TableCfg/CharInfoWeaponPanelConfigTable.bytes",
+            "ok": true,
+            "source": "Persistent",
+            "blockId": "42A8FCA6"
+          },
+          {
+            "path": "D:\\ArknightsEndifieldClient_1.7.2\\Endfield_Data\\Persistent\\VFS\\775A31D1\\775A31D1.blc",
+            "sizeBytes": 7137909,
+            "mode": "prefix-64KiB",
+            "codeVersion": 5,
+            "catalogVersion": 29645590,
+            "blockName": "JsonData",
+            "fileCount": 43273,
+            "chunkCount": 129,
+            "parsedEntries": 454,
+            "sampleEntry": "Data/Json/AIConfig/GroupAIConfig/ContingencyContract_Main.json",
+            "ok": true,
+            "source": "Persistent",
+            "blockId": "775A31D1"
+          }
+        ],
+        "passed": 4,
+        "total": 4
+      },
+      "warnings": [],
+      "errors": [],
+      "elapsed_ms": 214.37830000650138
+    }
+  ],
+  "writeConfig": {
+    "path": "D:\\ArknightsEndifieldCS\\ef-server\\assets\\configs\\ClientVersion.json",
+    "action": "updated",
+    "updatedKeys": [],
+    "config": {
+      "clientVersion": "1.7.2",
+      "gameVersion": "1.7",
+      "region": "CN",
+      "appId": "3",
+      "resVersion": "initial_12641590-7_main_12641590-7",
+      "mainResVersion": "12641590-7",
+      "initialResVersion": "12641590-7",
+      "domain": "https://beyond.hg-cdn.com",
+      "updateFilePath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/update/6/6/Windows/1.7.2_0JZrgEJ21r1lBwTl/files",
+      "mainResPath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/resource/Windows/main/12641590-7_SMWgruhF0pO8icdh/files",
+      "initialResPath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/resource/Windows/initial/12641590-7_CcKRBZdQqk4r23Qy/files",
+      "subChannel": "6",
+      "gameFilesMd5": "f610574a6888953d6995ccfa790a47e7",
+      "configs": "{\"kick_flag\":true}",
+      "patchIndexPath": "",
+      "launcherUrl": "https://launcher.gryphline.com",
+      "resourceKeys": [
+        {
+          "key": "1d7d4",
+          "value": "QSLKaO4JKybtTLYr95d1Qj6K/Tp0Dcue666TF9lUSmd8lEWFZIj/EK3ZTS3Ex0l3PwG5Sr83gf+nHCKmAf1ENw=="
+        }
+      ],
+      "canaryKeys": {
+        "3": "5A0C6E825E6A562AF1EEBDE49BA9D7B4",
+        "1003": "7199BCE947C3A7F9202776A02B1F8764"
+      }
+    }
+  },
+  "summary": {
+    "overall": "PASS",
+    "fatalCount": 0,
+    "warnCount": 0,
+    "elapsedSeconds": 0.2474
+  }
+}
