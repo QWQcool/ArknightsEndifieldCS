@@ -1,0 +1,1643 @@
+using Endfield.Proto;
+using Endfield.Server.Assets;
+using Endfield.Server.Storage;
+using Google.Protobuf;
+
+namespace Endfield.Server.Game.Systems;
+
+/// <summary>
+/// Remaining Factory / AIC Advanced protocol handlers: hub transport routes, soil/farming,
+/// blueprints, panel store, sewage treatment plant, wonder rewards, decorate unlocks, and scope options.
+/// </summary>
+public sealed class FactoryAdvancedHandlers
+{
+    private const int SoilComponentType = 29;
+    private const int SoilComponentPos = 35;
+    private const int SoilNodeType = 35;
+    private const int ActionUnlockPanelLevel = 3000;
+    private const int ActionAddBusFreeLimit = 5122;
+
+    private readonly InventoryService _inventory;
+    private readonly TrainerStateStore _trainers;
+    private readonly ILogger<FactoryAdvancedHandlers> _logger;
+
+    public FactoryAdvancedHandlers(
+        InventoryService inventory,
+        TrainerStateStore trainers,
+        ILogger<FactoryAdvancedHandlers> logger)
+    {
+        _inventory = inventory;
+        _trainers = trainers;
+        _logger = logger;
+    }
+
+    // -------------------------------------------------------------------------
+    // Static Login Sync Builders (consumed by LoginSyncService)
+    // -------------------------------------------------------------------------
+
+    public static SCD_FACTORY_SYNC_HUB_TRANSPORT_ROUTE_MANAGER BuildTransportRouteManager(PlayerFactoryData fac)
+    {
+        var mgr = new SCD_FACTORY_SYNC_HUB_TRANSPORT_ROUTE_MANAGER
+        {
+            UpdateTs = fac.TransportUpdateTs > 0
+                ? fac.TransportUpdateTs
+                : DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+        };
+
+        foreach (var route in fac.TransportRoutes)
+        {
+            mgr.Routes.Add(new SCD_FACTORY_HUB_TRANSPORT_ROUTE
+            {
+                ChapterId = route.ChapterId ?? "",
+                Index = route.Index,
+                TargetChapterId = route.TargetChapterId ?? "",
+                ItemId = route.ItemId ?? "",
+                ItemNum = route.ItemNum,
+                ItemNumMax = route.ItemNumMax,
+                Status = route.Status,
+                Progress = route.Progress,
+                Lossless = route.Lossless
+            });
+        }
+
+        return mgr;
+    }
+
+    public static SCD_FACTORY_SYNC_PANEL_STORE BuildPanelStoreSync(PlayerSaveData player, AssetManager assets)
+    {
+        var sync = new SCD_FACTORY_SYNC_PANEL_STORE();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var goodId in player.Factory.PurchasedPanelStoreGoods)
+        {
+            if (string.IsNullOrWhiteSpace(goodId) || !seen.Add(goodId))
+                continue;
+            sync.Goods.Add(new SCD_FACTORY_PANEL_STORE_GOOD
+            {
+                Id = goodId,
+                State = 1
+            });
+        }
+        return sync;
+    }
+
+    public static FACTORY_SOIL_MGR_SYSTEM BuildSoilMgrSystem(
+        PlayerSaveData player,
+        string chapterId,
+        AssetManager assets)
+    {
+        var sys = new FACTORY_SOIL_MGR_SYSTEM
+        {
+            OpenAutoSoil = player.Factory.OpenAutoSoil,
+            OnlySameSoil = player.Factory.OnlySameSoil
+        };
+
+        foreach (var entry in assets.Extracted.SoilMgrs.Values)
+        {
+            if (!string.Equals(assets.ResolveDomainForLevel(entry.SceneId), chapterId, StringComparison.Ordinal))
+                continue;
+
+            player.Factory.SoilMgrs.TryGetValue(entry.Id, out var rec);
+            var depot = new FACTORY_SOIL_DEPOT();
+            if (rec is not null)
+            {
+                foreach (var (itemNumId, count) in rec.DepotGrids)
+                {
+                    if (count == 0)
+                        continue;
+                    depot.Grids.Add(new FACTORY_SOIL_GRID
+                    {
+                        ItemId = itemNumId,
+                        Count = count
+                    });
+                }
+            }
+
+            sys.SoilMgrs.Add(new FACTORY_SOIL_MGR
+            {
+                Id = entry.Id,
+                Level = rec is not null && rec.Level > 0 ? rec.Level : 1u,
+                Depot = depot
+            });
+        }
+
+        return sys;
+    }
+
+    public static SCD_FACTORY_DECORATE BuildDecorateSync(PlayerFactoryData fac)
+    {
+        var sync = new SCD_FACTORY_DECORATE();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in fac.ObtainedDecorateIds)
+        {
+            if (!string.IsNullOrWhiteSpace(id) && seen.Add(id))
+                sync.AlreadyObtainedIds.Add(id);
+        }
+
+        foreach (var dec in fac.Decorates.Values)
+        {
+            if (string.IsNullOrWhiteSpace(dec.Id))
+                continue;
+            sync.Decorates.Add(new SCD_FACTORY_DECORATE_DATA
+            {
+                Id = dec.Id,
+                GotCnt = dec.GotCnt,
+                PlacedCnt = dec.PlacedCnt
+            });
+        }
+
+        return sync;
+    }
+
+    public static SCD_WONDER_MGR? BuildWonderSync(PlayerSaveData player)
+    {
+        var w = player.Factory.Wonder;
+        var isStory = string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase);
+        if (isStory &&
+            w.Stage == 0 &&
+            w.CurExp == 0 &&
+            w.ClaimedRewards == 0 &&
+            w.SubmitTimes == 0 &&
+            w.Inventory.Count == 0 &&
+            w.RepeatedRewardCnt.Count == 0)
+        {
+            return null;
+        }
+
+        return BuildWonderProto(w);
+    }
+
+    public static void ApplyProgressStatusExtras(
+        SCD_FACTORY_SYNC_PROGRESS_STATUS status,
+        PlayerSaveData player,
+        AssetManager assets)
+    {
+        foreach (var (plantId, level) in player.Factory.SewageTreatPlantLevels)
+        {
+            if (string.IsNullOrWhiteSpace(plantId))
+                continue;
+            status.SewageTreatPlant[plantId] = new SCD_FACTORY_SEWAGE_TREAT_PLANT
+            {
+                Level = level
+            };
+        }
+
+        var wonder = BuildWonderSync(player);
+        if (wonder is not null)
+            status.WonderMgr = wonder;
+
+        foreach (var (levelId, panels) in player.Factory.BusFreeLimits)
+        {
+            if (string.IsNullOrWhiteSpace(levelId) || panels.Count == 0)
+                continue;
+            var limitMsg = new SCD_FACTORY_PANEL_BUS_FREE_LIMIT();
+            foreach (var (panelIndex, rec) in panels)
+            {
+                limitMsg.BusFreePanelLimit[panelIndex] = new SCD_FACTORY_BUS_FREE_CNT_LIMIT
+                {
+                    BusStartLimit = rec.BusStartLimit,
+                    BusFreeLimit = rec.BusFreeLimit
+                };
+            }
+            status.BusFreeLimit[levelId] = limitMsg;
+        }
+    }
+
+    public static SC_FACTORY_SYNC_BLUE_PRINT_MGR BuildBluePrintMgrSync(PlayerSaveData player)
+    {
+        var fac = player.Factory;
+        var sync = new SC_FACTORY_SYNC_BLUE_PRINT_MGR
+        {
+            FacBpPubStatus = new SCD_FACTORY_BP_PUBLIC_STATUS
+            {
+                ForbidShare = fac.ForbidShare,
+                ForbidFetch = fac.ForbidFetch
+            }
+        };
+
+        foreach (var rec in fac.Blueprints)
+        {
+            var data = DeserializeBlueprint(rec, player);
+            if (rec.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstGift)
+            {
+                sync.GiftBluePrint.Add(new SCD_FACTORY_GIFT_BLUE_PRINT_DATA
+                {
+                    GiftBpParam = data.BpParam?.Clone(),
+                    UseCount = rec.UseCount,
+                    FetchTime = rec.FetchTime,
+                    IsNew = rec.IsNew
+                });
+            }
+            else
+            {
+                sync.BluePrintInfo.Add(data);
+            }
+        }
+
+        return sync;
+    }
+
+    public static SC_FACTORY_SCOPE_OPTION_SYNC BuildScopeOptionSync(PlayerFactoryData fac) =>
+        new()
+        {
+            Options =
+            {
+                new CSD_FACTORY_SCOPE_OPTION
+                {
+                    DisableBackPowerAutoStartup = fac.DisableBackPowerAutoStartup
+                }
+            }
+        };
+
+    public static void AttachSoilComponentIfNeeded(SCD_FAC_NODE nodeProto, FactoryNodeRecord node)
+    {
+        if (node.SoilState is null && node.NodeType != SoilNodeType)
+            return;
+
+        if (nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil))
+            return;
+
+        var comId = AllocateSoilComponentId(nodeProto, node);
+        if (!nodeProto.ComponentPos.ContainsKey(SoilComponentPos))
+            nodeProto.ComponentPos[SoilComponentPos] = comId;
+
+        nodeProto.Components.Add(new SCD_FAC_COM
+        {
+            ComponentId = comId,
+            ComponentType = SoilComponentType,
+            Soil = BuildSoilComponent(node.SoilState ?? new FactorySoilNodeState())
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // Hub Transport Routes (3)
+    // -------------------------------------------------------------------------
+
+    public async Task OnHubTransportRouteSetAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_HUB_TRANSPORT_ROUTE_SET req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var route = fac.TransportRoutes.FirstOrDefault(r =>
+            string.Equals(r.ChapterId, chapterId, StringComparison.Ordinal) && r.Index == req.Index);
+
+        if (route is null)
+        {
+            route = new FactoryTransportRouteRecord
+            {
+                ChapterId = chapterId,
+                Index = req.Index
+            };
+            fac.TransportRoutes.Add(route);
+        }
+
+        route.TargetChapterId = req.TargetChapterId ?? "";
+        route.ItemId = req.ItemId ?? "";
+        route.ItemNumMax = req.ItemNumMax;
+        route.Lossless = req.Lossless;
+        route.Status = string.IsNullOrEmpty(route.ItemId) ? 0 : 1;
+        fac.TransportUpdateTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_HUB_TRANSPORT_ROUTE_MODIFY
+        {
+            TransportRouteModified = BuildTransportRouteManager(fac)
+        }, ct);
+    }
+
+    public async Task OnHubTransportRouteResetAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_HUB_TRANSPORT_ROUTE_RESET req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var route = fac.TransportRoutes.FirstOrDefault(r =>
+            string.Equals(r.ChapterId, chapterId, StringComparison.Ordinal) && r.Index == req.Index);
+
+        if (route is not null)
+        {
+            route.TargetChapterId = "";
+            route.ItemId = "";
+            route.ItemNum = 0;
+            route.ItemNumMax = 0;
+            route.Status = 0;
+            route.Progress = 0;
+            route.Lossless = false;
+        }
+
+        fac.TransportUpdateTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_HUB_TRANSPORT_ROUTE_MODIFY
+        {
+            TransportRouteModified = BuildTransportRouteManager(fac)
+        }, ct);
+    }
+
+    public async Task OnHubTransportRouteRestartAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_HUB_TRANSPORT_ROUTE_RESTART req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var route = fac.TransportRoutes.FirstOrDefault(r =>
+            string.Equals(r.ChapterId, chapterId, StringComparison.Ordinal) && r.Index == req.Index);
+
+        if (route is not null)
+        {
+            route.Status = 1;
+            route.Progress = 0;
+        }
+
+        fac.TransportUpdateTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_HUB_TRANSPORT_ROUTE_MODIFY
+        {
+            TransportRouteModified = BuildTransportRouteManager(fac)
+        }, ct);
+    }
+
+    // -------------------------------------------------------------------------
+    // Soil / Farming (7)
+    // -------------------------------------------------------------------------
+
+    public async Task OnSoilFertilizeAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_FERTILIZE req,
+        CancellationToken ct)
+    {
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var chapter = ctx.Player.Factory.GetOrAddChapter(chapterId);
+        var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == req.NodeId);
+
+        if (node is not null)
+        {
+            var soil = node.SoilState ??= new FactorySoilNodeState();
+            if (!string.IsNullOrWhiteSpace(req.ItemId) &&
+                ctx.Assets.ItemStrToNum.TryGetValue(req.ItemId, out var itemNumId) &&
+                itemNumId > 0)
+            {
+                soil.UsedFertilizerItemIds.Add(itemNumId);
+            }
+            if (soil.IncreasedType == 0)
+                soil.IncreasedType = 1;
+
+            await ctx.SaveAsync(ct);
+            await PushSoilComponentDeltaAsync(ctx, chapterId, node, soil, ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SOIL_FERTILIZE
+        {
+            ScopeName = req.ScopeName,
+            ChapterId = chapterId,
+            NodeId = req.NodeId,
+            ItemId = req.ItemId ?? "",
+            Result = true
+        }, ct);
+    }
+
+    public async Task OnSoilReclaimAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_RECLAIM req,
+        CancellationToken ct)
+    {
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var chapter = ctx.Player.Factory.GetOrAddChapter(chapterId);
+        var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == req.NodeId);
+
+        if (node is not null)
+        {
+            var soil = node.SoilState ??= new FactorySoilNodeState();
+            soil.StepCursor = 1;
+            soil.WaterGot = 0;
+            soil.InGrowTms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            soil.GrowMs = 0;
+            soil.SoilExtraStatus = 0;
+            soil.UsedFertilizerItemIds.Clear();
+            soil.HarvestItems.Clear();
+
+            await ctx.SaveAsync(ct);
+            await PushSoilComponentDeltaAsync(ctx, chapterId, node, soil, ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SOIL_RECLAIM
+        {
+            ScopeName = req.ScopeName,
+            ChapterId = chapterId,
+            NodeId = req.NodeId,
+            Result = true
+        }, ct);
+    }
+
+    public async Task OnSoilWaterAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_WATER req,
+        CancellationToken ct)
+    {
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var chapter = ctx.Player.Factory.GetOrAddChapter(chapterId);
+        var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == req.NodeId);
+
+        if (node is not null)
+        {
+            var soil = node.SoilState ??= new FactorySoilNodeState();
+            soil.WaterGot++;
+            soil.StepCursor = Math.Max(soil.StepCursor, 2);
+            soil.GrowMs = Math.Max(soil.GrowMs, 1000);
+
+            await ctx.SaveAsync(ct);
+            await PushSoilComponentDeltaAsync(ctx, chapterId, node, soil, ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SOIL_WATER
+        {
+            ScopeName = req.ScopeName,
+            ChapterId = chapterId,
+            NodeId = req.NodeId,
+            Result = true
+        }, ct);
+    }
+
+    public async Task OnSoilHarvestAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_HARVEST req,
+        CancellationToken ct)
+    {
+        var chapterId = ResolveChapterId(ctx.Player, req.ChapterId);
+        var chapter = ctx.Player.Factory.GetOrAddChapter(chapterId);
+        var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == req.NodeId);
+
+        if (node is not null)
+        {
+            var soil = node.SoilState ??= new FactorySoilNodeState();
+            if (soil.HarvestItems.Count > 0)
+            {
+                foreach (var (itemId, count) in soil.HarvestItems.ToList())
+                {
+                    if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
+                }
+            }
+
+            soil.HarvestItems.Clear();
+            soil.RipenCount++;
+            soil.StepCursor = 0;
+            soil.WaterGot = 0;
+            soil.UsedFertilizerItemIds.Clear();
+
+            await ctx.SaveAsync(ct);
+            await PushSoilComponentDeltaAsync(ctx, chapterId, node, soil, ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SOIL_HARVEST
+        {
+            ScopeName = req.ScopeName,
+            ChapterId = chapterId,
+            NodeId = req.NodeId,
+            Result = true
+        }, ct);
+    }
+
+    public async Task OnSoilSetAiOptionAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_SET_AI_OPTION req,
+        CancellationToken ct)
+    {
+        ctx.Player.Factory.OpenAutoSoil = req.OpenAutoSoil;
+        ctx.Player.Factory.OnlySameSoil = req.OnlySameSoil;
+
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_SOIL_SET_AI_OPTION
+        {
+            OpenAutoSoil = req.OpenAutoSoil,
+            OnlySameSoil = req.OnlySameSoil
+        }, ct);
+    }
+
+    public async Task OnSoilMgrLevelUpAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_MGR_LEVEL_UP req,
+        CancellationToken ct)
+    {
+        var mgrId = req.Id ?? "";
+        if (!ctx.Assets.Extracted.SoilMgrs.TryGetValue(mgrId, out var mgrEntry))
+        {
+            _logger.LogWarning("UID {Uid}: unknown SoilMgr '{Id}' for level up.", ctx.Uid, mgrId);
+            await SendErrorCodeAsync(ctx, CODE.ErrFactoryOpInvalid, $"Unknown soil manager: {mgrId}", ct);
+            return;
+        }
+
+        if (!ctx.Player.Factory.SoilMgrs.TryGetValue(mgrEntry.Id, out var rec))
+        {
+            rec = new FactorySoilMgrRecord { Id = mgrEntry.Id, Level = 1u };
+            ctx.Player.Factory.SoilMgrs[mgrEntry.Id] = rec;
+        }
+
+        var curLv = rec.Level > 0 ? rec.Level : 1u;
+        var maxLv = mgrEntry.LevelList is { Count: > 0 }
+            ? (uint)mgrEntry.LevelList.Max(l => l.Level)
+            : curLv;
+
+        if (curLv >= maxLv)
+        {
+            await ctx.SendAsync(new SC_FACTORY_SOIL_MGR_LEVEL_UP
+            {
+                Id = mgrEntry.Id,
+                Level = (int)curLv
+            }, ct);
+            return;
+        }
+
+        var costEntry = mgrEntry.LevelList?.FirstOrDefault(l => l.Level == (int)curLv);
+        var cost = costEntry?.LevelUpCost ?? 0;
+        if (cost > 0 && !_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
+        {
+            var moneyId = string.IsNullOrWhiteSpace(mgrEntry.LevelUpMoney)
+                ? "item_domain_jinlong_coupon"
+                : mgrEntry.LevelUpMoney;
+            var isWallet = InventoryService.IsWalletCurrency(moneyId, ctx.Assets);
+            var paid = isWallet
+                ? await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, moneyId, cost, ct)
+                : await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, moneyId, cost, ct: ct);
+
+            if (!paid)
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: insufficient {Currency} ({Cost}) to level up SoilMgr '{Id}' from Lv{Lv}.",
+                    ctx.Uid, moneyId, cost, mgrEntry.Id, curLv);
+                await SendErrorCodeAsync(
+                    ctx,
+                    isWallet ? CODE.ErrMoneyNotEnough : CODE.ErrItemBagItemNotEnough,
+                    $"Not enough {moneyId} to upgrade {mgrEntry.Id}.",
+                    ct);
+                return;
+            }
+        }
+
+        rec.Level = curLv + 1u;
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_SOIL_MGR_LEVEL_UP
+        {
+            Id = mgrEntry.Id,
+            Level = (int)rec.Level
+        }, ct);
+    }
+
+    public async Task OnSoilTransportDepotToFactoryAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SOIL_TRANSPORT_DEPOT_TO_FACTORY req,
+        CancellationToken ct)
+    {
+        var mgrId = req.Id ?? "";
+        var chapterId = ctx.Assets.Extracted.SoilMgrs.TryGetValue(mgrId, out var mgrEntry) &&
+                        !string.IsNullOrWhiteSpace(mgrEntry.SceneId)
+            ? ctx.Assets.ResolveDomainForLevel(mgrEntry.SceneId)
+            : ResolveChapterId(ctx.Player, null);
+
+        if (ctx.Player.Factory.SoilMgrs.TryGetValue(mgrId, out var rec) && rec.DepotGrids.Count > 0)
+        {
+            foreach (var (itemNumId, count) in rec.DepotGrids.ToList())
+            {
+                if (count == 0)
+                    continue;
+                if (ctx.Assets.ItemNumToStr.TryGetValue(itemNumId, out var itemStrId) &&
+                    !string.IsNullOrWhiteSpace(itemStrId))
+                {
+                    await _inventory.AddFactoryDepotItemAsync(
+                        ctx.Player,
+                        ctx,
+                        chapterId,
+                        itemStrId,
+                        (int)Math.Min(count, int.MaxValue),
+                        ct);
+                }
+            }
+
+            rec.DepotGrids.Clear();
+            await ctx.SaveAsync(ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SOIL_MGR_DEPOT_MODIFY
+        {
+            Id = mgrId,
+            ClearFlag = true
+        }, ct);
+    }
+
+    // -------------------------------------------------------------------------
+    // Blueprints (11)
+    // -------------------------------------------------------------------------
+
+    public async Task OnSaveBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SAVE_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var uid = AllocateBlueprintUid(fac);
+        var nowTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        var data = req.BluePrintData?.Clone() ?? new CSD_FACTORY_BLUE_PRINT_DATA();
+        data.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+        {
+            SourceType = FACTORY_BP_SOURCE_TYPE.FbstMine,
+            MyBpUid = uid
+        };
+        data.ReviewStatus = FACTORY_BP_REVIEW_STATUS.Approved;
+        if (data.CreatorRoleId == 0)
+            data.CreatorRoleId = ctx.Player.Base.RoleId;
+        if (string.IsNullOrEmpty(data.CreatorUserId))
+            data.CreatorUserId = ctx.Uid;
+        if (data.FetchTime == 0)
+            data.FetchTime = nowTs;
+
+        var rec = new FactoryBlueprintRecord
+        {
+            BpUid = uid,
+            SourceType = (int)FACTORY_BP_SOURCE_TYPE.FbstMine,
+            Name = data.Name ?? "",
+            Desc = data.Desc ?? "",
+            ReviewStatus = (int)FACTORY_BP_REVIEW_STATUS.Approved,
+            UseCount = data.UseCount,
+            IsNew = data.IsNew,
+            FetchTime = data.FetchTime,
+            RawProtoBase64 = Convert.ToBase64String(data.ToByteArray())
+        };
+        fac.Blueprints.Add(rec);
+
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(new SC_FACTORY_SYNC_BLUE_PRINT_DATA
+        {
+            BluePrintData = data
+        }, ct);
+        await ctx.SendAsync(new SC_FACTORY_SAVE_BLUE_PRINT
+        {
+            Index = req.Index ?? ""
+        }, ct);
+    }
+
+    public async Task OnModifyBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_MODIFY_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var rec = FindBlueprint(fac, req.BpParam);
+
+        if (rec is not null)
+        {
+            var data = DeserializeBlueprint(rec, ctx.Player);
+            foreach (var mod in req.ModifyData)
+            {
+                switch (mod.ModifyType)
+                {
+                    case FACTORY_BP_MODIFY_TYPE.FbmtName:
+                        if (mod.HasModifyName)
+                        {
+                            data.Name = mod.ModifyName;
+                            rec.Name = mod.ModifyName;
+                        }
+                        break;
+
+                    case FACTORY_BP_MODIFY_TYPE.FbmtDesc:
+                        if (mod.HasModifyDesc)
+                        {
+                            data.Desc = mod.ModifyDesc;
+                            rec.Desc = mod.ModifyDesc;
+                        }
+                        break;
+
+                    case FACTORY_BP_MODIFY_TYPE.FbmtIcon:
+                        if (mod.ModifyBpIcon is not null)
+                            data.BpIcon = mod.ModifyBpIcon.Clone();
+                        break;
+
+                    case FACTORY_BP_MODIFY_TYPE.FbmtProdIcon:
+                        if (mod.NodesProdIcon is not null)
+                        {
+                            var pairCount = Math.Min(
+                                mod.NodesProdIcon.NodeId.Count,
+                                mod.NodesProdIcon.ProdIcon.Count);
+                            var iconByNodeId = new Dictionary<int, string>(pairCount);
+                            for (var i = 0; i < pairCount; i++)
+                                iconByNodeId[mod.NodesProdIcon.NodeId[i]] = mod.NodesProdIcon.ProdIcon[i] ?? "";
+
+                            foreach (var node in data.Nodes)
+                            {
+                                if (iconByNodeId.TryGetValue(node.NodeId, out var prodIcon))
+                                    node.ProductIcon = prodIcon;
+                            }
+                        }
+                        break;
+
+                    case FACTORY_BP_MODIFY_TYPE.FbmtBpTags:
+                        if (mod.ModifyTags is not null)
+                        {
+                            data.BpTags.Clear();
+                            data.BpTags.AddRange(mod.ModifyTags.Tags);
+                        }
+                        break;
+
+                    case FACTORY_BP_MODIFY_TYPE.FbmtBpFormulaid:
+                        if (mod.NewFormulaIds is not null)
+                        {
+                            data.FormulaIds.Clear();
+                            data.FormulaIds.AddRange(mod.NewFormulaIds.FormulaIds);
+                        }
+                        break;
+                }
+            }
+
+            SaveBlueprintRaw(rec, data);
+            await ctx.SaveAsync(ct);
+        }
+
+        var resp = new SC_FACTORY_MODIFY_BLUE_PRINT
+        {
+            Index = req.Index ?? "",
+            BpParam = req.BpParam?.Clone()
+        };
+        resp.ModifyData.AddRange(req.ModifyData);
+        await ctx.SendAsync(resp, ct);
+    }
+
+    public async Task OnDelBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_DEL_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var changed = false;
+
+        foreach (var param in req.BpParam)
+        {
+            var rec = FindBlueprint(fac, param);
+            if (rec is null)
+                continue;
+
+            fac.Blueprints.Remove(rec);
+            if (!string.IsNullOrEmpty(rec.ShareCode))
+                fac.ShareCodeToBpUid.Remove(rec.ShareCode);
+
+            foreach (var code in fac.ShareCodeToBpUid
+                         .Where(kv => kv.Value == rec.BpUid)
+                         .Select(kv => kv.Key)
+                         .ToList())
+            {
+                fac.ShareCodeToBpUid.Remove(code);
+            }
+
+            changed = true;
+        }
+
+        if (changed)
+            await ctx.SaveAsync(ct);
+
+        var resp = new SC_FACTORY_DEL_BLUE_PRINT
+        {
+            Index = req.Index ?? ""
+        };
+        resp.BpParam.AddRange(req.BpParam);
+        await ctx.SendAsync(resp, ct);
+    }
+
+    public async Task OnUseBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_USE_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var rec = FindBlueprint(fac, req.BpParam);
+        var useCount = 0;
+
+        if (rec is not null)
+        {
+            rec.UseCount++;
+            useCount = rec.UseCount;
+            var data = DeserializeBlueprint(rec, ctx.Player);
+            data.UseCount = rec.UseCount;
+            SaveBlueprintRaw(rec, data);
+            await ctx.SaveAsync(ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_USE_BLUE_PRINT
+        {
+            Index = req.Index ?? "",
+            BpParam = req.BpParam?.Clone(),
+            UseCount = useCount
+        }, ct);
+    }
+
+    public async Task OnReviewBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_REVIEW_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var rec = FindBlueprint(fac, req.BpParam);
+
+        if (rec is not null)
+        {
+            rec.ReviewStatus = (int)FACTORY_BP_REVIEW_STATUS.Approved;
+            var data = DeserializeBlueprint(rec, ctx.Player);
+            data.ReviewStatus = FACTORY_BP_REVIEW_STATUS.Approved;
+            SaveBlueprintRaw(rec, data);
+            await ctx.SaveAsync(ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_REVIEW_BLUE_PRINT
+        {
+            Index = req.Index ?? "",
+            BpParam = req.BpParam?.Clone(),
+            Status = FACTORY_BP_REVIEW_STATUS.Approved
+        }, ct);
+    }
+
+    public async Task OnShareBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SHARE_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var rec = FindBlueprint(fac, req.BpParam);
+        var shareCode = "";
+
+        if (rec is not null)
+        {
+            shareCode = string.IsNullOrEmpty(rec.ShareCode)
+                ? $"EFBP-{rec.BpUid}"
+                : rec.ShareCode;
+            rec.ShareCode = shareCode;
+            fac.ShareCodeToBpUid[shareCode] = rec.BpUid;
+            await ctx.SaveAsync(ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_SHARE_BLUE_PRINT
+        {
+            Index = req.Index ?? "",
+            ShareCode = shareCode
+        }, ct);
+    }
+
+    public async Task OnQuerySharedBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_QUERY_SHARED_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        CSD_FACTORY_BLUE_PRINT_DATA? data = null;
+
+        if (!string.IsNullOrWhiteSpace(req.ShareCode) &&
+            fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var bpUid))
+        {
+            var rec = fac.Blueprints.FirstOrDefault(b => b.BpUid == bpUid);
+            if (rec is not null)
+                data = DeserializeBlueprint(rec, ctx.Player);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_QUERY_SHARED_BLUE_PRINT
+        {
+            Index = req.Index ?? "",
+            BluePrintData = data
+        }, ct);
+    }
+
+    public async Task OnFetchGiftBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_FETCH_GIFT_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+
+        if (!string.IsNullOrWhiteSpace(req.ShareCode) &&
+            fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var srcUid))
+        {
+            var src = fac.Blueprints.FirstOrDefault(b => b.BpUid == srcUid);
+            if (src is not null)
+            {
+                var uid = AllocateBlueprintUid(fac);
+                var nowTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                var giftKey = new CSD_FACTORY_GIFT_BLUE_PRINT
+                {
+                    BpUid = uid,
+                    TargetRoleId = ctx.Player.Base.RoleId,
+                    ShareIdx = 0
+                };
+
+                var cloned = DeserializeBlueprint(src, ctx.Player);
+                cloned.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+                {
+                    SourceType = FACTORY_BP_SOURCE_TYPE.FbstGift,
+                    GiftBpKey = giftKey
+                };
+                cloned.ReviewStatus = FACTORY_BP_REVIEW_STATUS.Approved;
+                cloned.UseCount = 0;
+                cloned.IsNew = true;
+                cloned.FetchTime = nowTs;
+
+                var giftRec = new FactoryBlueprintRecord
+                {
+                    BpUid = uid,
+                    SourceType = (int)FACTORY_BP_SOURCE_TYPE.FbstGift,
+                    Key = FormatGiftKey(giftKey),
+                    Name = cloned.Name ?? "",
+                    Desc = cloned.Desc ?? "",
+                    ReviewStatus = (int)FACTORY_BP_REVIEW_STATUS.Approved,
+                    UseCount = 0,
+                    IsNew = true,
+                    FetchTime = nowTs,
+                    RawProtoBase64 = Convert.ToBase64String(cloned.ToByteArray())
+                };
+                fac.Blueprints.Add(giftRec);
+
+                await ctx.SaveAsync(ct);
+                await ctx.SendAsync(new SC_FACTORY_SYNC_BLUE_PRINT_DATA
+                {
+                    BluePrintData = cloned
+                }, ct);
+            }
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_FETCH_GIFT_BLUE_PRINT
+        {
+            Index = req.Index ?? ""
+        }, ct);
+    }
+
+    public async Task OnReportBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_REPORT_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        _logger.LogInformation(
+            "UID {Uid} reported blueprint (source={Source}, myBpUid={MyUid}): reasons=[{Reasons}], content='{Content}'.",
+            ctx.Uid,
+            req.BpParam?.SourceType,
+            req.BpParam?.HasMyBpUid == true ? req.BpParam.MyBpUid : 0UL,
+            string.Join(",", req.Reason),
+            req.Content ?? "");
+
+        await ctx.SendAsync(new SC_FACTORY_REPORT_BLUE_PRINT
+        {
+            Index = req.Index ?? ""
+        }, ct);
+    }
+
+    public async Task OnQueryGiftBluePrintAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_QUERY_GIFT_BLUE_PRINT req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var resp = new SC_FACTORY_QUERY_GIFT_BLUE_PRINT
+        {
+            Index = req.Index ?? ""
+        };
+
+        foreach (var param in req.BpParams)
+        {
+            var rec = FindBlueprint(fac, param);
+            if (rec is not null)
+                resp.BluePrintData.Add(DeserializeBlueprint(rec, ctx.Player));
+        }
+
+        await ctx.SendAsync(resp, ct);
+    }
+
+    public async Task OnSetBluePrintFlagAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SET_BLUE_PRINT_FLAG req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var resp = new SC_FACTORY_SET_BLUE_PRINT_FLAG
+        {
+            Index = req.Index ?? ""
+        };
+        var changed = false;
+
+        foreach (var entry in req.SetBpFlag)
+        {
+            var rec = FindBlueprint(fac, entry.BpParam);
+            if (rec is null)
+                continue;
+
+            rec.IsNew = entry.IsNew;
+            var data = DeserializeBlueprint(rec, ctx.Player);
+            data.IsNew = entry.IsNew;
+            SaveBlueprintRaw(rec, data);
+            resp.SuccessSet.Add(entry.Clone());
+            changed = true;
+        }
+
+        if (changed)
+            await ctx.SaveAsync(ct);
+
+        await ctx.SendAsync(resp, ct);
+    }
+
+    // -------------------------------------------------------------------------
+    // Store / Sewage / Wonder / Decorate / Scope (5)
+    // -------------------------------------------------------------------------
+
+    public async Task OnPanelStoreBuyAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_PANEL_STORE_BUY req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var goodId = req.Id ?? "";
+        if (!ctx.Assets.Extracted.FactoryPanelStores.TryGetValue(goodId, out var good))
+        {
+            _logger.LogWarning("UID {Uid}: unknown panel store good '{Id}'.", ctx.Uid, goodId);
+            await SendErrorCodeAsync(ctx, CODE.ErrFactoryOpInvalid, $"Unknown panel store good: {goodId}", ct);
+            return;
+        }
+
+        if (fac.PurchasedPanelStoreGoods.Contains(good.Id))
+        {
+            await SendPanelStoreGoodModifiedAsync(ctx, good.Id, ct);
+            return;
+        }
+
+        if (good.Cost > 0 && !_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
+        {
+            var currency = string.IsNullOrWhiteSpace(good.CurrencyType)
+                ? "item_domain_tundra_coupon"
+                : good.CurrencyType;
+            var isWallet = InventoryService.IsWalletCurrency(currency, ctx.Assets);
+            var paid = isWallet
+                ? await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, currency, good.Cost, ct)
+                : await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, currency, good.Cost, ct: ct);
+
+            if (!paid)
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: insufficient {Currency} ({Cost}) to buy panel store good '{Id}'.",
+                    ctx.Uid, currency, good.Cost, good.Id);
+                await SendErrorCodeAsync(
+                    ctx,
+                    isWallet ? CODE.ErrMoneyNotEnough : CODE.ErrItemBagItemNotEnough,
+                    $"Not enough {currency} to buy {good.Id}.",
+                    ct);
+                return;
+            }
+        }
+
+        fac.PurchasedPanelStoreGoods.Add(good.Id);
+
+        var sceneUpdates = new List<SC_FACTORY_MODIFY_CHAPTER_SCENE>();
+        var dirtyBusLevels = new HashSet<string>(StringComparer.Ordinal);
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        if (good.Actions is { Count: > 0 } && good.ActionParamsList is { Count: > 0 })
+        {
+            var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < actionCount; i++)
+            {
+                var action = good.Actions[i];
+                var actionParams = good.ActionParamsList[i]?.ActionParams;
+                if (actionParams is null)
+                    continue;
+
+                if (action == ActionUnlockPanelLevel && actionParams.Count >= 3)
+                {
+                    var levelId = actionParams[0];
+                    if (!int.TryParse(actionParams[1], out var targetPanelLevel) ||
+                        !int.TryParse(actionParams[2], out var panelIndex))
+                    {
+                        continue;
+                    }
+
+                    var chapterId = ctx.Assets.ResolveDomainForLevel(levelId);
+                    var sceneId = ResolveSceneId(ctx.Assets, chapterId, levelId);
+                    if (sceneId <= 0)
+                        continue;
+
+                    var chapter = fac.GetOrAddChapter(chapterId);
+                    if (targetPanelLevel > chapter.ScenePanelLevels.GetValueOrDefault(sceneId))
+                        chapter.ScenePanelLevels[sceneId] = targetPanelLevel;
+
+                    var sceneModify = new SC_FACTORY_MODIFY_CHAPTER_SCENE
+                    {
+                        Tms = nowMs,
+                        ChapterId = chapterId,
+                        SceneId = sceneId
+                    };
+                    var panelProto = BuildScenePanelProto(
+                        ctx.Assets,
+                        chapterId,
+                        sceneId,
+                        panelIndex,
+                        chapter.ScenePanelLevels[sceneId]);
+                    sceneModify.Panels.Add(panelProto);
+                    sceneUpdates.Add(sceneModify);
+                }
+                else if (action == ActionAddBusFreeLimit && actionParams.Count >= 4)
+                {
+                    var levelId = actionParams[0];
+                    var busKey = actionParams[1];
+                    if (!int.TryParse(actionParams[2], out var panelIndex) ||
+                        !int.TryParse(actionParams[3], out var delta))
+                    {
+                        continue;
+                    }
+
+                    if (!fac.BusFreeLimits.TryGetValue(levelId, out var panelMap))
+                    {
+                        panelMap = [];
+                        fac.BusFreeLimits[levelId] = panelMap;
+                    }
+
+                    if (!panelMap.TryGetValue(panelIndex, out var limitRec))
+                    {
+                        limitRec = new FactoryBusFreeLimitRecord();
+                        panelMap[panelIndex] = limitRec;
+                    }
+
+                    if (string.Equals(busKey, "log_hongs_bus_source", StringComparison.OrdinalIgnoreCase) ||
+                        busKey.Contains("source", StringComparison.OrdinalIgnoreCase))
+                    {
+                        limitRec.BusStartLimit += delta;
+                    }
+                    else
+                    {
+                        limitRec.BusFreeLimit += delta;
+                    }
+
+                    dirtyBusLevels.Add(levelId);
+                }
+            }
+        }
+
+        await ctx.SaveAsync(ct);
+
+        foreach (var sceneModify in sceneUpdates)
+            await ctx.SendAsync(sceneModify, ct);
+
+        if (dirtyBusLevels.Count > 0)
+        {
+            var progressModify = new SC_FACTORY_MODIFY_PROGRESS_STATUS();
+            foreach (var levelId in dirtyBusLevels)
+            {
+                if (!fac.BusFreeLimits.TryGetValue(levelId, out var panelMap))
+                    continue;
+                var busLimit = new SCD_FACTORY_PANEL_BUS_FREE_LIMIT();
+                foreach (var (panelIndex, rec) in panelMap)
+                {
+                    busLimit.BusFreePanelLimit[panelIndex] = new SCD_FACTORY_BUS_FREE_CNT_LIMIT
+                    {
+                        BusStartLimit = rec.BusStartLimit,
+                        BusFreeLimit = rec.BusFreeLimit
+                    };
+                }
+                progressModify.BusFreeLimit[levelId] = busLimit;
+            }
+            await ctx.SendAsync(progressModify, ct);
+        }
+
+        await SendPanelStoreGoodModifiedAsync(ctx, good.Id, ct);
+    }
+
+    public async Task OnSewageTreatPlantLevelUpAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SEWAGE_TREAT_PLANT_LEVEL_UP req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var instId = req.InstId ?? "";
+        if (!ctx.Assets.Extracted.FactorySewageTreatPlants.TryGetValue(instId, out var plant))
+        {
+            _logger.LogWarning("UID {Uid}: unknown sewage treatment plant '{InstId}'.", ctx.Uid, instId);
+            await SendErrorCodeAsync(ctx, CODE.ErrFactoryOpInvalid, $"Unknown sewage treatment plant: {instId}", ct);
+            return;
+        }
+
+        var curLv = fac.SewageTreatPlantLevels.GetValueOrDefault(plant.Id, 0);
+        var toLv = req.ToLevel > 0 ? req.ToLevel : curLv + 1;
+        long totalCost = 0;
+
+        if (plant.LevelList is { Count: > 0 } && toLv > curLv)
+        {
+            foreach (var lvEntry in plant.LevelList)
+            {
+                if (lvEntry.Level > curLv && lvEntry.Level <= toLv && lvEntry.Cost > 0)
+                    totalCost += lvEntry.Cost;
+            }
+        }
+
+        if (totalCost > 0 && !_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
+        {
+            var couponId = ResolveDomainCouponItemId(plant.DomainId);
+            if (!await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, couponId, totalCost, ct))
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: insufficient {Coupon} ({Cost}) to upgrade sewage plant '{InstId}' to Lv{Lv}.",
+                    ctx.Uid, couponId, totalCost, plant.Id, toLv);
+                await SendErrorCodeAsync(
+                    ctx,
+                    CODE.ErrMoneyNotEnough,
+                    $"Not enough {couponId} to upgrade {plant.Id}.",
+                    ct);
+                return;
+            }
+        }
+
+        fac.SewageTreatPlantLevels[plant.Id] = toLv;
+        await ctx.SaveAsync(ct);
+
+        var progressModify = new SC_FACTORY_MODIFY_PROGRESS_STATUS();
+        progressModify.SewageTreatPlant[plant.Id] = new SCD_FACTORY_SEWAGE_TREAT_PLANT
+        {
+            Level = toLv
+        };
+        await ctx.SendAsync(progressModify, ct);
+    }
+
+    public async Task OnWonderTakeRewardAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_WONDER_TAKE_REWARD req,
+        CancellationToken ct)
+    {
+        var wonder = ctx.Player.Factory.Wonder;
+        var bit = 1u << Math.Clamp(req.WonderStage, 0, 31);
+
+        if ((wonder.ClaimedRewards & bit) == 0)
+        {
+            wonder.ClaimedRewards |= bit;
+            await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", 10_000, ct);
+            await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_diamond", 100, ct);
+            await ctx.SaveAsync(ct);
+        }
+
+        await ctx.SendAsync(new SC_FACTORY_MODIFY_PROGRESS_STATUS
+        {
+            WonderMgr = BuildWonderProto(wonder)
+        }, ct);
+    }
+
+    public async Task OnDecorateObtainAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_DECORATE_OBTAIN req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        var obtainId = req.ObtainId ?? "";
+        var resp = new SC_FACTORY_MODIFY_DECORATE();
+
+        if (!string.IsNullOrWhiteSpace(obtainId))
+        {
+            if (!fac.ObtainedDecorateIds.Contains(obtainId))
+                fac.ObtainedDecorateIds.Add(obtainId);
+
+            if (!fac.Decorates.TryGetValue(obtainId, out var dec))
+            {
+                dec = new FactoryDecorateRecord { Id = obtainId };
+                fac.Decorates[obtainId] = dec;
+            }
+            dec.GotCnt++;
+
+            await ctx.SaveAsync(ct);
+            resp.GotObtainedIds.Add(obtainId);
+            resp.Decorates.Add(new SCD_FACTORY_DECORATE_DATA
+            {
+                Id = dec.Id,
+                GotCnt = dec.GotCnt,
+                PlacedCnt = dec.PlacedCnt
+            });
+        }
+
+        await ctx.SendAsync(resp, ct);
+    }
+
+    public async Task OnScopeOptionSetAsync(
+        PlayerSessionContext ctx,
+        CS_FACTORY_SCOPE_OPTION_SET req,
+        CancellationToken ct)
+    {
+        var fac = ctx.Player.Factory;
+        foreach (var opt in req.Options)
+        {
+            if (opt.HasDisableBackPowerAutoStartup ||
+                opt.PayloadCase == CSD_FACTORY_SCOPE_OPTION.PayloadOneofCase.DisableBackPowerAutoStartup)
+            {
+                fac.DisableBackPowerAutoStartup = opt.DisableBackPowerAutoStartup;
+            }
+        }
+
+        await ctx.SaveAsync(ct);
+        await ctx.SendAsync(BuildScopeOptionSync(fac), ct);
+    }
+
+    // -------------------------------------------------------------------------
+    // Internal Helpers
+    // -------------------------------------------------------------------------
+
+    private static string ResolveChapterId(PlayerSaveData player, string? requestedChapterId)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedChapterId))
+            return requestedChapterId;
+        return !string.IsNullOrWhiteSpace(player.Factory.CurrentChapterId)
+            ? player.Factory.CurrentChapterId
+            : "domain_2";
+    }
+
+    private static string ResolveDomainCouponItemId(string? domainId) => domainId switch
+    {
+        "domain_2" => "item_domain_jinlong_coupon",
+        _ => "item_domain_tundra_coupon"
+    };
+
+    private static int ResolveSceneId(AssetManager assets, string chapterId, string levelId)
+    {
+        if (assets.LevelsByStrId.TryGetValue(levelId, out var lvCfg) && lvCfg.IdNum > 0)
+            return lvCfg.IdNum;
+
+        if (assets.Extracted.LevelBasicInfos.TryGetValue(levelId, out var lvInfo) && lvInfo.IdNum > 0)
+            return lvInfo.IdNum;
+
+        if (assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var chapterPanels) &&
+            chapterPanels.Levels is { Count: > 0 })
+        {
+            var lvl = chapterPanels.Levels.FirstOrDefault(l =>
+                string.Equals(l.LevelId, levelId, StringComparison.Ordinal));
+            if (lvl is not null && lvl.SceneId > 0)
+                return lvl.SceneId;
+        }
+
+        return 0;
+    }
+
+    private static SCD_FACTORY_SYNC_SCENE_PANEL BuildScenePanelProto(
+        AssetManager assets,
+        string chapterId,
+        int sceneId,
+        int panelIndex,
+        int targetPanelLevel)
+    {
+        var panelProto = new SCD_FACTORY_SYNC_SCENE_PANEL
+        {
+            Index = panelIndex,
+            Level = targetPanelLevel
+        };
+
+        if (assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var chapterPanels) &&
+            chapterPanels.Levels is { Count: > 0 })
+        {
+            var lvl = chapterPanels.Levels.FirstOrDefault(l => l.SceneId == sceneId);
+            var panelGroup = lvl?.Panels?.Where(p => p.Index == panelIndex).ToList();
+            if (panelGroup is { Count: > 0 })
+            {
+                var rect = panelGroup.FirstOrDefault(p => p.Level == targetPanelLevel)
+                           ?? panelGroup.OrderBy(p => p.Level).Last();
+                panelProto.Level = rect.Level;
+                panelProto.MainMesh.Add(new SCD_RECT_INT
+                {
+                    X = rect.X,
+                    Y = rect.Y,
+                    Z = rect.Z,
+                    L = rect.L,
+                    W = rect.W,
+                    H = rect.H
+                });
+            }
+        }
+
+        return panelProto;
+    }
+
+    private static SCD_WONDER_MGR BuildWonderProto(FactoryWonderRecord w)
+    {
+        var inv = new SCD_WONDER_INVENTORY();
+        foreach (var (itemId, count) in w.Inventory)
+            inv.Items[itemId] = count;
+
+        var msg = new SCD_WONDER_MGR
+        {
+            Stage = w.Stage,
+            CurExp = w.CurExp,
+            ClaimedRewards = w.ClaimedRewards,
+            SubmitTimes = w.SubmitTimes,
+            WonderInventory = inv,
+            LastTrySubmitTs = w.LastTrySubmitTs
+        };
+
+        foreach (var (rewardId, cnt) in w.RepeatedRewardCnt)
+            msg.RepeatedRewardCnt[rewardId] = cnt;
+
+        return msg;
+    }
+
+    private static SCD_FAC_COM_SOIL BuildSoilComponent(FactorySoilNodeState state)
+    {
+        var com = new SCD_FAC_COM_SOIL
+        {
+            StepCursor = state.StepCursor,
+            WaterGot = state.WaterGot,
+            InGrowTms = state.InGrowTms,
+            GrowMs = state.GrowMs,
+            IncreasedType = state.IncreasedType,
+            RipenCount = state.RipenCount,
+            SoilExtraStatus = state.SoilExtraStatus
+        };
+
+        com.UsedFertilizerItemIds.AddRange(state.UsedFertilizerItemIds);
+        foreach (var (itemId, count) in state.HarvestItems)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || count <= 0)
+                continue;
+            com.HarvestItems.Add(new SCD_FACTORY_SYNC_ITEM
+            {
+                Id = itemId,
+                Count = count
+            });
+        }
+
+        return com;
+    }
+
+    private static uint AllocateSoilComponentId(SCD_FAC_NODE? nodeProto, FactoryNodeRecord node)
+    {
+        var comId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId + 2u : 102u;
+        if (nodeProto is not null)
+        {
+            while (nodeProto.Components.Any(c => c.ComponentId == comId))
+                comId++;
+        }
+        return comId;
+    }
+
+    private static ValueTask PushSoilComponentDeltaAsync(
+        PlayerSessionContext ctx,
+        string chapterId,
+        FactoryNodeRecord node,
+        FactorySoilNodeState soil,
+        CancellationToken ct)
+    {
+        var comId = AllocateSoilComponentId(nodeProto: null, node);
+        var msg = new SC_FACTORY_MODIFY_CHAPTER_COMPONENTS
+        {
+            Tms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            ChapterId = chapterId
+        };
+        msg.Components.Add(new SCD_FAC_COM
+        {
+            ComponentId = comId,
+            ComponentType = SoilComponentType,
+            Soil = BuildSoilComponent(soil)
+        });
+        return ctx.SendAsync(msg, ct);
+    }
+
+    private static ulong AllocateBlueprintUid(PlayerFactoryData fac)
+    {
+        if (fac.NextBlueprintUid == 0)
+            fac.NextBlueprintUid = 1;
+        while (fac.Blueprints.Any(b => b.BpUid == fac.NextBlueprintUid))
+            fac.NextBlueprintUid++;
+        return fac.NextBlueprintUid++;
+    }
+
+    private static string FormatGiftKey(CSD_FACTORY_GIFT_BLUE_PRINT gift) =>
+        $"{gift.BpUid}:{gift.TargetRoleId}:{gift.ShareIdx}";
+
+    private static FactoryBlueprintRecord? FindBlueprint(
+        PlayerFactoryData fac,
+        CSD_FACTORY_BLUE_PRINT_PARAM? param)
+    {
+        if (param is null)
+            return null;
+
+        return param.OpPayloadCase switch
+        {
+            CSD_FACTORY_BLUE_PRINT_PARAM.OpPayloadOneofCase.MyBpUid =>
+                fac.Blueprints.FirstOrDefault(b =>
+                    b.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstMine &&
+                    b.BpUid == param.MyBpUid)
+                ?? fac.Blueprints.FirstOrDefault(b => b.BpUid == param.MyBpUid),
+
+            CSD_FACTORY_BLUE_PRINT_PARAM.OpPayloadOneofCase.GiftBpKey when param.GiftBpKey is not null =>
+                fac.Blueprints.FirstOrDefault(b =>
+                    b.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstGift &&
+                    (string.Equals(b.Key, FormatGiftKey(param.GiftBpKey), StringComparison.Ordinal) ||
+                     b.BpUid == param.GiftBpKey.BpUid)),
+
+            CSD_FACTORY_BLUE_PRINT_PARAM.OpPayloadOneofCase.SysBpKey =>
+                fac.Blueprints.FirstOrDefault(b =>
+                    b.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstSys &&
+                    string.Equals(b.Key, param.SysBpKey, StringComparison.Ordinal)),
+
+            CSD_FACTORY_BLUE_PRINT_PARAM.OpPayloadOneofCase.PresetBpKey =>
+                fac.Blueprints.FirstOrDefault(b =>
+                    b.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstPreset &&
+                    string.Equals(b.Key, param.PresetBpKey, StringComparison.Ordinal)),
+
+            _ => param.HasMyBpUid
+                ? fac.Blueprints.FirstOrDefault(b => b.BpUid == param.MyBpUid)
+                : null
+        };
+    }
+
+    private static CSD_FACTORY_BLUE_PRINT_DATA DeserializeBlueprint(
+        FactoryBlueprintRecord rec,
+        PlayerSaveData player)
+    {
+        CSD_FACTORY_BLUE_PRINT_DATA data;
+        if (!string.IsNullOrEmpty(rec.RawProtoBase64))
+        {
+            try
+            {
+                data = CSD_FACTORY_BLUE_PRINT_DATA.Parser.ParseFrom(Convert.FromBase64String(rec.RawProtoBase64));
+            }
+            catch (Exception ex) when (ex is FormatException or InvalidProtocolBufferException)
+            {
+                data = new CSD_FACTORY_BLUE_PRINT_DATA();
+            }
+        }
+        else
+        {
+            data = new CSD_FACTORY_BLUE_PRINT_DATA();
+        }
+
+        if (data.BpParam is null)
+        {
+            if (rec.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstGift)
+            {
+                data.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+                {
+                    SourceType = FACTORY_BP_SOURCE_TYPE.FbstGift,
+                    GiftBpKey = new CSD_FACTORY_GIFT_BLUE_PRINT
+                    {
+                        BpUid = rec.BpUid,
+                        TargetRoleId = player.Base.RoleId,
+                        ShareIdx = 0
+                    }
+                };
+            }
+            else if (rec.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstSys)
+            {
+                data.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+                {
+                    SourceType = FACTORY_BP_SOURCE_TYPE.FbstSys,
+                    SysBpKey = rec.Key
+                };
+            }
+            else if (rec.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstPreset)
+            {
+                data.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+                {
+                    SourceType = FACTORY_BP_SOURCE_TYPE.FbstPreset,
+                    PresetBpKey = rec.Key
+                };
+            }
+            else
+            {
+                data.BpParam = new CSD_FACTORY_BLUE_PRINT_PARAM
+                {
+                    SourceType = FACTORY_BP_SOURCE_TYPE.FbstMine,
+                    MyBpUid = rec.BpUid
+                };
+            }
+        }
+
+        data.Name = rec.Name;
+        data.Desc = rec.Desc;
+        data.ReviewStatus = (FACTORY_BP_REVIEW_STATUS)rec.ReviewStatus;
+        data.UseCount = rec.UseCount;
+        data.IsNew = rec.IsNew;
+        data.FetchTime = rec.FetchTime;
+        return data;
+    }
+
+    private static void SaveBlueprintRaw(FactoryBlueprintRecord rec, CSD_FACTORY_BLUE_PRINT_DATA data)
+    {
+        rec.RawProtoBase64 = Convert.ToBase64String(data.ToByteArray());
+    }
+
+    private static ValueTask SendPanelStoreGoodModifiedAsync(
+        PlayerSessionContext ctx,
+        string goodId,
+        CancellationToken ct)
+    {
+        var resp = new SC_FACTORY_MODIFY_PANEL_STORE();
+        resp.Goods.Add(new SCD_FACTORY_PANEL_STORE_GOOD
+        {
+            Id = goodId,
+            State = 1
+        });
+        return ctx.SendAsync(resp, ct);
+    }
+
+    private static ValueTask SendErrorCodeAsync(
+        PlayerSessionContext ctx,
+        CODE errorCode,
+        string details,
+        CancellationToken ct) =>
+        ctx.SendAsync(new SC_NTF_ERROR_CODE
+        {
+            ErrorCode = (int)errorCode,
+            Details = details
+        }, ct);
+}
