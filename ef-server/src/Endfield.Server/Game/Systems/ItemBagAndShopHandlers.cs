@@ -34,6 +34,8 @@ public sealed class ItemBagAndShopHandlers
         var scope = ResolveScope(req.ScopeName);
         var resp = new SC_ITEM_BAG_SET_ITEM_LOCK { ScopeName = scope };
         var weaponDepotMod = new SCD_ITEM_DEPOT_MODIFY();
+        var gemDepotMod = new SCD_ITEM_DEPOT_MODIFY();
+        var equipDepotMod = new SCD_ITEM_DEPOT_MODIFY();
 
         foreach (var info in req.LockInfoList)
         {
@@ -42,27 +44,82 @@ public sealed class ItemBagAndShopHandlers
                 ? ITEM_FLAG.ItemLock
                 : (info.ItemFlag == ITEM_FLAG.ItemTrash ? ITEM_FLAG.ItemTrash : ITEM_FLAG.ItemNormal);
 
-            var weapon = ctx.Player.ItemBag.FindWeapon(info.InstId);
-            if (weapon is not null)
+            var itemId = info.ItemId ?? "";
+            var itemType = !string.IsNullOrEmpty(itemId) && ctx.Assets.Extracted.Items.TryGetValue(itemId, out var itemEntry)
+                ? itemEntry.Type
+                : 0;
+
+            if (itemType == 19)
+            {
+                var gem = ctx.Player.ItemBag.FindGem(info.InstId);
+                if (gem is not null)
+                {
+                    gem.IsLocked = isLocked;
+                    gem.ItemFlag = (int)resolvedFlag;
+                    var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
+                    gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+                }
+            }
+            else if (itemType == 6)
+            {
+                var equip = ctx.Player.ItemBag.FindEquip(info.InstId);
+                if (equip is not null)
+                {
+                    equip.IsLocked = isLocked;
+                    equip.ItemFlag = (int)resolvedFlag;
+                    var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
+                    equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+                }
+            }
+            else if (itemType == 5 || (!string.IsNullOrEmpty(itemId) && ctx.Assets.Weapons.ContainsKey(itemId)))
+            {
+                var weapon = ctx.Player.ItemBag.FindWeapon(info.InstId);
+                if (weapon is not null)
+                {
+                    weapon.IsLocked = isLocked;
+                    var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
+                    weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+                }
+            }
+            else if (ctx.Player.ItemBag.FindWeapon(info.InstId) is { } weapon)
             {
                 weapon.IsLocked = isLocked;
                 var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
                 weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
             }
+            else if (ctx.Player.ItemBag.FindGem(info.InstId) is { } gem)
+            {
+                gem.IsLocked = isLocked;
+                gem.ItemFlag = (int)resolvedFlag;
+                var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
+                gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+            }
+            else if (ctx.Player.ItemBag.FindEquip(info.InstId) is { } equip)
+            {
+                equip.IsLocked = isLocked;
+                equip.ItemFlag = (int)resolvedFlag;
+                var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
+                equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+            }
 
             resp.LockInfoList.Add(new ITEM_INST_LOCK_INFO
             {
-                ItemId = info.ItemId ?? "",
+                ItemId = itemId,
                 InstId = info.InstId,
                 IsLock = isLocked,
                 ItemFlag = resolvedFlag
             });
         }
 
-        if (weaponDepotMod.InstList.Count > 0)
+        if (weaponDepotMod.InstList.Count > 0 || gemDepotMod.InstList.Count > 0 || equipDepotMod.InstList.Count > 0)
         {
             var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = scope };
-            scopeMod.Depot[1] = weaponDepotMod;
+            if (weaponDepotMod.InstList.Count > 0)
+                scopeMod.Depot[1] = weaponDepotMod;
+            if (gemDepotMod.InstList.Count > 0)
+                scopeMod.Depot[2] = gemDepotMod;
+            if (equipDepotMod.InstList.Count > 0)
+                scopeMod.Depot[3] = equipDepotMod;
             await ctx.SendAsync(scopeMod, ct);
         }
 
