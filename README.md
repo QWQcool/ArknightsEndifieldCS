@@ -147,8 +147,6 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
   - `F4`：跳过当前任务
   - **5 个功能分页**：战斗（无敌/一击必杀/伤害倍率/无限终结技/全队回血/周围清怪）、玩家与移动（自由飞行与位移辅助）、视觉与 ESP（实体投影与筛选）、传送与世界（传送点跳转与任务跳过）、物品与设置（掉落倍率/自动拾取/道具不消耗/接口与桥接状态）。
 
-> [!CAUTION]
-> **仅限隔离本地私服副本使用**：`Endfield.Overlay` 与可选 `LR/C` 桥接严格限定于本机隔离测试副本（配合 `ef-server` 本地私服），**严禁用于正式官服/B 服账号或 `Hypergryph Launcher` 原目录**。
 
 ## 端口与多项目隔离
 
