@@ -1,0 +1,872 @@
+{
+  "activity_reissue_test_mail": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -1773669508368484898,
+      "text": "尊敬的管理员：\n您有尚未领取的活动奖励，已自动为您暂存，请及时领取。"
+    },
+    "rewardId": "reward_activity_reissue_test",
+    "senderId": "system",
+    "templateId": "activity_reissue_test_mail",
+    "title": {
+      "id": -6455769215251169626,
+      "text": "活动过期奖励补发"
+    },
+    "type": 0
+  },
+  "apitem_autouse_both_exceed": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -6086257406729801909,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n由于自动使用后超出理智上限，超出部分已自动注入理智萃取器，共计转化为<color=#FFD800>理智×$__ltap_to_stamina__$</color>和<color=#FFD800>理智精粹药剂×$__ltap_to_lunch_box__$</color>。\n\n已转化的理智精粹药剂已发放至贵重品库，请查收。\n\n剩余的超出上限部分会被销毁。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_both_exceed",
+    "title": {
+      "id": -6432002759638074729,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_both_normal": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 7884360616702462427,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n由于自动使用后超出理智上限，超出部分已自动注入理智萃取器，共计转化为<color=#FFD800>理智×$__ltap_to_stamina__$</color>和<color=#FFD800>理智精粹药剂×$__ltap_to_lunch_box__$</color>。\n\n已转化的理智精粹药剂已发放至贵重品库，请查收。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_both_normal",
+    "title": {
+      "id": -8072307146938620306,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_onlycontainer_exceed": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -5832187512425327360,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n已转化为<color=#FFD800>理智×$__ltap_to_stamina__$</color>。\n\n剩余的超出上限部分会被销毁。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_onlycontainer_exceed",
+    "title": {
+      "id": 4672043954770565125,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_onlycontainer_normal": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -46733502661453957,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n已转化为<color=#FFD800>理智×$__ltap_to_stamina__$</color>。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_onlycontainer_normal",
+    "title": {
+      "id": 8669491563810415246,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_onlylunchbox_exceed": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 7276306972301141569,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n由于自动使用后超出理智上限，超出部分已自动注入理智萃取器，共计转化为<color=#FFD800>理智精粹药剂×$__ltap_to_lunch_box__$</color>。\n\n已转化的理智精粹药剂已发放至贵重品库，请查收。\n\n剩余的超出上限部分会被销毁。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_onlylunchbox_exceed",
+    "title": {
+      "id": 5125071338768048667,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_onlylunchbox_normal": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 7759140891957697595,
+      "text": "尊敬的管理员：\n以下限时理智药剂已于#__time__#自动使用。\n<color=#FFD800>#__ltItems__#</color>\n\n由于自动使用后超出理智上限，超出部分已自动注入理智萃取器，共计转化为<color=#FFD800>理智精粹药剂×$__ltap_to_lunch_box__$</color>。\n\n已转化的理智精粹药剂已发放至贵重品库，请查收。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_onlylunchbox_normal",
+    "title": {
+      "id": 7007762755647918286,
+      "text": "限时理智药剂到期自动使用提醒"
+    },
+    "type": 0
+  },
+  "apitem_autouse_tip": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 123809436877401489,
+      "text": "尊敬的管理员：\n您所持有的如下限时理智药剂将于#__time__#到期，请及时使用。\n<color=#FFD800>#__ltItems__#</color>\n\n如到期未使用，系统将自动使用。\n若自动使用后超出理智上限，则超出部分将自动注入理智萃取器，并转化为理智精粹药剂。\n请注意，若达到理智上限的同时，理智精粹药剂持有达到上限或无可用理智萃取器，剩余的限时理智药剂将被销毁。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "apitem_autouse_tip",
+    "title": {
+      "id": 1561420825524572226,
+      "text": "限时理智药剂使用提醒"
+    },
+    "type": 0
+  },
+  "blueprint_review_fail_mail": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -6001030158257108434,
+      "text": "尊敬的管理员：\n您的蓝图未能通过审核，请修改后再次尝试。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "blueprint_review_fail_mail",
+    "title": {
+      "id": 212061895554247238,
+      "text": "蓝图审核未通过"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_002_changgeng_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -4397855880156733977,
+      "text": "管理员：\n息壤的研究又进入了关键时刻，各项实验材料的消耗速度远超之前的预期。十分感谢管理员亲自将这些货物送了过来，才让我们能做更多的实验。虽然算不上里程碑式的成果，但现有条件下的息壤生产设备搭配协议核心，息壤产量足足提升了2个百分点！\n再次感谢，管理员。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_changgeng_1",
+    "senderId": "deliver_thank_002_changgeng_01",
+    "templateId": "deliver_thank_mail_002_changgeng_01",
+    "title": {
+      "id": -1892602983785775236,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_002_qiguan_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -1430391528306373853,
+      "text": "管理员：\n我们已经排除掉了可能威胁到核心设备的风险因素，但目前观测站受天使和侵蚀的破坏比预期的要更为严重，清理工具又因为侵蚀的影响经常损坏。还好有您送来货物，清理工作这才可以有条不紊地进行。实在是太感谢您了。\n剩下的就放心交给我们吧。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_qiguan_1",
+    "senderId": "deliver_thank_002_qiguan_01",
+    "templateId": "deliver_thank_mail_002_qiguan_01",
+    "title": {
+      "id": 6297393447774107285,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_002_yanning_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -3609112720057078302,
+      "text": "管理员：\n近来是否顺利？\n写这封信的目的，是为了向您表示感谢。息壤储备不足，我们需要加快息壤的生产。但武陵城各处都是需要用人的时候，实在抽不出人手配送货物。还好你来了。目前息壤的生产已经稳定，虽然不能一劳永逸地解决侵蚀潮带来的威胁，但好歹能为武陵城争取更多的时间去寻找对策。\n写到这里，又想到了阿庄，她总是拒绝我们的帮助，还好你们来了，她身上的担子总算能轻一些。扯远了，管理员，再次向您表示感谢。我始终相信，我们的武陵城，一定能渡过这次难关。\n敬祝\n安康"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_yanning_1",
+    "senderId": "deliver_thank_002_yanning_01",
+    "templateId": "deliver_thank_mail_002_yanning_01",
+    "title": {
+      "id": 4342479283919518794,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_ahe_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 562856482589010167,
+      "text": "管理员：\n对于净化污染水源后所产生的副产物的再利用研究，目前的进展很快！多亏了管理员，现在还能有源源不断的货物被送来试验园区。真是辛苦管理员啦！先是帮我们解决了研究方向的问题，现在又帮我们解决了物资供应的问题。要是没有管理员，恐怕要花费不知道多少人力物力！管理员，我们还有一个好消息想要告诉你，目前我们对副产物的利用率，相较于之前，你猜进步了多少？足足5个百分点呢！不错吧，多亏了你！\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_005_ahe_1",
+    "senderId": "deliver_thank_002_ahe_01",
+    "templateId": "deliver_thank_mail_005_ahe_01",
+    "title": {
+      "id": -6072265323508826097,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_fabian_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -7328562962032955151,
+      "text": "我是艾莱扎，谢谢您给法比安送的货物。一开始是法比安自己在写，但他写一点删一点，忙活了半天什么都没写出来，看得我都着急！最后他还是下了很大的决心才来找我帮忙……\n安全局要给大家放一部最近刚在塞梦珂上映没多久的电影《雪花落下时》，但不巧放映机坏了！我们也没有修理材料，得亏管理员您亲自送过来，不然大家期待好久的电影可就落空了。安全局难得没有挑一些让人打瞌睡的电影，感谢管理员，感谢城市母亲。\n又想起了电影里的那个片段，天使围困的城市被雪灾淹没，十二名工团战士哼着炼钢的号子，身绑炸药潜入暴雪。爆炸引发雪崩，吞没了天使集群、峡谷……以及所有战士，只有主角的红围巾在纯白雪原中一闪而逝。当雪花落满城市的凹痕，便是战士回家之时，此时的每一片雪花都是自由的……管理员，我在想，当家园陷入危难，我是否也会和那些工团战士一样，为了保护家园……这些不是哥哥想对管理员说的，只是我看完电影后的些许感受。\n管理员，感谢您送来的货物，让我们能看到这么好看的电影，也感谢您为我们所做出的一切。正是有了您这样的传奇，我们才能看到未来的希望！"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_005_fabian_1",
+    "senderId": "deliver_thank_005_fabian_01",
+    "templateId": "deliver_thank_mail_005_fabian_01",
+    "title": {
+      "id": 3997976224041491934,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_jiana_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -4016790449270336267,
+      "text": "管理员，我代表源石研究园的工友们，向您表示感谢。\n虽然徘徊在研究园附近的小股裂地者依旧给我们带来了不小的麻烦，但现在有了管理员您配送的货物，我们完全不需要担心了。我们对几处关键区域进行了翻修，还修理了在之前战斗中损坏的武器。有了终末地，还有来自工团其他生产基地的工友们的援助，是时候让这些裂地者见识我们联盟工团的力量了。"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_005_jiana_1",
+    "senderId": "deliver_thank_002_jiana_01",
+    "templateId": "deliver_thank_mail_005_jiana_01",
+    "title": {
+      "id": 9130268667335208087,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_jite_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 6591531554704020469,
+      "text": "管理员，谢谢你送来的那些货物。要是没有这些东西，好多实验可能都要从头再来，你又帮了我们一个大忙。说实话，每当我们觉得实验进行不下去，多年的心血就要毁于一旦时，你总是会站出来，无论是这次及时送物资过来，还是上次你帮我们找回研究资料！可能这就是命运吧，我们命中注定会在你的帮助下把实验继续下去！\n你还记得哈珀吗？他在拿到你送的货物后，又去跑了两轮模拟……听说有了突破，但我们都不知道详情。这家伙还是和之前一样，一直盯着工作，谁都不搭理，也不知道是什么支撑着他这么拼命。不说他了！总之，太感谢了，管理员！"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_005_jite_1",
+    "senderId": "deliver_thank_005_jite_01",
+    "templateId": "deliver_thank_mail_005_jite_01",
+    "title": {
+      "id": 7574212719953835927,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_linde_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 3890309125857743796,
+      "text": "管理员：\n多亏了您送的这批货物！我得以定位到一个影响息壤产能的问题。这段时间，息壤产能好几次莫名其妙地降到了一个很低的数值。之前一直没有定位到问题出在哪儿，结果您猜怎么着？有天师碰巧在我的终端上看见了您上架的货物，托我帮他买下，最后就是他看上的那件货物起到了关键作用！相信等问题修复后，现有条件下的息壤生产设备搭配协议核心，一定能让息壤生产效率变得更加稳定！\n再次感谢，管理员。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_linde_1",
+    "senderId": "deliver_thank_002_linde_01",
+    "templateId": "deliver_thank_mail_005_linde_01",
+    "title": {
+      "id": 6930888843285904655,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_mataiao_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -6382738497154172278,
+      "text": "管理员，我们的大救星！您已经救了我至少两次了，一次是之前帮我们解决了矿脉源区的那三根锚点，另一次就是您为我送来了那些货物！\n因为之前那三根锚点，以及到处乱窜的天使，矿脉源区里的建筑或多或少都有所损坏。但四号谷地目前的物资有限，只能优先供给更需要的地方。多亏了您送来的那批货物，工友们才能开始修复工作。也正因为这次的修复工作，我们才知道，原来在前往矿区医疗站的必经之路上，有一面墙已经快要倒下来了。如果不是这次的修复工作，我们可能根本发现不了这个问题，说不准哪天，我，或者是在这附近玩耍的小朋友，就被坍塌的墙体压在下面了……\n感谢您为我们所做的一切！"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_006_mataiao_1",
+    "senderId": "deliver_thank_002_mataiao_01",
+    "templateId": "deliver_thank_mail_005_mataiao_01",
+    "title": {
+      "id": 96129215206609155,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_peilingrong_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 7759276472835059024,
+      "text": "管理员：\n近可安好？\n试验园区的研究已经停滞了许久，若非您的协助，恐怕不知何时才能有进展。多亏有您的协助，之前许多因为设备损坏而无法继续的实验项目得以重新开始。相信要不了多久，等到我们的研究有了突破性的结果后，武陵的人们或许就不需要再担心近期的事件会重演了。\n再次向您表示感谢。\n敬祝\n诸事顺遂"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_005_peilingrong_1",
+    "senderId": "deliver_thank_002_peilingrong_01",
+    "templateId": "deliver_thank_mail_005_peilingrong_01",
+    "title": {
+      "id": 6972186884014184743,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_subaiyi_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -7541464209703653214,
+      "text": "管理员：\n你好。\n写这封信有两个目的。\n一是向你表示感谢。我养的羽兽这段时间都没什么精神，我和几位同事利用你送来的货物，翻修了一下羽兽圈，现在它们的状态好多了。要没有你及时送来的货物，它们可能也撑不到农业天师来为它们做检查。\n至于另一件事，之前经常见你在对面布置集成工业系统，就总想着能帮你做些什么，为你缓解下疲劳。虽然，我来到武陵城后，就一直在养殖羽兽，也没什么特别的手艺，但我想，要是你后面有了空闲，或许可以到我这儿来喝杯茶，吹吹风，歇息片刻。\n敬祝\n安康"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_subaiyi_1",
+    "senderId": "deliver_thank_002_subaiyi_01",
+    "templateId": "deliver_thank_mail_005_subaiyi_01",
+    "title": {
+      "id": 4795559047146778873,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_yingge_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -9202895095936101822,
+      "text": "管理员：\n每当看到你配送货物的身影，我就会想到杰里米，他和管理员你一样，是一个认真负责的人。我一直都很自责，如果我设计的控制模块能扛住这波冲击，他就不会下去手动关闭反应炉。我知道，如果他还活着，他也不会怪我，他是多么的信任我，而我却……\n目前醇化合物工厂的重建十分迅速。也多亏了你送来的物资，不仅加快了重建进度，更是帮我找到了控制模块失效的原因。我已经正式提出申请，调回醇化合物工厂。管理员，再次感谢你为工厂所做的一切。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_005_yingge_1",
+    "senderId": "deliver_thank_005_yingge_01",
+    "templateId": "deliver_thank_mail_005_yingge_01",
+    "title": {
+      "id": 5983131303800486638,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_yushi_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -7953758943424092217,
+      "text": "管理员：\n有了您送来的货物，我们对观测站的清理修复工作才能有条不紊地进行。\n有件事需要和您说一下。可能是您在将货物交给我的时候，被几个在附近游荡的沧贼注意到了。那几个沧贼应该不认识您，不然也不会偷偷摸摸地跟在您身后。\n不过也不用担心，我在您送来的货物里偷偷塞了一个定位装置。我随手把那箱货物放到一边后，他们果然偷偷带走了它。我现在正和其他巡卫计划抓捕行动，想必之后那些沧贼不会再对您的货物起任何歪心思。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_002_yushi_1",
+    "senderId": "deliver_thank_002_yushi_01",
+    "templateId": "deliver_thank_mail_005_yushi_01",
+    "title": {
+      "id": 2464075848119651305,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_005_zhaozhao_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 8982508859621056750,
+      "text": "管理员：\n多亏了您送来的物资，经纬田的生态恢复进行得十分顺利。再次感谢您修复丙型天师桩，我们参考了您改进的方向后，发现经纬田的布局也同样有可改进之处。现在，经纬田对普通田地遭受侵蚀灾害后恢复情况的模拟更加准确了。十分感谢您的帮助。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map02_005_zhaozhao_1",
+    "senderId": "deliver_thank_002_zhaozhao_01",
+    "templateId": "deliver_thank_mail_005_zhaozhao_01",
+    "title": {
+      "id": -7340404705583959592,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_006_luyan_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -3966980382885593788,
+      "text": "解民于倒悬，奋志以深耕。感君高谊，谨撰斯文。"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_006_aliya_1",
+    "senderId": "deliver_thank_006_luyan_01",
+    "templateId": "deliver_thank_mail_006_luyan_01",
+    "title": {
+      "id": -5998307413250557885,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_006_moli_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 3480488921193857487,
+      "text": "管理员，十分感谢你亲自送货过来。要是没有这些货物，这里的工作就要因为缺少材料被耽搁了。\n看见你送来的货物里有一些药物，我就想起之前的事……好在那批药物没有毁完，新的药物也像现在这样很快地送了过来，没有发生一些不可挽回的事！要真到了那一步，我可能永远都不会原谅自己……"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_006_moli_1",
+    "senderId": "deliver_thank_006_moli_01",
+    "templateId": "deliver_thank_mail_006_moli_01",
+    "title": {
+      "id": -2930911398037352023,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_006_yueyisheng_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -2767240112156550924,
+      "text": "你好，管理员。最近安好？感谢你在我们物资快见底时把货物及时送了过来。\n实在很抱歉，营地的事情比较多，这才有空向你表示感谢。就在刚才，马特维在帮忙抬东西的时候，碰倒了放满源石矿的架子，把自己压在了下面……他已经脱离了危险，正躺在床上休息，还好有你送的药物。管理员，你们在外也一定要注意安全，要是有需要我的地方，找我便是。"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_006_yueyisheng_1",
+    "senderId": "deliver_thank_006_yueyisheng_01",
+    "templateId": "deliver_thank_mail_006_yueyisheng_01",
+    "title": {
+      "id": 5638459323336885617,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_007_geliang_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -5816516114110569286,
+      "text": "管理员：\n爆炸和同裂地者的战斗对超域试验场造成的损坏比我们预估的要严重许多，很多材料的储量也不足。感谢你能将这些物资送过来，多亏了这些物资，修缮工作进行得很顺利，不然恢复试验场的正常运作还得等很长时间。\n再次感谢你，管理员。\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_007_geliang_1",
+    "senderId": "deliver_thank_007_geliang_01",
+    "templateId": "deliver_thank_mail_007_geliang_01",
+    "title": {
+      "id": 556750260928420959,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_007_kujiminiqina_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -9186299712650460556,
+      "text": "管理员:\n我们原本想修建些临时的中转站，来应对重建工作中巨大的物资流动需求。你知道吗？原计划是要覆盖整个四号谷地，完成后理论上能提高百分之十的物流效率！不过也遇到了一些问题，就算是临时站点，覆盖整个四号谷地也要用到很多建设物资。但四号谷地大部分资源都放在了重建上，不能再给其他人的重建工作增添负担……好在管理员你把货物送过来了！至少我们能先在供能高地修建几个试一下，要是可行的话再试着推广开！谢谢你送的货，很关键，不愧是管理员！临时中转站，敬请期待！\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_007_kujiminiqina_1",
+    "senderId": "deliver_thank_007_kujiminiqina_01",
+    "templateId": "deliver_thank_mail_007_kujiminiqina_01",
+    "title": {
+      "id": -4534853405646884803,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "deliver_thank_mail_007_lisika_01": {
+    "duration": 259200,
+    "mailContent": {
+      "id": -4745695317454669051,
+      "text": "管理员：\n衷心祝愿您一切顺利！\n再次感谢您能在百忙中抽空把货物送到我这儿，这些物资主要用于维修停车场和周边道路。前段时间，支援部队冲上供能高地，看到他们来了之后，我和停车场的工友们也都拿起了手边能用的武器，和他们一起冲了上去！危机结束后，人员和物资的流动远超平常，对停车场及周边道路造成了损坏。在后续的重建供能高地工作里，联盟停车场十分重要。有了管理员您送来的货物，停车场和这些道路就交给我们吧，一定修好！\n再次祝愿您与终末地，一切顺利！\n此致"
+    },
+    "rewardId": "reward_domaindepot_thank_mail_map01_007_lisika_1",
+    "senderId": "deliver_thank_007_lisika_01",
+    "templateId": "deliver_thank_mail_007_lisika_01",
+    "title": {
+      "id": 2268460913234447022,
+      "text": "运送委托者的回信"
+    },
+    "type": 0
+  },
+  "endfield_questionnaire_reward": {
+    "duration": -1,
+    "mailContent": {
+      "id": 6948221650059901240,
+      "text": "亲爱的管理员：\n感谢参与本次问卷调查，请查收问卷答谢礼。\n您的宝贵意见将助力项目组进一步优化游戏体验，希望能与各位管理员一同建设更好的《明日方舟：终末地》。\n\n再次感谢管理员对《明日方舟：终末地》一直以来的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "endfield_questionnaire_reward",
+    "title": {
+      "id": -197725863172078221,
+      "text": "问卷答谢礼"
+    },
+    "type": 0
+  },
+  "happy_birthday_mail_2026": {
+    "duration": -1,
+    "mailContent": {
+      "id": 8599816376172580550,
+      "text": "祝你生日快乐，管理员。\n\n明明每天都站在你的身边，但还是发送了这封邮件，希望你不要觉得奇怪。终末地工业今天也在平稳前进，这离不开你的努力，我们都很感谢你。我很开心能够亲自为你庆祝生日，希望在新的一年以及未来的每一年，我都可以继续为你庆祝。\n\n今年的礼物是一份蛋糕，我有认真控制甜度，请记得尝尝看。"
+    },
+    "rewardId": "reward_happy_birthday_mail_2026",
+    "senderId": "pelica",
+    "templateId": "happy_birthday_mail_2026",
+    "title": {
+      "id": -4904562424473741882,
+      "text": "生日贺函·2026"
+    },
+    "type": 0
+  },
+  "happy_birthday_mail_2027": {
+    "duration": -1,
+    "mailContent": {
+      "id": 323921873080719401,
+      "text": "时间过得真快，管理员，又到了这一天，祝你生日快乐。我想即便是在今天这样的日子，或许依然有很多事情正让你劳累分神……无论是为了我们，还是为了更多人。但在阅读到这封邮件的当下，就请先好好休息一下吧。塔卫二逐渐稳定，终末地工业也即将走向更广阔的世界……请相信我们，在未来，大家会陪你继续前进。\n\n这一次的随信礼物是一份甜品，希望能给你带来好心情。"
+    },
+    "rewardId": "reward_happy_birthday_mail_2027",
+    "senderId": "pelica",
+    "templateId": "happy_birthday_mail_2027",
+    "title": {
+      "id": -8417345546674357233,
+      "text": "生日贺函·2027"
+    },
+    "type": 0
+  },
+  "mail_bp_auto_collect": {
+    "duration": 604800,
+    "mailContent": {
+      "id": -3425252490173706327,
+      "text": "尊敬的管理员：\n您有尚未领取的协议通行证奖励，已自动为您暂存，请及时领取。"
+    },
+    "rewardId": "",
+    "senderId": "sys_bp",
+    "templateId": "mail_bp_auto_collect",
+    "title": {
+      "id": 7857174855913547268,
+      "text": "协议通行证奖励暂存提醒"
+    },
+    "type": 0
+  },
+  "mail_decoration_burger_1": {
+    "duration": -1,
+    "mailContent": {
+      "id": 8673098444702428062,
+      "text": "尊敬的管理员：\n感谢您对【明日方舟：终末地×汉堡王】的支持，兑换码内容请在邮件附件中领取。"
+    },
+    "rewardId": "reward_burger_1",
+    "senderId": "system",
+    "templateId": "mail_decoration_burger_1",
+    "title": {
+      "id": 5723066690809635478,
+      "text": "《明日方舟：终末地》汉堡王联动奖励"
+    },
+    "type": 0
+  },
+  "monthlycard_renew_mail": {
+    "duration": 2592000,
+    "mailContent": {
+      "id": -8144959904966022735,
+      "text": "管理员，总后勤办事处传来了新的文件，上面显示您的月卡会员将在<color=#FFD800>#__time__#</color>到期。\n总后勤办事处的干员们用一整页纸诚恳列举了特供月度优惠的好处……\n优惠物资多到我都数不过来了。总之，有需要的话请您记得续约哦。"
+    },
+    "rewardId": "",
+    "senderId": "fiona",
+    "templateId": "monthlycard_renew_mail",
+    "title": {
+      "id": 6710744326972517116,
+      "text": "月卡到期提醒"
+    },
+    "type": 0
+  },
+  "obt_rebate": {
+    "duration": -1,
+    "mailContent": {
+      "id": -8680650614541256448,
+      "text": "亲爱的管理员：\n感谢您参与「全面测试」，请您查收测试充值返还邮件。邮件有效期至2027/01/22 23:59 (UTC+8)，请及时领取。\n\n再次感谢管理员对《明日方舟：终末地》一直以来的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "obt_rebate",
+    "title": {
+      "id": -7493333887709583340,
+      "text": "「全面测试」充值返还邮件"
+    },
+    "type": 0
+  },
+  "over_recharge_return_mail": {
+    "duration": -1,
+    "mailContent": {
+      "id": 4249403904380611021,
+      "text": "亲爱的管理员：\n检测到你对限量商品进行了过量充值，总后勤办已将过量商品对应价值的衍质源石通过邮件送达，请注意即时查收。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "over_recharge_return_mail",
+    "title": {
+      "id": -4116481462643610636,
+      "text": "过量充值返还通知"
+    },
+    "type": 0
+  },
+  "payment_receipt_mail": {
+    "duration": -1,
+    "mailContent": {
+      "id": -2905042673678706349,
+      "text": "亲爱的管理员：\n检测到当前你的背包空间已满，总后勤办已将您充值的礼包通过邮件送达，请注意即时查收。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "payment_receipt_mail",
+    "title": {
+      "id": 4375858724980208972,
+      "text": "礼包充值到账通知"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_common": {
+    "duration": -1,
+    "mailContent": {
+      "id": -907339304186188449,
+      "text": "亲爱的管理员：\n为了更好地收集管理员对当前版本内容的意见与反馈，我们将通过邮件发放调研问卷。在此诚邀管理员基于游玩体验，填写问卷并提供您的宝贵意见。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：<b><color=#FFD800>【嵌晶玉】×300 </color></b>）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\\\"https://web-survey-staging.hypergryph.net/s/v3/$__questionnaire_id__$\\\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原当前节点的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n※ 该问卷中存在部分与“版本调研问卷”相同的问题，若管理员在先前的问卷中填答过相关意见反馈，且没有新的反馈，您可以在填写时选择跳过相同的问题。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_common",
+    "title": {
+      "id": 4418379011230675496,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_1_1": {
+    "duration": -1,
+    "mailContent": {
+      "id": 1296582972392133601,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您曾经离开的原因，以及对于本次回归的期待。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.hypergryph.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原当前节点的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_1_1",
+    "title": {
+      "id": 5742034154270660618,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_1_1_sea": {
+    "duration": -1,
+    "mailContent": {
+      "id": 1766145944223530769,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您曾经离开的原因，以及对于本次回归的期待。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.gryphline.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原当前节点的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_1_1_sea",
+    "title": {
+      "id": -390004182277497812,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_1_2": {
+    "duration": -1,
+    "mailContent": {
+      "id": 3434438697537006487,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您回到塔卫二后的游戏感受。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.hypergryph.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原您当下真实的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_1_2",
+    "title": {
+      "id": -3209833284692851856,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_1_2_sea": {
+    "duration": -1,
+    "mailContent": {
+      "id": 2287848377471002165,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您回到塔卫二后的游戏感受。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.gryphline.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原您当下真实的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_1_2_sea",
+    "title": {
+      "id": 3661433384643466511,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_2_1": {
+    "duration": -1,
+    "mailContent": {
+      "id": -3572615115200836735,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您曾经离开的原因，以及对于本次回归的期待。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.hypergryph.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原当前节点的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_2_1",
+    "title": {
+      "id": 6650182758742915442,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_2_1_sea": {
+    "duration": -1,
+    "mailContent": {
+      "id": -4350658549106642937,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您曾经离开的原因，以及对于本次回归的期待。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.gryphline.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原当前节点的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_2_1_sea",
+    "title": {
+      "id": 1590118633307075367,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_2_2": {
+    "duration": -1,
+    "mailContent": {
+      "id": 2364311797742835293,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您回到塔卫二后的游戏感受。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.hypergryph.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原您当下真实的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_2_2",
+    "title": {
+      "id": -5239748032215663893,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "questionnaire_notify_returnback_2_2_sea": {
+    "duration": -1,
+    "mailContent": {
+      "id": -3685290138675761879,
+      "text": "亲爱的管理员：\n欢迎回到塔卫二！我们希望通过本次问卷调研您回到塔卫二后的游戏感受。您的建议和反馈将帮助我们改善游戏内容、优化游戏体验。\n\n填写问卷并提交后，我们将为您送上问卷答谢礼（奖励内容：【嵌晶玉】×150、【折金票】×20000）以表感谢，届时请您前往邮箱查收。\n\n<b><color=#22BBFF><link=\"https://survey.gryphline.com/s/v3/$__questionnaire_id__$\">【前往填写问卷】</link></color></b>\n\n为了确保问卷能够准确还原您当下真实的游戏体验，问卷邮件存在有效期。问卷需要3 ~ 5分钟填写，在此感谢管理员的耐心填答。\n\n管理员提交的每一份宝贵意见，都将助力我们进一步完善游戏内容。后续我们将基于反馈持续优化游戏体验，努力为管理员呈现更好的《明日方舟：终末地》。\n\n再次感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "questionnaire_notify_returnback_2_2_sea",
+    "title": {
+      "id": -9165662388136430671,
+      "text": "待填写的问卷"
+    },
+    "type": 0
+  },
+  "remind_activity_expired_delete_mail": {
+    "duration": 2592000,
+    "mailContent": {
+      "id": -1381826327041504308,
+      "text": "亲爱的管理员：\n「集成援助·掌中救星」活动现已结束，活动限时配方已同步失效。\n系统已自动回收相关活动物品，并根据活动结束时武陵据点的调度券总储量，将已生产但未提交给据点的援助物品自动兑换为【武陵调度券】与【援助成果券】，其中，超出可兑换调度券上限部分将自动兑换为【援助成果券】。\n具体规则可查看活动说明。\n温馨提醒：物资兑换处将在剩余可兑换时间结束后关闭，请管理员及时兑换需要的物品。\n感谢管理员的参与！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_activity_expired_delete_mail",
+    "title": {
+      "id": -5590329762786501808,
+      "text": "活动配方失效及物品回收通知"
+    },
+    "type": 0
+  },
+  "remind_activity_expired_delete_mail_1": {
+    "duration": 2592000,
+    "mailContent": {
+      "id": 5599982172050107455,
+      "text": "亲爱的管理员：\n「集成援助·泡泡出击」活动现已结束，活动限时配方已同步失效。\n系统已自动回收相关活动物品，并根据活动结束时武陵据点的调度券总储量，将已生产但未提交给据点的援助物品自动兑换为【武陵调度券】与【援助成果券】，其中，超出可兑换调度券上限部分将自动兑换为【援助成果券】。\n具体规则可查看活动说明。\n温馨提醒：物资兑换处将在剩余可兑换时间结束后关闭，请管理员及时兑换需要的物品。\n感谢管理员的参与！"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_activity_expired_delete_mail_1",
+    "title": {
+      "id": -1650017310441503867,
+      "text": "活动配方失效及物品回收通知"
+    },
+    "type": 0
+  },
+  "remind_advlevel_reward_addition_mail": {
+    "duration": -1,
+    "mailContent": {
+      "id": -8128223263019373950,
+      "text": "亲爱的管理员：\n基于本次更新优化内容，当您达到相应权限等阶并解锁装备制造模板时，可额外获得【装备原件】奖励。\n我们已根据您当前的权限等阶，补充发放了相应数量的装备原件，请注意查收。\n\n感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "sys",
+    "templateId": "remind_advlevel_reward_addition_mail",
+    "title": {
+      "id": -3947915554968139433,
+      "text": "【补发】等阶晋升奖励内容追加"
+    },
+    "type": 0
+  },
+  "remind_charfirstgot_reward_addition_mail": {
+    "duration": -1,
+    "mailContent": {
+      "id": 5980764677204300712,
+      "text": "亲爱的管理员：\n基于本次更新优化内容，首次获取干员的同时，可额外获得【集成配额】奖励。\n我们已根据您当前的干员数量，补充发放了相应数量的集成配额，请注意查收。\n\n感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "",
+    "senderId": "sys",
+    "templateId": "remind_charfirstgot_reward_addition_mail",
+    "title": {
+      "id": 8905336664050671033,
+      "text": "【补发】干员首次获取奖励内容追加"
+    },
+    "type": 0
+  },
+  "remind_creditshop_expire_mail": {
+    "duration": 259200,
+    "mailContent": {
+      "id": 407481447444080723,
+      "text": "尊敬的管理员：\n您有超出缓存上限的信用，超出部分即将失效，已自动为您暂存一天，请及时使用。\n信用有缓存上限，超出缓存上限的信用会在次日服务器时间04:00清空，请及时前往采购中心 - 信用交易所使用。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_creditshop_expire_mail",
+    "title": {
+      "id": 1444336908600820724,
+      "text": "信用溢出提醒"
+    },
+    "type": 0
+  },
+  "remind_gacha_lt_ticket_almost_expire": {
+    "duration": -1,
+    "mailContent": {
+      "id": -7947522544955331405,
+      "text": "尊敬的管理员：\n您所持有的如下寻访凭证将于#__time__#到期，请及时使用。\n<color=#FFD800>#__gachaLTTicket__#</color>"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_gacha_lt_ticket_almost_expire",
+    "title": {
+      "id": -8162794263872308857,
+      "text": "寻访凭证到期提醒"
+    },
+    "type": 0
+  },
+  "remind_lt_item_expire": {
+    "duration": -1,
+    "mailContent": {
+      "id": 3886478391709770550,
+      "text": "尊敬的管理员：\n您所持有的如下限时物品将于#__time__#到期，请及时使用。\n<color=#FFD800>#__ltItems__#</color>"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_lt_item_expire",
+    "title": {
+      "id": 1405266909549432838,
+      "text": "限时物品使用提醒"
+    },
+    "type": 0
+  },
+  "remind_lt_item_expire_upon_receipt": {
+    "duration": -1,
+    "mailContent": {
+      "id": -219184544210117938,
+      "text": "尊敬的管理员：\n你有如下限时物品于#__time__#已过期，现已销毁，请确认。\n#__ltItems__#"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_lt_item_expire_upon_receipt",
+    "title": {
+      "id": 6196848259727967413,
+      "text": "限时物品销毁提醒"
+    },
+    "type": 0
+  },
+  "remind_maintaskgot_reward_addition_mail": {
+    "duration": -1,
+    "mailContent": {
+      "id": 2464131728083959491,
+      "text": "亲爱的管理员：\n基于本次更新优化内容，当您完成相应主线任务，可额外获得【礼物】奖励。\n我们已根据您当前的主线任务进度，补充发放了相应数量的礼物，请注意查收。\n\n感谢管理员一直以来对于《明日方舟：终末地》的关注与支持！"
+    },
+    "rewardId": "reward_mission_e1m9d5_only_gift",
+    "senderId": "sys",
+    "templateId": "remind_maintaskgot_reward_addition_mail",
+    "title": {
+      "id": 7771519186263788516,
+      "text": "【补发】主线任务礼物奖励内容追加"
+    },
+    "type": 0
+  },
+  "remind_weapongacha_lt_ticket_expire": {
+    "duration": -1,
+    "mailContent": {
+      "id": -8583082427293971682,
+      "text": "尊敬的管理员：\n您所持有的如下申领凭证将于#__time__#到期，请及时使用。\n<color=#FFD800>#__gachaWeaponLTTicket__#</color>"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "remind_weapongacha_lt_ticket_expire",
+    "title": {
+      "id": 6987165374732055036,
+      "text": "申领凭证到期提醒"
+    },
+    "type": 0
+  },
+  "testimonial_item_convert": {
+    "duration": -1,
+    "mailContent": {
+      "id": -678694969566110724,
+      "text": "尊敬的管理员：\n您所持有的#__testimonial__#已自动转化为<color=#FFD800>#__gachaLTTicket__#</color>。\n该凭证将于#__time__#到期，请及时使用。"
+    },
+    "rewardId": "",
+    "senderId": "system",
+    "templateId": "testimonial_item_convert",
+    "title": {
+      "id": 8701228607323499952,
+      "text": "寻访情报书生效提醒"
+    },
+    "type": 0
+  }
+}

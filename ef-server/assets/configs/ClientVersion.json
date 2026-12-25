@@ -1,0 +1,28 @@
+{
+  "clientVersion": "1.7.2",
+  "gameVersion": "1.7",
+  "region": "CN",
+  "appId": "3",
+  "resVersion": "initial_12641590-7_main_12641590-7",
+  "mainResVersion": "12641590-7",
+  "initialResVersion": "12641590-7",
+  "domain": "https://beyond.hg-cdn.com",
+  "updateFilePath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/update/6/6/Windows/1.7.2_0JZrgEJ21r1lBwTl/files",
+  "mainResPath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/resource/Windows/main/12641590-7_SMWgruhF0pO8icdh/files",
+  "initialResPath": "https://beyond.hg-cdn.com/YDUTE5gscDZ229CW/1.7/resource/Windows/initial/12641590-7_CcKRBZdQqk4r23Qy/files",
+  "subChannel": "6",
+  "gameFilesMd5": "f610574a6888953d6995ccfa790a47e7",
+  "configs": "{\"kick_flag\":true}",
+  "patchIndexPath": "",
+  "launcherUrl": "https://launcher.gryphline.com",
+  "resourceKeys": [
+    {
+      "key": "1d7d4",
+      "value": "QSLKaO4JKybtTLYr95d1Qj6K/Tp0Dcue666TF9lUSmd8lEWFZIj/EK3ZTS3Ex0l3PwG5Sr83gf+nHCKmAf1ENw=="
+    }
+  ],
+  "canaryKeys": {
+    "3": "5A0C6E825E6A562AF1EEBDE49BA9D7B4",
+    "1003": "7199BCE947C3A7F9202776A02B1F8764"
+  }
+}

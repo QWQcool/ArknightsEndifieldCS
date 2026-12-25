@@ -1,0 +1,410 @@
+{
+  "a1m4": {
+    "extraInfoDesc": {
+      "id": -6020065571496005415,
+      "text": "完成此任务可解锁挑战玩法<@qu.key>影拓丰碑</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "a1m4"
+  },
+  "c34m1": {
+    "extraInfoDesc": {
+      "id": -6550346565196240849,
+      "text": "此任务可解锁区域<@qu.key>雪松林</>，并解锁新<@qu.key>能量淤积点</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "c34m1"
+  },
+  "c40m1": {
+    "extraInfoDesc": {
+      "id": -1122942992949131191,
+      "text": "此任务可解锁区域<@qu.key>旧水坝</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "c40m1"
+  },
+  "db01m1": {
+    "extraInfoDesc": {
+      "id": 4560928716731698259,
+      "text": "完成此任务可解锁玩法<@qu.key>蚀像寻遗</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "db01m1"
+  },
+  "db01m10": {
+    "extraInfoDesc": {
+      "id": -6156288124011654142,
+      "text": "完成此任务可解锁玩法<@qu.key>战争回响</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "db01m10"
+  },
+  "f1m10": {
+    "extraInfoDesc": {
+      "id": -5400759684924564477,
+      "text": "完成此任务可解锁功能<@qu.key>生态种植</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m10"
+  },
+  "f1m20": {
+    "extraInfoDesc": {
+      "id": -5777078829190696558,
+      "text": "完成此任务可解锁功能<@qu.key>装备精锻</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m20"
+  },
+  "f1m22": {
+    "extraInfoDesc": {
+      "id": -4999134648765155983,
+      "text": "完成此任务可升级<@qu.key>帝江号</>，解锁部分新舱室功能"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m22"
+  },
+  "f1m24": {
+    "extraInfoDesc": {
+      "id": -3895173891769738887,
+      "text": "完成此任务可解锁功能<@qu.key>仓储节点</>，增加本地仓库库存上限"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m24"
+  },
+  "f1m24d1": {
+    "extraInfoDesc": {
+      "id": 6518267479416434422,
+      "text": "完成此任务可开放仓储节点中<@qu.key>装箱运送</>玩法"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m24d1"
+  },
+  "f1m26": {
+    "extraInfoDesc": {
+      "id": -7651767039774456724,
+      "text": "完成此任务可解锁功能<@qu.key>集成管家</>，开放集成核心区域升级"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m26"
+  },
+  "f1m29d1": {
+    "extraInfoDesc": {
+      "id": 2719122551631319046,
+      "text": "完成此任务可解锁<@qu.key>据点-盈天台建设站</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m29d1"
+  },
+  "f1m3": {
+    "extraInfoDesc": {
+      "id": -6871492373752913870,
+      "text": "完成此任务可解锁功能<@qu.key>物资调度</>，开放大量物资购买"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m3"
+  },
+  "f1m31d1": {
+    "extraInfoDesc": {
+      "id": -1886798505060389399,
+      "text": "完成任务可在旧水坝部署<@qu.key>次级核心</>，并解锁<@qu.key>明炉燃火</>相关工业技术。完成后续任务可解锁玩法<@qu.key>重建禁区</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m31d1"
+  },
+  "f1m31d2": {
+    "extraInfoDesc": {
+      "id": -7263232856271031809,
+      "text": "完成任务可解锁玩法<@qu.key>重建禁区</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m31d2"
+  },
+  "f1m32": {
+    "extraInfoDesc": {
+      "id": -1052165634375119695,
+      "text": "推进此任务可解锁<@qu.key>裂隙中和等工业计划</>，并开放<@qu.key>北部禁区</>中部分地图显示"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m32"
+  },
+  "f1m36": {
+    "extraInfoDesc": {
+      "id": -3882847591865142335,
+      "text": "完成此任务可解锁玩法<@qu.key>客栈经营</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m36"
+  },
+  "f1m3d1": {
+    "extraInfoDesc": {
+      "id": -2342322634655691087,
+      "text": "完成后可开放<@qu.key>弹性需求物资买卖</>玩法，并解锁<@qu.key>其余区域</>的物资调度授权"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m3d1"
+  },
+  "f1m4d1": {
+    "extraInfoDesc": {
+      "id": -7897408983936319764,
+      "text": "完成此任务可解锁<@qu.key>区域防护作战系列任务</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m4d1"
+  },
+  "f1m5": {
+    "extraInfoDesc": {
+      "id": 7762562651974136658,
+      "text": "完成此任务可解锁玩法<@qu.key>区域防护作战</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m5"
+  },
+  "f1m6": {
+    "extraInfoDesc": {
+      "id": 4505370072224371809,
+      "text": "完成此任务可升级<@qu.key>帝江号</>，解锁部分新舱室功能"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m6"
+  },
+  "f1m7d1": {
+    "extraInfoDesc": {
+      "id": -3902757006998112967,
+      "text": "完成此任务可解锁<@qu.key>据点-重建指挥部</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m7d1"
+  },
+  "f1m9d1": {
+    "extraInfoDesc": {
+      "id": -1373702195979029062,
+      "text": "完成此任务可解锁<@qu.key>据点-基建前站</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "f1m9d1"
+  },
+  "gm02m16": {
+    "extraInfoDesc": {
+      "id": -6819369829731683793,
+      "text": "完成此任务可解锁玩法<@qu.key>选剑演武</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "gm02m16"
+  },
+  "gm02m22": {
+    "extraInfoDesc": {
+      "id": 7397539874619483008,
+      "text": "完成此任务，有助于了解有关萨米雪祀的过去。"
+    },
+    "extraInfoType": 2,
+    "missionId": "gm02m22"
+  },
+  "gm02m27": {
+    "extraInfoDesc": {
+      "id": 5558778741589356743,
+      "text": "此任务可解锁区域<@qu.key>遂明</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "gm02m27"
+  },
+  "gm02m28": {
+    "extraInfoDesc": {
+      "id": -7456616784126840364,
+      "text": "此任务可解锁<@qu.key>旧水坝</>中部分地图区域"
+    },
+    "extraInfoType": 3,
+    "missionId": "gm02m28"
+  },
+  "gm02m29": {
+    "extraInfoDesc": {
+      "id": 580456589916110074,
+      "text": "完成此任务可解锁玩法<@qu.key>提弗洛斯的靶场</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "gm02m29"
+  },
+  "m0m2": {
+    "extraInfoDesc": {
+      "id": -5455645137502684712,
+      "text": "完成此任务可提升<@qu.key>探索等级</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m0m2"
+  },
+  "m0m3": {
+    "extraInfoDesc": {
+      "id": 2314445901051158119,
+      "text": "完成此任务可提升<@qu.key>探索等级</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m0m3"
+  },
+  "m0m4": {
+    "extraInfoDesc": {
+      "id": 5105943647396122719,
+      "text": "完成此任务可提升<@qu.key>探索等级</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m0m4"
+  },
+  "m0m5": {
+    "extraInfoDesc": {
+      "id": -3952433587431438460,
+      "text": "完成此任务可提升<@qu.key>探索等级</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m0m5"
+  },
+  "m1m24": {
+    "extraInfoDesc": {
+      "id": -1733327140245174445,
+      "text": "完成此任务可解锁<@qu.key>工业爆炸物制作</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m1m24"
+  },
+  "m1m76": {
+    "extraInfoDesc": {
+      "id": -7720183025498025655,
+      "text": "完成此任务可解锁<@qu.key>武陵城</>实验作物试点区的<@qu.key>自动农植机</>装置，对该区域进行自动化种植培育"
+    },
+    "extraInfoType": 1,
+    "missionId": "m1m76"
+  },
+  "m1m80": {
+    "extraInfoDesc": {
+      "id": 4744880645559174742,
+      "text": "完成此任务可解锁功能<@qu.key>塔晶集换</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "m1m80"
+  },
+  "sm1l3m1": {
+    "extraInfoDesc": {
+      "id": -5171140147742620133,
+      "text": "此任务可解锁区域<@qu.key>阿伯莉采石场</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm1l3m1"
+  },
+  "sm2l10m2": {
+    "extraInfoDesc": {
+      "id": 3432762443942976760,
+      "text": "此任务可解锁区域<@qu.key>祀的画-涨墨峰</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l10m2"
+  },
+  "sm2l10m3": {
+    "extraInfoDesc": {
+      "id": 1204025273478102707,
+      "text": "完成此任务，有助于了解缘缘庄与祀的往事。"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l10m3"
+  },
+  "sm2l11m1": {
+    "extraInfoDesc": {
+      "id": 6326998246368048770,
+      "text": "完成此任务，经历一场前所未有的疯狂冒险！"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l11m1"
+  },
+  "sm2l1m1": {
+    "extraInfoDesc": {
+      "id": 1755311287686449075,
+      "text": "完成系列任务可开放地图显示<@qu.key>景玉谷-迷踪林</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l1m1"
+  },
+  "sm2l1m2": {
+    "extraInfoDesc": {
+      "id": -4616312241149348373,
+      "text": "完成系列任务可开放地图显示<@qu.key>景玉谷-迷踪林</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l1m2"
+  },
+  "sm2l1m3": {
+    "extraInfoDesc": {
+      "id": -4546430924028431613,
+      "text": "完成系列任务可开放地图显示<@qu.key>景玉谷-迷踪林</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l1m3"
+  },
+  "sm2l1m4": {
+    "extraInfoDesc": {
+      "id": 3345175370961871406,
+      "text": "完成系列任务可开放地图显示<@qu.key>景玉谷-迷踪林</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l1m4"
+  },
+  "sm2l5m1": {
+    "extraInfoDesc": {
+      "id": -394377329841250200,
+      "text": "此任务可解锁区域<@qu.key>试验园区</>，完成系列任务可解锁<@qu.key>净水节点</>、新<@qu.key>能量淤积点</>、<@qu.key>洪炉扩容工业技术</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l5m1"
+  },
+  "sm2l5m2": {
+    "extraInfoDesc": {
+      "id": 583700646358989336,
+      "text": "完成系列任务可解锁<@qu.key>净水节点</>、新<@qu.key>能量淤积点</>、<@qu.key>洪炉扩容工业技术</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "sm2l5m2"
+  },
+  "sm2l5m3": {
+    "extraInfoDesc": {
+      "id": 4694014585610288370,
+      "text": "完成系列任务可解锁<@qu.key>净水节点</>、新<@qu.key>能量淤积点</>、<@qu.key>洪炉扩容工业技术</>"
+    },
+    "extraInfoType": 1,
+    "missionId": "sm2l5m3"
+  },
+  "sm2l6m1": {
+    "extraInfoDesc": {
+      "id": -7503399939388553702,
+      "text": "此任务可解锁区域<@qu.key>藏剑谷</>，并解锁新<@qu.key>能量淤积点</>"
+    },
+    "extraInfoType": 3,
+    "missionId": "sm2l6m1"
+  },
+  "sm2l8m1": {
+    "extraInfoDesc": {
+      "id": 3960267251890353113,
+      "text": "完成此任务，有助于了解北部禁区以及黎风的过去。"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l8m1"
+  },
+  "sm2l9m1": {
+    "extraInfoDesc": {
+      "id": -1987549429767883896,
+      "text": "完成此任务，有助于了解萨米雪祀的去向。"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l9m1"
+  },
+  "sm2l9m2": {
+    "extraInfoDesc": {
+      "id": -7946944680267150973,
+      "text": "完成此任务，有助于了解萨米雪祀的去向。"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l9m2"
+  },
+  "sm2l9m3": {
+    "extraInfoDesc": {
+      "id": -8985435581277742498,
+      "text": "完成此任务，有助于了解萨米雪祀的去向。"
+    },
+    "extraInfoType": 2,
+    "missionId": "sm2l9m3"
+  }
+}

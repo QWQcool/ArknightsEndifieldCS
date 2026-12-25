@@ -1,0 +1,711 @@
+[
+  {
+    "Key": "beginner",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "404040",
+      "cumulativeRewardIds": [
+        "reward_case_wpn_selfselect_gacha_beginner"
+      ],
+      "gachaPoolVersion": 0,
+      "id": "beginner",
+      "intervalAutoRewardIds": [],
+      "mailBannerImage": "",
+      "name": "New Horizons",
+      "nameImage": "",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 1,
+      "tabGradientColor": "fff719",
+      "tabImage": "gachapool_type_start",
+      "testimonialRewardItemId": "",
+      "textColor": "fff719",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 1,
+      "uiPrefab": "GachaPoolNodeStarter",
+      "upCharIds": [],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "joint_1_2_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "reward_ticketgacha_every_pull_1_2_2",
+      "color": "",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "joint_1_2_2",
+      "intervalAutoRewardIds": [
+        "reward_case_token_selfselect_gahca_1_2_2"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_2_2",
+      "name": "Fest of Brilliance",
+      "nameImage": "gachapool_titleicon_1_2_2",
+      "onceRewardId": "reward_ticketgacha_standard_1_2_2",
+      "onceRewardId2": "reward_case_char_selfselect_gahca_1_2_2",
+      "sortId": 6999,
+      "tabGradientColor": "ff4a20",
+      "tabImage": "gachapool_type_1_2_2",
+      "testimonialRewardItemId": "",
+      "textColor": "",
+      "ticketGachaSingleLt": "item_ticketgacha_joint_single_lt_1_2_2",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 3,
+      "uiPrefab": "GachaPoolNodeJoint_1_2_2",
+      "upCharIds": [
+        "chr_0016_laevat",
+        "chr_0013_aglina"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "rerun_chr_aglina",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "f83500",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 1,
+      "id": "rerun_chr_aglina",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0013_aglina"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_v1d0_03",
+      "name": "To Every Wish Adrift",
+      "nameImage": "gachapool_titleicon_1_7_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 9997,
+      "tabGradientColor": "f83500",
+      "tabImage": "gachapool_type_aglina",
+      "testimonialRewardItemId": "",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 4,
+      "uiPrefab": "GachaPoolNodeRerun_1_7_2",
+      "upCharIds": [
+        "chr_0013_aglina"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_B",
+      "videoDesc": "Gilberta is a supporter with both Arts and Physical abilities. She can quickly Lift enemies after triggering Arts Reactions. Once cast, her ultimate also applies Arts Susceptibility to enemies within a large area.",
+      "videoPath": "ui_gacha_char_preview_2"
+    }
+  },
+  {
+    "Key": "rerun_chr_tangtang",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "f83500",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 1,
+      "id": "rerun_chr_tangtang",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0027_tangtang"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_1_1",
+      "name": "Ancestral Spring Flows Anew",
+      "nameImage": "gachapool_titleicon_1_6_3",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 9997,
+      "tabGradientColor": "047ff2",
+      "tabImage": "gachapool_type_1_1_1",
+      "testimonialRewardItemId": "",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 4,
+      "uiPrefab": "GachaPoolNodeRerun_1_6_3",
+      "upCharIds": [
+        "chr_0027_tangtang"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_C",
+      "videoDesc": "Tangtang is a caster who can effectively deal DMG to enemy mobs and apply Arts buffs. She can create Whirlpools and whip up Waterspouts from them to apply Cryo Infliction. Her ultimate can also temporarily lock down enemies.",
+      "videoPath": "ui_gacha_char_preview_3"
+    }
+  },
+  {
+    "Key": "rerun_chr_wulfa",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "c70b2a",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 1,
+      "id": "rerun_chr_wulfa",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0028_wulfa"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_1_2",
+      "name": "Precious Scarlet",
+      "nameImage": "gachapool_titleicon_1_7_3",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 9997,
+      "tabGradientColor": "ea0c1c",
+      "tabImage": "gachapool_type_1_1_2",
+      "testimonialRewardItemId": "",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 4,
+      "uiPrefab": "GachaPoolNodeRerun_1_7_3",
+      "upCharIds": [
+        "chr_0028_wulfa"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_C",
+      "videoDesc": "Rossi is an operator who can quickly apply multiple stacks of Vulnerability and deal DMG of different elements. She can consume Arts Infliction to apply Lift and Vulnerability, and deals both Physical DMG and Heat DMG at the same time.",
+      "videoPath": "ui_gacha_char_preview_3"
+    }
+  },
+  {
+    "Key": "rerun_chr_yvonne",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "FF319F",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 1,
+      "id": "rerun_chr_yvonne",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0017_yvonne"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_v1d0_02",
+      "name": "Resplendent Spectrum",
+      "nameImage": "gachapool_titleicon_1_5_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 9998,
+      "tabGradientColor": "FF319F",
+      "tabImage": "gachapool_type_yvonne",
+      "testimonialRewardItemId": "",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 4,
+      "uiPrefab": "GachaPoolNodeRerun_1_5_2",
+      "upCharIds": [
+        "chr_0017_yvonne"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_B",
+      "videoDesc": "Yvonne is a DMG dealer who uses her critical hits to increase her DMG output. Her ultimate makes her a powerful single-target DMG dealer.",
+      "videoPath": "ui_gacha_char_preview_2"
+    }
+  },
+  {
+    "Key": "special_1_0_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "ec0338",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_0_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0016_laevat"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_v1d0_01",
+      "name": "Scars of the Forge",
+      "nameImage": "gachapool_titleicon_laevat",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4999,
+      "tabGradientColor": "ec0338",
+      "tabImage": "gachapool_type_laevat",
+      "testimonialRewardItemId": "item_gacha_introletter_1_0_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_0_1",
+      "ticketGachaTenLt": "item_ticketgacha_special_ten_lt_1_0_1",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimitedBase",
+      "upCharIds": [
+        "chr_0016_laevat"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_0_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "FF319F",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_0_2",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0017_yvonne"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_v1d0_02",
+      "name": "Hues of Passion",
+      "nameImage": "gachapool_titleicon_yvonne",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4998,
+      "tabGradientColor": "FF319F",
+      "tabImage": "gachapool_type_yvonne",
+      "testimonialRewardItemId": "item_gacha_introletter_1_0_2",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_0_2",
+      "ticketGachaTenLt": "item_ticketgacha_special_ten_lt_1_0_2",
+      "trialActivityJumpId": "jump_center_activity_char_trial_2",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_chr_0017_yvonne",
+      "upCharIds": [
+        "chr_0017_yvonne"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_0_3",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "f83500",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_0_3",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0013_aglina"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_v1d0_03",
+      "name": "The Floaty Messenger",
+      "nameImage": "gachapool_titleicon_aglina",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4997,
+      "tabGradientColor": "f83500",
+      "tabImage": "gachapool_type_aglina",
+      "testimonialRewardItemId": "item_gacha_introletter_1_0_3",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_0_3",
+      "ticketGachaTenLt": "item_ticketgacha_special_ten_lt_1_0_3",
+      "trialActivityJumpId": "jump_center_activity_char_trial_3",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_chr_0013_aglina",
+      "upCharIds": [
+        "chr_0013_aglina"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_1_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "f83500",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_1_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0027_tangtang"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_1_1",
+      "name": "River's Daughter",
+      "nameImage": "gachapool_titleicon_1_1_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4996,
+      "tabGradientColor": "047ff2",
+      "tabImage": "gachapool_type_1_1_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_1_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_1_1",
+      "ticketGachaTenLt": "item_ticketgacha_special_ten_lt_1_1_1",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_1_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_1_1",
+      "upCharIds": [
+        "chr_0027_tangtang"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_1_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "c70b2a",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_1_2",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0028_wulfa"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_1_2",
+      "name": "Wolf Pearl",
+      "nameImage": "gachapool_titleicon_1_1_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4995,
+      "tabGradientColor": "ea0c1c",
+      "tabImage": "gachapool_type_1_1_2",
+      "testimonialRewardItemId": "item_gacha_introletter_1_1_2",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_1_2",
+      "ticketGachaTenLt": "item_ticketgacha_special_ten_lt_1_1_2",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_1_2",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_1_2",
+      "upCharIds": [
+        "chr_0028_wulfa"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_2_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "7bb512",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_2_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0030_zhuangfy"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_2_1",
+      "name": "Thunder of Renewal",
+      "nameImage": "gachapool_titleicon_1_2_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4994,
+      "tabGradientColor": "7bb512",
+      "tabImage": "gachapool_type_1_2_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_2_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_2_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_2_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_2_1",
+      "upCharIds": [
+        "chr_0030_zhuangfy"
+      ],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  },
+  {
+    "Key": "special_1_3_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "ec1865",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_3_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0031_mifu"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_3_1",
+      "name": "Fists of No Regrets",
+      "nameImage": "gachapool_titleicon_1_3_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4993,
+      "tabGradientColor": "ec1865",
+      "tabImage": "gachapool_type_1_3_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_3_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_3_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_3_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_3_1",
+      "upCharIds": [
+        "chr_0031_mifu"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_A",
+      "videoDesc": "Mi Fu is a Physical guard who can apply Physical Susceptibility and Crush to achieve a good DMG output. If her Crush consumes enough Vulnerability stacks, she can cast her battle skill again to deal an additional hit of massive DMG.",
+      "videoPath": "ui_gacha_char_preview_1"
+    }
+  },
+  {
+    "Key": "special_1_3_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "c40037",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_3_2",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0033_camille"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_3_2",
+      "name": "Expunger of Sin",
+      "nameImage": "gachapool_titleicon_1_3_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4992,
+      "tabGradientColor": "c40037",
+      "tabImage": "gachapool_type_1_3_2",
+      "testimonialRewardItemId": "item_gacha_introletter_1_3_2",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_3_2",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_3_2",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_3_2",
+      "upCharIds": [
+        "chr_0033_camille"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_B",
+      "videoDesc": "Camille is a Heat element vanguard. He can summon Firefang Vesperwings to apply Heat Infliction, Weakness, and Heat Susceptibility on enemies, and use his combo skill and ultimate to restore lots of SP.",
+      "videoPath": "ui_gacha_char_preview_2"
+    }
+  },
+  {
+    "Key": "special_1_4_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "1ae2d2",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_4_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0032_lizhiyan"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_4_1",
+      "name": "North Yearns the Rift Vigile",
+      "nameImage": "gachapool_titleicon_1_4_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4991,
+      "tabGradientColor": "06d8bd",
+      "tabImage": "gachapool_type_1_4_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_4_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_4_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_4_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_4_1",
+      "upCharIds": [
+        "chr_0032_lizhiyan"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_A",
+      "videoDesc": "Arcane is a caster who deals Nature DMG and has switchable skill types. When Array Arcana: INT skill type is active, she can cast combo skills more frequently and deal massive DMG. When Array Arcana: WILL skill type is active, she can use her combo skill to apply Arts Infliction of any element.",
+      "videoPath": "ui_gacha_char_preview_1"
+    }
+  },
+  {
+    "Key": "special_1_4_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "d35bf1",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_4_2",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0035_liino"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_4_2",
+      "name": "Good Morning from Your Dawnstar",
+      "nameImage": "gachapool_titleicon_1_4_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4990,
+      "tabGradientColor": "ea5bf1",
+      "tabImage": "gachapool_type_1_4_2",
+      "testimonialRewardItemId": "item_gacha_introletter_1_4_2",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_4_2",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_4_2",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_4_2",
+      "upCharIds": [
+        "chr_0035_liino"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_B",
+      "videoDesc": "Liino is an Electric supporter. Her battle skill costs less SP to cast and grants allied operators continuous DMG buffs and HP Treatment. Her ultimate greatly improves the buffs and HP Treatment as well, making her an effective supporter for operators who deal Arts DMG.",
+      "videoPath": "ui_gacha_char_preview_2"
+    }
+  },
+  {
+    "Key": "special_1_5_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "7078ef",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_5_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0034_typhoea"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_5_1",
+      "name": "Winter Hunt",
+      "nameImage": "gachapool_titleicon_1_5_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4989,
+      "tabGradientColor": "9ba2ff",
+      "tabImage": "gachapool_type_1_5_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_5_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_5_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_5_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_5_1",
+      "upCharIds": [
+        "chr_0034_typhoea"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_A",
+      "videoDesc": "Typhoeus is a Nature element striker. She can fire multiple Hunting Arrows in mid-air that consume the enemy's Nature Infliction and deal massive Nature Burst DMG. Her Ultimate also unleashes a Hail of Arrows and replenishes her Hunting Arrows.",
+      "videoPath": "ui_gacha_char_preview_1"
+    }
+  },
+  {
+    "Key": "special_1_6_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "b7eea8",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_6_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0036_jsspsi"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_6_1",
+      "name": "Rejuvenation",
+      "nameImage": "gachapool_titleicon_1_6_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4988,
+      "tabGradientColor": "b7eea8",
+      "tabImage": "gachapool_type_1_6_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_6_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_6_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_6_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_6_1",
+      "upCharIds": [
+        "chr_0036_jsspsi"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_A",
+      "videoDesc": "Si is a Cryo supporter. Her battle skill applies Artful Intent on the target, which records part of the DMG taken by the target and converts it into Fixed DMG. She can also pull an Inksoul from a target with Artful Intent. DMG dealt to the Inksoul will be transferred to the target. After Si casts her ultimate, her talent can shorten the combo skill cooldown of another operator in the team.",
+      "videoPath": "ui_gacha_char_preview_1"
+    }
+  },
+  {
+    "Key": "special_1_6_2",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "2944e9",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_6_2",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0037_minghe"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_6_2",
+      "name": "The Hearth Fire Beckons the Starry Flow",
+      "nameImage": "gachapool_titleicon_1_6_2",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4987,
+      "tabGradientColor": "2133f1",
+      "tabImage": "gachapool_type_1_6_2",
+      "testimonialRewardItemId": "item_gacha_introletter_1_6_2",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_6_2",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_6_2",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_6_2",
+      "upCharIds": [
+        "chr_0037_minghe"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_B",
+      "videoDesc": "Argent Flow is an Electric guard who can apply Electrification that increases All DMG Taken by the enemy. He can also apply and detonate Sunderization stacks to deal Area DMG.",
+      "videoPath": "ui_gacha_char_preview_2"
+    }
+  },
+  {
+    "Key": "special_1_7_1",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "ffba14",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "special_1_7_1",
+      "intervalAutoRewardIds": [
+        "reward_charpotentialup_chr_0040_sweetpie"
+      ],
+      "mailBannerImage": "gachapool_mail_banner_1_7_1",
+      "name": "Anvil, Backpack, Plus A Pot o'Honey",
+      "nameImage": "gachapool_titleicon_1_7_1",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 4986,
+      "tabGradientColor": "ffba14",
+      "tabImage": "gachapool_type_1_7_1",
+      "testimonialRewardItemId": "item_gacha_introletter_1_7_1",
+      "textColor": "FFFFFF",
+      "ticketGachaSingleLt": "item_ticketgacha_special_single_lt_1_7_1",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "jump_center_activity_char_trial_1_7_1",
+      "type": 0,
+      "uiPrefab": "GachaPoolNodeLimited_1_7_1",
+      "upCharIds": [
+        "chr_0040_sweetpie"
+      ],
+      "videoAudioKey": "Au_UI_Menu_GachaLimitedVideo_A",
+      "videoDesc": "Kay is a Nature element vanguard who can frequently recover Skill Points (SP). She can throw her Weapon to apply Nature Burst and recover SP, then salvage her Weapon by touching it or using her battle skill. Under certain conditions, she can also apply Combustion on the enemy. Her ultimate leaves behind Picnic Snacks that grant HP Treatment and recover SP.",
+      "videoPath": "ui_gacha_char_preview_1"
+    }
+  },
+  {
+    "Key": "standard",
+    "Value": {
+      "bonusRewardIdEveryPull": "",
+      "color": "eeeeee",
+      "cumulativeRewardIds": [],
+      "gachaPoolVersion": 0,
+      "id": "standard",
+      "intervalAutoRewardIds": [],
+      "mailBannerImage": "",
+      "name": "Basic Headhunting",
+      "nameImage": "gachapool_title",
+      "onceRewardId": "",
+      "onceRewardId2": "",
+      "sortId": 9999,
+      "tabGradientColor": "fff719",
+      "tabImage": "gachapool_type_newbie",
+      "testimonialRewardItemId": "",
+      "textColor": "333333",
+      "ticketGachaSingleLt": "",
+      "ticketGachaTenLt": "",
+      "trialActivityJumpId": "",
+      "type": 2,
+      "uiPrefab": "GachaPoolNodeStandard",
+      "upCharIds": [],
+      "videoAudioKey": "",
+      "videoDesc": "",
+      "videoPath": ""
+    }
+  }
+]

@@ -1,0 +1,1972 @@
+{
+  "pick_moss_once_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "pick_moss_once_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -7194238493760413137,
+      "text": "荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_1"
+    ],
+    "upgradeSource": 0
+  },
+  "pick_moss_once_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "pick_moss_once_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -3606685272856968147,
+      "text": "柑实"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_artificial_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_artificial_1",
+      "reward_doodad_artificial_2",
+      "reward_doodad_artificial_3",
+      "reward_doodad_artificial_4"
+    ],
+    "id": "picks_artificial_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_artificial_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_artificial_2_1",
+      "reward_doodad_artificial_2_2",
+      "reward_doodad_artificial_2_3",
+      "reward_doodad_artificial_2_4"
+    ],
+    "id": "picks_artificial_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_artificial_2_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_artificial_2_2",
+      "reward_doodad_artificial_2_3",
+      "reward_doodad_artificial_2_4",
+      "reward_doodad_artificial_2_5"
+    ],
+    "id": "picks_artificial_2_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_artificial_2_once_d4_d6": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_artificial_2_2",
+      "reward_doodad_artificial_2_3",
+      "reward_doodad_artificial_2_4",
+      "reward_doodad_artificial_2_5"
+    ],
+    "id": "picks_artificial_2_once_d4_d6",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_bbflower_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_bbflower_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 4786418873673095936,
+      "text": "酮化灌木"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_bbflower_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_copper_ore_cluster_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_copper_ore"
+    ],
+    "id": "picks_copper_ore_cluster_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 773132103376782965,
+      "text": "赤铜矿簇"
+    },
+    "maxHp": 300,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -3310701990163771142,
+      "text": "灰芦麦"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -2045231206847254677,
+      "text": "苦叶椒"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -3366925168074115837,
+      "text": "琼叶参"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_4": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_4",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 8843525685527574829,
+      "text": "金石稻"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_4"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_bean_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_bean_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4809411440818551333,
+      "text": "球豆"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_cabbage_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_cabbage_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -3479925075328658740,
+      "text": "青菜"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_cabbage_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_cabbage_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -1552333917287273674,
+      "text": "优质青菜"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_canolaflower_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_canolaflower_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 376709159364878761,
+      "text": "籽油花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_mushroom_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_mushroom_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4090402545839930572,
+      "text": "多味菇"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_mushroom_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_mushroom_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 6401546493731723963,
+      "text": "优质多味菇"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_once_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_once_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 8468906748946116167,
+      "text": "苦叶椒"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_potato_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_potato_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -806742010291816254,
+      "text": "平薯"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_spc_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_spc_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -695495034409368291,
+      "text": "变种苦叶椒"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_corp_spc_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_corp_strawberry_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_strawberry_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 5817316330204343230,
+      "text": "青叶莓"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_strawberry_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_strawberry_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -5644696186380315000,
+      "text": "优质青叶莓"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_sugarcane_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_sugarcane_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 4120304932860190100,
+      "text": "脆蔗"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_tomato_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_tomato_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -5060201415875616957,
+      "text": "茄果"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_corp_whitegourd_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_corp_whitegourd_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -7162698561796861916,
+      "text": "白瓜"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_1_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_1_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_1_1",
+    "label": {
+      "id": -8571801909594061799,
+      "text": "晶化多齿叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_1_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_1_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_1_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_1_2",
+    "label": {
+      "id": 5365068912695554738,
+      "text": "纯晶多齿叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_1_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_1_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_1_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_1_3",
+    "label": {
+      "id": -7019623460715639046,
+      "text": "至晶多齿叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_1_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_2_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_2_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_2_1",
+    "label": {
+      "id": 1285404958575224313,
+      "text": "受蚀玉化叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_2_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_2_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_2_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_2_2",
+    "label": {
+      "id": 4207543420607672178,
+      "text": "岩天使叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_2_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_crylplant_2_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_crylplant_2_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_crylplant_2_3",
+    "label": {
+      "id": 7418173120487801164,
+      "text": "红矛叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_crylplant_2_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_e1m2_artificial_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_mission_e1m2_artificial_1",
+      "reward_mission_e1m2_artificial_1",
+      "reward_mission_e1m2_artificial_1",
+      "reward_mission_e1m2_artificial_1"
+    ],
+    "id": "picks_e1m2_artificial_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_e1m2_artificial_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_mission_e1m2_artificial_2",
+      "reward_mission_e1m2_artificial_2",
+      "reward_mission_e1m2_artificial_2",
+      "reward_mission_e1m2_artificial_2"
+    ],
+    "id": "picks_e1m2_artificial_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_e1m2_artificial_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_mission_e1m2_artificial_3",
+      "reward_mission_e1m2_artificial_3",
+      "reward_mission_e1m2_artificial_3",
+      "reward_mission_e1m2_artificial_3"
+    ],
+    "id": "picks_e1m2_artificial_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 2
+  },
+  "picks_food_corp_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_food_corp_1",
+      "reward_doodad_food_corp_2",
+      "reward_doodad_food_corp_3",
+      "reward_doodad_food_corp_4"
+    ],
+    "id": "picks_food_corp_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 7522144388876880633,
+      "text": "种植食材箱"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 3
+  },
+  "picks_food_corp_1_f1m36": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_food_corp_1",
+      "reward_doodad_food_corp_2",
+      "reward_doodad_food_corp_3",
+      "reward_doodad_food_corp_4"
+    ],
+    "id": "picks_food_corp_1_f1m36",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 1375344692568515141,
+      "text": "种植食材箱"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 3
+  },
+  "picks_food_drink_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_food_drink_1",
+      "reward_doodad_food_drink_2",
+      "reward_doodad_food_drink_3",
+      "reward_doodad_food_drink_4"
+    ],
+    "id": "picks_food_drink_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": -571851496586858498,
+      "text": "饮品箱"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 3
+  },
+  "picks_food_meat_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_food_meat_1",
+      "reward_doodad_food_meat_2",
+      "reward_doodad_food_meat_3",
+      "reward_doodad_food_meat_4"
+    ],
+    "id": "picks_food_meat_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 8344629842095662125,
+      "text": "养殖食材箱"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 3
+  },
+  "picks_grass_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -622198244277962133,
+      "text": "锦草"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 5574181615621899278,
+      "text": "芽针"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_spc_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_spc_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -7639836281187626841,
+      "text": "蓬茸锦草"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_spc_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_spc_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_spc_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4376745895369472798,
+      "text": "荆刺芽针"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_spc_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_spc_once_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_spc_once_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4674354215809156942,
+      "text": "蓬茸锦草"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_spc_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_spc_once_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_spc_once_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 1031992651059393739,
+      "text": "荆刺芽针"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_spc_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_grass_spmushroom_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_grass_spmushroom_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4011871625760458087,
+      "text": "健谈的蘑菇"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_grass_spmushroom_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_insect_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_insect_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4909306924850696629,
+      "text": "萤壳虫"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_insect_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_insect_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_insect_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 2714560616656441986,
+      "text": "灼壳虫"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_insect_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_iron_ore_cluster_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_iron_ore"
+    ],
+    "id": "picks_iron_ore_cluster_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 9056909917422304193,
+      "text": "蓝铁矿簇"
+    },
+    "maxHp": 200,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_moss_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4693579486378478637,
+      "text": "荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -531646986649839883,
+      "text": "柑实"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4011614847371780578,
+      "text": "砂叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_spc_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_spc_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 2559943644395096000,
+      "text": "映火荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_spc_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_spc_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_spc_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -8608539382011557549,
+      "text": "黯银柑实"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_spc_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_spc_once_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_spc_once_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -8752882062768823055,
+      "text": "映火荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_spc_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_spc_once_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_spc_once_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -3285519195507412376,
+      "text": "黯银柑实"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_spc_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_moss_story_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_moss_story_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -1442989168413409697,
+      "text": "荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_story_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_1_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_1_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_1_1",
+    "label": {
+      "id": -1372912548172126691,
+      "text": "轻红柱状菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_1_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_1_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_1_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_1_2",
+    "label": {
+      "id": 4978823416335280026,
+      "text": "中红柱状菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_1_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_1_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_1_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_1_3",
+    "label": {
+      "id": -2015542234554645641,
+      "text": "重红柱状菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_1_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_2_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_2_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_2_1",
+    "label": {
+      "id": 2852690909409335907,
+      "text": "血菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_2_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_2_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_2_2",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_2_2",
+    "label": {
+      "id": 575964622811923497,
+      "text": "星门菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_2_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_2_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_2_3",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "item_plant_mushroom_2_3",
+    "label": {
+      "id": -4867470568467957784,
+      "text": "塔罗斯菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_2_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_mushroom_spc_2_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_mushroom_spc_2_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4939659075658489735,
+      "text": "稀有真菌"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_mushroom_spc_2_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_originium_ore_cluster_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_originium_ore"
+    ],
+    "id": "picks_originium_ore_cluster_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 3267224664358657450,
+      "text": "源石矿簇"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_placeholder": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_placeholder",
+    "isBreakable": false,
+    "isPickable": false,
+    "itemId": "item_originium_ore",
+    "label": {
+      "id": -7497615002560215541,
+      "text": "采集物占位"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_plant_moss_seed_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [
+      "reward_doodad_moss_1"
+    ],
+    "id": "picks_plant_moss_seed_1",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -5846385357524360906,
+      "text": "荞花"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_plant_moss_seed_2": {
+    "breakCount": 0,
+    "breakedDropRewardId": [
+      "reward_doodad_moss_2"
+    ],
+    "id": "picks_plant_moss_seed_2",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 6052545533695931794,
+      "text": "柑实"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_2"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_plant_moss_seed_3": {
+    "breakCount": 0,
+    "breakedDropRewardId": [
+      "reward_doodad_moss_3"
+    ],
+    "id": "picks_plant_moss_seed_3",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 2874009478841710870,
+      "text": "砂叶"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_moss_3"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_quartz_sand_cluster_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_quartz_sand"
+    ],
+    "id": "picks_quartz_sand_cluster_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": -6420741190872494162,
+      "text": "紫晶矿簇"
+    },
+    "maxHp": 150,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_recycle_1": {
+    "breakCount": 0,
+    "breakedDropRewardId": [],
+    "id": "picks_recycle_1",
+    "isBreakable": false,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -763630921700371394,
+      "text": "资源回收站"
+    },
+    "maxHp": 1,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_recycle_1",
+      "reward_recycle_2",
+      "reward_recycle_3",
+      "reward_recycle_4"
+    ],
+    "upgradeSource": 2
+  },
+  "picks_sp_metal_ore_cluster_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_sp_metal_ore"
+    ],
+    "id": "picks_sp_metal_ore_cluster_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 3546920843434385562,
+      "text": "锖岩簇"
+    },
+    "maxHp": 300,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_1_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_1_1"
+    ],
+    "id": "picks_spcstone_1_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_1_1",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_1_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_1_2"
+    ],
+    "id": "picks_spcstone_1_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_1_2",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_1_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_1_3"
+    ],
+    "id": "picks_spcstone_1_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_1_3",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_2_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_2_1"
+    ],
+    "id": "picks_spcstone_2_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_2_1",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_2_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_2_2"
+    ],
+    "id": "picks_spcstone_2_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_2_2",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_spcstone_2_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_spcstone_2_3"
+    ],
+    "id": "picks_spcstone_2_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "item_plant_spcstone_2_3",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_test_cooldown": {
+    "breakCount": 4,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_test_cooldown",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 2061579838081613638,
+      "text": "测试_每分钟刷新"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_fruit_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_test_daily": {
+    "breakCount": 4,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_test_daily",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -4632474621455285378,
+      "text": "测试_每天刷新"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_fruit_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_test_monthly": {
+    "breakCount": 4,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_test_monthly",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 1392348047542036231,
+      "text": "测试_每月刷新"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_fruit_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_test_none": {
+    "breakCount": 4,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_test_none",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": -5299458983383910919,
+      "text": "测试_不刷新"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_fruit_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_test_weekly": {
+    "breakCount": 4,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_test_weekly",
+    "isBreakable": true,
+    "isPickable": true,
+    "itemId": "",
+    "label": {
+      "id": 4102718981751093969,
+      "text": "测试_每周刷新"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [
+      "reward_doodad_fruit_1"
+    ],
+    "upgradeSource": 0
+  },
+  "picks_tundra_tree_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_doodad_tree_1"
+    ],
+    "id": "picks_tundra_tree_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": -5189082572172275640,
+      "text": "苔地树木"
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_artificial": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_techpoint_1"
+    ],
+    "id": "picks_weekraid_artificial",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_artificial_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_techpoint_2"
+    ],
+    "id": "picks_weekraid_artificial_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_artificial_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_techpoint_3"
+    ],
+    "id": "picks_weekraid_artificial_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 50,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_1"
+    ],
+    "id": "picks_weekraid_ore_1_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_2"
+    ],
+    "id": "picks_weekraid_ore_1_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_3"
+    ],
+    "id": "picks_weekraid_ore_1_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_4": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_4"
+    ],
+    "id": "picks_weekraid_ore_1_4",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_5": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_5"
+    ],
+    "id": "picks_weekraid_ore_1_5",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_1_6": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_1_6"
+    ],
+    "id": "picks_weekraid_ore_1_6",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 100,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_2_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_2_1"
+    ],
+    "id": "picks_weekraid_ore_2_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 150,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_2_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_2_2"
+    ],
+    "id": "picks_weekraid_ore_2_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 150,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_2_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_2_3"
+    ],
+    "id": "picks_weekraid_ore_2_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 150,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_3_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_3_1"
+    ],
+    "id": "picks_weekraid_ore_3_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 200,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_3_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_3_2"
+    ],
+    "id": "picks_weekraid_ore_3_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 200,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_3_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_3_3"
+    ],
+    "id": "picks_weekraid_ore_3_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 200,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_4_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_4_1"
+    ],
+    "id": "picks_weekraid_ore_4_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_4_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_4_2"
+    ],
+    "id": "picks_weekraid_ore_4_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_4_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_4_3"
+    ],
+    "id": "picks_weekraid_ore_4_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_5_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_5_1"
+    ],
+    "id": "picks_weekraid_ore_5_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_5_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_5_2"
+    ],
+    "id": "picks_weekraid_ore_5_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_5_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_5_3"
+    ],
+    "id": "picks_weekraid_ore_5_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_6_1": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_6_1"
+    ],
+    "id": "picks_weekraid_ore_6_1",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_6_2": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_6_2"
+    ],
+    "id": "picks_weekraid_ore_6_2",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  },
+  "picks_weekraid_ore_6_3": {
+    "breakCount": 1,
+    "breakedDropRewardId": [
+      "reward_weekraid_ore_6_3"
+    ],
+    "id": "picks_weekraid_ore_6_3",
+    "isBreakable": true,
+    "isPickable": false,
+    "itemId": "",
+    "label": {
+      "id": 0,
+      "text": ""
+    },
+    "maxHp": 250,
+    "modelName": "",
+    "pickableRewardId": [],
+    "upgradeSource": 0
+  }
+}

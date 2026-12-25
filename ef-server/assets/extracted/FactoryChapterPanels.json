@@ -1,0 +1,567 @@
+{
+  "domain_1": {
+    "chapterId": "domain_1",
+    "levels": [
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 118.3041000366211,
+        "defaultHub": {
+          "instKey": "map01_lv001_sp_hub_1",
+          "templateId": "sp_hub_1",
+          "x": -385,
+          "y": 118,
+          "z": -177
+        },
+        "levelId": "map01_lv001",
+        "mapId": 2,
+        "panels": [
+          {
+            "h": 30,
+            "index": 0,
+            "l": 38,
+            "level": 1,
+            "w": 38,
+            "x": -399,
+            "y": 108,
+            "z": -191
+          },
+          {
+            "h": 30,
+            "index": 0,
+            "l": 52,
+            "level": 2,
+            "w": 52,
+            "x": -413,
+            "y": 108,
+            "z": -191
+          },
+          {
+            "h": 30,
+            "index": 0,
+            "l": 70,
+            "level": 3,
+            "w": 70,
+            "x": -431,
+            "y": 108,
+            "z": -191
+          }
+        ],
+        "regionId": "region_102",
+        "sceneId": 21,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 130.38296508789062,
+        "defaultHub": {
+          "instKey": "map01_lv002_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -723,
+          "y": 130,
+          "z": 197
+        },
+        "levelId": "map01_lv002",
+        "mapId": 2,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 27,
+            "level": 1,
+            "w": 24,
+            "x": -732,
+            "y": 104,
+            "z": 190
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 32,
+            "level": 2,
+            "w": 32,
+            "x": -732,
+            "y": 104,
+            "z": 182
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 3,
+            "w": 40,
+            "x": -732,
+            "y": 104,
+            "z": 182
+          }
+        ],
+        "regionId": "region_301",
+        "sceneId": 2,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map01_lv003",
+        "mapId": 2,
+        "panels": [],
+        "regionId": "region_401",
+        "sceneId": 3,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 83.05194091796875,
+        "defaultHub": {
+          "instKey": "map01_lv005_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": 747,
+          "y": 83,
+          "z": -335
+        },
+        "levelId": "map01_lv005",
+        "mapId": 2,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 24,
+            "level": 1,
+            "w": 27,
+            "x": 740,
+            "y": 63,
+            "z": -344
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 32,
+            "level": 2,
+            "w": 32,
+            "x": 732,
+            "y": 63,
+            "z": -349
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 3,
+            "w": 40,
+            "x": 732,
+            "y": 63,
+            "z": -357
+          }
+        ],
+        "regionId": "region_501",
+        "sceneId": 34,
+        "soilPanels": [
+          {
+            "h": 30,
+            "index": 340000,
+            "l": 28,
+            "level": 1,
+            "w": 28,
+            "x": 853,
+            "y": 85,
+            "z": -324
+          }
+        ]
+      },
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map01_lv006",
+        "mapId": 2,
+        "panels": [],
+        "regionId": "region_601",
+        "sceneId": 35,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_1",
+        "coreRegionHeight": 165.0,
+        "defaultHub": {
+          "instKey": "map01_lv007_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -333,
+          "y": 165,
+          "z": 413
+        },
+        "levelId": "map01_lv007",
+        "mapId": 2,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 24,
+            "level": 1,
+            "w": 27,
+            "x": -340,
+            "y": 141,
+            "z": 404
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 32,
+            "level": 2,
+            "w": 32,
+            "x": -340,
+            "y": 141,
+            "z": 404
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 3,
+            "w": 40,
+            "x": -348,
+            "y": 141,
+            "z": 404
+          }
+        ],
+        "regionId": "region_701",
+        "sceneId": 28,
+        "soilPanels": []
+      }
+    ],
+    "mapId": 2
+  },
+  "domain_2": {
+    "chapterId": "domain_2",
+    "levels": [
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 234.8672332763672,
+        "defaultHub": {
+          "instKey": "map02_lv001_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -797,
+          "y": 234,
+          "z": -1320
+        },
+        "levelId": "map02_lv001",
+        "mapId": 85,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 30,
+            "level": 1,
+            "w": 30,
+            "x": -807,
+            "y": 211,
+            "z": -1330
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 2,
+            "w": 40,
+            "x": -812,
+            "y": 211,
+            "z": -1340
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 50,
+            "level": 3,
+            "w": 50,
+            "x": -817,
+            "y": 211,
+            "z": -1340
+          }
+        ],
+        "regionId": "region_map02_lv001",
+        "sceneId": 101,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 266.3477478027344,
+        "defaultHub": {
+          "instKey": "map02_lv002_sp_hub_1",
+          "templateId": "sp_hub_1",
+          "x": -1205,
+          "y": 266,
+          "z": 51
+        },
+        "levelId": "map02_lv002",
+        "mapId": 85,
+        "panels": [
+          {
+            "h": 40,
+            "index": 0,
+            "l": 40,
+            "level": 1,
+            "w": 40,
+            "x": -1220,
+            "y": 252,
+            "z": 36
+          },
+          {
+            "h": 40,
+            "index": 0,
+            "l": 60,
+            "level": 2,
+            "w": 60,
+            "x": -1230,
+            "y": 252,
+            "z": 16
+          },
+          {
+            "h": 40,
+            "index": 0,
+            "l": 80,
+            "level": 3,
+            "w": 80,
+            "x": -1240,
+            "y": 252,
+            "z": -4
+          }
+        ],
+        "regionId": "region_map02_lv002",
+        "sceneId": 228,
+        "soilPanels": [
+          {
+            "h": 8,
+            "index": 2280000,
+            "l": 44,
+            "level": 1,
+            "w": 44,
+            "x": -1122,
+            "y": 256,
+            "z": 127
+          }
+        ]
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv003",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv003",
+        "sceneId": 233,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 269.89013671875,
+        "defaultHub": {
+          "instKey": "map02_lv004_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -1231,
+          "y": 269,
+          "z": -1356
+        },
+        "levelId": "map02_lv004",
+        "mapId": 85,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 30,
+            "level": 1,
+            "w": 30,
+            "x": -1241,
+            "y": 248,
+            "z": -1366
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 2,
+            "w": 40,
+            "x": -1241,
+            "y": 246,
+            "z": -1371
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 50,
+            "level": 3,
+            "w": 50,
+            "x": -1251,
+            "y": 248,
+            "z": -1376
+          }
+        ],
+        "regionId": "region_map02_lv004",
+        "sceneId": 234,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv005",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv005",
+        "sceneId": 232,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv006",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv006",
+        "sceneId": 250,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 246.90660095214844,
+        "defaultHub": {
+          "instKey": "map02_lv007_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -569,
+          "y": 246,
+          "z": 791
+        },
+        "levelId": "map02_lv007",
+        "mapId": 85,
+        "panels": [
+          {
+            "h": 50,
+            "index": 0,
+            "l": 30,
+            "level": 1,
+            "w": 30,
+            "x": -579,
+            "y": 221,
+            "z": 781
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 40,
+            "level": 2,
+            "w": 40,
+            "x": -589,
+            "y": 221,
+            "z": 776
+          },
+          {
+            "h": 50,
+            "index": 0,
+            "l": 50,
+            "level": 3,
+            "w": 50,
+            "x": -589,
+            "y": 221,
+            "z": 771
+          }
+        ],
+        "regionId": "region_map02_lv007",
+        "sceneId": 102,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv008",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv008",
+        "sceneId": 231,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv009",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv009",
+        "sceneId": 361,
+        "soilPanels": []
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 0.0,
+        "defaultHub": null,
+        "levelId": "map02_lv010",
+        "mapId": 85,
+        "panels": [],
+        "regionId": "region_map02_lv010",
+        "sceneId": 379,
+        "soilPanels": [
+          {
+            "h": 26,
+            "index": 3790000,
+            "l": 38,
+            "level": 1,
+            "w": 38,
+            "x": 792,
+            "y": 257,
+            "z": 1241
+          }
+        ]
+      },
+      {
+        "chapterId": "domain_2",
+        "coreRegionHeight": 257.97076416015625,
+        "defaultHub": {
+          "instKey": "map02_lv011_sp_sub_hub_1_1",
+          "templateId": "sp_sub_hub_1",
+          "x": -1772,
+          "y": 257,
+          "z": -1638
+        },
+        "levelId": "map02_lv011",
+        "mapId": 85,
+        "panels": [
+          {
+            "h": 65,
+            "index": 0,
+            "l": 45,
+            "level": 1,
+            "w": 45,
+            "x": -1790,
+            "y": 230,
+            "z": -1656
+          },
+          {
+            "h": 65,
+            "index": 0,
+            "l": 55,
+            "level": 2,
+            "w": 55,
+            "x": -1800,
+            "y": 230,
+            "z": -1656
+          },
+          {
+            "h": 65,
+            "index": 0,
+            "l": 65,
+            "level": 3,
+            "w": 65,
+            "x": -1810,
+            "y": 230,
+            "z": -1656
+          }
+        ],
+        "regionId": "region_map02_lv011",
+        "sceneId": 422,
+        "soilPanels": []
+      }
+    ],
+    "mapId": 85
+  }
+}

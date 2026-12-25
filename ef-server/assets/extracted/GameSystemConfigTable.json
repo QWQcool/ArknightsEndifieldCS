@@ -1,0 +1,254 @@
+{
+  "system_activity_center": {
+    "redDotName": "ActivityCenter",
+    "systemDesc": {
+      "id": -6736545164966141224,
+      "text": "活动中心"
+    },
+    "systemIcon": "btn_activity",
+    "systemId": "system_activity_center",
+    "systemName": {
+      "id": 7272319362593022702,
+      "text": "活动"
+    },
+    "unlockSystemType": 1100
+  },
+  "system_adventure_book": {
+    "redDotName": "AdventureBook",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_manual",
+    "systemId": "system_adventure_book",
+    "systemName": {
+      "id": 2460787406428439885,
+      "text": "行动手册"
+    },
+    "unlockSystemType": 652
+  },
+  "system_cash_shop": {
+    "redDotName": "CashShop",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_mall",
+    "systemId": "system_cash_shop",
+    "systemName": {
+      "id": -7942178918777531842,
+      "text": "采购中心"
+    },
+    "unlockSystemType": 51
+  },
+  "system_char_formation": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -3337244647122869270,
+      "text": "构建干员小队，进行队伍成员的编辑调整"
+    },
+    "systemIcon": "btn_formation",
+    "systemId": "system_char_formation",
+    "systemName": {
+      "id": -971371432811346547,
+      "text": "编队"
+    },
+    "unlockSystemType": 5
+  },
+  "system_character": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": 1369682493188981319,
+      "text": " 进行干员等级、武器、装备、能力等方面的提升"
+    },
+    "systemIcon": "btn_character",
+    "systemId": "system_character",
+    "systemName": {
+      "id": -1603536523304324313,
+      "text": "干员"
+    },
+    "unlockSystemType": 59
+  },
+  "system_domain_development": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_domain",
+    "systemId": "system_domain_development",
+    "systemName": {
+      "id": -449249577424431009,
+      "text": "地区建设"
+    },
+    "unlockSystemType": 502
+  },
+  "system_employee": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -7053473362037242684,
+      "text": "管理协议核心、贸易站、制造站等特殊建筑的进驻干员，获得工业加成效果"
+    },
+    "systemIcon": "btn_employee",
+    "systemId": "system_employee",
+    "systemName": {
+      "id": -5423737903739747232,
+      "text": "干员进驻"
+    },
+    "unlockSystemType": 105
+  },
+  "system_friend": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -6519419273969883736,
+      "text": "好友系统，个人名片"
+    },
+    "systemIcon": "",
+    "systemId": "system_friend",
+    "systemName": {
+      "id": 8182098637317416431,
+      "text": "好友"
+    },
+    "unlockSystemType": 60
+  },
+  "system_gacha": {
+    "redDotName": "Gacha",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_raffle_2",
+    "systemId": "system_gacha",
+    "systemName": {
+      "id": -3218993159052506685,
+      "text": "寻访"
+    },
+    "unlockSystemType": 51
+  },
+  "system_hub_data": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -7906223650446728092,
+      "text": "查看基地工厂的物品产率、电网信息和产物简报"
+    },
+    "systemIcon": "btn_hubdata",
+    "systemId": "system_hub_data",
+    "systemName": {
+      "id": -580103624006461069,
+      "text": "简报"
+    },
+    "unlockSystemType": 106
+  },
+  "system_inventory": {
+    "redDotName": "InventoryBtn",
+    "systemDesc": {
+      "id": 979439182926114928,
+      "text": "查看、使用背包中的物品，进行物品简制和快捷栏编辑"
+    },
+    "systemIcon": "btn_backpack",
+    "systemId": "system_inventory",
+    "systemName": {
+      "id": 4236300187826164951,
+      "text": "背包"
+    },
+    "unlockSystemType": 1
+  },
+  "system_mail": {
+    "redDotName": "Mail",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_mail",
+    "systemId": "system_mail",
+    "systemName": {
+      "id": -3326599795437509369,
+      "text": "邮箱"
+    },
+    "unlockSystemType": 54
+  },
+  "system_mission": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -4379335844823318024,
+      "text": "查看、追踪已接取的任务和委托"
+    },
+    "systemIcon": "btn_mission",
+    "systemId": "system_mission",
+    "systemName": {
+      "id": 2367582349600524749,
+      "text": "任务"
+    },
+    "unlockSystemType": 10000000
+  },
+  "system_settlement": {
+    "redDotName": "Settlement",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "",
+    "systemId": "system_settlement",
+    "systemName": {
+      "id": -6334499298699244771,
+      "text": "据点"
+    },
+    "unlockSystemType": 501
+  },
+  "system_sns": {
+    "redDotName": "SNSHudEntry",
+    "systemDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "systemIcon": "btn_SNS",
+    "systemId": "system_sns",
+    "systemName": {
+      "id": -1032125873624323726,
+      "text": "Baker"
+    },
+    "unlockSystemType": 65
+  },
+  "system_tech_tree": {
+    "redDotName": "TechTree",
+    "systemDesc": {
+      "id": -1519509474928045330,
+      "text": "查看、激活工业科技，解锁工厂相关设备和功能"
+    },
+    "systemIcon": "btn_techtree",
+    "systemId": "system_tech_tree",
+    "systemName": {
+      "id": 6473850816409521814,
+      "text": "工业计划"
+    },
+    "unlockSystemType": 104
+  },
+  "system_valuable_depot": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -7820577453984621622,
+      "text": "查看武器、基质、装备、养成材料等特殊物品的拥有情况和相关信息"
+    },
+    "systemIcon": "btn_valuabledepot",
+    "systemId": "system_valuable_depot",
+    "systemName": {
+      "id": -9139540818104779728,
+      "text": "贵重品库"
+    },
+    "unlockSystemType": 3
+  },
+  "system_wiki": {
+    "redDotName": "",
+    "systemDesc": {
+      "id": -4459376092135172433,
+      "text": "查看已收录的武器、素材、设备、装备、敌人、教学等内容的详细信息"
+    },
+    "systemIcon": "btn_wiki",
+    "systemId": "system_wiki",
+    "systemName": {
+      "id": -8257709847369737657,
+      "text": "百科"
+    },
+    "unlockSystemType": 55
+  }
+}

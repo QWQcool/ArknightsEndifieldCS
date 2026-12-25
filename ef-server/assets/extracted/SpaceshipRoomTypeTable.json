@@ -1,0 +1,255 @@
+{
+  "0": {
+    "allowBuildType": 0,
+    "bg": "icon_sapceship_room_bg_control_center",
+    "color": "1e92ff",
+    "desc": {
+      "id": 5902137158164057203,
+      "text": "帝江号的总控中枢，提升总控中枢等级可以解锁更多建设内容。"
+    },
+    "descColor": "1e92ff",
+    "extraDesc1": {
+      "id": 0,
+      "text": ""
+    },
+    "helpDesc": {
+      "id": -7502263688440240617,
+      "text": "获得好友助力后，总控中枢将提供心情激励点数。使用点数可恢复干员心情。每日未使用的点数将被清空。"
+    },
+    "icon": "icon_sapceship_room_icon_control_console",
+    "maxLvOptName": {
+      "id": 6925296464019513850,
+      "text": "中枢详情"
+    },
+    "name": {
+      "id": -8842955254732105671,
+      "text": "总控中枢"
+    },
+    "newFormulaTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "previewProductItemIds": [],
+    "shadowColor": "50A4F2",
+    "sortId": 10,
+    "type": 0,
+    "upgradeOptName": {
+      "id": -6885444765230881569,
+      "text": "升级"
+    },
+    "viewOptName": {
+      "id": 1506299390850350314,
+      "text": "查看"
+    },
+    "visitorIcon": "reception_visitor_areaicon02"
+  },
+  "1": {
+    "allowBuildType": 999998,
+    "bg": "icon_sapceship_room_bg_manufacturing_station",
+    "color": "fadf19",
+    "desc": {
+      "id": 8476006446623209480,
+      "text": "制造舱可以生产干员养成和武器培养所需的强化素材。"
+    },
+    "descColor": "ffcc00",
+    "extraDesc1": {
+      "id": -9044956511523296143,
+      "text": "生产载荷影响制造舱的最大生产数量。在设定生产数量时，会占用一定的生产载荷（不能超过最高生产载荷）。升级制造舱可以提升生产载荷的上限。"
+    },
+    "helpDesc": {
+      "id": 8876641807314239530,
+      "text": "获得好友助力后，制造舱将提供生产激励点数。使用点数可加速当前舱室的生产任务。每日未使用的点数将被清空。"
+    },
+    "icon": "icon_sapceship_room_icon_manufacturing_station",
+    "maxLvOptName": {
+      "id": 5787338476487869176,
+      "text": "舱室详情"
+    },
+    "name": {
+      "id": 229502515910826669,
+      "text": "制造舱"
+    },
+    "newFormulaTitle": {
+      "id": 8555942917058313749,
+      "text": "制造方案"
+    },
+    "previewProductItemIds": [
+      "item_expcard_stage1_low",
+      "item_expcard_stage1_mid",
+      "item_expcard_stage1_high",
+      "item_expcard_stage2_low",
+      "item_weapon_expcard_low",
+      "item_weapon_expcard_mid",
+      "item_weapon_expcard_high"
+    ],
+    "shadowColor": "ffd940",
+    "sortId": 7,
+    "type": 1,
+    "upgradeOptName": {
+      "id": -8330637691210562025,
+      "text": "升级舱室"
+    },
+    "viewOptName": {
+      "id": 8180940721780037040,
+      "text": "查看制造"
+    },
+    "visitorIcon": "reception_visitor_areaicon04"
+  },
+  "2": {
+    "allowBuildType": 999997,
+    "bg": "icon_sapceship_room_bg_grow_cabin",
+    "color": "99f320",
+    "desc": {
+      "id": -1463408004014919351,
+      "text": "培养舱可以培养菌类质料、晶植质料、矿物质料等强化素材。"
+    },
+    "descColor": "85BD24",
+    "extraDesc1": {
+      "id": 0,
+      "text": ""
+    },
+    "helpDesc": {
+      "id": -448882330000732889,
+      "text": "获得好友助力后，培养舱可使随机培养物获得基核增量效果，在收获时，将额外产出1个基核。每个培养物可获得一次助力。"
+    },
+    "icon": "icon_sapceship_room_icon_grow_cabin",
+    "maxLvOptName": {
+      "id": 1628580049176344989,
+      "text": "舱室详情"
+    },
+    "name": {
+      "id": -7352112153076063759,
+      "text": "培养舱"
+    },
+    "newFormulaTitle": {
+      "id": -3331445558310281656,
+      "text": "培养方案"
+    },
+    "previewProductItemIds": [
+      "item_plant_mushroom_1_1",
+      "item_plant_mushroom_1_2",
+      "item_plant_mushroom_1_3",
+      "item_plant_mushroom_2_1",
+      "item_plant_mushroom_2_2",
+      "item_plant_mushroom_2_3",
+      "item_plant_crylplant_1_1",
+      "item_plant_crylplant_1_2",
+      "item_plant_crylplant_1_3",
+      "item_plant_crylplant_2_1",
+      "item_plant_crylplant_2_2",
+      "item_plant_crylplant_2_3",
+      "item_plant_spcstone_1_1",
+      "item_plant_spcstone_1_2",
+      "item_plant_spcstone_1_3",
+      "item_plant_spcstone_2_1",
+      "item_plant_spcstone_2_2",
+      "item_plant_spcstone_2_3"
+    ],
+    "shadowColor": "ceff8c",
+    "sortId": 6,
+    "type": 2,
+    "upgradeOptName": {
+      "id": -4201181005772308852,
+      "text": "升级舱室"
+    },
+    "viewOptName": {
+      "id": 4174047386116648864,
+      "text": "查看培养"
+    },
+    "visitorIcon": "reception_visitor_areaicon05"
+  },
+  "3": {
+    "allowBuildType": 3,
+    "bg": "icon_sapceship_room_bg_guest_room",
+    "color": "9f8bff",
+    "desc": {
+      "id": -849680516873142075,
+      "text": "会客室中设置了干员履历、武器、奖章等内容的展示区域，以及访问好友飞船的传送入口。"
+    },
+    "descColor": "9f8bff",
+    "extraDesc1": {
+      "id": 0,
+      "text": ""
+    },
+    "helpDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "icon": "icon_sapceship_room_icon_reception_room",
+    "maxLvOptName": {
+      "id": 7217686762182274821,
+      "text": "舱室详情"
+    },
+    "name": {
+      "id": -1392825010987658554,
+      "text": "会客室"
+    },
+    "newFormulaTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "previewProductItemIds": [
+      "item_spaceship_credit",
+      "item_spaceship_intelligence"
+    ],
+    "shadowColor": "a494f2",
+    "sortId": 8,
+    "type": 3,
+    "upgradeOptName": {
+      "id": -2416768077402286778,
+      "text": "升级舱室"
+    },
+    "viewOptName": {
+      "id": 7925575304670991904,
+      "text": "查看线索"
+    },
+    "visitorIcon": "reception_visitor_areaicon03"
+  },
+  "5": {
+    "allowBuildType": 5,
+    "bg": "icon_sapceship_room_bg_guest_room",
+    "color": "9f8bff",
+    "desc": {
+      "id": 151545217171128190,
+      "text": "会客室可通过线索收集和情报交流获取信用奖励。"
+    },
+    "descColor": "9f8bff",
+    "extraDesc1": {
+      "id": 0,
+      "text": ""
+    },
+    "helpDesc": {
+      "id": 0,
+      "text": ""
+    },
+    "icon": "icon_sapceship_room_icon_guest_room_clue",
+    "maxLvOptName": {
+      "id": 8102344333785283273,
+      "text": "舱室详情"
+    },
+    "name": {
+      "id": -1200569094827403822,
+      "text": "会客室"
+    },
+    "newFormulaTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "previewProductItemIds": [
+      "item_spaceship_credit",
+      "item_spaceship_intelligence"
+    ],
+    "shadowColor": "a494f2",
+    "sortId": 9,
+    "type": 5,
+    "upgradeOptName": {
+      "id": -6163230873410874475,
+      "text": "升级舱室"
+    },
+    "viewOptName": {
+      "id": 684543627525356298,
+      "text": "查看线索"
+    },
+    "visitorIcon": "reception_visitor_areaicon03"
+  }
+}

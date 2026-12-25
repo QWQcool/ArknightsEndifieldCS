@@ -1,0 +1,6216 @@
+{
+  "tech_jinlong_1_battle_cannon_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_battle_cannon_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_cannon_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7176131441122811411,
+      "text": "研究后可制造<@tech.key>高爆榴弹塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_battle_cannon_2",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 104631463774552473,
+      "text": "高爆榴弹塔"
+    },
+    "preNode": [],
+    "sortId": 22,
+    "techId": "tech_jinlong_1_battle_cannon_2",
+    "uiPos": [
+      9,
+      0
+    ],
+    "unlockDesc": {
+      "id": -1987237852452184315,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>高爆榴弹塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_cannon_2"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_cannon_2"
+      }
+    ]
+  },
+  "tech_jinlong_1_battle_fog_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_battle_fog_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_fog_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 5148432919889496911,
+      "text": "研究后可制造<@tech.key>“毒沼”MK-Ⅰ</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害及减速效果。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_battle_fog_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 2359529211639296512,
+      "text": "“毒沼”MK-Ⅰ"
+    },
+    "preNode": [],
+    "sortId": 23,
+    "techId": "tech_jinlong_1_battle_fog_1",
+    "uiPos": [
+      10,
+      1
+    ],
+    "unlockDesc": {
+      "id": 5892009940100837999,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>“毒沼”MK-Ⅰ</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_fog_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_fog_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_conditioner_1": {
+    "action": {
+      "actionId": "",
+      "actionType": 0,
+      "parameters": []
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -2426787949293056884,
+      "text": "研究后可解锁<@tech.key>管道准入口</>的使用权限；\n管道准入口可限制管道内允许通过的物质，并限制可通过的数量。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_conditioner_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -9205202025337833661,
+      "text": "管道准入口"
+    },
+    "preNode": [
+      "tech_jinlong_1_pipe_1"
+    ],
+    "sortId": 3,
+    "techId": "tech_jinlong_1_conditioner_1",
+    "uiPos": [
+      2,
+      1
+    ],
+    "unlockDesc": {
+      "id": -3312125927339696950,
+      "text": "现在可以放置<@tech.get>管道准入口</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_pipe_conditioner"
+      }
+    ]
+  },
+  "tech_jinlong_1_dismantler_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_dismantler_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_liquid_dismantler_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_dismantler_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 968367734345737173,
+      "text": "研究后可制造<@tech.key>拆解机</>；\n拆解机可以对物品进行物理拆分，比如将装有液体的瓶子拆分为空瓶子与液体。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_dismantler_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 6748601865903191604,
+      "text": "拆解技术"
+    },
+    "preNode": [
+      "tech_jinlong_1_dumper_1"
+    ],
+    "sortId": 14,
+    "techId": "tech_jinlong_1_dismantler_1",
+    "uiPos": [
+      4,
+      2
+    ],
+    "unlockDesc": {
+      "id": 4647544880859513564,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>拆解机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_liquid_dismantler_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_dismantler_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_dumper_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_dumper_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_dumper_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_pipe_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 4440115881806313632,
+      "text": "研究后可制造<@tech.key>给水器</>；\n给水器可<@tech.key>将液体释放到场景中</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_dumper_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 5437431271788643342,
+      "text": "液体排放"
+    },
+    "preNode": [],
+    "sortId": 4,
+    "techId": "tech_jinlong_1_dumper_1",
+    "uiPos": [
+      4,
+      0
+    ],
+    "unlockDesc": {
+      "id": -1741070115620864779,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>给水器</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_dumper_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_filling_mode_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_filling_mode_1_1",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "liquid"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "filling_powder_mc_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_filling_4"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -4830984597057374194,
+      "text": "研究后可解锁<@tech.key>灌装机的液体模式</>；\n通过解锁液体模式，可进行与液体相关的不同配方生产，典型产物为<@tech.key>装有芽针溶液</>的<@tech.key>蓝铁瓶</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_filling_mode_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -4365349469230961347,
+      "text": "液体灌装"
+    },
+    "preNode": [
+      "tech_jinlong_1_mix_1"
+    ],
+    "sortId": 10,
+    "techId": "tech_jinlong_1_filling_mode_1",
+    "uiPos": [
+      5,
+      1
+    ],
+    "unlockDesc": {
+      "id": -5913466479732066676,
+      "text": "现在可以在<@tech.get>灌装机</>切换至<@tech.get>液体模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_filling_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_liquid_storager_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_liquid_storager_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_liquid_storager_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_mix_1"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 3842788725336960473,
+      "text": "研究后可制造<@tech.key>储液罐</>；\n储液罐可储存<@tech.key>单一类型的液体</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_liquid_storager_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 6090710498669146821,
+      "text": "液体储存"
+    },
+    "preNode": [
+      "tech_jinlong_1_pipe_1"
+    ],
+    "sortId": 16,
+    "techId": "tech_jinlong_1_liquid_storager_1",
+    "uiPos": [
+      3,
+      1
+    ],
+    "unlockDesc": {
+      "id": 2062695865782823335,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>储液罐</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_liquid_storager_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_liquid_storager_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_log_hongs_bus_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_log_hongs_bus_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_log_hongs_bus"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 4570801953456366546,
+      "text": "研究后可制造<@tech.key>仓库存取线基段</>和<@tech.key>仓库存取线源桩</>。\n可以在集成核心区域放置仓库存取线基段，需要和仓库存取线源桩或其他生效的仓库存取线基段相连，其上可贴靠仓库存货口和仓库取货口。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_log_hongs_bus_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 7140142312190791943,
+      "text": "武陵仓库存取线"
+    },
+    "preNode": [
+      "tech_jinlong_1_power_pole_3_diffuser_2"
+    ],
+    "sortId": 12,
+    "techId": "tech_jinlong_1_log_hongs_bus_1",
+    "uiPos": [
+      11,
+      2
+    ],
+    "unlockDesc": {
+      "id": -5416576935916099432,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>仓库存取线基段</>和<@tech.get>仓库存取线源桩</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_log_hongs_bus"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_log_hongs_bus_source"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_log_hongs_bus"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_log_hongs_bus_source"
+      }
+    ]
+  },
+  "tech_jinlong_1_mix_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_mix_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_mix_pool_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_mix_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 5173089356307169804,
+      "text": "研究后可制造<@tech.key>反应池</>；\n反应池可将材料进行<@tech.key>反应</>或将固体溶解在液体中，典型产物为<@tech.key>锦草溶液</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_mix_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -4634019568474617192,
+      "text": "溶解与反应"
+    },
+    "preNode": [],
+    "sortId": 9,
+    "techId": "tech_jinlong_1_mix_1",
+    "uiPos": [
+      5,
+      0
+    ],
+    "unlockDesc": {
+      "id": 5403611931367288060,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>反应池</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_mix_pool_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_mix_pool_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_pipe_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_pipe_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacPipe"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_pipe_1"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7668771177098684336,
+      "text": "研究后可解锁<@tech.key>管道</>的使用权限；\n管道可将货物<@tech.key>自动从设备的管道输出口输送到下个设备的管道输入口</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_pipe_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -6402013866223588329,
+      "text": "基础液体运输"
+    },
+    "preNode": [],
+    "sortId": 2,
+    "techId": "tech_jinlong_1_pipe_1",
+    "uiPos": [
+      2,
+      0
+    ],
+    "unlockDesc": {
+      "id": -2143122115225396137,
+      "text": "现在可以放置<@tech.get>管道</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_pipe_01"
+      }
+    ]
+  },
+  "tech_jinlong_1_planter_mode_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_planter_mode_1_2",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "liquid"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "planter_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_planter_2"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 5889389115866459251,
+      "text": "研究后可解锁<@tech.key>种植机的液体模式</>；\n通过解锁液体模式，可产出依赖液体的新植物成株。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_planter_mode_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 3038044629066660449,
+      "text": "水培种植"
+    },
+    "preNode": [
+      "tech_jinlong_1_mix_1"
+    ],
+    "sortId": 11,
+    "techId": "tech_jinlong_1_planter_mode_1",
+    "uiPos": [
+      8,
+      1
+    ],
+    "unlockDesc": {
+      "id": 1249845883888569204,
+      "text": "现在可以在<@tech.get>种植机</>切换至<@tech.get>液体模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_planter_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_power_pole_3_diffuser_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_power_pole_3_diffuser_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_power_diffuser_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3456459058333784896,
+      "text": "研究后可制造<@tech.key>息壤中继器</>和<@tech.key>息壤供电桩</>。\n<@tech.key>息壤中继器</>可自动连接协议核心与全部息壤电力设备（80m内）。在集成核心区域内可无视距离限制自动连接协议核心。可进行电力传输与小范围供电。\n<@tech.key>息壤供电桩</>可自动连接协议核心与息壤中继器（80m内）、息壤供电桩以及其他电力设备（30m内）。在集成核心区域内可无视距离限制自动连接协议核心。可进行范围供电与短距离电力传输。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_power_pole_3_diffuser_2",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -5601611336342261241,
+      "text": "武陵电力"
+    },
+    "preNode": [],
+    "sortId": 6,
+    "techId": "tech_jinlong_1_power_pole_3_diffuser_2",
+    "uiPos": [
+      11,
+      0
+    ],
+    "unlockDesc": {
+      "id": -2322639544985434772,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>息壤中继器</>和<@tech.get>息壤供电桩</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_power_pole_3"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_power_diffuser_2"
+      },
+      {
+        "count": 5,
+        "itemId": "item_port_power_diffuser_2"
+      },
+      {
+        "count": 5,
+        "itemId": "item_port_power_pole_3"
+      }
+    ]
+  },
+  "tech_jinlong_1_pump_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_pump_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_pump_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_pipe_1"
+    ],
+    "category": "fac_team_jinlong_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 1642373540691601693,
+      "text": "研究后可制造<@tech.key>水泵</>；\n水泵通电后，可<@tech.key>在液体源附近进行液体抽取</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_pump_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 840044264668804122,
+      "text": "液体探采"
+    },
+    "preNode": [],
+    "sortId": 1,
+    "techId": "tech_jinlong_1_pump_1",
+    "uiPos": [
+      0,
+      0
+    ],
+    "unlockDesc": {
+      "id": 6635141198255693019,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>水泵</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_pump_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_splitter_connector_converger_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_splitter_connector_converger_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacPipeSplitter"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_pipe_2"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 1314906593430596809,
+      "text": "研究后可解锁<@tech.key>管道分流器</>、<@tech.key>管道桥</>、<@tech.key>管道汇流器</>的使用权限；\n管道分流器可将单一管道<@tech.key>分流出最多3条管道</>进行传输。\n管道桥可使得<@tech.key>两条交叉管道进行传输</>而互不影响。\n管道汇流器可将最多3条管道并入1条管道进行传输。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_splitter_connector_converger_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 4278827111397880891,
+      "text": "管道分合"
+    },
+    "preNode": [
+      "tech_jinlong_1_conditioner_1"
+    ],
+    "sortId": 13,
+    "techId": "tech_jinlong_1_splitter_connector_converger_1",
+    "uiPos": [
+      2,
+      2
+    ],
+    "unlockDesc": {
+      "id": -3269564874259402523,
+      "text": "现在可以放置<@tech.get>管道分流器</>、<@tech.get>管道桥</>、<@tech.get>管道汇流器</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_pipe_splitter"
+      },
+      {
+        "count": 0,
+        "itemId": "item_log_pipe_connector"
+      },
+      {
+        "count": 0,
+        "itemId": "item_log_pipe_converger"
+      }
+    ]
+  },
+  "tech_jinlong_1_xiranite_oven_1": {
+    "action": {
+      "actionId": "",
+      "actionType": 0,
+      "parameters": []
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_xiraniteoven_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7517605361242357668,
+      "text": "研究后可制造<@tech.key>天有洪炉</>；\n天有洪炉可以生产<@tech.key>息壤</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_xiranite_oven_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -1084874831662086754,
+      "text": "息壤生成"
+    },
+    "preNode": [],
+    "sortId": 5,
+    "techId": "tech_jinlong_1_xiranite_oven_1",
+    "uiPos": [
+      12,
+      1
+    ],
+    "unlockDesc": {
+      "id": 7554576477731129140,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>天有洪炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_xiranite_oven_1"
+      }
+    ]
+  },
+  "tech_jinlong_1_xiranite_oven_amount_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_1_xiranite_oven_amount_1_1",
+      "actionType": 5123,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "domain_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "xiranite_oven_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [
+            1.0
+          ],
+          "valueIntList": [
+            1
+          ],
+          "valueStringList": [
+            "1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 2,
+    "defaultHidden": false,
+    "desc": {
+      "id": -617024962722087702,
+      "text": "研究后可在武陵地区放置的<@tech.key>天有洪炉</>数量上限<@tech.key>+1</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_1_xiranite_oven_amount_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 7025959477254410602,
+      "text": "洪炉扩容Ⅰ"
+    },
+    "preNode": [
+      "tech_jinlong_1_xiranite_oven_1"
+    ],
+    "sortId": 21,
+    "techId": "tech_jinlong_1_xiranite_oven_amount_1",
+    "uiPos": [
+      12,
+      2
+    ],
+    "unlockDesc": {
+      "id": 8517313809471439333,
+      "text": "现在可以在武陵地区放置更多的<@tech.get>天有洪炉</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_oven_amount_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_battle_jet_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_battle_jet_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_jet_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8133519893439148718,
+      "text": "研究后可制造<@tech.key>激流塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，会使中型及小型敌人向攻击方向后退。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_battle_jet_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 5111370010958127867,
+      "text": "激流塔"
+    },
+    "preNode": [
+      "tech_jinlong_1_battle_fog_1"
+    ],
+    "sortId": 71,
+    "techId": "tech_jinlong_2_battle_jet_1",
+    "uiPos": [
+      10,
+      3
+    ],
+    "unlockDesc": {
+      "id": -5222185539059611580,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>激流塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_jet_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_jet_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_battle_trap_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_battle_trap_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_trap_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 6177541072226305913,
+      "text": "研究后可制造<@tech.key>AF1“熔甲者”</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，对范围内敌人造成伤害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_battle_trap_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 1201583097009152932,
+      "text": "AF1“熔甲者”"
+    },
+    "preNode": [
+      "tech_jinlong_1_battle_cannon_2"
+    ],
+    "sortId": 72,
+    "techId": "tech_jinlong_2_battle_trap_1",
+    "uiPos": [
+      11,
+      4
+    ],
+    "unlockDesc": {
+      "id": 404619453603169965,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>AF1“熔甲者”</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_trap_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_trap_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_furnance_mode_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_furnance_mode_1_1",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "liquid"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "furnance_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_liquidcleaner_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 4910899345038397471,
+      "text": "研究后可解锁<@tech.key>精炼炉的液体模式</>；\n通过解锁液体模式，可进行与液体相关的不同配方生产，典型产物为<@tech.key>赤铜块</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_furnance_mode_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -4481604075756173235,
+      "text": "液辅熔炼"
+    },
+    "preNode": [
+      "tech_jinlong_1_planter_mode_1"
+    ],
+    "sortId": 18,
+    "techId": "tech_jinlong_2_furnance_mode_1",
+    "uiPos": [
+      8,
+      3
+    ],
+    "unlockDesc": {
+      "id": -5187804602330698986,
+      "text": "现在可以在<@tech.get>精炼炉</>切换至<@tech.get>液体模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_furnance_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_liquid_cleaner_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_liquid_cleaner_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_liquid_cleaner_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_liquidcleaner_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -667606193886287868,
+      "text": "研究后可制造<@tech.key>废料处理机</>；\n废料处理机可以处理污水、也可低效处理壤晶废液、惰性壤晶废液以及浊型辉铜气。且不对环境造成污染。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_liquid_cleaner_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 5304365487633406614,
+      "text": "废料处理"
+    },
+    "preNode": [
+      "tech_jinlong_1_dismantler_1"
+    ],
+    "sortId": 19,
+    "techId": "tech_jinlong_2_liquid_cleaner_1",
+    "uiPos": [
+      4,
+      4
+    ],
+    "unlockDesc": {
+      "id": 1349303614368863757,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>废料处理机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_liquid_cleaner_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_liquid_cleaner_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_miner_4": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_miner_4_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_miner_4"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_miner_3"
+    ],
+    "category": "fac_team_jinlong_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -2059960941555288198,
+      "text": "研究后可制造<@tech.key>水驱矿机</>；\n水驱矿机在通入清水后无需通电即可工作；\n可采集更稀有的矿藏，典型矿物为<@tech.key>赤铜矿</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_miner_4",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -2277233834675121353,
+      "text": "水辅矿物采掘"
+    },
+    "preNode": [
+      "tech_jinlong_1_pump_1"
+    ],
+    "sortId": 7,
+    "techId": "tech_jinlong_2_miner_4",
+    "uiPos": [
+      0,
+      3
+    ],
+    "unlockDesc": {
+      "id": 879163263860518805,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>水驱矿机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_miner_4"
+      },
+      {
+        "count": 8,
+        "itemId": "item_port_miner_4"
+      }
+    ]
+  },
+  "tech_jinlong_2_mix_1_unlock_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_mix_1_unlock_1_1",
+      "actionType": 5119,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "mix_pool_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_mix_2"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7231725963694023801,
+      "text": "研究后可扩增<@tech.key>反应池的更多反应缓存</>；\n扩增反应缓存后，单一反应池同一时间可<@tech.key>进行更多配方反应</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_mix_1_unlock_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 1413316103086581548,
+      "text": "反应池扩展"
+    },
+    "preNode": [
+      "tech_jinlong_1_filling_mode_1"
+    ],
+    "sortId": 15,
+    "techId": "tech_jinlong_2_mix_1_unlock_1",
+    "uiPos": [
+      5,
+      2
+    ],
+    "unlockDesc": {
+      "id": -2156085688812878516,
+      "text": "现在<@tech.get>反应池</>增加至<@tech.get>5个反应区域</>让配方同时发生反应了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_mix_pool_1_unlock"
+      }
+    ]
+  },
+  "tech_jinlong_2_squirter_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_squirter_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_squirter_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_squirter_1"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 2,
+    "defaultHidden": false,
+    "desc": {
+      "id": 8529179888856948855,
+      "text": "研究后可制造<@tech.key>洒水机</>；\n洒水机在可为需要对应液体的目标进行<@tech.key>对应液体的喷洒</>；如果对应目标没有需求的液体则会智能停止喷洒。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_squirter_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": -7551649546338350042,
+      "text": "液体喷洒"
+    },
+    "preNode": [
+      "tech_jinlong_1_liquid_storager_1"
+    ],
+    "sortId": 17,
+    "techId": "tech_jinlong_2_squirter_1",
+    "uiPos": [
+      3,
+      2
+    ],
+    "unlockDesc": {
+      "id": -4637941106909121914,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>洒水机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_squirter_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_squirter_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_udpipe_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_udpipe_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_udpipe_loader_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_udpipe_1"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 1642001537858619850,
+      "text": "研究后可制造<@tech.key>暗管入口</>和<@tech.key>暗管出口</>；\n可将货物自动从暗管入口输送到对应的暗管出口。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_udpipe_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -4245817064653943853,
+      "text": "暗管"
+    },
+    "preNode": [
+      "tech_jinlong_1_splitter_connector_converger_1"
+    ],
+    "sortId": 20,
+    "techId": "tech_jinlong_2_udpipe_1",
+    "uiPos": [
+      2,
+      3
+    ],
+    "unlockDesc": {
+      "id": 1751303464470234670,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>暗管入口</>、<@tech.get>暗管出口</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_udpipe_loader_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_udpipe_unloader_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_udpipe_loader_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_udpipe_unloader_1"
+      }
+    ]
+  },
+  "tech_jinlong_2_xiranite_oven_amount_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_2_xiranite_oven_amount_2_2",
+      "actionType": 5123,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "domain_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "xiranite_oven_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [
+            2.0
+          ],
+          "valueIntList": [
+            2
+          ],
+          "valueStringList": [
+            "2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -2110314022899792442,
+      "text": "研究后可在武陵地区放置的<@tech.key>天有洪炉</>数量上限<@tech.key>+2</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_2_xiranite_oven_amount_2",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -2451055466910241342,
+      "text": "洪炉扩容II"
+    },
+    "preNode": [
+      "tech_jinlong_1_xiranite_oven_amount_1"
+    ],
+    "sortId": 25,
+    "techId": "tech_jinlong_2_xiranite_oven_amount_2",
+    "uiPos": [
+      11,
+      4
+    ],
+    "unlockDesc": {
+      "id": -7151721922133102688,
+      "text": "现在可以在武陵地区放置更多的<@tech.get>天有洪炉</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_oven_amount_2"
+      }
+    ]
+  },
+  "tech_jinlong_3_battle_debuff_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_battle_debuff_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_debuff_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 6889681160582776782,
+      "text": "研究后可制造<@tech.key>“酸洗”MK-Ⅰ</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害及敌人防御降低效果。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_battle_debuff_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -6716236645680273131,
+      "text": "“酸洗”MK-Ⅰ"
+    },
+    "preNode": [
+      "tech_jinlong_2_battle_jet_1"
+    ],
+    "sortId": 74,
+    "techId": "tech_jinlong_3_battle_debuff_1",
+    "uiPos": [
+      10,
+      5
+    ],
+    "unlockDesc": {
+      "id": -7873562969219199085,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>“酸洗”MK-Ⅰ</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_debuff_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_debuff_1"
+      }
+    ]
+  },
+  "tech_jinlong_3_battle_laser_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_battle_laser_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_laser_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 1734840700704910636,
+      "text": "研究后可制造<@tech.key>高能射线塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，攻击速度较慢。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_battle_laser_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -556886102655129348,
+      "text": "高能射线塔"
+    },
+    "preNode": [
+      "tech_jinlong_2_battle_trap_1"
+    ],
+    "sortId": 75,
+    "techId": "tech_jinlong_3_battle_laser_2",
+    "uiPos": [
+      11,
+      5
+    ],
+    "unlockDesc": {
+      "id": 8864522732612983559,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>高能射线塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_laser_2"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_laser_2"
+      }
+    ]
+  },
+  "tech_jinlong_3_battle_rocket_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_battle_rocket_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_rocket_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 464192939960255229,
+      "text": "研究后可制造<@tech.key>重锤迫击炮</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_battle_rocket_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -2813456205473133548,
+      "text": "重锤迫击炮"
+    },
+    "preNode": [
+      "tech_jinlong_1_battle_cannon_2"
+    ],
+    "sortId": 73,
+    "techId": "tech_jinlong_3_battle_rocket_1",
+    "uiPos": [
+      9,
+      5
+    ],
+    "unlockDesc": {
+      "id": -2639507216879787854,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>重锤迫击炮</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_rocket_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_rocket_1"
+      }
+    ]
+  },
+  "tech_jinlong_3_liquid_purifier_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_liquid_purifier_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_liquid_purifier_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_liquidpurifier_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 4286138756867842087,
+      "text": "研究后可制造<@tech.key>提纯机</>；提纯机可以将溶液提纯至更高纯度溶液，典型产物为<@tech.key>赫铜溶液</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_liquid_purifier_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -2135714636475331708,
+      "text": "提纯技术"
+    },
+    "preNode": [
+      "tech_jinlong_2_furnance_mode_1"
+    ],
+    "sortId": 26,
+    "techId": "tech_jinlong_3_liquid_purifier_1",
+    "uiPos": [
+      8,
+      5
+    ],
+    "unlockDesc": {
+      "id": -8090836389763462548,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>提纯机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_liquid_purifier_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_liquid_purifier_1"
+      }
+    ]
+  },
+  "tech_jinlong_3_mix_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_mix_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_mix_pool_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_mix_3"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8608075263186448214,
+      "text": "研究后可制造<@tech.key>扩容反应池</>；\n扩容反应池比反应池有更多的反应缓存，同一时间可<@tech.key>进行更多配方反应</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_mix_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -5614877957693389873,
+      "text": "扩容反应"
+    },
+    "preNode": [
+      "tech_jinlong_2_mix_1_unlock_1"
+    ],
+    "sortId": 27,
+    "techId": "tech_jinlong_3_mix_2",
+    "uiPos": [
+      5,
+      6
+    ],
+    "unlockDesc": {
+      "id": 7953821780549097738,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>扩容反应池</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_mix_pool_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_mix_pool_2"
+      }
+    ]
+  },
+  "tech_jinlong_3_pump_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_pump_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_pump_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -6635083120425112641,
+      "text": "研究后可制造<@tech.key>二型耐酸水泵</>；\n二型耐酸水泵通电后，可<@tech.key>在液体源附近进行液体抽取</>。\n可抽取更稀有的液体，典型液体为<@tech.key>沉积酸</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_pump_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -2277897864276893593,
+      "text": "耐酸技术"
+    },
+    "preNode": [
+      "tech_jinlong_2_miner_4"
+    ],
+    "sortId": 8,
+    "techId": "tech_jinlong_3_pump_2",
+    "uiPos": [
+      0,
+      5
+    ],
+    "unlockDesc": {
+      "id": -4702052198486521989,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>二型耐酸水泵</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_pump_2"
+      },
+      {
+        "count": 5,
+        "itemId": "item_port_pump_2"
+      }
+    ]
+  },
+  "tech_jinlong_3_udpipe_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_udpipe_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_udpipe_loader_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -580789011218114736,
+      "text": "研究后可制造<@tech.key>多口暗管入口</>和<@tech.key>多口暗管出口</>；\n可将货物自动从多口暗管入口输送到对应的多口暗管出口。\n相较于暗管，单个多口暗管设备具有<@gd.key>更多的入口与出口</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_udpipe_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 510011610617095340,
+      "text": "多口暗管"
+    },
+    "preNode": [
+      "tech_jinlong_2_udpipe_1"
+    ],
+    "sortId": 28,
+    "techId": "tech_jinlong_3_udpipe_2",
+    "uiPos": [
+      2,
+      6
+    ],
+    "unlockDesc": {
+      "id": 4188117408230359555,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>多口暗管入口</>、<@tech.get>多口暗管出口</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_udpipe_loader_2"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_udpipe_unloader_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_udpipe_loader_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_udpipe_unloader_2"
+      }
+    ]
+  },
+  "tech_jinlong_3_xiranite_enr_formula": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_xiranite_enr_formula_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "xiranite_oven_xiranite_enr_powder_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_xiraniteoven_2"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_3_xiranite_enr_formula_1",
+        "conditionType": 18,
+        "desc": {
+          "id": 7362640748442339052,
+          "text": "推进任务「自由意志」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "e8m5_q#6"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_3_xiranite_enr_formula"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -4038431646027224549,
+      "text": "研究后可使用<@tech.key>天有洪炉</>制造<@tech.key>重息壤</>，并且在武陵地区放置的<@tech.key>天有洪炉</>数量上限<@tech.key>+4</>"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_xiranite_enr_formula",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 2401518403460824527,
+      "text": "扩容与重息壤"
+    },
+    "preNode": [
+      "tech_jinlong_2_xiranite_oven_amount_2"
+    ],
+    "sortId": 27,
+    "techId": "tech_jinlong_3_xiranite_enr_formula",
+    "uiPos": [
+      11,
+      5
+    ],
+    "unlockDesc": {
+      "id": -5699115283412289389,
+      "text": "现在可以用<@tech.get>天有洪炉</>制造<@tech.get>重息壤</>，并且在武陵地区放置更多的<@tech.get>天有洪炉</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_xiranite_enr_formula"
+      },
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_oven_amount_3"
+      }
+    ]
+  },
+  "tech_jinlong_3_xiranite_oven_amount_3": {
+    "action": {
+      "actionId": "act_tech_jinlong_3_xiranite_oven_amount_3_3",
+      "actionType": 5123,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "domain_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "xiranite_oven_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [
+            4.0
+          ],
+          "valueIntList": [
+            4
+          ],
+          "valueStringList": [
+            "4"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_3_xiranite_oven_amount_3_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -6112555878670672840,
+          "text": "推进任务「再引春来·其三」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "sm2l5m3_q#3"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_3_xiranite_oven_amount_3"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 2,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3883661508909137994,
+      "text": "研究后可在武陵地区放置的<@tech.key>天有洪炉</>数量上限<@tech.key>+4</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_3_xiranite_oven_amount_4",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 9031261698765098064,
+      "text": "洪炉扩容IV"
+    },
+    "preNode": [
+      "tech_jinlong_3_xiranite_enr_formula"
+    ],
+    "sortId": 29,
+    "techId": "tech_jinlong_3_xiranite_oven_amount_3",
+    "uiPos": [
+      11,
+      6
+    ],
+    "unlockDesc": {
+      "id": -1033470565170975475,
+      "text": "现在可以在武陵地区放置更多的<@tech.get>天有洪炉</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_oven_amount_4"
+      }
+    ]
+  },
+  "tech_jinlong_4_battle_lightning_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_battle_lightning_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_lightning_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 6238272301890274761,
+      "text": "研究后可制造<@tech.key>甲二型“电荷”</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_battle_lightning_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 9186137751239719583,
+      "text": "甲二型“电荷”"
+    },
+    "preNode": [
+      "tech_jinlong_3_battle_rocket_1"
+    ],
+    "sortId": 77,
+    "techId": "tech_jinlong_4_battle_lightning_2",
+    "uiPos": [
+      9,
+      6
+    ],
+    "unlockDesc": {
+      "id": 8703045569231812129,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>甲二型“电荷”</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_lightning_2"
+      },
+      {
+        "count": 3,
+        "itemId": "item_port_battle_lightning_2"
+      }
+    ]
+  },
+  "tech_jinlong_4_battle_turret_3": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_battle_turret_3_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_turret_3"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 1217104123527771354,
+      "text": "研究后可制造<@tech.key>“暴雨”铳械塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成伤害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_battle_turret_3",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -441770146447866691,
+      "text": "“暴雨”铳械塔"
+    },
+    "preNode": [
+      "tech_jinlong_3_battle_laser_2"
+    ],
+    "sortId": 76,
+    "techId": "tech_jinlong_4_battle_turret_3",
+    "uiPos": [
+      11,
+      6
+    ],
+    "unlockDesc": {
+      "id": 8312386225081920986,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>“暴雨”铳械塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_turret_3"
+      },
+      {
+        "count": 3,
+        "itemId": "item_port_battle_turret_3"
+      }
+    ]
+  },
+  "tech_jinlong_4_conditioner_maxflow": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_conditioner_maxflow_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacPipeValveSpeedLimit"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_speedlimit_1"
+    ],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -9029717719208625134,
+      "text": "研究后可解锁管道准入口和物品准入口的<@tech.key>物流限速</>功能；\n通过解锁物流限速，可对通过<@tech.key>管道准入口和物品准入口的材料进行传输速度限制</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_conditioner_maxflow",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 8563607717308010124,
+      "text": "物流限速"
+    },
+    "preNode": [
+      "tech_jinlong_4_gas_storager_1"
+    ],
+    "sortId": 41,
+    "techId": "tech_jinlong_4_conditioner_maxflow",
+    "uiPos": [
+      3,
+      5
+    ],
+    "unlockDesc": {
+      "id": -3002801063530828254,
+      "text": "现在可以在<@tech.get>管道准入口</>和<@tech.get>物品准入口</>进行物流限速了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_conditioner_maxflow"
+      },
+      {
+        "count": 0,
+        "itemId": "item_factech_pipe_conditioner_maxflow"
+      }
+    ]
+  },
+  "tech_jinlong_4_dumper_mode_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_dumper_mode_1_3",
+      "actionType": 3011,
+      "parameters": []
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_dumper_mode_1_1",
+        "conditionType": 18,
+        "desc": {
+          "id": 4232526925866039136,
+          "text": "推进任务「填隙柱地」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m32_q#SettlementTalk"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_dumper_mode_1"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 2144163992271243530,
+      "text": "研究后可解锁<@tech.key>给水器的裂隙中和功能</>；\n给水器将<@tech.key>无需通电</>即可运作；通过向被枢壤仪遏制的裂隙填入液化息壤，可<@tech.key>对被遏制的裂隙进行中和处理</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_dumper_mode_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -7719555803004378338,
+      "text": "裂隙中和"
+    },
+    "preNode": [
+      "tech_jinlong_1_xiranite_oven_amount_1"
+    ],
+    "sortId": 45,
+    "techId": "tech_jinlong_4_dumper_mode_1",
+    "uiPos": [
+      12,
+      5
+    ],
+    "unlockDesc": {
+      "id": -682946953336751367,
+      "text": "现在<@tech.get>给水器</>将不再需要通电，并可以使用<@tech.get>给水器</>进行裂隙中和了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_dumper_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_filling_and_dismantler_mode_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_filling_and_dismantler_mode_2_1",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "gasliquid"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "filling_powder_mc_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -8927531759683034296,
+      "text": "研究后可将<@tech.key>灌装机和拆解机的液体模式升级为气液模式</>；\n通过升级气液模式，灌装机可额外<@tech.key>对气体进行灌装</>，拆解机可额外<@tech.key>对装有气体的罐子进行拆解</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_filling_and_dismantler_mode_2",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -9016940161149526201,
+      "text": "气体灌装与拆解"
+    },
+    "preNode": [
+      "tech_jinlong_4_shaper_mode_2"
+    ],
+    "sortId": 37,
+    "techId": "tech_jinlong_4_filling_and_dismantler_mode_2",
+    "uiPos": [
+      7,
+      4
+    ],
+    "unlockDesc": {
+      "id": -4094422154744439445,
+      "text": "现在可以在<@tech.get>灌装机</>和<@tech.get>拆解机</>切换至<@tech.get>气液模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_filling_pd_mc_mode_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_dismantler_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_gas_pump_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_gas_pump_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_gas_pump_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_gaspump_1"
+    ],
+    "category": "fac_team_jinlong_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -7306949124086793504,
+      "text": "研究后可制造<@tech.key>气体收集泵</>；\n气体收集泵无需通电即可<@tech.key>在气体采集点进行气体收集</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_gas_pump_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -2795198209977733520,
+      "text": "气体收集"
+    },
+    "preNode": [
+      "tech_jinlong_1_pump_1"
+    ],
+    "sortId": 35,
+    "techId": "tech_jinlong_4_gas_pump_1",
+    "uiPos": [
+      1,
+      4
+    ],
+    "unlockDesc": {
+      "id": -4790059208045804904,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>气体收集泵</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_gas_pump_1"
+      },
+      {
+        "count": 10,
+        "itemId": "item_port_gas_pump_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_gas_reactor_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_gas_reactor_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "gas_reactor_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_gasreactor_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_gas_reactor_1_1",
+        "conditionType": 18,
+        "desc": {
+          "id": 2203382883953866659,
+          "text": "推进任务「填隙柱地」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m32_q#SettlementTalk"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_gas_reactor_1"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -7976778481072615370,
+      "text": "研究后可解锁<@tech.key>气体反应炉</>；\n气体反应炉可<@tech.key>进行气体反应，生成新类型气体</>，典型产物为<@tech.key>气态灼铜</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_gas_reactor_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 5649944893160745072,
+      "text": "气体反应"
+    },
+    "preNode": [
+      "tech_jinlong_4_vaporizer_1"
+    ],
+    "sortId": 44,
+    "techId": "tech_jinlong_4_gas_reactor_1",
+    "uiPos": [
+      6,
+      6
+    ],
+    "unlockDesc": {
+      "id": 4369088478956369503,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>气体反应炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_gas_reactor_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_gas_reactor_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_gas_storager_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_gas_storager_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_gas_storager_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 666061482032824275,
+      "text": "研究后可制造<@tech.key>储气罐</>；\n储气罐可以储存<@tech.key>单一类型的气体</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_gas_storager_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 4904537266798266810,
+      "text": "储气技术"
+    },
+    "preNode": [
+      "tech_jinlong_2_squirter_1"
+    ],
+    "sortId": 40,
+    "techId": "tech_jinlong_4_gas_storager_1",
+    "uiPos": [
+      3,
+      4
+    ],
+    "unlockDesc": {
+      "id": 7282737933946715242,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>储气罐</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_gas_storager_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_gas_storager_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_liquid_purifier_mode_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_liquid_purifier_mode_1_1",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "gas"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "liquid_purifier_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 4749784880375324727,
+      "text": "研究后可解锁<@tech.key>提纯机的气体模式</>；\n通过解锁气体模式，提纯机可将<@tech.key>气体提纯至更高纯度气体</>，典型产物为<@tech.key>重息壤气</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_liquid_purifier_mode_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 5148091232774618560,
+      "text": "气体提纯"
+    },
+    "preNode": [
+      "tech_jinlong_3_liquid_purifier_1"
+    ],
+    "sortId": 42,
+    "techId": "tech_jinlong_4_liquid_purifier_mode_1",
+    "uiPos": [
+      8,
+      6
+    ],
+    "unlockDesc": {
+      "id": -3434953456677706050,
+      "text": "现在可以在<@tech.get>提纯机</>切换至<@tech.get>气体模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_liquid_purifier_mode_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_magic_balancer_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_magic_balancer_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "magic_balancer_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_hui_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_magic_balancer_1_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -2681970332806139824,
+          "text": "推进任务「重建家园·其二」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d2_q#4"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_magic_balancer_1"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -2195440113088314238,
+      "text": "研究后可制造<@tech.key>平衡炉</>；\n平衡炉可以<@tech.key>平衡明、晦属性物品</>从而生成更高级物品，典型产物为重息壤等。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_magic_balancer_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 3768334983223594303,
+      "text": "清浊平衡"
+    },
+    "preNode": [
+      "tech_jinlong_4_magic_spwaner_1_hui"
+    ],
+    "sortId": 64,
+    "techId": "tech_jinlong_4_magic_balancer_1",
+    "uiPos": [
+      13,
+      4
+    ],
+    "unlockDesc": {
+      "id": -5560628909069585371,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>平衡炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_balancer_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_magic_balancer_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_magic_spwaner_1_heng": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_magic_spwaner_1_heng_1",
+      "actionType": 7102,
+      "parameters": []
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_heng_1",
+      "dung_blackbox_bright_cube_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_magic_spwaner_1_heng_1",
+        "conditionType": 18,
+        "desc": {
+          "id": 8212667713697267968,
+          "text": "推进任务「重建家园·其三」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d3_q#1"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_magic_spwaner_1_heng"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 3452848710816022023,
+      "text": "研究后<@tech.key>明晦炉</>投影的阵列·明和阵列·晦可以通过叠加生成全新的<@tech.key>阵列·衡</>"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_magic_spwaner_1_heng",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 636556981046955954,
+      "text": "明晦相叠"
+    },
+    "preNode": [
+      "tech_jinlong_4_magic_balancer_1"
+    ],
+    "sortId": 65,
+    "techId": "tech_jinlong_4_magic_spwaner_1_heng",
+    "uiPos": [
+      13,
+      5
+    ],
+    "unlockDesc": {
+      "id": 2440018628771548681,
+      "text": "现在可以通过叠加阵列·明和阵列·晦生成全新的<@tech.get>阵列·衡</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_spawner_heng"
+      }
+    ]
+  },
+  "tech_jinlong_4_magic_spwaner_1_hui": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_magic_spwaner_1_hui_1",
+      "actionType": 7101,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "magic_hui"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_hui_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_magic_spwaner_1_hui_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -3092021079741921300,
+          "text": "推进任务「重建家园·其二」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d2_q#4"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_magic_spwaner_1_hui"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -1146009612331336450,
+      "text": "研究后<@tech.key>明晦炉</>可以投射阵列·晦；\n通过持续通入一定流速的息壤气激活后，明晦炉可在自身前方制造<@tech.key>阵列·晦</>，阵列·晦可以改变区域内传送带上的物品。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_magic_spwaner_1_hui",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": 1895057230582795403,
+      "text": "晦型扩展"
+    },
+    "preNode": [
+      "tech_jinlong_4_wonder_supply_port_1"
+    ],
+    "sortId": 63,
+    "techId": "tech_jinlong_4_magic_spwaner_1_hui",
+    "uiPos": [
+      13,
+      3
+    ],
+    "unlockDesc": {
+      "id": -1820395914593436078,
+      "text": "现在可以在<@tech.get>明晦炉</>选择并制造<@tech.get>阵列·晦</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_spawner_hui"
+      }
+    ]
+  },
+  "tech_jinlong_4_magic_spwaner_1_ming": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_magic_spwaner_1_ming_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "magic_spawner_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_ming_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 3377109746995876090,
+      "text": "研究后可制造<@tech.key>明晦炉</>；\n通过持续通入一定流速的息壤气激活后，明晦炉可在自身前方制造<@tech.key>阵列·明</>，阵列·明可以改变区域内传送带上的物品。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_magic_spwaner_1_ming",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 6422650494324936607,
+      "text": "明炉燃火"
+    },
+    "preNode": [],
+    "sortId": 60,
+    "techId": "tech_jinlong_4_magic_spwaner_1_ming",
+    "uiPos": [
+      13,
+      1
+    ],
+    "unlockDesc": {
+      "id": -3433602591061162560,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>明晦炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_spawner_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_magic_spawner_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_spawner_ming"
+      }
+    ]
+  },
+  "tech_jinlong_4_magic_spwaner_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_magic_spwaner_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "magic_spawner_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_2"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_magic_spwaner_2_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -8948438289856549568,
+          "text": "推进任务「重建家园·其三」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d3_q#1"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_magic_spwaner_2"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 7801828083468122650,
+      "text": "研究后可制造<@tech.key>分影明晦炉</>；\n通过持续通入一定流速的息壤气激活后，分影明晦炉可在自身前方和侧方分别制造一个阵列。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_magic_spwaner_2",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 6532483522317027261,
+      "text": "明晦分影"
+    },
+    "preNode": [
+      "tech_jinlong_4_magic_spwaner_1_heng"
+    ],
+    "sortId": 66,
+    "techId": "tech_jinlong_4_magic_spwaner_2",
+    "uiPos": [
+      13,
+      6
+    ],
+    "unlockDesc": {
+      "id": 3339372801674567152,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>分影明晦炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_magic_spawner_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_magic_spawner_2"
+      }
+    ]
+  },
+  "tech_jinlong_4_shaper_mode_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_shaper_mode_2_1",
+      "actionType": 3005,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "gas"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "shaper_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_shaper_2"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -1090729054023660543,
+      "text": "研究后可解锁<@tech.key>塑形机的气体模式</>；\n通过解锁气体模式，塑形机可进行与气体相关的配方生产，典型产物为<@tech.key>赤铜耐压罐</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_shaper_mode_2",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -5577539225527975565,
+      "text": "气辅塑形"
+    },
+    "preNode": [
+      "tech_jinlong_1_filling_mode_1"
+    ],
+    "sortId": 36,
+    "techId": "tech_jinlong_4_shaper_mode_2",
+    "uiPos": [
+      7,
+      3
+    ],
+    "unlockDesc": {
+      "id": 11336875251512268,
+      "text": "现在可以在<@tech.get>塑形机</>切换至<@tech.get>气体模式</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_shaper_mode_2"
+      }
+    ]
+  },
+  "tech_jinlong_4_transmuter_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_transmuter_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_phase_trans_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_transmuter_1"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 7996185634313264368,
+      "text": "研究后可制造<@tech.key>液气转化机</>；\n通过持续输入<@tech.key>液化息壤激活</>后，液气转化机可将<@tech.key>物品的物质形态在气态和液态之间转化</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_transmuter_1",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -1447170295599955040,
+      "text": "液气转化"
+    },
+    "preNode": [
+      "tech_jinlong_2_mix_1_unlock_1"
+    ],
+    "sortId": 38,
+    "techId": "tech_jinlong_4_transmuter_1",
+    "uiPos": [
+      6,
+      3
+    ],
+    "unlockDesc": {
+      "id": 3346480213681204960,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>液气转化机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_phase_trans_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_phase_trans_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_transmuter_2": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_transmuter_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_phase_trans_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_transmuter_2"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -4923877522397961851,
+      "text": "研究后可制造<@tech.key>固气转化机</>；\n通过持续输入<@tech.key>息壤气激活</>后，固气转化机可将<@tech.key>物品的物质形态在气态和固态之间转化</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_transmuter_2",
+    "layer": "tech_group_jinlong_copper",
+    "name": {
+      "id": -2890556625758418870,
+      "text": "固气转化"
+    },
+    "preNode": [
+      "tech_jinlong_4_transmuter_1"
+    ],
+    "sortId": 39,
+    "techId": "tech_jinlong_4_transmuter_2",
+    "uiPos": [
+      6,
+      4
+    ],
+    "unlockDesc": {
+      "id": 5935978228407614769,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>固气转化机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_phase_trans_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_phase_trans_2"
+      }
+    ]
+  },
+  "tech_jinlong_4_vaporizer_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_vaporizer_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_gas_spread_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_vaporizer_1",
+      "dung_blackbox_xiraniteoven_3"
+    ],
+    "category": "fac_team_jinlong_processing",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_vaporizer_1_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -3099821580769978453,
+          "text": "推进任务「填隙柱地」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m32_q#SettlementTalk"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_vaporizer_1"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": 1030840031678037974,
+      "text": "研究后可制造<@tech.key>气体散布机</>，并解锁天有洪炉气液模式和<@tech.key>全新息壤生产配方</>;\n通过持续通入一定流速的气体，气体散布机可<@tech.key>在自身周围形成对应气体环境</>，只在生效期间改变自身周围环境，不会对实际环境造成危害。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_vaporizer_1",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": -8137428467765311111,
+      "text": "气体散布"
+    },
+    "preNode": [
+      "tech_jinlong_4_transmuter_2"
+    ],
+    "sortId": 43,
+    "techId": "tech_jinlong_4_vaporizer_1",
+    "uiPos": [
+      6,
+      5
+    ],
+    "unlockDesc": {
+      "id": 1842983578745423381,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>气体散布机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_gas_spread_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_xiranite_oven_mode_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_vaporizer_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_wonder_supply_port_1": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_wonder_supply_port_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "wonder_supply_port_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_spawner_ming_1"
+    ],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_wonder_supply_port_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -1171688972607639075,
+          "text": "推进任务「重建家园·其二」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d2_q#1"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_wonder_supply_port_1"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -2270682919014162380,
+      "text": "研究后可制造<@tech.key>重建供应端口</>；\n重建供应端口可以将输入其中的道具自动供应到<@tech.key>重建北部禁区仓库</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_wonder_supply_port_1",
+    "layer": "tech_group_jinlong_liquid",
+    "name": {
+      "id": 1103678948417125911,
+      "text": "重建供应"
+    },
+    "preNode": [
+      "tech_jinlong_4_magic_spwaner_1_ming"
+    ],
+    "sortId": 61,
+    "techId": "tech_jinlong_4_wonder_supply_port_1",
+    "uiPos": [
+      13,
+      2
+    ],
+    "unlockDesc": {
+      "id": 4163870054507992016,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>重建供应端口</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_wonder_supply_port_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_wonder_supply_port_1"
+      }
+    ]
+  },
+  "tech_jinlong_4_xiranite_oven_amount_4": {
+    "action": {
+      "actionId": "act_tech_jinlong_4_xiranite_oven_amount_4_1",
+      "actionType": 5123,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "domain_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "xiranite_oven_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        },
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [
+            4.0
+          ],
+          "valueIntList": [
+            4
+          ],
+          "valueStringList": [
+            "4"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_jinlong_xiranite",
+    "conditions": [
+      {
+        "conditionId": "tech_jinlong_4_xiranite_oven_amount_4_1",
+        "conditionType": 18,
+        "desc": {
+          "id": 6273524914857223281,
+          "text": "推进任务「重建家园·其一」后可解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m31d1_q#4"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_jinlong_4_xiranite_oven_amount_4"
+      }
+    ],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": true,
+    "desc": {
+      "id": -7239121467918823408,
+      "text": "研究后可在武陵地区放置的<@tech.key>天有洪炉</>数量上限<@tech.key>+4</>。"
+    },
+    "groupId": "tech_group_jinlong",
+    "icon": "tech_jinlong_4_xiranite_oven_amount_4",
+    "layer": "tech_group_jinlong_acid",
+    "name": {
+      "id": 8674639175255162957,
+      "text": "洪炉扩容V"
+    },
+    "preNode": [
+      "tech_jinlong_4_dumper_mode_1"
+    ],
+    "sortId": 62,
+    "techId": "tech_jinlong_4_xiranite_oven_amount_4",
+    "uiPos": [
+      12,
+      6
+    ],
+    "unlockDesc": {
+      "id": -5835447215191507497,
+      "text": "现在可以在武陵地区放置更多的<@tech.get>天有洪炉</>了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_wuling_oven_amount_5"
+      }
+    ]
+  },
+  "tech_tundra_1_battle_medic_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_battle_medic_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_medic_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 3617400987589892819,
+      "text": "研究后可制造<@tech.key>医疗塔</>；\n医疗塔在<@tech.key>在有能源供给情况下</>可为当前编队干员进行<@tech.key>生命值回复</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_battle_medic_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 109782686139310019,
+      "text": "野外紧急救护"
+    },
+    "preNode": [
+      "tech_tundra_1_battle_turret_1"
+    ],
+    "sortId": 24,
+    "techId": "tech_tundra_1_battle_medic_1",
+    "uiPos": [
+      9,
+      1
+    ],
+    "unlockDesc": {
+      "id": -1676394737624236234,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>医疗塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_medic_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_medic_1"
+      }
+    ]
+  },
+  "tech_tundra_1_battle_turret_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_battle_turret_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_turret_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 3809429024652347297,
+      "text": "研究后可制造<@tech.key>铳械塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_battle_turret_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 1268870200093992930,
+      "text": "基础攻击设备"
+    },
+    "preNode": [],
+    "sortId": 23,
+    "techId": "tech_tundra_1_battle_turret_1",
+    "uiPos": [
+      8,
+      0
+    ],
+    "unlockDesc": {
+      "id": 1861038589798954557,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>铳械塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_turret_1"
+      }
+    ]
+  },
+  "tech_tundra_1_cmpt_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_cmpt_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_cmpt_mc_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_cmpt_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3403015597336760245,
+      "text": "研究后可制造<@tech.key>配件机</>；\n配件机可将材料进行<@tech.key>配件</>，典型产物为<@tech.key>紫晶零件</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_cmpt_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 6447334307606956396,
+      "text": "零件制造"
+    },
+    "preNode": [
+      "tech_tundra_1_grinder_1"
+    ],
+    "sortId": 9,
+    "techId": "tech_tundra_1_cmpt_1",
+    "uiPos": [
+      4,
+      1
+    ],
+    "unlockDesc": {
+      "id": -9053312888899029727,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>配件机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_cmpt_mc_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_cmpt_mc_1"
+      }
+    ]
+  },
+  "tech_tundra_1_diffuser_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_diffuser_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_power_diffuser_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_electric",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 2324530029632909629,
+      "text": "研究后可制造<@tech.key>供电桩</>；\n供电桩可在<@tech.key>通电后</>为范围内的设备进行供电。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_diffuser_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -6313650594541783748,
+      "text": "基础供电"
+    },
+    "preNode": [],
+    "sortId": 11,
+    "techId": "tech_tundra_1_diffuser_1",
+    "uiPos": [
+      5,
+      0
+    ],
+    "unlockDesc": {
+      "id": 7655104111786092692,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>供电桩</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_power_diffuser_1"
+      }
+    ]
+  },
+  "tech_tundra_1_furnance_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_furnance_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_furnance_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_basic_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -5014417175435643392,
+      "text": "研究后可制造<@tech.key>精炼炉</>；\n精炼炉可将材料进行<@tech.key>精炼</>，典型产物为<@tech.key>晶体外壳</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_furnance_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -8537149590563740424,
+      "text": "基础精炼"
+    },
+    "preNode": [],
+    "sortId": 6,
+    "techId": "tech_tundra_1_furnance_1",
+    "uiPos": [
+      3,
+      0
+    ],
+    "unlockDesc": {
+      "id": -1700828581837305156,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>精炼炉</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_furnance_1"
+      }
+    ]
+  },
+  "tech_tundra_1_grinder_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_grinder_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_grinder_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_grinder_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8365076889331080128,
+      "text": "研究后可制造<@tech.key>粉碎机</>；\n粉碎机可将材料进行<@tech.key>粉碎</>，典型产物为<@tech.key>晶体外壳粉末</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_grinder_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -5200677416206860620,
+      "text": "基础粉碎"
+    },
+    "preNode": [],
+    "sortId": 7,
+    "techId": "tech_tundra_1_grinder_1",
+    "uiPos": [
+      4,
+      0
+    ],
+    "unlockDesc": {
+      "id": 8808178627071706723,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>粉碎机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_grinder_1"
+      }
+    ]
+  },
+  "tech_tundra_1_miner_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_miner_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_miner_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_miner_1"
+    ],
+    "category": "fac_team_tundra_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 2567292546178974680,
+      "text": "研究后可制造<@tech.key>便携源石矿机</>；\n便携源石矿机可<@tech.key>开采矿物且无需电力</>；\n典型矿物为<@tech.key>源矿</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_miner_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 7985441012154080368,
+      "text": "基础矿物采掘"
+    },
+    "preNode": [],
+    "sortId": 1,
+    "techId": "tech_tundra_1_miner_1",
+    "uiPos": [
+      0,
+      0
+    ],
+    "unlockDesc": {
+      "id": 3644964540227921906,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>便携源石矿机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_miner_1"
+      }
+    ]
+  },
+  "tech_tundra_1_pole_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_pole_1_2",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_power_pole_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_electric",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8740438785241460964,
+      "text": "研究后可制造<@tech.key>中继器</>；\n中继器可在<@tech.key>更大范围内进行电路连接</>，但无法为范围内设备供电。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_pole_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -117750432232624813,
+      "text": "电力传输"
+    },
+    "preNode": [
+      "tech_tundra_1_diffuser_1"
+    ],
+    "sortId": 12,
+    "techId": "tech_tundra_1_pole_1",
+    "uiPos": [
+      5,
+      1
+    ],
+    "unlockDesc": {
+      "id": -9024372248816295388,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>中继器</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_power_pole_2"
+      }
+    ]
+  },
+  "tech_tundra_1_shaper_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_shaper_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_shaper_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_shaper_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -7432125139383861483,
+      "text": "研究后可制造<@tech.key>塑形机</>；\n塑形机可将材料进行<@tech.key>塑形</>，典型产物为<@tech.key>紫晶质瓶</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_shaper_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -7305419187090156012,
+      "text": "物品塑形"
+    },
+    "preNode": [
+      "tech_tundra_1_furnance_1"
+    ],
+    "sortId": 10,
+    "techId": "tech_tundra_1_shaper_1",
+    "uiPos": [
+      3,
+      1
+    ],
+    "unlockDesc": {
+      "id": -1704963514444191439,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>塑形机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_shaper_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_shaper_1"
+      }
+    ]
+  },
+  "tech_tundra_1_storager_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_storager_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_storager_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_storager_1"
+    ],
+    "category": "fac_team_tundra_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -5962293531494043053,
+      "text": "研究后可制造<@tech.key>协议储存箱</>；\n协议储存箱可存放物品，并在<@tech.key>通电后</>可以将储存物品以一定间隔<@tech.key>传输回仓库</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_storager_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 6079916324827397392,
+      "text": "户外储物技术"
+    },
+    "preNode": [],
+    "sortId": 22,
+    "techId": "tech_tundra_1_storager_1",
+    "uiPos": [
+      10,
+      1
+    ],
+    "unlockDesc": {
+      "id": -1164967793533711595,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>协议储存箱</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_storager_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_storager_1"
+      }
+    ]
+  },
+  "tech_tundra_1_winder_1": {
+    "action": {
+      "actionId": "act_tech_tundra_1_winder_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_winder_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_winder_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3211422526238280326,
+      "text": "研究后可制造<@tech.key>装备原件机</>；\n装备原件机可将材料进行<@tech.key>装件</>，典型产物为<@tech.key>紫晶装备原件</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_1_winder_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 1552707031103486477,
+      "text": "装备工艺"
+    },
+    "preNode": [
+      "tech_tundra_1_furnance_1"
+    ],
+    "sortId": 8,
+    "techId": "tech_tundra_1_winder_1",
+    "uiPos": [
+      2,
+      1
+    ],
+    "unlockDesc": {
+      "id": 7650112738392062491,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>装备原件机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_winder_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_winder_1"
+      }
+    ]
+  },
+  "tech_tundra_2_asm_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_asm_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_tools_asm_mc_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_assebling_1",
+      "dung_blackbox_asseblingbomb_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 2525163008138872740,
+      "text": "研究后可制造<@tech.key>封装机</>；\n封装机可将材料进行<@tech.key>封装</>，典型产物为<@tech.key>低容谷地电池</>与<@tech.key>工业爆炸物</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_asm_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 4391272569571368374,
+      "text": "封装工艺"
+    },
+    "preNode": [
+      "tech_tundra_1_cmpt_1"
+    ],
+    "sortId": 14,
+    "techId": "tech_tundra_2_asm_1",
+    "uiPos": [
+      4,
+      2
+    ],
+    "unlockDesc": {
+      "id": -1039811898218376315,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>封装机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_tools_asm_mc_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_tools_asm_mc_1"
+      }
+    ]
+  },
+  "tech_tundra_2_battle_cannon_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_battle_cannon_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_cannon_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 3499747528083332605,
+      "text": "研究后可制造<@tech.key>榴弹塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，造成范围伤害。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_battle_cannon_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -2410283462711022494,
+      "text": "范围攻击设备I"
+    },
+    "preNode": [
+      "tech_tundra_1_battle_turret_1"
+    ],
+    "sortId": 29,
+    "techId": "tech_tundra_2_battle_cannon_1",
+    "uiPos": [
+      8,
+      2
+    ],
+    "unlockDesc": {
+      "id": -1161851477015881929,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>榴弹塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_cannon_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_cannon_1"
+      }
+    ]
+  },
+  "tech_tundra_2_battle_frost_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_battle_frost_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_frost_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 5217913601032888737,
+      "text": "研究后可制造<@tech.key>液氮塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，并对敌人造成减速效果。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_battle_frost_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -8466909155570367496,
+      "text": "对敌干扰设备I"
+    },
+    "preNode": [
+      "tech_tundra_2_battle_cannon_1"
+    ],
+    "sortId": 30,
+    "techId": "tech_tundra_2_battle_frost_1",
+    "uiPos": [
+      8,
+      3
+    ],
+    "unlockDesc": {
+      "id": 4485314498020350549,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>液氮塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_frost_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_frost_1"
+      }
+    ]
+  },
+  "tech_tundra_2_battle_laser_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_battle_laser_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_laser_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -4889809456951042846,
+      "text": "研究后可制造<@tech.key>射线塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，攻击速度较慢。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_battle_laser_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": -7248254066602117464,
+      "text": "单体攻击设备I"
+    },
+    "preNode": [
+      "tech_tundra_3_battle_turret_2"
+    ],
+    "sortId": 35,
+    "techId": "tech_tundra_2_battle_laser_1",
+    "uiPos": [
+      8,
+      5
+    ],
+    "unlockDesc": {
+      "id": 1862224667666852528,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>射线塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_laser_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_laser_1"
+      }
+    ]
+  },
+  "tech_tundra_2_belt_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_belt_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacConveyor"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_belt_1",
+      "dung_blackbox_hub_1"
+    ],
+    "category": "fac_team_tundra_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 8087690556529397026,
+      "text": "研究后可解锁<@tech.key>传送带</>的使用权限；\n传送带可将货物<@tech.key>自动从设备输出口输送到下个设备的输入口</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_belt_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 7662515284833090144,
+      "text": "基础运输"
+    },
+    "preNode": [],
+    "sortId": 4,
+    "techId": "tech_tundra_2_belt_1",
+    "uiPos": [
+      1,
+      0
+    ],
+    "unlockDesc": {
+      "id": -7180015448382293225,
+      "text": "现在可以在<@tech.get>集成核心区域</>放置<@tech.get>初级传送带</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_belt_01"
+      }
+    ]
+  },
+  "tech_tundra_2_carrier_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_carrier_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_carrier_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -6458805360607222977,
+      "text": "研究后可制造<@tech.key>便捷存取站</>；\n在通电状态下可以<@tech.key>远程存取仓库的物品</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_carrier_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -2823169060636959369,
+      "text": "协议转存技术"
+    },
+    "preNode": [
+      "tech_tundra_2_marker_1"
+    ],
+    "sortId": 27,
+    "techId": "tech_tundra_2_carrier_1",
+    "uiPos": [
+      10,
+      3
+    ],
+    "unlockDesc": {
+      "id": 593705903594656810,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>便捷存取站</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_carrier_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_carrier_1"
+      }
+    ]
+  },
+  "tech_tundra_2_conditioner_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_conditioner_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacValve"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": true,
+    "blackboxIds": [
+      "dung_blackbox_conditioner_1"
+    ],
+    "category": "fac_team_tundra_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 1743597945017093182,
+      "text": "研究后可解锁<@tech.key>物品准入口</>的使用权限；\n物品准入口可限制传送带上允许通过的物品，并限制可通过的数量。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_conditioner_1",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": 7276127554234632006,
+      "text": "物品准入口"
+    },
+    "preNode": [],
+    "sortId": 5,
+    "techId": "tech_tundra_2_conditioner_1",
+    "uiPos": [
+      1,
+      1
+    ],
+    "unlockDesc": {
+      "id": -9147248953675726218,
+      "text": "现在可以在<@tech.get>集成核心区域</>放置<@tech.get>物品准入口</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_conditioner"
+      }
+    ]
+  },
+  "tech_tundra_2_connector_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_connector_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacBridge"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_connector_1"
+    ],
+    "category": "fac_team_tundra_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 3428144914520680774,
+      "text": "研究后可解锁<@tech.key>物流桥</>的使用权限；\n物流桥可使得<@tech.key>两条交叉传送带进行传输</>而互不影响。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_connector_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -7773965425952890252,
+      "text": "传送带跨接"
+    },
+    "preNode": [
+      "tech_tundra_2_splitter_1"
+    ],
+    "sortId": 20,
+    "techId": "tech_tundra_2_connector_1",
+    "uiPos": [
+      1,
+      3
+    ],
+    "unlockDesc": {
+      "id": -1829086213625671199,
+      "text": "现在可以在<@tech.get>集成核心区域</>放置<@tech.get>物流桥</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_connector"
+      }
+    ]
+  },
+  "tech_tundra_2_diffuser_connectable_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_diffuser_connectable_1_1",
+      "actionType": 5120,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "power_diffuser_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_electric",
+    "conditions": [
+      {
+        "conditionId": "tech_tundra_2_diffuser_connectable_1",
+        "conditionType": 511,
+        "desc": {
+          "id": -5133602311220990508,
+          "text": "发电功率到达250"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "map01_lv001"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              250.0
+            ],
+            "valueIntList": [
+              250
+            ],
+            "valueStringList": [
+              "250"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_tundra_2_diffuser_connectable_1"
+      }
+    ],
+    "cornerIcon": "icon_ftech_electric",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -6702048684994568694,
+      "text": "研究后可解锁<@tech.key>供电桩</>的<@tech.key>电力运输</>功能。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_diffuser_connectable_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -8140285115674919579,
+      "text": "供电桩输电"
+    },
+    "preNode": [
+      "tech_tundra_2_power_1"
+    ],
+    "sortId": 17,
+    "techId": "tech_tundra_2_diffuser_connectable_1",
+    "uiPos": [
+      5,
+      3
+    ],
+    "unlockDesc": {
+      "id": -3158176480288298588,
+      "text": "现在可以用<@tech.get>供电桩</>进行<@tech.get>电力运输</>了。"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_tundra_diffuser_connectable_1"
+      }
+    ]
+  },
+  "tech_tundra_2_field_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_field_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_loader_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_bus_1",
+      "dung_blackbox_bus_2"
+    ],
+    "category": "fac_team_tundra_electric",
+    "conditions": [
+      {
+        "conditionId": "tech_tundra_2_field_1",
+        "conditionType": 18,
+        "desc": {
+          "id": -8772569978196737885,
+          "text": "推进任务「集成管家」以解锁"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "f1m26_q#3"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              0.0
+            ],
+            "valueIntList": [
+              0
+            ],
+            "valueStringList": [
+              "0"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_tundra_2_field_1"
+      }
+    ],
+    "cornerIcon": "icon_ftech_electric",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3260392378604175380,
+      "text": "研究后可解锁仓库存取线的升级权限。可<@tech.key>使用仓库存取线</>将物品取出或存入仓库，可制造<@tech.key>仓库存货口与仓库取货口</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_field_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 9195351150597506930,
+      "text": "仓库存取线"
+    },
+    "preNode": [
+      "tech_tundra_2_power_1"
+    ],
+    "sortId": 16,
+    "techId": "tech_tundra_2_field_1",
+    "uiPos": [
+      6,
+      3
+    ],
+    "unlockDesc": {
+      "id": -4568084949870842370,
+      "text": "可以在<@tech.get>协议核心</>制造<@tech.get>仓库存货口</>与<@tech.get>仓库取货口</>并使用仓库存取线了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_unloader_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_loader_1"
+      }
+    ]
+  },
+  "tech_tundra_2_filling_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_filling_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_filling_pd_mc_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_filling_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -7578831502636572650,
+      "text": "研究后可制造<@tech.key>灌装机</>；\n灌装机可将材料进行<@tech.key>灌装</>，典型产物为<@tech.key>荞愈胶囊</>和<@tech.key>柑实罐头</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_filling_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -4426380673744440783,
+      "text": "固体灌装"
+    },
+    "preNode": [
+      "tech_tundra_1_shaper_1"
+    ],
+    "sortId": 15,
+    "techId": "tech_tundra_2_filling_1",
+    "uiPos": [
+      3,
+      2
+    ],
+    "unlockDesc": {
+      "id": -730823042505135813,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>灌装机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_filling_pd_mc_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_filling_pd_mc_1"
+      }
+    ]
+  },
+  "tech_tundra_2_marker_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_marker_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_marker_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -5840243034909353099,
+      "text": "研究后可制造<@tech.key>留言信标</>；\n可以用来<@tech.key>留下标记信息</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_marker_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 1165063987194341000,
+      "text": "留言信标技术"
+    },
+    "preNode": [
+      "tech_tundra_1_storager_1"
+    ],
+    "sortId": 28,
+    "techId": "tech_tundra_2_marker_1",
+    "uiPos": [
+      10,
+      2
+    ],
+    "unlockDesc": {
+      "id": -626089530434312048,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>留言信标</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_marker_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_marker_1"
+      }
+    ]
+  },
+  "tech_tundra_2_miner_2": {
+    "action": {
+      "actionId": "act_tech_tundra_2_miner_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_miner_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_miner_1"
+    ],
+    "category": "fac_team_tundra_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 8889678095920810888,
+      "text": "研究后可制造<@tech.key>电驱矿机</>；\n电驱矿机可<@tech.key>在野外无线传输矿物至仓库</>；\n可采集更稀有的矿藏，典型矿物为<@tech.key>紫晶矿</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_miner_2",
+    "layer": "tech_group_tundra_originium",
+    "name": {
+      "id": -5540321787048955029,
+      "text": "中级矿物采掘"
+    },
+    "preNode": [
+      "tech_tundra_1_miner_1"
+    ],
+    "sortId": 2,
+    "techId": "tech_tundra_2_miner_2",
+    "uiPos": [
+      0,
+      1
+    ],
+    "unlockDesc": {
+      "id": 2619014770667363866,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>电驱矿机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_miner_2"
+      },
+      {
+        "count": 5,
+        "itemId": "item_port_miner_2"
+      }
+    ]
+  },
+  "tech_tundra_2_plant_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_plant_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_seedcol_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_planter_1"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 485745291007556649,
+      "text": "研究后可制造<@tech.key>采种机</>与<@tech.key>种植机</>；\n采种机可将普通植物进行<@tech.key>采种</>，可产出对应植物的种子；\n种植机可将普通种子进行<@tech.key>种植</>，可产出对应植物成株。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_plant_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 6744075856547904258,
+      "text": "培植工艺"
+    },
+    "preNode": [
+      "tech_tundra_2_filling_1"
+    ],
+    "sortId": 18,
+    "techId": "tech_tundra_2_plant_1",
+    "uiPos": [
+      3,
+      3
+    ],
+    "unlockDesc": {
+      "id": -9098961448656207680,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>采种机</>与<@tech.get>种植机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_seedcol_1"
+      },
+      {
+        "count": 0,
+        "itemId": "item_bp_planter_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_seedcol_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_planter_1"
+      }
+    ]
+  },
+  "tech_tundra_2_power_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_power_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_power_sta_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_powerstation_1"
+    ],
+    "category": "fac_team_tundra_electric",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7303509819988858578,
+      "text": "研究后可制造<@tech.key>热能池</>；\n热能池可消耗<@tech.key>源矿</>或<@tech.key>电池</>进行发电，但<@tech.key>需要接入电网</>整流后才能工作。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_power_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 7500084857481299704,
+      "text": "基础发电"
+    },
+    "preNode": [
+      "tech_tundra_1_pole_1"
+    ],
+    "sortId": 13,
+    "techId": "tech_tundra_2_power_1",
+    "uiPos": [
+      5,
+      2
+    ],
+    "unlockDesc": {
+      "id": -5425711516684543037,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>热能池</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_power_sta_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_power_sta_1"
+      }
+    ]
+  },
+  "tech_tundra_2_splitter_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_splitter_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacSplitter"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_splitter_1"
+    ],
+    "category": "fac_team_tundra_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 9080418189683907601,
+      "text": "研究后可解锁<@tech.key>分流器</>的使用权限；\n分流器可将单一传送带<@tech.key>分流出最多3条传送带</>进行传输。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_splitter_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": 332292286875726361,
+      "text": "传送带分流"
+    },
+    "preNode": [
+      "tech_tundra_2_belt_1"
+    ],
+    "sortId": 19,
+    "techId": "tech_tundra_2_splitter_1",
+    "uiPos": [
+      1,
+      2
+    ],
+    "unlockDesc": {
+      "id": -3507815809212586119,
+      "text": "现在可以在<@tech.get>集成核心区域</>放置<@tech.get>分流器</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_splitter"
+      }
+    ]
+  },
+  "tech_tundra_2_travel_1": {
+    "action": {
+      "actionId": "act_tech_tundra_2_travel_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_travel_pole_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -1421171821318924946,
+      "text": "研究后可制造<@tech.key>滑索架</>；\n两个滑索架之间可进行<@tech.key>快速远距离移动</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_2_travel_1",
+    "layer": "tech_group_tundra_quartz",
+    "name": {
+      "id": -2275314188322972529,
+      "text": "户外机动技术I"
+    },
+    "preNode": [
+      "tech_tundra_1_storager_1"
+    ],
+    "sortId": 25,
+    "techId": "tech_tundra_2_travel_1",
+    "uiPos": [
+      11,
+      2
+    ],
+    "unlockDesc": {
+      "id": 3025425645553280721,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>滑索架</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_travel_pole_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_travel_pole_1"
+      }
+    ]
+  },
+  "tech_tundra_3_battle_lightning_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_battle_lightning_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_lightning_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -814407430180271831,
+      "text": "研究后可制造<@tech.key>电涌塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人，攻击对多个目标造成伤害。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_battle_lightning_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 8388223048076757775,
+      "text": "范围攻击设备II"
+    },
+    "preNode": [
+      "tech_tundra_2_battle_cannon_1"
+    ],
+    "sortId": 36,
+    "techId": "tech_tundra_3_battle_lightning_1",
+    "uiPos": [
+      9,
+      5
+    ],
+    "unlockDesc": {
+      "id": 7904855482405945196,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>电涌塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_lightning_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_lightning_1"
+      }
+    ]
+  },
+  "tech_tundra_3_battle_shockwave_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_battle_shockwave_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_shockwave_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -7768339365435876243,
+      "text": "研究后可制造<@tech.key>全向声波塔</>；\n在有能源供给的情况下会以一定间隔对附近范围内的敌人造成晕眩。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_battle_shockwave_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 1035249735720849876,
+      "text": "对敌干扰设备II"
+    },
+    "preNode": [
+      "tech_tundra_2_battle_frost_1"
+    ],
+    "sortId": 34,
+    "techId": "tech_tundra_3_battle_shockwave_1",
+    "uiPos": [
+      8,
+      4
+    ],
+    "unlockDesc": {
+      "id": -6383435685546604132,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>全向声波塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_shockwave_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_shockwave_1"
+      }
+    ]
+  },
+  "tech_tundra_3_battle_sniper_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_battle_sniper_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_sniper_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 2,
+    "defaultHidden": false,
+    "desc": {
+      "id": 503586652557503037,
+      "text": "研究后可制造<@tech.key>哨戒塔</>；\n在有能源供给的情况下会自动攻击附近较大范围内的敌人，并优先攻击威胁较高的敌人。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_battle_sniper_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": -3445970662562736164,
+      "text": "改造攻击设备II"
+    },
+    "preNode": [
+      "tech_tundra_3_battle_turret_2"
+    ],
+    "sortId": 37,
+    "techId": "tech_tundra_3_battle_sniper_1",
+    "uiPos": [
+      7,
+      5
+    ],
+    "unlockDesc": {
+      "id": 2634310787252491397,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>哨戒塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_sniper_1"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_sniper_1"
+      }
+    ]
+  },
+  "tech_tundra_3_battle_turret_2": {
+    "action": {
+      "actionId": "act_tech_tundra_3_battle_turret_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_battle_turret_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_battle",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8456740644536148496,
+      "text": "研究后可制造<@tech.key>扩装铳械塔</>；\n在有能源供给的情况下会自动攻击附近范围内的敌人。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_battle_turret_2",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 848278398262912186,
+      "text": "改造攻击设备I"
+    },
+    "preNode": [
+      "tech_tundra_2_battle_cannon_1"
+    ],
+    "sortId": 33,
+    "techId": "tech_tundra_3_battle_turret_2",
+    "uiPos": [
+      7,
+      4
+    ],
+    "unlockDesc": {
+      "id": -8126782379484423570,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>扩装铳械塔</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_battle_turret_2"
+      },
+      {
+        "count": 1,
+        "itemId": "item_port_battle_turret_2"
+      }
+    ]
+  },
+  "tech_tundra_3_converger_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_converger_1_1",
+      "actionType": 2004,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "FacMerger"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_converger_1",
+      "dung_blackbox_bus_1",
+      "dung_blackbox_belt_1",
+      "dung_blackbox_belt_2"
+    ],
+    "category": "fac_team_tundra_logistics",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -675934015571121306,
+      "text": "研究后可解锁<@tech.key>汇流器</>的使用权限；\n汇流器可将最多3条传送带并入1条传送带进行传输。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_converger_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": -8356924508660244642,
+      "text": "传送带汇流"
+    },
+    "preNode": [
+      "tech_tundra_2_connector_1"
+    ],
+    "sortId": 21,
+    "techId": "tech_tundra_3_converger_1",
+    "uiPos": [
+      1,
+      4
+    ],
+    "unlockDesc": {
+      "id": 4779304614275875064,
+      "text": "现在可以在<@tech.get>集成核心区域</>放置<@tech.get>汇流器</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_log_converger"
+      }
+    ]
+  },
+  "tech_tundra_3_miner_3": {
+    "action": {
+      "actionId": "act_tech_tundra_3_miner_3_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_miner_3"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_miner_2",
+      "dung_blackbox_assebling_2",
+      "dung_blackbox_filling_2"
+    ],
+    "category": "fac_team_tundra_mining",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -3133974664562015584,
+      "text": "研究后可制造<@tech.key>二型电驱矿机</>；\n二型电驱矿机可<@tech.key>在野外无线传输矿物至仓库</>；\n可采集更稀有的矿藏，典型矿物为<@tech.key>蓝铁矿</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_miner_3",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 5857804960333786997,
+      "text": "高级矿物采掘"
+    },
+    "preNode": [
+      "tech_tundra_2_miner_2"
+    ],
+    "sortId": 3,
+    "techId": "tech_tundra_3_miner_3",
+    "uiPos": [
+      0,
+      4
+    ],
+    "unlockDesc": {
+      "id": 6907701008652592190,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>二型电驱矿机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_miner_3"
+      },
+      {
+        "count": 3,
+        "itemId": "item_port_miner_3"
+      }
+    ]
+  },
+  "tech_tundra_3_pole_supply_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_pole_supply_1_1",
+      "actionType": 5121,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "power_pole_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_electric",
+    "conditions": [
+      {
+        "conditionId": "tech_tundra_3_pole_supply_1",
+        "conditionType": 511,
+        "desc": {
+          "id": -3642740988812102103,
+          "text": "发电功率到达1000"
+        },
+        "parameters": [
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [],
+            "valueIntList": [],
+            "valueStringList": [
+              "map01_lv001"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          },
+          {
+            "realType": 0,
+            "valueBoolList": [],
+            "valueFloatList": [
+              1000.0
+            ],
+            "valueIntList": [
+              1000
+            ],
+            "valueStringList": [
+              "1000"
+            ],
+            "valueType": 0,
+            "valueVector3": null
+          }
+        ],
+        "techId": "tech_tundra_3_pole_supply_1"
+      }
+    ],
+    "cornerIcon": "icon_ftech_electric",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": -8590044375343242540,
+      "text": "研究后可解锁<@tech.key>中继器</>的<@tech.key>范围供电</>功能。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_pole_supply_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": -5624557658731828344,
+      "text": "中继器供电"
+    },
+    "preNode": [
+      "tech_tundra_2_diffuser_connectable_1"
+    ],
+    "sortId": 26,
+    "techId": "tech_tundra_3_pole_supply_1",
+    "uiPos": [
+      5,
+      5
+    ],
+    "unlockDesc": {
+      "id": -1442476587011828660,
+      "text": "现在可以用<@tech.get>中继器</>进行<@tech.get>范围供电</>了。"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_factech_tundra_pole_supply_1"
+      }
+    ]
+  },
+  "tech_tundra_3_thickener_1": {
+    "action": {
+      "actionId": "act_tech_tundra_3_thickener_1_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_thickener_1"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [
+      "dung_blackbox_thickener_1",
+      "dung_blackbox_filling_3"
+    ],
+    "category": "fac_team_tundra_processing",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 2,
+    "defaultHidden": false,
+    "desc": {
+      "id": -4674433375012419077,
+      "text": "研究后可制造<@tech.key>研磨机</>；\n研磨机可将材料进行<@tech.key>研磨</>，典型产物为<@tech.key>致密源石粉末</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_thickener_1",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 1373210536309934908,
+      "text": "研磨工艺"
+    },
+    "preNode": [
+      "tech_tundra_2_plant_1"
+    ],
+    "sortId": 31,
+    "techId": "tech_tundra_3_thickener_1",
+    "uiPos": [
+      3,
+      5
+    ],
+    "unlockDesc": {
+      "id": -7236037673747220043,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>研磨机</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_thickener_1"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_thickener_1"
+      }
+    ]
+  },
+  "tech_tundra_3_travel_2": {
+    "action": {
+      "actionId": "act_tech_tundra_3_travel_2_1",
+      "actionType": 501,
+      "parameters": [
+        {
+          "realType": 0,
+          "valueBoolList": [],
+          "valueFloatList": [],
+          "valueIntList": [],
+          "valueStringList": [
+            "item_bp_travel_pole_2"
+          ],
+          "valueType": 0,
+          "valueVector3": null
+        }
+      ]
+    },
+    "alreadyUnlock": false,
+    "blackboxIds": [],
+    "category": "fac_team_tundra_explore",
+    "conditions": [],
+    "cornerIcon": "",
+    "costItems": [],
+    "costPointCount": 1,
+    "defaultHidden": false,
+    "desc": {
+      "id": 7769043921242239327,
+      "text": "研究后可制造<@tech.key>长距滑索架</>；\n两个长距滑索架之间可进行<@tech.key>更远距离的快速移动</>，且可在多个长距滑索间进行<@tech.key>连续移动</>。"
+    },
+    "groupId": "tech_group_tundra",
+    "icon": "tech_tundra_3_travel_2",
+    "layer": "tech_group_tundra_iron",
+    "name": {
+      "id": 7651241234806090770,
+      "text": "户外机动技术II"
+    },
+    "preNode": [
+      "tech_tundra_2_travel_1"
+    ],
+    "sortId": 32,
+    "techId": "tech_tundra_3_travel_2",
+    "uiPos": [
+      11,
+      5
+    ],
+    "unlockDesc": {
+      "id": -3846717327615146003,
+      "text": "现在可以在<@tech.get>协议核心</>制造<@tech.get>长距滑索架</>并使用了"
+    },
+    "unlockReward": [
+      {
+        "count": 0,
+        "itemId": "item_bp_travel_pole_2"
+      },
+      {
+        "count": 2,
+        "itemId": "item_port_travel_pole_2"
+      }
+    ]
+  }
+}

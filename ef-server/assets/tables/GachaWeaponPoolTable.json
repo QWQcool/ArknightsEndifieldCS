@@ -1,0 +1,727 @@
+[
+  {
+    "Key": "rerun_wpn_aglina",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 1,
+      "id": "rerun_wpn_aglina",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_aglina",
+        "reward_payshop_wpn_funnel_0011"
+      ],
+      "loopRewardShowTag": "Floaty Traveler Tribute",
+      "loopRewardShowTitle": "Floaty Traveler Tribute Earned",
+      "name": "Floaty Traveler Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_3",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_0_3_far",
+      "sortId": 19,
+      "ticketGachaTenLt": "",
+      "type": 1,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0011"
+      ]
+    }
+  },
+  {
+    "Key": "rerun_wpn_tangtang",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 1,
+      "id": "rerun_wpn_tangtang",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_tangtang",
+        "reward_payshop_wpn_pistol_0011"
+      ],
+      "loopRewardShowTag": "Tender Sprig Tribute",
+      "loopRewardShowTitle": "Tender Sprig Tribute Achieved",
+      "name": "Tender Sprig Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_1_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_1_1",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_1_1_far",
+      "sortId": 15,
+      "ticketGachaTenLt": "",
+      "type": 1,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_pistol_0011"
+      ]
+    }
+  },
+  {
+    "Key": "rerun_wpn_wulfa",
+    "Value": {
+      "clientTopTimeId": "time_weaponbox_1_7_3",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 1,
+      "id": "rerun_wpn_wulfa",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_wulfa",
+        "reward_payshop_wpn_sword_0022"
+      ],
+      "loopRewardShowTag": "Scarlet Claws Tribute",
+      "loopRewardShowTitle": "Scarlet Claws Tribute Earned",
+      "name": "Scarlet Claws Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_1_2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_1_2",
+      "smallPoolIconFar": "",
+      "sortId": 20,
+      "ticketGachaTenLt": "",
+      "type": 1,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_sword_0022"
+      ]
+    }
+  },
+  {
+    "Key": "rerun_wpn_yvonne",
+    "Value": {
+      "clientTopTimeId": "time_weaponbox_1_5_2",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "finalIndex": 0,
+      "gachaPoolVersion": 1,
+      "id": "rerun_wpn_yvonne",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_yvonne",
+        "reward_payshop_wpn_pistol_0010"
+      ],
+      "loopRewardShowTag": "Tag Artist Tribute",
+      "loopRewardShowTitle": "Tag Artist Tribute Achieved",
+      "name": "Tag Artist Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_2",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_0_2_far",
+      "sortId": 14,
+      "ticketGachaTenLt": "",
+      "type": 1,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_pistol_0010"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_1_6_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_6_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 14,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_1_6_1",
+      "index": 12,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_6_1",
+        "reward_payshop_wpn_claym_0018"
+      ],
+      "loopRewardShowTag": "Seal of Jade Tribute",
+      "loopRewardShowTitle": "Seal of Jade Tribute Achieved",
+      "name": "Seal of Jade Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_6_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_6_1",
+      "smallPoolIconFar": "",
+      "sortId": 16,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_claym_0018"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_1_6_2",
+    "Value": {
+      "clientTopTimeId": "time_special_1_6_2",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 15,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_1_6_2",
+      "index": 13,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_6_2",
+        "reward_payshop_wpn_sword_0025"
+      ],
+      "loopRewardShowTag": "Moongleam Tribute",
+      "loopRewardShowTitle": "Moongleam Tribute Achieved",
+      "name": "Moongleam Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_6_2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_6_2",
+      "smallPoolIconFar": "",
+      "sortId": 17,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_sword_0025"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_1_7_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_7_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 16,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_1_7_1",
+      "index": 14,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_7_1",
+        "reward_payshop_wpn_lance_0017"
+      ],
+      "loopRewardShowTag": "Casual Roamer Tribute",
+      "loopRewardShowTitle": "Casual Roamer Tribute Earned",
+      "name": "Casual Roamer Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_7_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_7_1",
+      "smallPoolIconFar": "",
+      "sortId": 18,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_lance_0017"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_constant_1",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_constant_1",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_c_1",
+        "reward_payshop_wpn_claym_0013"
+      ],
+      "loopRewardShowTag": "Solid Ice Tribute",
+      "loopRewardShowTitle": "Solid Ice Tribute Earned",
+      "name": "Solid Ice Issue",
+      "poolNodeUIPrefab": "",
+      "smallPoolIcon": "",
+      "smallPoolIconFar": "",
+      "sortId": 0,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "wpn_claym_0013",
+      "upWeaponIds": [
+        "wpn_claym_0013"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_constant_2",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_constant_2",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_c_2",
+        "reward_payshop_wpn_funnel_0013"
+      ],
+      "loopRewardShowTag": "Cosmic Voice Tribute",
+      "loopRewardShowTitle": "Cosmic Voice Tribute Earned",
+      "name": "Cosmic Voice Issue",
+      "poolNodeUIPrefab": "",
+      "smallPoolIcon": "",
+      "smallPoolIconFar": "",
+      "sortId": 0,
+      "ticketGachaTenLt": "item_ticketgacha_weaponbox_constant_2",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "wpn_funnel_0013",
+      "upWeaponIds": [
+        "wpn_funnel_0013"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_constant_3",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_constant_3",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_c_3",
+        "reward_payshop_wpn_sword_0016"
+      ],
+      "loopRewardShowTag": "Far Expedition Tribute",
+      "loopRewardShowTitle": "Far Expedition Tribute Earned",
+      "name": "Far Expedition Issue",
+      "poolNodeUIPrefab": "",
+      "smallPoolIcon": "",
+      "smallPoolIconFar": "",
+      "sortId": 0,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "wpn_sword_0016",
+      "upWeaponIds": [
+        "wpn_sword_0016"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_constant_4",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_constant_4",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_c_4",
+        "reward_payshop_wpn_lance_0012"
+      ],
+      "loopRewardShowTag": "Rising Mount Tribute",
+      "loopRewardShowTitle": "Rising Mount Tribute Earned",
+      "name": "Rising Mount Issue",
+      "poolNodeUIPrefab": "",
+      "smallPoolIcon": "",
+      "smallPoolIconFar": "",
+      "sortId": 0,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "wpn_lance_0012",
+      "upWeaponIds": [
+        "wpn_lance_0012"
+      ]
+    }
+  },
+  {
+    "Key": "weaponbox_constant_5",
+    "Value": {
+      "clientTopTimeId": "",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weaponbox_constant_5",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_c_5",
+        "reward_payshop_wpn_claym_0007"
+      ],
+      "loopRewardShowTag": "Thunderous Peal Tribute",
+      "loopRewardShowTitle": "Thunderous Peal Tribute Earned",
+      "name": "Thunderous Peal Issue",
+      "poolNodeUIPrefab": "",
+      "smallPoolIcon": "",
+      "smallPoolIconFar": "",
+      "sortId": 0,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "wpn_claym_0007",
+      "upWeaponIds": [
+        "wpn_claym_0007"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_0_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_0_1",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "finalIndex": 3,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_0_1",
+      "index": 1,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_0_1",
+        "reward_payshop_wpn_sword_0006"
+      ],
+      "loopRewardShowTag": "Smelting Forge Tribute",
+      "loopRewardShowTitle": "Smelting Forge Tribute Earned",
+      "name": "Smelting Forge Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_1",
+      "smallPoolIconFar": "",
+      "sortId": 1,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_sword_0006"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_0_2",
+    "Value": {
+      "clientTopTimeId": "time_special_1_0_2",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "finalIndex": 5,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_0_2",
+      "index": 3,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_0_2",
+        "reward_payshop_wpn_pistol_0010"
+      ],
+      "loopRewardShowTag": "Graffiti Tribute",
+      "loopRewardShowTitle": "Graffiti Tribute Earned",
+      "name": "Graffiti Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_2",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_0_2_far",
+      "sortId": 3,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_pistol_0010"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_0_3",
+    "Value": {
+      "clientTopTimeId": "time_special_1_0_3",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "finalIndex": 4,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_0_3",
+      "index": 2,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_0_3",
+        "reward_payshop_wpn_funnel_0011"
+      ],
+      "loopRewardShowTag": "Express Delivery Tribute",
+      "loopRewardShowTitle": "Express Delivery Tribute Earned",
+      "name": "Express Delivery Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_3",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_0_3_far",
+      "sortId": 2,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0011"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_1_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_1_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 6,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_1_1",
+      "index": 4,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_1_1",
+        "reward_payshop_wpn_pistol_0011"
+      ],
+      "loopRewardShowTag": "Budding Anew Tribute",
+      "loopRewardShowTitle": "Budding Anew Tribute Earned",
+      "name": "Budding Anew Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_1_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_1_1",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_1_1_far",
+      "sortId": 4,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_pistol_0011"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_1_2",
+    "Value": {
+      "clientTopTimeId": "time_special_1_1_2",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 7,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_1_2",
+      "index": 5,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_1_2",
+        "reward_payshop_wpn_sword_0022"
+      ],
+      "loopRewardShowTag": "Scarlet Pearl Tribute",
+      "loopRewardShowTitle": "Scarlet Pearl Tribute Earned",
+      "name": "Scarlet Pearl Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_1_2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_1_2",
+      "smallPoolIconFar": "",
+      "sortId": 5,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_sword_0022"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_2_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_2_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 8,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_2_1",
+      "index": 6,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_2_1",
+        "reward_payshop_wpn_funnel_0015"
+      ],
+      "loopRewardShowTag": "Drifting Raft Tribute",
+      "loopRewardShowTitle": "Drifting Raft Tribute Achieved",
+      "name": "Drifting Raft Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_2_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_2_1",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_2_1_far",
+      "sortId": 6,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0015"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_2_2",
+    "Value": {
+      "clientTopTimeId": "time_weaponbox_1_2_2",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_re_1_2_2",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_2_2",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_2_2",
+        "reward_payshop_wpn_sword_0006"
+      ],
+      "loopRewardShowTag": "Smelting Fire Tribute",
+      "loopRewardShowTitle": "Smelting Fire Tribute Achieved",
+      "name": "Smelting Fire Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedBase",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_1",
+      "smallPoolIconFar": "",
+      "sortId": 7,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_sword_0006"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_2_3",
+    "Value": {
+      "clientTopTimeId": "time_weaponbox_1_2_2",
+      "doublePoolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_re_1_2_3",
+      "finalIndex": 0,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_2_3",
+      "index": 0,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_2_3",
+        "reward_payshop_wpn_funnel_0011"
+      ],
+      "loopRewardShowTag": "Swift Walker Tribute",
+      "loopRewardShowTitle": "Swift Walker Tribute Achieved",
+      "name": "Swift Walker Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_0_3",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_0_3_far",
+      "sortId": 8,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0011"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_3_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_3_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 9,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_3_1",
+      "index": 7,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_3_1",
+        "reward_payshop_wpn_claym_0017"
+      ],
+      "loopRewardShowTag": "Scarlet Knot Tribute",
+      "loopRewardShowTitle": "Scarlet Knot Tribute Achieved",
+      "name": "Scarlet Knot Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_3_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_3_1",
+      "smallPoolIconFar": "",
+      "sortId": 9,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_claym_0017"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_3_2",
+    "Value": {
+      "clientTopTimeId": "time_special_1_3_2",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 10,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_3_2",
+      "index": 8,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_3_2",
+        "reward_payshop_wpn_lance_0015"
+      ],
+      "loopRewardShowTag": "Crimson Hued Tribute",
+      "loopRewardShowTitle": "Crimson Hued Tribute Achieved",
+      "name": "Crimson Hued Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_3_2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_3_2",
+      "smallPoolIconFar": "",
+      "sortId": 10,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_lance_0015"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_4_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_4_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 11,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_4_1",
+      "index": 9,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_4_1",
+        "reward_payshop_wpn_funnel_0016"
+      ],
+      "loopRewardShowTag": "Military Grade Tribute",
+      "loopRewardShowTitle": "Military Grade Tribute Earned",
+      "name": "Military Grade Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_4_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_4_1",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_4_1_far",
+      "sortId": 11,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0016"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_4_2",
+    "Value": {
+      "clientTopTimeId": "time_special_1_4_2",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 12,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_4_2",
+      "index": 10,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_4_2",
+        "reward_payshop_wpn_lance_0014"
+      ],
+      "loopRewardShowTag": "Bedazzled Tribute",
+      "loopRewardShowTitle": "Bedazzled Tribute Earned",
+      "name": "Bedazzled Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_4_2",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_4_2",
+      "smallPoolIconFar": "",
+      "sortId": 12,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_lance_0014"
+      ]
+    }
+  },
+  {
+    "Key": "weponbox_1_5_1",
+    "Value": {
+      "clientTopTimeId": "time_special_1_5_1",
+      "doublePoolNodeUIPrefab": "",
+      "finalIndex": 13,
+      "gachaPoolVersion": 0,
+      "id": "weponbox_1_5_1",
+      "index": 11,
+      "intervalAutoRewardIds": [
+        "reward_payshop_item_case_wpn_selfselect_gahca_1_5_1",
+        "reward_payshop_wpn_funnel_0019"
+      ],
+      "loopRewardShowTag": "Deep Cold Tribute",
+      "loopRewardShowTitle": "Deep Cold Tribute Achieved",
+      "name": "Deep Cold Issue",
+      "poolNodeUIPrefab": "ShopWeaponPoolNodeLimitedAlter_1_5_1",
+      "smallPoolIcon": "icon_shop_weaponbox_small_1_5_1",
+      "smallPoolIconFar": "icon_shop_weaponbox_small_1_5_1_far",
+      "sortId": 13,
+      "ticketGachaTenLt": "",
+      "type": 0,
+      "upWeaponDoublePoolIcon": "",
+      "upWeaponIcon": "",
+      "upWeaponIds": [
+        "wpn_funnel_0019"
+      ]
+    }
+  }
+]

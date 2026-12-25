@@ -1,0 +1,802 @@
+{
+  "dungeon_actmonster": {
+    "afterSuccStopConfirmText": {
+      "id": -5486757735429750901,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 7979867344106186067,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "dungeonInfoTitle": {
+      "id": -6020271753302485777,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_actmonster",
+    "enemyInfoTitle": {
+      "id": 4224522624471872077,
+      "text": "生存特训"
+    },
+    "entryText": {
+      "id": -8061149924445003058,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": true,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -6380188868954359415,
+      "text": "是否重置当前协议空间？\n<@dung.red>当前挑战进度将被重置</>"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_archery": {
+    "afterSuccStopConfirmText": {
+      "id": -2897389635133293643,
+      "text": "是否退出当前挑战？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 4470684707198612810,
+      "text": "是否退出当前挑战？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "dungeonInfoTitle": {
+      "id": -7182654679308796046,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_archery",
+    "enemyInfoTitle": {
+      "id": -8810094339494443734,
+      "text": "提丰靶场"
+    },
+    "entryText": {
+      "id": 0,
+      "text": ""
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -4333222169210408720,
+      "text": "是否重置当前挑战？\n<@dung.red>当前挑战进度将被重置</>"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_bossrush": {
+    "afterSuccStopConfirmText": {
+      "id": 1433817003043892368,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前协议空间奖励尚未领取</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -866301355929231828,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": 7034622626088842972,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_bossrush",
+    "enemyInfoTitle": {
+      "id": 8263978271093943176,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 1266364591220559859,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 17,
+    "resetConfirmText": {
+      "id": 7126506066189396717,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": true,
+    "showTimeRecord": false
+  },
+  "dungeon_challenge": {
+    "afterSuccStopConfirmText": {
+      "id": -4304673706340270391,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前协议空间奖励尚未领取</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 682151800335544092,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "dungeonInfoTitle": {
+      "id": -96540632096078160,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_challenge",
+    "enemyInfoTitle": {
+      "id": -4522158040287032425,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 4114549349318319456,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 3,
+    "resetConfirmText": {
+      "id": -7092259700619525358,
+      "text": "是否重置当前协议空间？\n<@dung.red>当前挑战进度将被重置</>"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": true
+  },
+  "dungeon_char": {
+    "afterSuccStopConfirmText": {
+      "id": 4273821837767790293,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 239090198606151400,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_char",
+    "enemyInfoTitle": {
+      "id": 3185316899104546224,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 6799565650640992573,
+      "text": "进入"
+    },
+    "ignoreSettlement": true,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_chartrial": {
+    "afterSuccStopConfirmText": {
+      "id": -4424154225606680763,
+      "text": "是否退出当前作战演练？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 7340055303012541243,
+      "text": "是否退出当前作战演练？"
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_chartrial",
+    "enemyInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "entryText": {
+      "id": -6977709477199327780,
+      "text": "进入"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": true,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 1145695668068772553,
+      "text": "是否重置当前作战演练？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_chartutorial": {
+    "afterSuccStopConfirmText": {
+      "id": 2888820350840055088,
+      "text": "是否确认停止当前教学？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -3120653919413984803,
+      "text": "是否确认停止当前教学？"
+    },
+    "dungeonInfoTitle": {
+      "id": -3908972609076886170,
+      "text": "训练情报"
+    },
+    "dungeonType": "dungeon_chartutorial",
+    "enemyInfoTitle": {
+      "id": 2688935746624856352,
+      "text": "战术训练"
+    },
+    "entryText": {
+      "id": 6904445302265139759,
+      "text": "开启训练"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -1053496277663109026,
+      "text": "是否确认重置当前阶段教学？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_contract": {
+    "afterSuccStopConfirmText": {
+      "id": 4017400903933866394,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 8372707663945025476,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前挑战进度将被清空</>"
+    },
+    "dungeonInfoTitle": {
+      "id": -2621888722912632876,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_contract",
+    "enemyInfoTitle": {
+      "id": -3852053188187564620,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 6131739309161681508,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 8489524701224894549,
+      "text": "是否重置当前协议空间？\n<@dung.red>当前挑战进度将被重置</>"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_factory": {
+    "afterSuccStopConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonInfoTitle": {
+      "id": 2934560461196937363,
+      "text": "要点情报"
+    },
+    "dungeonType": "dungeon_factory",
+    "enemyInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "entryText": {
+      "id": 0,
+      "text": ""
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 4,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_gamblingdungeon": {
+    "afterSuccStopConfirmText": {
+      "id": 3485666271249669366,
+      "text": "是否退出当前挑战？\n<@dung.red>当前奖励点将被清空</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 2785919858747803849,
+      "text": "是否退出当前挑战？\n<@dung.red>当前奖励点将被清空</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 8420041858389393853,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_gamblingdungeon",
+    "enemyInfoTitle": {
+      "id": 2527932359512986060,
+      "text": "百趣演武"
+    },
+    "entryText": {
+      "id": 3595975538641725996,
+      "text": "开启演算"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_highdifficulty": {
+    "afterSuccStopConfirmText": {
+      "id": -4838015111285387119,
+      "text": "是否确认退出当前影拓丰碑？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -8990940885881424965,
+      "text": "是否确认退出当前影拓丰碑？"
+    },
+    "dungeonInfoTitle": {
+      "id": 6011692842906892646,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_highdifficulty",
+    "enemyInfoTitle": {
+      "id": -4585656025522540760,
+      "text": "影拓丰碑"
+    },
+    "entryText": {
+      "id": -2989050709423922541,
+      "text": "挑战影拓丰碑"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 651397943167436718,
+      "text": "是否确认重置当前影拓丰碑？"
+    },
+    "showTimeOnSettlement": true,
+    "showTimeRecord": false
+  },
+  "dungeon_race": {
+    "afterSuccStopConfirmText": {
+      "id": -5487874806427706692,
+      "text": "是否退出当前协议空间？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -2674449516728937518,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": -8054924174730854967,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_race",
+    "enemyInfoTitle": {
+      "id": 7543223985593909958,
+      "text": "根脉奇境"
+    },
+    "entryText": {
+      "id": -5066555614120121270,
+      "text": "开始探索"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 8274309982250761225,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_resource": {
+    "afterSuccStopConfirmText": {
+      "id": -1920751365207457405,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前协议空间奖励尚未领取</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -1644896250115156118,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": 8111188410178694420,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_resource",
+    "enemyInfoTitle": {
+      "id": 7070118285773356104,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 8108253065472488113,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 18,
+    "resetConfirmText": {
+      "id": 3762370514938532056,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_rpg": {
+    "afterSuccStopConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_rpg",
+    "enemyInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "entryText": {
+      "id": 0,
+      "text": ""
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_seasontower": {
+    "afterSuccStopConfirmText": {
+      "id": 76775643289067358,
+      "text": "是否退出当前协议空间？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 5113350024961632065,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": -3327856941712419977,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_seasontower",
+    "enemyInfoTitle": {
+      "id": -5259569049111394732,
+      "text": "战争回响"
+    },
+    "entryText": {
+      "id": -8367110134291932667,
+      "text": "开始挑战"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 8066563074229638735,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_simulation_training": {
+    "afterSuccStopConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -7157757565637354490,
+      "text": "是否退出当前演算？"
+    },
+    "dungeonInfoTitle": {
+      "id": -8649032619903054895,
+      "text": "挑战目标"
+    },
+    "dungeonType": "dungeon_simulation_training",
+    "enemyInfoTitle": {
+      "id": 649056474767564805,
+      "text": "选剑演武"
+    },
+    "entryText": {
+      "id": -7887893985606789418,
+      "text": "开启演算"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_ss": {
+    "afterSuccStopConfirmText": {
+      "id": 7742428035252025751,
+      "text": "是否退出当前协议空间？\n<@dung.red>当前协议空间奖励尚未领取</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -7895126915344889906,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": 6629897504977492391,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_ss",
+    "enemyInfoTitle": {
+      "id": 6669214588159610397,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 32013326860948859,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 23,
+    "resetConfirmText": {
+      "id": 6219150717895165559,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_story": {
+    "afterSuccStopConfirmText": {
+      "id": 3734462100582210895,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 4402829408640580815,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_story",
+    "enemyInfoTitle": {
+      "id": 5063771497831175293,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 1669760849862341806,
+      "text": "进入"
+    },
+    "ignoreSettlement": true,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_takestwo": {
+    "afterSuccStopConfirmText": {
+      "id": 5644028263719382963,
+      "text": "是否退出当前作战？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 7866550459451996223,
+      "text": "是否退出当前作战？"
+    },
+    "dungeonInfoTitle": {
+      "id": 1662858102323709483,
+      "text": "作战机制"
+    },
+    "dungeonType": "dungeon_takestwo",
+    "enemyInfoTitle": {
+      "id": 2972725986083150571,
+      "text": "方兴！竞技大会！"
+    },
+    "entryText": {
+      "id": 583089819849218380,
+      "text": "开始作战"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -7024050320100231892,
+      "text": "是否重置当前作战？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": true
+  },
+  "dungeon_train": {
+    "afterSuccStopConfirmText": {
+      "id": 20730468645000911,
+      "text": "是否确认停止当前训练？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -5736294813076383481,
+      "text": "是否确认停止当前训练？"
+    },
+    "dungeonInfoTitle": {
+      "id": -8439624203044858083,
+      "text": "训练情报"
+    },
+    "dungeonType": "dungeon_train",
+    "enemyInfoTitle": {
+      "id": 7929398142666000125,
+      "text": "战术训练"
+    },
+    "entryText": {
+      "id": 6070718486157145582,
+      "text": "开启训练"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 5930254795599597966,
+      "text": "是否确认重置当前训练？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_weeklyraid": {
+    "afterSuccStopConfirmText": {
+      "id": 6647091428729982252,
+      "text": "是否退出当前协议空间？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": 7997296291363960927,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": 5749577580997837910,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_weeklyraid",
+    "enemyInfoTitle": {
+      "id": 2982160499699521479,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 5627714504793598366,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -8863739660003240959,
+      "text": "是否重置当前协议空间？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_worldlevel": {
+    "afterSuccStopConfirmText": {
+      "id": -3729962487157227252,
+      "text": "是否退出当前协议空间？"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -167010759232673502,
+      "text": "是否退出当前协议空间？"
+    },
+    "dungeonInfoTitle": {
+      "id": -5739231553897172945,
+      "text": "机制特性"
+    },
+    "dungeonType": "dungeon_worldlevel",
+    "enemyInfoTitle": {
+      "id": 968099327663607738,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": -5674632688857593634,
+      "text": "进入协议空间"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": true,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": -8188628867289021508,
+      "text": "是否重置当前协议空间？\n<@dung.red>当前挑战进度将被重置</>"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_wuling_A": {
+    "afterSuccStopConfirmText": {
+      "id": -3445797784141935785,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -3747915141966513866,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_wuling_A",
+    "enemyInfoTitle": {
+      "id": -2338369018616460912,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": -7777230779171247082,
+      "text": "进入"
+    },
+    "ignoreSettlement": true,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_wuling_B": {
+    "afterSuccStopConfirmText": {
+      "id": 6994385336253397418,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -620469332874479355,
+      "text": "是否确认结束当前探索？\n<@dung.red>离开本区域后进度将重置</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "dungeonType": "dungeon_wuling_B",
+    "enemyInfoTitle": {
+      "id": 4910612190288045786,
+      "text": "协议空间"
+    },
+    "entryText": {
+      "id": 2951482934759328950,
+      "text": "进入"
+    },
+    "ignoreSettlement": true,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 0,
+      "text": ""
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  },
+  "dungeon_wuling_racing": {
+    "afterSuccStopConfirmText": {
+      "id": -543249555702812361,
+      "text": "未抵达终点，是否离开当前赛道？\n离开后本次收集的气球将<@dung.green>保留</>并<@dung.green>计入[跑者历程]里程碑</>"
+    },
+    "beforeSuccStopConfirmText": {
+      "id": -4203638260268743479,
+      "text": "未抵达终点，是否离开当前赛道？\n离开后本次收集的气球将<@dung.green>保留</>并<@dung.green>计入[跑者历程]里程碑</>"
+    },
+    "dungeonInfoTitle": {
+      "id": 8062461066993027252,
+      "text": "赛道机制"
+    },
+    "dungeonType": "dungeon_wuling_racing",
+    "enemyInfoTitle": {
+      "id": 0,
+      "text": ""
+    },
+    "entryText": {
+      "id": 7631458354402717224,
+      "text": "前往赛道"
+    },
+    "ignoreSettlement": false,
+    "interactToLeaveDungeon": false,
+    "mapMarkType": 0,
+    "resetConfirmText": {
+      "id": 1166006282517795717,
+      "text": "是否回到赛道起点重新开始？"
+    },
+    "showTimeOnSettlement": false,
+    "showTimeRecord": false
+  }
+}
