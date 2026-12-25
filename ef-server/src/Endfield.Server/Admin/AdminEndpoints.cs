@@ -1225,6 +1225,12 @@ public static class AdminEndpoints
         target.Mission = source.Mission;
         target.Dungeon = source.Dungeon;
         target.Factory = source.Factory;
+        target.Spaceship = source.Spaceship ?? new PlayerSpaceshipData();
+        target.WorldPois = source.WorldPois ?? new PlayerWorldPoisData();
+        target.Mail = source.Mail ?? new PlayerMailData();
+        target.RedDot = source.RedDot ?? new PlayerRedDotData();
+        target.BattlePass = source.BattlePass ?? new PlayerBattlePassData();
+        target.ProfileExtras = source.ProfileExtras ?? new PlayerProfileExtrasData();
         target.Sandbox = source.Sandbox ?? new PlayerSandboxData();
     }
 }

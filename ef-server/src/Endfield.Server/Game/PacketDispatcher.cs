@@ -32,6 +32,9 @@ public sealed class PacketDispatcher
         SpaceshipHandlers spaceshipHandlers,
         WorldPoiAndExplorationHandlers worldPoiAndExplorationHandlers,
         MailRedDotAndBpHandlers mailRedDotAndBpHandlers,
+        FactoryAdvancedHandlers factoryAdvancedHandlers,
+        WorldEnergySettlementAndProfileHandlers worldEnergySettlementAndProfileHandlers,
+        CharShopAndBagExtrasHandlers charShopAndBagExtrasHandlers,
         ILogger<PacketDispatcher> logger)
     {
         _unhandledTracker = unhandledTracker;
@@ -292,6 +295,76 @@ public sealed class PacketDispatcher
         Register(CS_BP_TAKE_TASK_REWARD.Parser, mailRedDotAndBpHandlers.OnBpTakeTaskRewardAsync);
         Register(CS_BP_BUY_LEVEL.Parser, mailRedDotAndBpHandlers.OnBpBuyLevelAsync);
         Register(CS_BP_BUY_ORIGINIUM_TRACK.Parser, mailRedDotAndBpHandlers.OnBpBuyOriginiumTrackAsync);
+
+        // --- M4: Factory Advanced — Hub Transport Routes, Soil, Blueprints, Store/Sewage/Wonder/Decorate/Scope (26) ---
+        Register(CS_FACTORY_HUB_TRANSPORT_ROUTE_SET.Parser, factoryAdvancedHandlers.OnHubTransportRouteSetAsync);
+        Register(CS_FACTORY_HUB_TRANSPORT_ROUTE_RESET.Parser, factoryAdvancedHandlers.OnHubTransportRouteResetAsync);
+        Register(CS_FACTORY_HUB_TRANSPORT_ROUTE_RESTART.Parser, factoryAdvancedHandlers.OnHubTransportRouteRestartAsync);
+        Register(CS_FACTORY_SOIL_FERTILIZE.Parser, factoryAdvancedHandlers.OnSoilFertilizeAsync);
+        Register(CS_FACTORY_SOIL_RECLAIM.Parser, factoryAdvancedHandlers.OnSoilReclaimAsync);
+        Register(CS_FACTORY_SOIL_WATER.Parser, factoryAdvancedHandlers.OnSoilWaterAsync);
+        Register(CS_FACTORY_SOIL_HARVEST.Parser, factoryAdvancedHandlers.OnSoilHarvestAsync);
+        Register(CS_FACTORY_SOIL_SET_AI_OPTION.Parser, factoryAdvancedHandlers.OnSoilSetAiOptionAsync);
+        Register(CS_FACTORY_SOIL_MGR_LEVEL_UP.Parser, factoryAdvancedHandlers.OnSoilMgrLevelUpAsync);
+        Register(CS_FACTORY_SOIL_TRANSPORT_DEPOT_TO_FACTORY.Parser, factoryAdvancedHandlers.OnSoilTransportDepotToFactoryAsync);
+        Register(CS_FACTORY_SAVE_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnSaveBluePrintAsync);
+        Register(CS_FACTORY_MODIFY_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnModifyBluePrintAsync);
+        Register(CS_FACTORY_DEL_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnDelBluePrintAsync);
+        Register(CS_FACTORY_USE_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnUseBluePrintAsync);
+        Register(CS_FACTORY_REVIEW_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnReviewBluePrintAsync);
+        Register(CS_FACTORY_SHARE_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnShareBluePrintAsync);
+        Register(CS_FACTORY_QUERY_SHARED_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnQuerySharedBluePrintAsync);
+        Register(CS_FACTORY_FETCH_GIFT_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnFetchGiftBluePrintAsync);
+        Register(CS_FACTORY_REPORT_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnReportBluePrintAsync);
+        Register(CS_FACTORY_QUERY_GIFT_BLUE_PRINT.Parser, factoryAdvancedHandlers.OnQueryGiftBluePrintAsync);
+        Register(CS_FACTORY_SET_BLUE_PRINT_FLAG.Parser, factoryAdvancedHandlers.OnSetBluePrintFlagAsync);
+        Register(CS_FACTORY_PANEL_STORE_BUY.Parser, factoryAdvancedHandlers.OnPanelStoreBuyAsync);
+        Register(CS_FACTORY_SEWAGE_TREAT_PLANT_LEVEL_UP.Parser, factoryAdvancedHandlers.OnSewageTreatPlantLevelUpAsync);
+        Register(CS_FACTORY_WONDER_TAKE_REWARD.Parser, factoryAdvancedHandlers.OnWonderTakeRewardAsync);
+        Register(CS_FACTORY_DECORATE_OBTAIN.Parser, factoryAdvancedHandlers.OnDecorateObtainAsync);
+        Register(CS_FACTORY_SCOPE_OPTION_SET.Parser, factoryAdvancedHandlers.OnScopeOptionSetAsync);
+
+        // --- M4: WorldEnergyPoint, Settlement, DomainDev, PRTS, Achieve, CheckIn/Calendar, Take*, Birthday (21) ---
+        Register(CS_WORLD_ENERGY_POINT_REQ_GROUP_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnWorldEnergyPointReqGroupRewardAsync);
+        Register(CS_WORLD_ENERGY_POINT_SET_TERMS.Parser, worldEnergySettlementAndProfileHandlers.OnWorldEnergyPointSetTermsAsync);
+        Register(CS_WORLD_ENERGY_POINT_ABANDON_GROUP_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnWorldEnergyPointAbandonGroupRewardAsync);
+        Register(CS_SETTLEMENT_SET_OFFICER.Parser, worldEnergySettlementAndProfileHandlers.OnSettlementSetOfficerAsync);
+        Register(CS_SETTLEMENT_SELL_ITEM.Parser, worldEnergySettlementAndProfileHandlers.OnSettlementSellItemAsync);
+        Register(CS_DOMAIN_DEVELOPMENT_READ_VERSION_INFO.Parser, worldEnergySettlementAndProfileHandlers.OnDomainDevReadVersionInfoAsync);
+        Register(CS_DOMAIN_DEVELOPMENT_TAKE_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnDomainDevTakeRewardAsync);
+        Register(CS_PRTS_MARK_READ.Parser, worldEnergySettlementAndProfileHandlers.OnPrtsMarkReadAsync);
+        Register(CS_PRTS_MARK_TERMINAL_READ.Parser, worldEnergySettlementAndProfileHandlers.OnPrtsMarkTerminalReadAsync);
+        Register(CS_PRTS_RICH_CONTENT_READ.Parser, worldEnergySettlementAndProfileHandlers.OnPrtsRichContentReadAsync);
+        Register(CS_PRTS_FINISH_INVESTIGATE.Parser, worldEnergySettlementAndProfileHandlers.OnPrtsFinishInvestigateAsync);
+        Register(CS_ACHIEVE_DISPLAY_INFO_CHANGE.Parser, worldEnergySettlementAndProfileHandlers.OnAchieveDisplayInfoChangeAsync);
+        Register(CS_DAILY_CHECKIN.Parser, worldEnergySettlementAndProfileHandlers.OnDailyCheckinAsync);
+        Register(CS_CALENDAR_CHECKIN.Parser, worldEnergySettlementAndProfileHandlers.OnCalendarCheckinAsync);
+        Register(CS_TAKE_ACTIVITY_MILESTONE_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnTakeActivityMilestoneRewardAsync);
+        Register(CS_TAKE_ADVENTURE_TASK_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnTakeAdventureTaskRewardAsync);
+        Register(CS_TAKE_ALL_ADVENTURE_TASK_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnTakeAllAdventureTaskRewardAsync);
+        Register(CS_TAKE_ALL_ACTIVATION_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnTakeAllActivationRewardAsync);
+        Register(CS_TAKE_ADVENTURE_BOOK_STAGE_REWARD.Parser, worldEnergySettlementAndProfileHandlers.OnTakeAdventureBookStageRewardAsync);
+        Register(CS_BIRTHDAY_SET_REQ.Parser, worldEnergySettlementAndProfileHandlers.OnBirthdaySetAsync);
+        Register(CS_BIRTHDAY_SET_VISIBILITY_REQ.Parser, worldEnergySettlementAndProfileHandlers.OnBirthdaySetVisibilityAsync);
+
+        // --- M4: CharBag, Shop & ItemBag Extras (17) ---
+        Register(CS_CHAR_BAG_SET_TEAM_COMBO_SKILL_ORDER.Parser, charShopAndBagExtrasHandlers.OnSetTeamComboSkillOrderAsync);
+        Register(CS_CHAR_BAG_RELEASE_NPC_TEAMMATES_FROM_AI_CONTROL.Parser, charShopAndBagExtrasHandlers.OnReleaseNpcTeammatesFromAiControlAsync);
+        Register(CS_CHAR_BAG_SET_TEAM_RECORD.Parser, charShopAndBagExtrasHandlers.OnSetTeamRecordAsync);
+        Register(CS_CHAR_BAG_SET_TEAM_RECORD_COMBO_SKILL_ORDER.Parser, charShopAndBagExtrasHandlers.OnSetTeamRecordComboSkillOrderAsync);
+        Register(CS_CHAR_BAG_SET_CULTIVATE_PLAN.Parser, charShopAndBagExtrasHandlers.OnSetCultivatePlanAsync);
+        Register(CS_CHAR_BAG_SET_PRIORITY_LIST.Parser, charShopAndBagExtrasHandlers.OnSetPriorityListAsync);
+        Register(CS_SHOP_DOMAIN_CHANNEL_LEVEL_UP.Parser, charShopAndBagExtrasHandlers.OnShopDomainChannelLevelUpAsync);
+        Register(CS_SHOP_SWAP_CHAR_POTENTIAL_UP.Parser, charShopAndBagExtrasHandlers.OnShopSwapCharPotentialUpAsync);
+        Register(CS_SHOP_QUERY_FRIEND_GOODS_PRICE.Parser, charShopAndBagExtrasHandlers.OnShopQueryFriendGoodsPriceAsync);
+        Register(CS_SHOP_QUERY_FRIEND_SHOP.Parser, charShopAndBagExtrasHandlers.OnShopQueryFriendShopAsync);
+        Register(CS_ITEM_BAG_DESTROY_IN_FACTORY_DEPOT.Parser, charShopAndBagExtrasHandlers.OnDestroyInFactoryDepotAsync);
+        Register(CS_ITEM_BAG_DUMP_BOTTLE_IN_BAG.Parser, charShopAndBagExtrasHandlers.OnDumpBottleInBagAsync);
+        Register(CS_ITEM_BAG_DUMP_BOTTLE_IN_FACTORY_DEPOT.Parser, charShopAndBagExtrasHandlers.OnDumpBottleInFactoryDepotAsync);
+        Register(CS_ITEM_BAG_TAKEOUT_LOST_AND_FOUND.Parser, charShopAndBagExtrasHandlers.OnTakeoutLostAndFoundAsync);
+        Register(CS_ITEM_BAG_SET_BATCH_MOVE_FLAG.Parser, charShopAndBagExtrasHandlers.OnSetBatchMoveFlagAsync);
+        Register(CS_ITEM_BAG_SPRAY_TO_BUILDING.Parser, charShopAndBagExtrasHandlers.OnSprayToBuildingAsync);
+        Register(CS_ITEM_BAG_LT_ITEMS_EXPIRE_CONFIRM_REQ.Parser, charShopAndBagExtrasHandlers.OnLtItemsExpireConfirmAsync);
 
         _handlers = map.ToFrozenDictionary();
     }

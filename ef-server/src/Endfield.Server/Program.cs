@@ -58,6 +58,9 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<SpaceshipHandlers>();
         builder.Services.AddSingleton<WorldPoiAndExplorationHandlers>();
         builder.Services.AddSingleton<MailRedDotAndBpHandlers>();
+        builder.Services.AddSingleton<FactoryAdvancedHandlers>();
+        builder.Services.AddSingleton<WorldEnergySettlementAndProfileHandlers>();
+        builder.Services.AddSingleton<CharShopAndBagExtrasHandlers>();
         builder.Services.AddSingleton<PacketDispatcher>();
         builder.Services.AddSingleton<GameTcpServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());

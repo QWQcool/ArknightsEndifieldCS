@@ -72,7 +72,7 @@ public sealed class LoginSyncService
         return ctx.SendAsync(msg, ct);
     }
 
-    public static ValueTask SyncItemBagScopesAsync(PlayerSessionContext ctx, CancellationToken ct)
+    public static async Task SyncItemBagScopesAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var bagData = ctx.Player.ItemBag;
         var bagProto = new SCD_ITEM_BAG { GridLimit = 100 };
@@ -94,7 +94,7 @@ public sealed class LoginSyncService
         {
             Bag = bagProto,
             QuickBar = quickBar,
-            Assistant = new SCD_ITEM_BAG_SCOPE_ASSISTANT(),
+            Assistant = new SCD_ITEM_BAG_SCOPE_ASSISTANT { BatchMoveFlag = bagData.BatchMoveFlag },
             ScopeName = 1,
             CurrentChapterId = ctx.Player.Factory.CurrentChapterId
         };
@@ -145,10 +145,11 @@ public sealed class LoginSyncService
             msg.FactoryDepot[chapterId] = depot;
         }
 
-        return ctx.SendAsync(msg, ct);
+        await ctx.SendAsync(msg, ct);
+        await ctx.SendAsync(CharShopAndBagExtrasHandlers.BuildItemBagCommonSync(ctx.Player), ct);
     }
 
-    public static ValueTask SyncCharBagAsync(PlayerSessionContext ctx, CancellationToken ct)
+    public static async Task SyncCharBagAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var bag = ctx.Player.CharBag;
         var msg = new SC_SYNC_CHAR_BAG_INFO
@@ -167,7 +168,27 @@ public sealed class LoginSyncService
                 Leaderid = team.CharObjIds.Count > 0 ? team.LeaderObjId : 0UL
             };
             info.CharTeam.AddRange(team.CharObjIds);
+            if (team.ComboSkillOrder is { Count: > 0 })
+                info.ComboSkillOrder.AddRange(team.ComboSkillOrder);
             msg.TeamInfo.Add(info);
+        }
+
+        if (bag.TeamRecords is { Count: > 0 })
+        {
+            foreach (var (recordType, team) in bag.TeamRecords)
+            {
+                if (team is null) continue;
+                var info = new CHAR_TEAM_INFO
+                {
+                    TeamName = team.Name ?? "",
+                    Leaderid = team.CharObjIds is { Count: > 0 } ? team.LeaderObjId : 0UL
+                };
+                if (team.CharObjIds is { Count: > 0 })
+                    info.CharTeam.AddRange(team.CharObjIds);
+                if (team.ComboSkillOrder is { Count: > 0 })
+                    info.ComboSkillOrder.AddRange(team.ComboSkillOrder);
+                msg.TeamRecords[recordType] = info;
+            }
         }
 
         foreach (var ch in bag.Chars)
@@ -177,7 +198,8 @@ public sealed class LoginSyncService
                 msg.CharInfo.Add(info);
         }
 
-        return ctx.SendAsync(msg, ct);
+        await ctx.SendAsync(msg, ct);
+        await ctx.SendAsync(CharShopAndBagExtrasHandlers.BuildCharCultivateInfosSync(ctx.Player), ct);
     }
 
     public static async Task SyncEquipAndGemExtrasAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -252,27 +274,12 @@ public sealed class LoginSyncService
                 OnceRewardGot = rec.OnceRewardGot
             });
         }
+        gmSync.GameGroupRecords.AddRange(WorldEnergySettlementAndProfileHandlers.BuildGameGroupRecords(ctx.Player, ctx.Assets));
         await ctx.SendAsync(gmSync, ct);
     }
 
-    public static ValueTask SyncDomainDevAsync(PlayerSessionContext ctx, CancellationToken ct)
-    {
-        var msg = new SC_DOMAIN_DEVELOPMENT_SYSTEM_SYNC();
-        foreach (var chapterId in ctx.Assets.Domains.Keys)
-        {
-            var level = ctx.Player.DomainDevLevels.TryGetValue(chapterId, out var lv) && lv > 0 ? lv : 1u;
-            msg.Domains.Add(new DOMAIN_DEVELOPMENT
-            {
-                ChapterId = chapterId,
-                DevDegree = new DOMAIN_DEVELOPMENT_DEGREE
-                {
-                    Level = level,
-                    RewardedLevel = level
-                }
-            });
-        }
-        return ctx.SendAsync(msg, ct);
-    }
+    public static ValueTask SyncDomainDevAsync(PlayerSessionContext ctx, CancellationToken ct) =>
+        ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildDomainDevSyncMessage(ctx.Player, ctx.Assets), ct);
 
     public static async Task SyncFactoryAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
@@ -328,25 +335,9 @@ public sealed class LoginSyncService
         var progressStatus = new SCD_FACTORY_SYNC_PROGRESS_STATUS();
         if (!isStory)
         {
-            foreach (var (plantId, plant) in ctx.Assets.Extracted.FactorySewageTreatPlants)
-            {
-                var maxLv = plant.LevelList is { Count: > 0 }
-                    ? plant.LevelList.Max(l => l.Level)
-                    : 4;
-                progressStatus.SewageTreatPlant[plantId] = new SCD_FACTORY_SEWAGE_TREAT_PLANT
-                {
-                    Level = Math.Max(4, maxLv)
-                };
-            }
-
             progressStatus.RiftMgr = new SCD_RIFT_MGR
             {
                 EnableRiftFilling = true
-            };
-
-            progressStatus.WonderMgr = new SCD_WONDER_MGR
-            {
-                Stage = 4
             };
 
             if (ctx.Assets.Extracted.SkipChapterFactories.TryGetValue("skip_chapter_1", out var skipCfg) &&
@@ -357,36 +348,26 @@ public sealed class LoginSyncService
                 progressStatus.SkipChapter = skipChapter;
             }
         }
+        FactoryAdvancedHandlers.ApplyProgressStatusExtras(progressStatus, ctx.Player, ctx.Assets);
 
         await ctx.SendAsync(new SC_FACTORY_SYNC
         {
             Stt = stt,
             FormulaMan = formulaMan,
-            ProgressStatus = progressStatus
+            ProgressStatus = progressStatus,
+            Decorate = FactoryAdvancedHandlers.BuildDecorateSync(fac)
         }, ct);
 
         var scopeBookMark = new SCD_FACTORY_STATISTIC_BOOKMARK();
         var seenBookmarks = new HashSet<string>(StringComparer.Ordinal);
-        var panelStore = new SCD_FACTORY_SYNC_PANEL_STORE();
-        if (!isStory)
-        {
-            foreach (var goodId in ctx.Assets.Extracted.FactoryPanelStores.Keys)
-            {
-                panelStore.Goods.Add(new SCD_FACTORY_PANEL_STORE_GOOD
-                {
-                    Id = goodId,
-                    State = 1
-                });
-            }
-        }
 
         var scope = new SC_FACTORY_SYNC_SCOPE
         {
             ScopeName = 1,
             CurrentChapterId = fac.CurrentChapterId,
-            TransportRoute = new SCD_FACTORY_SYNC_HUB_TRANSPORT_ROUTE_MANAGER(),
+            TransportRoute = FactoryAdvancedHandlers.BuildTransportRouteManager(fac),
             BookMark = scopeBookMark,
-            PanelStore = panelStore,
+            PanelStore = FactoryAdvancedHandlers.BuildPanelStoreSync(ctx.Player, ctx.Assets),
             SignMgr = new SCD_FACTORY_SYNC_SIGN_MGR(),
             SharedMgr = new SCD_FACTORY_SYNC_SHARED_MGR()
         };
@@ -440,7 +421,8 @@ public sealed class LoginSyncService
                 },
                 PinBoard = new SCD_FACTORY_SYNC_PIN_BOARD(),
                 Statistic = new SCD_FACTORY_SYNC_STATISTIC(),
-                PendingPlace = new SCD_FACTORY_SYNC_PENDING_PLACE()
+                PendingPlace = new SCD_FACTORY_SYNC_PENDING_PLACE(),
+                SoilMgrSystem = FactoryAdvancedHandlers.BuildSoilMgrSystem(ctx.Player, chapterId, ctx.Assets)
             };
 
             if (ctx.Assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var chapterPanels) &&
@@ -624,6 +606,9 @@ public sealed class LoginSyncService
                 }
             }, ct);
         }
+
+        await ctx.SendAsync(FactoryAdvancedHandlers.BuildBluePrintMgrSync(ctx.Player), ct);
+        await ctx.SendAsync(FactoryAdvancedHandlers.BuildScopeOptionSync(fac), ct);
     }
 
     private static void AddSceneSettlements(
@@ -752,6 +737,7 @@ public sealed class LoginSyncService
                 AddCom(14, 5, new SCD_FAC_COM { Cache = cache });
             }
 
+            FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
             return proto;
         }
 
@@ -815,6 +801,7 @@ public sealed class LoginSyncService
             });
         }
 
+        FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
         return proto;
     }
 
@@ -850,6 +837,7 @@ public sealed class LoginSyncService
                 Unlocked = !isStory || g == 0
             });
         }
+        WorldEnergySettlementAndProfileHandlers.PopulateAdventureBookSync(bookMsg, ctx.Player);
         await ctx.SendAsync(bookMsg, ct);
 
         await ctx.SendAsync(new SC_SYNC_STAMINA
@@ -953,20 +941,7 @@ public sealed class LoginSyncService
 
         await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildKiteStationSyncMessage(ctx.Player, ctx.Assets), ct);
 
-        var stmMsg = new SC_SETTLEMENT_SYNC_ALL { LastTickTime = nowSec };
-        var stmLevel = isStory ? 1 : 4;
-        foreach (var stmId in ctx.Assets.Extracted.Settlements.Keys)
-        {
-            stmMsg.Settlements.Add(new SETTLEMENT
-            {
-                SettlementId = stmId,
-                Level = stmLevel,
-                Exp = 0,
-                UnlockTs = nowSec,
-                RemainMoney = 999_999
-            });
-        }
-        await ctx.SendAsync(stmMsg, ct);
+        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildSettlementSyncMessage(ctx.Player, ctx.Assets), ct);
 
         await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildDomainDepotSyncMessage(ctx.Player, ctx.Assets), ct);
 
@@ -1024,10 +999,9 @@ public sealed class LoginSyncService
         await ctx.SendAsync(new SC_SYNC_ALL_WIKI(), ct);
         await ctx.SendAsync(new SC_SYNC_ALL_STAT(), ct);
         await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player), ct);
-        await ctx.SendAsync(new SC_ACHIEVE_SYNC
-        {
-            AchieveDisplayInfo = new SCD_ACHIEVE_DISPLAY_INFO()
-        }, ct);
+        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildAchieveSyncMessage(ctx.Player), ct);
+        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildBirthdaySyncMessage(ctx.Player), ct);
+        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(ctx.Player, ctx.Assets), ct);
     }
 
     public static ValueTask SyncShopAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -1061,6 +1035,7 @@ public sealed class LoginSyncService
             msg.FrequencyLimitMgr.ManualRefreshLimits.Add(lim.Clone());
         }
 
+        CharShopAndBagExtrasHandlers.PopulateShopGroupData(msg, ctx.Player, ctx.Assets);
         return ctx.SendAsync(msg, ct);
     }
 
