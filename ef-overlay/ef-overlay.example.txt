@@ -1,0 +1,4 @@
+# ef-overlay.txt — 放在隔离私服客户端目录（Endfield.exe 同级）
+# 每行填写一个允许加载 ef-overlay.dll 的本地私服客户端目录（支持多台电脑各自的路径）
+# 可选：dll=<自定义 ef-overlay.dll 绝对路径>（不填则默认加载同级目录 ef-overlay.dll）
+D:\ArknightsEndifieldClient_1.7.2

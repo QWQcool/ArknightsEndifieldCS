@@ -1,0 +1,11 @@
+# Build artifacts
+/build/
+/out/
+/.vs/
+
+# Runtime logs
+/*.log
+*.log
+
+# Local editor / CMake user presets
+CMakeUserPresets.json
