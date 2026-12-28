@@ -80,14 +80,15 @@ public enum BridgeFlags : uint
     NoCd = 1u << 5,
     NoCost = 1u << 6,
     TimeScaleActive = 1u << 7,
+    DamageMultActive = 1u << 8,
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
 public unsafe struct BridgeSnapshot
 {
     public const uint ExpectedMagic = 0x45464253u; // "EFBS"
-    public const uint ExpectedVersion = 2u;
-    public const uint DefaultExpectedHookMask = 0x3FFu;
+    public const uint ExpectedVersion = 3u;
+    public const uint DefaultExpectedHookMask = 0x7FFu;
     public const int ExpectedSize = 256;
     public const string MapName = @"Local\EndfieldBridgeSnapV1";
 
@@ -114,7 +115,7 @@ public unsafe struct BridgeSnapshot
     public uint ExpectedHookMask;       // Offset 240 (4B)
     public uint LastErrorCode;          // Offset 244 (4B)
     public uint HostPid;                // Offset 248 (4B)
-    public uint Reserved0;              // Offset 252 (4B)
+    public float DamageMult;            // Offset 252 (4B)
 
     public readonly bool HasFlag(BridgeFlags flag) => (Flags & (uint)flag) != 0;
 }

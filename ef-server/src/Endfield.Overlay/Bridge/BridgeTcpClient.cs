@@ -52,6 +52,9 @@ public sealed class BridgeTcpClient : IDisposable
     public Task<string?> SetSpeedMultAsync(float mult) =>
         SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET speed {mult:0.##}"), allowRetry: true);
 
+    public Task<string?> SetDamageMultAsync(float mult) =>
+        SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET damage_mult {mult:0.##}"), allowRetry: true);
+
     public Task<string?> SetInfDashAsync(bool enabled) =>
         SendCommandAsync(enabled ? "SET inf_dash 1" : "SET inf_dash 0", allowRetry: true);
 

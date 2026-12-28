@@ -88,9 +88,11 @@ internal static class Program
             AssertOffset(nameof(BridgeSnapshot.ExpectedHookMask), 240);
             AssertOffset(nameof(BridgeSnapshot.LastErrorCode), 244);
             AssertOffset(nameof(BridgeSnapshot.HostPid), 248);
-            AssertOffset(nameof(BridgeSnapshot.Reserved0), 252);
-            Assert(BridgeSnapshot.ExpectedVersion == 2u,
-                $"BridgeSnapshot.ExpectedVersion expected 2, got {BridgeSnapshot.ExpectedVersion}");
+            AssertOffset(nameof(BridgeSnapshot.DamageMult), 252);
+            Assert(BridgeSnapshot.ExpectedVersion == 3u,
+                $"BridgeSnapshot.ExpectedVersion expected 3, got {BridgeSnapshot.ExpectedVersion}");
+            Assert(BridgeSnapshot.DefaultExpectedHookMask == 0x7FFu,
+                $"BridgeSnapshot.DefaultExpectedHookMask expected 0x7FF, got 0x{BridgeSnapshot.DefaultExpectedHookMask:X}");
 
             Assert(WindowTracker.NormalizeWin32Path(@"C:\Program Files\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe")
                        .EndsWith(@"hypergryph launcher\games\arknights endfield\endfield.exe", StringComparison.OrdinalIgnoreCase),

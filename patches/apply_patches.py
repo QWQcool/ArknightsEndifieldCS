@@ -637,9 +637,9 @@ const log = std.log.scoped(.bridge);
 
 const SNAP_NAME: [*:0]const u8 = "Local\\EndfieldBridgeSnapV1";
 const SNAP_MAGIC: u32 = 0x45464253; // "EFBS"
-const SNAP_VERSION: u32 = 2;
+const SNAP_VERSION: u32 = 3;
 const TCP_PORT: u16 = 10081;
-const EXPECTED_HOOK_MASK: u32 = 0x3FF;
+const EXPECTED_HOOK_MASK: u32 = 0x7FF;
 
 const PHASE_NONE: u32 = 0;
 const PHASE_STARTING: u32 = 1;
@@ -666,6 +666,7 @@ const FLAG_INF_DASH: u32 = 1 << 4;
 const FLAG_NO_CD: u32 = 1 << 5;
 const FLAG_NO_COST: u32 = 1 << 6;
 const FLAG_TIME_SCALE_ACTIVE: u32 = 1 << 7;
+const FLAG_DAMAGE_MULT_ACTIVE: u32 = 1 << 8;
 
 const HOOK_LATE_UPDATE: u32 = 1 << 0;
 const HOOK_DECREASE_DASH: u32 = 1 << 1;
@@ -677,6 +678,9 @@ const HOOK_SKILL_ON_TICK: u32 = 1 << 6;
 const HOOK_CHECK_COST: u32 = 1 << 7;
 const HOOK_APPLY_COST: u32 = 1 << 8;
 const HOOK_COST_ATB: u32 = 1 << 9;
+const HOOK_DAMAGE_MULT: u32 = 1 << 10;
+
+const FACTION_GOOD: i32 = 2;
 
 pub const BridgeSnapshot = extern struct {
     magic: u32 = SNAP_MAGIC,
@@ -702,7 +706,7 @@ pub const BridgeSnapshot = extern struct {
     expected_hook_mask: u32 = EXPECTED_HOOK_MASK, // offset 240
     last_error_code: u32 = ERR_OK, // offset 244
     host_pid: u32 = 0, // offset 248
-    reserved0: u32 = 0, // offset 252
+    damage_mult: f32 = 1.0, // offset 252
 };
 
 comptime {
@@ -712,7 +716,7 @@ comptime {
     if (@offsetOf(BridgeSnapshot, "expected_hook_mask") != 240) @compileError("BridgeSnapshot.expected_hook_mask must be at offset 240!");
     if (@offsetOf(BridgeSnapshot, "last_error_code") != 244) @compileError("BridgeSnapshot.last_error_code must be at offset 244!");
     if (@offsetOf(BridgeSnapshot, "host_pid") != 248) @compileError("BridgeSnapshot.host_pid must be at offset 248!");
-    if (@offsetOf(BridgeSnapshot, "reserved0") != 252) @compileError("BridgeSnapshot.reserved0 must be at offset 252!");
+    if (@offsetOf(BridgeSnapshot, "damage_mult") != 252) @compileError("BridgeSnapshot.damage_mult must be at offset 252!");
 }
 
 const FILETIME = extern struct {
@@ -828,6 +832,15 @@ var g_fly_speed_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCas
 var g_speed_mult_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
 var g_time_scale_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
 var g_fov_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 0.0)));
+var g_damage_mult_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
+
+// Damage hook telemetry & rate-limited logging
+var g_dmg_hit_amplified: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_dmg_hit_skipped: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_dmg_log_budget_amp: std.atomic.Value(u32) = std.atomic.Value(u32).init(5);
+var g_dmg_log_budget_skip: std.atomic.Value(u32) = std.atomic.Value(u32).init(3);
+var g_dmg_last_log_amp_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_dmg_last_log_skip_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
 
 // Pending teleport queue (SRWLock guarded)
 var g_tp_lock: SRWLOCK = .{};
@@ -845,6 +858,7 @@ var g_ts_was_active: bool = false;
 
 threadlocal var t_in_late_update: bool = false;
 threadlocal var t_in_fly: bool = false;
+threadlocal var t_in_dmg_hook: bool = false;
 
 // Unhooked Unity / gameplay function pointers
 var fn_cam_get_main: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
@@ -872,6 +886,13 @@ var m_move_teleport_to: ?Il2cpp.Method = null;
 var fn_skill_get_owner: ?*const fn (skill: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
 var fn_skill_set_cd_progress: ?*const fn (skill: *anyopaque, progress: f32, mi: ?*anyopaque) callconv(.c) void = null;
 var fn_ability_get_char_ctrl: ?*const fn (ability: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_ability_get_faction_index: ?*const fn (ability: *anyopaque, mi: ?*anyopaque) callconv(.c) i32 = null;
+
+// Unboxed DamagePackData field offsets (resolved via IL2CPP metadata minus 16B object header)
+var off_dmg_attacker: ?usize = null;
+var off_dmg_defender: ?usize = null;
+var off_dmg_transferred: ?usize = null;
+var off_dmg_type: ?usize = null;
 
 // Original trampoline pointers for hooked methods
 var orig_LateUpdate: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) void = undefined;
@@ -884,6 +905,7 @@ var orig_SkillOnTick: *const fn (self: *anyopaque, delta_time: f32, unscaled_del
 var orig_CheckCost: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) bool = undefined;
 var orig_ApplyCost: *const fn (self: *anyopaque, as_skill_cast: bool, mi: ?*anyopaque) callconv(.c) void = undefined;
 var orig_CostAtb: *const fn (self: *anyopaque, source: ?*anyopaque, cost: f32, non_returned_atb_cost: ?*f32, pause_recover: bool, mi: ?*anyopaque) callconv(.c) bool = undefined;
+var orig_GetFinalAttackValue: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 = undefined;
 
 fn getAtomicF32(slot: *const std.atomic.Value(u32)) f32 {
     return @bitCast(slot.load(.acquire));
@@ -919,6 +941,79 @@ fn methodPtr(comptime FnPtr: type, m: ?Il2cpp.Method) ?FnPtr {
     return @ptrFromInt(method.address);
 }
 
+fn findValueTypeFieldOffset(image: ?Il2cpp.Image, ns: [*:0]const u8, cls_name: [*:0]const u8, field_name: []const u8) ?usize {
+    const img = image orelse return null;
+    const cls = g_il2cpp.class_from_name(img, ns, cls_name) orelse return null;
+    var iter: ?Il2cpp.Iter = null;
+    while (g_il2cpp.class_get_fields(cls, &iter)) |f| {
+        const name = std.mem.span(g_il2cpp.field_get_name(f));
+        if (std.mem.eql(u8, name, field_name)) {
+            const boxed_off = g_il2cpp.field_get_offset(f);
+            if (boxed_off >= 16) return boxed_off - 16;
+            return null;
+        }
+    }
+    return null;
+}
+
+fn readObjectPtr(base_ptr: *anyopaque, off: usize) ?*anyopaque {
+    const base: [*]const u8 = @ptrCast(base_ptr);
+    const slot: *align(1) const usize = @ptrCast(base + off);
+    const raw = slot.*;
+    if (raw < 0x10000) return null;
+    return @ptrFromInt(raw);
+}
+
+fn readI32Field(base_ptr: *anyopaque, off: usize) i32 {
+    const base: [*]const u8 = @ptrCast(base_ptr);
+    const slot: *align(1) const i32 = @ptrCast(base + off);
+    return slot.*;
+}
+
+const AbilityClassInfo = struct {
+    is_char: bool = false,
+    faction: i32 = -1,
+    friendly: bool = false,
+};
+
+fn classifyAbility(ability_opt: ?*anyopaque) AbilityClassInfo {
+    const ability = ability_opt orelse return .{};
+    var info: AbilityClassInfo = .{};
+    if (fn_ability_get_char_ctrl) |get_cc| {
+        info.is_char = get_cc(ability, null) != null;
+    }
+    if (fn_ability_get_faction_index) |get_fac| {
+        info.faction = get_fac(ability, null);
+    }
+    info.friendly = info.is_char or info.faction == FACTION_GOOD;
+    return info;
+}
+
+fn shouldLogRateLimited(budget: *std.atomic.Value(u32), last_ms: *std.atomic.Value(u64), interval_ms: u64) bool {
+    var cur = budget.load(.acquire);
+    while (cur > 0) {
+        if (budget.cmpxchgWeak(cur, cur - 1, .acq_rel, .acquire)) |actual| {
+            cur = actual;
+        } else {
+            last_ms.store(GetTickCount64(), .release);
+            return true;
+        }
+    }
+    const now = GetTickCount64();
+    const prev = last_ms.load(.acquire);
+    if (now -| prev >= interval_ms) {
+        if (last_ms.cmpxchgStrong(prev, now, .acq_rel, .acquire) == null) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn resetDamageLogBudgets() void {
+    g_dmg_log_budget_amp.store(5, .release);
+    g_dmg_log_budget_skip.store(3, .release);
+}
+
 fn resetDefaults() void {
     g_fly_enabled.store(false, .release);
     g_inf_dash.store(false, .release);
@@ -928,6 +1023,8 @@ fn resetDefaults() void {
     setAtomicF32(&g_speed_mult_bits, 1.0);
     setAtomicF32(&g_time_scale_bits, 1.0);
     setAtomicF32(&g_fov_bits, 0.0);
+    setAtomicF32(&g_damage_mult_bits, 1.0);
+    resetDamageLogBudgets();
 }
 
 fn acquireProcessMutex() bool {
@@ -967,6 +1064,7 @@ fn currentToggleFlags() u32 {
     if (g_no_cd.load(.acquire)) flags |= FLAG_NO_CD;
     if (g_no_cost.load(.acquire)) flags |= FLAG_NO_COST;
     if (@abs(getAtomicF32(&g_time_scale_bits) - 1.0) >= 0.001) flags |= FLAG_TIME_SCALE_ACTIVE;
+    if (@abs(getAtomicF32(&g_damage_mult_bits) - 1.0) >= 0.001) flags |= FLAG_DAMAGE_MULT_ACTIVE;
     return flags;
 }
 
@@ -988,7 +1086,7 @@ fn publishDiagnosticSnapshotLocked(snap: *BridgeSnapshot) void {
     snap.expected_hook_mask = EXPECTED_HOOK_MASK;
     snap.last_error_code = g_last_error_code.load(.acquire);
     snap.host_pid = g_host_pid;
-    snap.reserved0 = 0;
+    snap.damage_mult = getAtomicF32(&g_damage_mult_bits);
 
     g_snap_seq +%= 1; // even = stable
     @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
@@ -1085,7 +1183,7 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(cmd, "STATUS")) {
         return std.fmt.bufPrint(
             resp_buf,
-            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d}\n",
+            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d} dmg_mult={d:.2} dmg_amp={d} dmg_skip={d}\n",
             .{
                 g_hook_mask.load(.acquire),
                 @intFromBool(g_fly_enabled.load(.acquire)),
@@ -1101,6 +1199,9 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
                 g_last_error_code.load(.acquire),
                 SNAP_VERSION,
                 g_host_pid,
+                getAtomicF32(&g_damage_mult_bits),
+                g_dmg_hit_amplified.load(.acquire),
+                g_dmg_hit_skipped.load(.acquire),
             },
         ) catch "ERR FMT\n";
     }
@@ -1172,6 +1273,20 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
             setAtomicF32(&g_fov_bits, v);
             return std.fmt.bufPrint(resp_buf, "OK fov={d:.2}\n", .{v}) catch "ERR FMT\n";
         }
+        if (std.ascii.eqlIgnoreCase(key, "damage_mult") or std.ascii.eqlIgnoreCase(key, "dmg_mult")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            v = std.math.clamp(v, 0.1, 1000.0);
+            setAtomicF32(&g_damage_mult_bits, v);
+            resetDamageLogBudgets();
+            publishDiagnosticSnapshot();
+            log.info("SET damage_mult={d:.2}x (hook_ok={}, off_atk={?}, off_def={?})", .{
+                v,
+                (g_hook_mask.load(.acquire) & HOOK_DAMAGE_MULT) != 0,
+                off_dmg_attacker,
+                off_dmg_defender,
+            });
+            return std.fmt.bufPrint(resp_buf, "OK damage_mult={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
         return "ERR UNKNOWN_KEY\n";
     }
 
@@ -1183,7 +1298,7 @@ fn handleClient(client: SOCKET) void {
     var line_buf: [512]u8 = undefined;
     var line_len: usize = 0;
     var overflow = false;
-    var resp_buf: [384]u8 = undefined;
+    var resp_buf: [512]u8 = undefined;
 
     while (true) {
         const n = recv(client, &rx_buf, @intCast(rx_buf.len), 0);
@@ -1308,6 +1423,7 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     const speed_mult = getAtomicF32(&g_speed_mult_bits);
     const fly_speed = getAtomicF32(&g_fly_speed_bits);
     const fov = getAtomicF32(&g_fov_bits);
+    const damage_mult = getAtomicF32(&g_damage_mult_bits);
 
     var flags: u32 = 0;
     var screen_w: i32 = 0;
@@ -1447,6 +1563,7 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     if (inf_dash) flags |= FLAG_INF_DASH;
     if (no_cd) flags |= FLAG_NO_CD;
     if (no_cost) flags |= FLAG_NO_COST;
+    if (@abs(damage_mult - 1.0) >= 0.001) flags |= FLAG_DAMAGE_MULT_ACTIVE;
 
     // 5. Write seqlock snapshot
     if (g_snap) |snap| {
@@ -1479,7 +1596,7 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
         snap.expected_hook_mask = EXPECTED_HOOK_MASK;
         snap.last_error_code = g_last_error_code.load(.acquire);
         snap.host_pid = g_host_pid;
-        snap.reserved0 = 0;
+        snap.damage_mult = damage_mult;
 
         g_snap_seq +%= 1; // even = stable
         @atomicStore(u32, &snap.seq, g_snap_seq, .seq_cst);
@@ -1622,6 +1739,66 @@ fn hook_CostAtb(
     return orig_CostAtb(self, source, cost, non_returned_atb_cost, pause_recover, mi);
 }
 
+fn hook_GetFinalAttackValue(self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 {
+    const base_val = orig_GetFinalAttackValue(self, mi);
+    const mult = getAtomicF32(&g_damage_mult_bits);
+    if (@abs(mult - 1.0) < 0.001) return base_val;
+    if (t_in_dmg_hook) return base_val;
+    if (!std.math.isFinite(base_val) or base_val <= 0.0) return base_val;
+
+    t_in_dmg_hook = true;
+    defer t_in_dmg_hook = false;
+
+    const atk_ptr = if (off_dmg_attacker) |off| readObjectPtr(self, off) else null;
+    const def_ptr = if (off_dmg_defender) |off| readObjectPtr(self, off) else null;
+    const xfer_ptr = if (off_dmg_transferred) |off| readObjectPtr(self, off) else null;
+    const dmg_type: i32 = if (off_dmg_type) |off| readI32Field(self, off) else -1;
+
+    const atk = classifyAbility(atk_ptr);
+    const def = classifyAbility(def_ptr);
+    const xfer = classifyAbility(xfer_ptr);
+
+    if ((atk.friendly or xfer.friendly) and !def.friendly) {
+        const scaled = base_val * @as(f64, mult);
+        if (!std.math.isFinite(scaled)) return base_val;
+        const hit_no = g_dmg_hit_amplified.fetchAdd(1, .acq_rel) + 1;
+        if (shouldLogRateLimited(&g_dmg_log_budget_amp, &g_dmg_last_log_amp_ms, 2000)) {
+            log.info("[dmg] amplified #{d}: dmgType={d} atkChar={} atkFac={d} xferFac={d} defFac={d} base={d:.1} -> scaled={d:.1} ({d:.2}x)", .{
+                hit_no,
+                dmg_type,
+                atk.is_char,
+                atk.faction,
+                xfer.faction,
+                def.faction,
+                base_val,
+                scaled,
+                mult,
+            });
+        }
+        return scaled;
+    }
+
+    const skip_no = g_dmg_hit_skipped.fetchAdd(1, .acq_rel) + 1;
+    const reason: []const u8 = if (def.friendly)
+        "friendly_target"
+    else if (atk_ptr == null and xfer_ptr == null)
+        "no_attacker"
+    else
+        "non_friendly_attacker";
+    if (shouldLogRateLimited(&g_dmg_log_budget_skip, &g_dmg_last_log_skip_ms, 5000)) {
+        log.info("[dmg] skipped #{d}: reason={s} dmgType={d} atkChar={} atkFac={d} defFac={d} base={d:.1}", .{
+            skip_no,
+            reason,
+            dmg_type,
+            atk.is_char,
+            atk.faction,
+            def.faction,
+            base_val,
+        });
+    }
+    return base_val;
+}
+
 // ---------------------------------------------------------------------------
 // Hook installation helpers (isolated so partial failure still survives)
 // ---------------------------------------------------------------------------
@@ -1710,6 +1887,18 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
     fn_skill_get_owner = methodPtr(@TypeOf(fn_skill_get_owner.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "get_owner", 0));
     fn_skill_set_cd_progress = methodPtr(@TypeOf(fn_skill_set_cd_progress.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "SetCdProgress", 1));
     fn_ability_get_char_ctrl = methodPtr(@TypeOf(fn_ability_get_char_ctrl.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "get_characterCtrl", 0));
+    fn_ability_get_faction_index = methodPtr(@TypeOf(fn_ability_get_faction_index.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "get_factionIndex", 0));
+
+    off_dmg_attacker = findValueTypeFieldOffset(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "attacker");
+    off_dmg_defender = findValueTypeFieldOffset(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "defender");
+    off_dmg_transferred = findValueTypeFieldOffset(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "transferredSource");
+    off_dmg_type = findValueTypeFieldOffset(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "damageType");
+    log.info("DamagePackData offsets: attacker={?} defender={?} transferred={?} dmgType={?}", .{
+        off_dmg_attacker,
+        off_dmg_defender,
+        off_dmg_transferred,
+        off_dmg_type,
+    });
 
     // Install each hook independently
     if (shm_ok) {
@@ -1727,6 +1916,7 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
     installHook(@TypeOf(orig_CheckCost), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "CheckCost", 0), hook_CheckCost, &orig_CheckCost, HOOK_CHECK_COST, "Skill.CheckCost(0)");
     installHook(@TypeOf(orig_ApplyCost), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "_ApplyCost", 1), hook_ApplyCost, &orig_ApplyCost, HOOK_APPLY_COST, "Skill._ApplyCost(1)");
     installHook(@TypeOf(orig_CostAtb), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "CostAtb", 4), hook_CostAtb, &orig_CostAtb, HOOK_COST_ATB, "BattleManager.CostAtb(4)");
+    installHook(@TypeOf(orig_GetFinalAttackValue), findMethod(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "GetFinalAttackValue", 0), hook_GetFinalAttackValue, &orig_GetFinalAttackValue, HOOK_DAMAGE_MULT, "DamagePackData.GetFinalAttackValue(0)");
 
     const mask = g_hook_mask.load(.acquire);
     {
