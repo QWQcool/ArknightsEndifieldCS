@@ -432,6 +432,125 @@ public sealed class LiveClientFixesRegressionTests
         }
     }
 
+    [Fact]
+    public async Task Batch1_ClientIdInfo_CanonicalEndminMigration_AndHasPowerVar80()
+    {
+        var (confPort, gamePort) = ReserveTwoDistinctPorts();
+        var storeDir = TestPaths.CreateTempDir("livefix_batch1");
+        const string uid = "batch1mig";
+
+        try
+        {
+            var opts = new ServerOptions
+            {
+                ConfAddr = $"127.0.0.1:{confPort}",
+                GameAddr = $"127.0.0.1:{gamePort}",
+                AssetsDir = TestPaths.AssetsDir,
+                StoreDir = storeDir,
+                EnableHotReload = false,
+                EnableAdminConsole = false
+            };
+
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            Assert.True(assets.CharStrToNum.TryGetValue(DefaultPlayerFactory.EndminVirtualCharId, out var endminVirtual));
+            Assert.True(assets.CharStrToNum.TryGetValue(DefaultPlayerFactory.EndminMaleCharId, out var endminMale));
+            Assert.True(assets.CharStrToNum.TryGetValue(DefaultPlayerFactory.EndminFemaleCharId, out var endminFemale));
+
+            // 1. Fresh account: receives SC_SCENE_CLIENT_ID_INFO, only canonical chr_9000_endmin, and global var 80.
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await client.LoginAndCollectInitialSyncAsync("batch1new");
+
+                var clientIdIdx = sync.FindIndex(m => m is SC_SCENE_CLIENT_ID_INFO);
+                var enterIdx = sync.FindIndex(m => m is SC_ENTER_SCENE_NOTIFY);
+                Assert.True(clientIdIdx >= 0, "Expected SC_SCENE_CLIENT_ID_INFO during scene enter.");
+                Assert.True(clientIdIdx < enterIdx, "Expected SC_SCENE_CLIENT_ID_INFO before SC_ENTER_SCENE_NOTIFY.");
+                var clientIdMsg = (SC_SCENE_CLIENT_ID_INFO)sync[clientIdIdx];
+                Assert.Equal(1u, clientIdMsg.RoleIdx);
+                Assert.Equal(1UL, clientIdMsg.LastMaxIdx);
+
+                var charBag = sync.OfType<SC_SYNC_CHAR_BAG_INFO>().Single();
+                Assert.Single(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminVirtualCharId);
+                Assert.DoesNotContain(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminMaleCharId);
+                Assert.DoesNotContain(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminFemaleCharId);
+
+                var gameVars = sync.OfType<SC_SYNC_ALL_GAME_VAR>().Single();
+                Assert.True(gameVars.ClientVars.TryGetValue(80, out var hasPower));
+                Assert.Equal(1, hasPower);
+            }
+
+            // 2. Legacy save containing all three Endmin records (22, 29, 38) consolidates into canonical 38.
+            var playersDir = Path.Combine(storeDir, "players");
+            Directory.CreateDirectory(playersDir);
+            var legacySave = DefaultPlayerFactory.CreateDefault(uid, assets);
+            var canonical = legacySave.CharBag.Chars.Single(c => c.TemplateId == endminVirtual);
+            canonical.Level = 60;
+            canonical.PotentialLevel = 2;
+            var dupMale = new CharRecord
+            {
+                ObjId = 9001,
+                TemplateId = endminMale,
+                Level = 80,
+                PotentialLevel = 4,
+                UnlockedTalentNodes = [$"{DefaultPlayerFactory.EndminMaleCharId}_1"]
+            };
+            var dupFemale = new CharRecord
+            {
+                ObjId = 9002,
+                TemplateId = endminFemale,
+                Level = 70,
+                PotentialLevel = 3,
+                UnlockedTalentNodes = [$"{DefaultPlayerFactory.EndminFemaleCharId}_3"]
+            };
+            legacySave.CharBag.Chars.Add(dupMale);
+            legacySave.CharBag.Chars.Add(dupFemale);
+            legacySave.CharBag.Teams[0].CharObjIds = [dupMale.ObjId, dupFemale.ObjId, canonical.ObjId];
+            legacySave.CharBag.Teams[0].LeaderObjId = dupMale.ObjId;
+            legacySave.Spaceship.Chars[DefaultPlayerFactory.EndminMaleCharId] = new SpaceshipCharRecord
+            {
+                CharId = DefaultPlayerFactory.EndminMaleCharId
+            };
+            legacySave.Spaceship.Rooms["control_center"] = new SpaceshipRoomRecord
+            {
+                RoomId = "control_center",
+                StationedChars = [DefaultPlayerFactory.EndminMaleCharId, DefaultPlayerFactory.EndminFemaleCharId]
+            };
+            legacySave.GameVars.ClientVars.Remove(80);
+            var savePath = Path.Combine(playersDir, $"{uid}.json");
+            await File.WriteAllTextAsync(savePath, JsonSerializer.Serialize(legacySave, WriteJsonOpts));
+
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+
+                var charBag = sync.OfType<SC_SYNC_CHAR_BAG_INFO>().Single();
+                var endmin = Assert.Single(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminVirtualCharId);
+                Assert.DoesNotContain(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminMaleCharId);
+                Assert.DoesNotContain(charBag.CharInfo, c => c.Templateid == DefaultPlayerFactory.EndminFemaleCharId);
+                Assert.Equal(80, endmin.Level);
+                Assert.Equal(4u, endmin.PotentialLevel);
+
+                var team0 = charBag.TeamInfo[0];
+                Assert.Equal(endmin.Objid, team0.Leaderid);
+                Assert.Equal(new[] { endmin.Objid }, team0.CharTeam.ToArray());
+
+                var gameVars = sync.OfType<SC_SYNC_ALL_GAME_VAR>().Single();
+                Assert.Equal(1, gameVars.ClientVars[80]);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            DeleteTempDir(storeDir);
+        }
+    }
+
     private static bool IsBitSet(BITSET_DATA bitset, int bit)
     {
         var wordIdx = bit >> 6;

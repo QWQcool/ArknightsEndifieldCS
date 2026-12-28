@@ -72,6 +72,12 @@ public sealed class SceneService
             PassThroughData = new PASS_THROUGH_DATA()
         }, ct);
 
+        await ctx.SendAsync(new SC_SCENE_CLIENT_ID_INFO
+        {
+            RoleIdx = 1,
+            LastMaxIdx = 1
+        }, ct);
+
         await ctx.SendAsync(new SC_ENTER_SCENE_NOTIFY
         {
             RoleId = ctx.Player.Base.RoleId,

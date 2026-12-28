@@ -645,7 +645,7 @@ public sealed class GmCommandService
                 if (tokens.Count < 3)
                     return (new GmCommandResult(false, "Usage: char add <charId> [level] [potential]"), false);
 
-                var charId = tokens[2];
+                var charId = DefaultPlayerFactory.NormalizeEndminTemplateId(tokens[2]);
                 if (!_assets.CharStrToNum.TryGetValue(charId, out var charIdNum) ||
                     !_assets.CharSkillMap.TryGetValue(charId, out var skills))
                 {

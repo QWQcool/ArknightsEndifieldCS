@@ -12,7 +12,8 @@ param(
     [switch]$NoLaunch,
     [switch]$AllowOfficialDir,
     [switch]$ForceD3D11,
-    [switch]$Overlay
+    [switch]$Overlay,
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,12 +30,28 @@ $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
 $GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
 $PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
 
-# 1. Auto-build if fresh clone (missing server binaries or client patch DLL)
+# 1. Auto-build if fresh clone or stale Release server binary
 $needsBuild = -not (Test-Path -LiteralPath $PatchDll -PathType Leaf)
 if ($Server -eq "New") {
-    if (-not (Test-Path -LiteralPath $EfServerDll -PathType Leaf) -or
-        -not (Test-Path -LiteralPath (Join-Path $EfServerDir "assets\tables\CharacterTable.json") -PathType Leaf)) {
-        $needsBuild = $true
+    $assetsReady = Test-Path -LiteralPath (Join-Path $EfServerDir "assets\tables\CharacterTable.json") -PathType Leaf
+    $fresh = Test-EndfieldServerBuildFresh -EfServerDir $EfServerDir -DllPath $EfServerDll
+    if (-not $assetsReady -or -not $fresh.IsFresh) {
+        if ($NoBuild -and (Test-Path -LiteralPath $EfServerDll -PathType Leaf) -and $assetsReady) {
+            Write-Host "[WARN] Release server DLL is STALE ($($fresh.Reason))." -ForegroundColor Yellow
+            Write-Host "       DLL UTC: $($fresh.DllTimeUtc.ToString('u')) | Newest source UTC: $($fresh.NewestSourceUtc.ToString('u')) | Version: $($fresh.ProductVersion)" -ForegroundColor Yellow
+        } elseif (-not $NoBuild) {
+            $lockers = Get-EndfieldDllLockingProcess -DllPath $EfServerDll
+            if ($lockers) {
+                $pidList = ($lockers | ForEach-Object { if ($_.ProcessId -gt 0) { "PID $($_.ProcessId)" } else { $_.CommandLine } }) -join ", "
+                throw "Release server DLL is stale ($($fresh.Reason)) and currently locked by running process: $pidList. Stop it first or pass -NoBuild to launch with the existing DLL."
+            }
+            if (-not $fresh.IsFresh -and (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
+                Write-Host "==> Release server DLL is stale ($($fresh.Reason)); rebuilding..." -ForegroundColor Cyan
+            }
+            $needsBuild = $true
+        } else {
+            $needsBuild = $true
+        }
     }
 } else {
     if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
@@ -43,10 +60,16 @@ if ($Server -eq "New") {
     }
 }
 if ($needsBuild) {
-    Write-Host "==> Build artifacts missing (Server=$Server). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
+    Write-Host "==> Build artifacts missing or stale (Server=$Server). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
     $global:LASTEXITCODE = 0
     & (Join-Path $PSScriptRoot "setup.ps1") -Server $Server
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
+}
+if ($Server -eq "New") {
+    $dllInfo = Get-EndfieldServerVersionInfo -DllPath $EfServerDll
+    if ($dllInfo.Exists) {
+        Write-Host "==> Server DLL: $EfServerDll (Version: $($dllInfo.ProductVersion), Built UTC: $($dllInfo.LastWriteTimeUtc.ToString('u')))" -ForegroundColor DarkGray
+    }
 }
 
 # 2. Resolve isolated client Endfield.exe path

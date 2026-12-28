@@ -176,7 +176,7 @@ public sealed class BoxImporterService
                     continue;
                 }
 
-                var charId = entry.CharId.Trim();
+                var charId = DefaultPlayerFactory.NormalizeEndminTemplateId(entry.CharId.Trim());
                 if (!_assets.CharStrToNum.TryGetValue(charId, out var charIdNum) ||
                     !_assets.CharSkillMap.TryGetValue(charId, out var skills))
                 {

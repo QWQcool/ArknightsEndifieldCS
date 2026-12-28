@@ -968,7 +968,7 @@ public sealed class M2BattleAndMissionTests
                 var gvResp1 = await client.ExpectAsync<SC_UPDATE_GAME_VAR>();
                 Assert.Equal(customGameVarKey, gvResp1.Key);
                 Assert.Equal(customGameVarVal, gvResp1.Value);
-                Assert.Equal(1, gvResp1.Type);
+                Assert.Equal(0, gvResp1.Type);
 
                 await client.SendAsync(new CS_UPDATE_CLIENT_GAME_VAR
                 {
@@ -978,7 +978,7 @@ public sealed class M2BattleAndMissionTests
                 var gvResp2 = await client.ExpectAsync<SC_UPDATE_GAME_VAR>();
                 Assert.Equal(overrideGameVarKey, gvResp2.Key);
                 Assert.Equal(overrideGameVarVal, gvResp2.Value);
-                Assert.Equal(1, gvResp2.Type);
+                Assert.Equal(0, gvResp2.Type);
 
                 // Flush all handler SaveAsync calls before disconnecting
                 await DrainWithPingBarrierAsync(client);

@@ -5,7 +5,17 @@ namespace Endfield.Server.Storage;
 public static class DefaultPlayerFactory
 {
     public const string DefaultLevel = "map01_lv001";
+    public const string EndminVirtualCharId = "chr_9000_endmin";
+    public const string EndminMaleCharId = "chr_0002_endminm";
+    public const string EndminFemaleCharId = "chr_0003_endminf";
     public static readonly float[] DefaultPosition = [-384.91837f, 107.49891f, -399.27106f];
+
+    public static bool IsNonCanonicalEndmin(string charId) =>
+        string.Equals(charId, EndminMaleCharId, StringComparison.Ordinal) ||
+        string.Equals(charId, EndminFemaleCharId, StringComparison.Ordinal);
+
+    public static string NormalizeEndminTemplateId(string charId) =>
+        IsNonCanonicalEndmin(charId) ? EndminVirtualCharId : charId;
     public static readonly string[] DefaultStarterTeam =
     [
         "chr_0026_lastrite",
@@ -52,7 +62,7 @@ public static class DefaultPlayerFactory
     private static readonly int[] EndgameClientVarKeys =
     [
         43, 78, 82, 125, 126,
-        7, 8, 9, 10, 26, 71, 79, 83, 98, 99
+        7, 8, 9, 10, 26, 71, 79, 80, 83, 98, 99
     ];
 
     public static readonly int[] DefaultUnlockedSystems =
@@ -638,6 +648,9 @@ public static class DefaultPlayerFactory
 
         EnsureWalletAndDepotsInitialized(player, assets);
         EnsureNewSystemDefaults(player, assets);
+        EnsureCanonicalEndmin(player, assets);
+        // Backfill map01_lv001_hasPower (ID 80) so neither story nor endgame triggers missing global var errors.
+        player.GameVars.ClientVars.TryAdd(80, string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
 
         // Backfill per-char SkillLevels if empty from v1 saves
         foreach (var ch in player.CharBag.Chars)
@@ -1391,6 +1404,8 @@ public static class DefaultPlayerFactory
 
         foreach (var (charIdStr, charData) in assets.Characters)
         {
+            if (IsNonCanonicalEndmin(charIdStr))
+                continue;
             if (!assets.CharStrToNum.TryGetValue(charIdStr, out var charIdNum))
                 continue;
             if (!assets.CharSkillMap.TryGetValue(charIdStr, out var skills))
@@ -1475,5 +1490,184 @@ public static class DefaultPlayerFactory
         }
 
         player.CharBag.CurrTeamIndex = 0;
+    }
+
+    public static bool EnsureCanonicalEndmin(PlayerSaveData player, AssetManager assets)
+    {
+        if (!assets.CharStrToNum.TryGetValue(EndminVirtualCharId, out var virtualId))
+            return false;
+
+        assets.CharStrToNum.TryGetValue(EndminMaleCharId, out var maleId);
+        assets.CharStrToNum.TryGetValue(EndminFemaleCharId, out var femaleId);
+
+        var changed = false;
+        var matches = player.CharBag.Chars
+            .Where(c => c.TemplateId == virtualId ||
+                        (maleId != 0 && c.TemplateId == maleId) ||
+                        (femaleId != 0 && c.TemplateId == femaleId))
+            .ToList();
+
+        if (matches.Count > 0)
+        {
+            var canonical = matches.FirstOrDefault(c => c.TemplateId == virtualId) ?? matches[0];
+            if (canonical.TemplateId != virtualId)
+            {
+                canonical.TemplateId = virtualId;
+                changed = true;
+            }
+
+            var removedObjIds = new HashSet<ulong>();
+            foreach (var dup in matches)
+            {
+                if (ReferenceEquals(dup, canonical))
+                    continue;
+
+                removedObjIds.Add(dup.ObjId);
+                if (dup.Level > canonical.Level)
+                {
+                    canonical.Level = dup.Level;
+                    canonical.Exp = dup.Exp;
+                }
+                if (dup.PotentialLevel > canonical.PotentialLevel)
+                    canonical.PotentialLevel = dup.PotentialLevel;
+                canonical.Talents.CharBreak = Math.Max(canonical.Talents.CharBreak, dup.Talents.CharBreak);
+                canonical.Talents.Attr = Math.Max(canonical.Talents.Attr, dup.Talents.Attr);
+                canonical.Talents.PassiveSkill = Math.Max(canonical.Talents.PassiveSkill, dup.Talents.PassiveSkill);
+                canonical.Talents.FactorySkill = Math.Max(canonical.Talents.FactorySkill, dup.Talents.FactorySkill);
+                if (canonical.WeaponInstId == 0 && dup.WeaponInstId != 0)
+                    canonical.WeaponInstId = dup.WeaponInstId;
+                foreach (var (slot, eqId) in dup.Equips)
+                    canonical.Equips.TryAdd(slot, eqId);
+                foreach (var (skillId, lv) in dup.SkillLevels)
+                {
+                    if (!canonical.SkillLevels.TryGetValue(skillId, out var curLv) || lv > curLv)
+                        canonical.SkillLevels[skillId] = lv;
+                }
+                foreach (var (pot, cg) in dup.PotentialCg)
+                    canonical.PotentialCg.TryAdd(pot, cg);
+                foreach (var (pot, ts) in dup.PotentialUnlockTs)
+                    canonical.PotentialUnlockTs.TryAdd(pot, ts);
+                foreach (var node in dup.UnlockedTalentNodes)
+                {
+                    var normNode = RemapEndminTalentNodeId(node);
+                    if (!canonical.UnlockedTalentNodes.Contains(normNode, StringComparer.Ordinal))
+                        canonical.UnlockedTalentNodes.Add(normNode);
+                }
+            }
+
+            for (var i = 0; i < canonical.UnlockedTalentNodes.Count; i++)
+            {
+                var norm = RemapEndminTalentNodeId(canonical.UnlockedTalentNodes[i]);
+                if (!string.Equals(norm, canonical.UnlockedTalentNodes[i], StringComparison.Ordinal))
+                {
+                    canonical.UnlockedTalentNodes[i] = norm;
+                    changed = true;
+                }
+            }
+            canonical.UnlockedTalentNodes = canonical.UnlockedTalentNodes.Distinct(StringComparer.Ordinal).ToList();
+
+            if (!string.IsNullOrEmpty(canonical.LatestBreakNode))
+            {
+                var normBreak = RemapEndminTalentNodeId(canonical.LatestBreakNode);
+                if (assets.CharGrowths.TryGetValue(EndminVirtualCharId, out var growth) &&
+                    !growth.CharBreakCostMap.Any(kv => string.Equals(kv.Key, normBreak, StringComparison.Ordinal)))
+                {
+                    canonical.LatestBreakNode = "";
+                    changed = true;
+                }
+                else if (!string.Equals(normBreak, canonical.LatestBreakNode, StringComparison.Ordinal))
+                {
+                    canonical.LatestBreakNode = normBreak;
+                    changed = true;
+                }
+            }
+
+            if (removedObjIds.Count > 0)
+            {
+                player.CharBag.Chars.RemoveAll(c => removedObjIds.Contains(c.ObjId));
+                foreach (var team in player.CharBag.Teams)
+                {
+                    var newIds = new List<ulong>(team.CharObjIds.Count);
+                    foreach (var oid in team.CharObjIds)
+                    {
+                        var mapped = removedObjIds.Contains(oid) ? canonical.ObjId : oid;
+                        if (!newIds.Contains(mapped))
+                            newIds.Add(mapped);
+                    }
+                    team.CharObjIds = newIds;
+
+                    if (removedObjIds.Contains(team.LeaderObjId))
+                        team.LeaderObjId = canonical.ObjId;
+
+                    if (team.ComboSkillOrder.Count > 0)
+                    {
+                        var newOrder = new List<ulong>(team.ComboSkillOrder.Count);
+                        foreach (var oid in team.ComboSkillOrder)
+                        {
+                            var mapped = removedObjIds.Contains(oid) ? canonical.ObjId : oid;
+                            if (!newOrder.Contains(mapped))
+                                newOrder.Add(mapped);
+                        }
+                        team.ComboSkillOrder = newOrder;
+                    }
+                }
+                changed = true;
+            }
+        }
+
+        // Remap any legacy Endmin string IDs inside Spaceship records.
+        if (player.Spaceship is not null)
+        {
+            foreach (var legacyId in new[] { EndminMaleCharId, EndminFemaleCharId })
+            {
+                if (player.Spaceship.Chars.Remove(legacyId, out var oldRec))
+                {
+                    oldRec.CharId = EndminVirtualCharId;
+                    player.Spaceship.Chars.TryAdd(EndminVirtualCharId, oldRec);
+                    changed = true;
+                }
+            }
+
+            foreach (var room in player.Spaceship.Rooms.Values)
+            {
+                changed |= RemapEndminStringList(room.StationedChars);
+                changed |= RemapEndminStringList(room.StationedCharsA);
+                changed |= RemapEndminStringList(room.StationedCharsB);
+            }
+        }
+
+        return changed;
+    }
+
+    private static string RemapEndminTalentNodeId(string nodeId)
+    {
+        if (nodeId.StartsWith(EndminMaleCharId + "_", StringComparison.Ordinal))
+            return EndminVirtualCharId + nodeId[EndminMaleCharId.Length..];
+        if (nodeId.StartsWith(EndminFemaleCharId + "_", StringComparison.Ordinal))
+            return EndminVirtualCharId + nodeId[EndminFemaleCharId.Length..];
+        return nodeId;
+    }
+
+    private static bool RemapEndminStringList(List<string> ids)
+    {
+        var any = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<string>(ids.Count);
+        foreach (var id in ids)
+        {
+            var mapped = NormalizeEndminTemplateId(id);
+            if (!string.Equals(mapped, id, StringComparison.Ordinal))
+                any = true;
+            if (seen.Add(mapped))
+                result.Add(mapped);
+            else
+                any = true;
+        }
+        if (any)
+        {
+            ids.Clear();
+            ids.AddRange(result);
+        }
+        return any;
     }
 }

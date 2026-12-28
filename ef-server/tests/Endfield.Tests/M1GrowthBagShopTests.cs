@@ -62,7 +62,7 @@ public sealed class M1GrowthBagShopTests
 
             foreach (var charId in assets.CharSkillMap.Keys.OrderBy(k => k, StringComparer.Ordinal))
             {
-                if (ownedCharIds.Contains(charId))
+                if (DefaultPlayerFactory.IsNonCanonicalEndmin(charId) || ownedCharIds.Contains(charId))
                     continue;
                 if (!assets.CharGrowths.TryGetValue(charId, out var growth))
                     continue;

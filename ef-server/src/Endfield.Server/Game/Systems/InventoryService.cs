@@ -277,6 +277,7 @@ public sealed class InventoryService
         uint potentialLevel = 0,
         CancellationToken ct = default)
     {
+        charTemplateId = DefaultPlayerFactory.NormalizeEndminTemplateId(charTemplateId);
         if (!assets.CharStrToNum.TryGetValue(charTemplateId, out var charIdNum))
             return null;
         if (!assets.CharSkillMap.TryGetValue(charTemplateId, out var skills))

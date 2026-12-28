@@ -273,3 +273,82 @@ function Find-EndfieldSdkDll {
         FullPath = $globalMatches[0]
     }
 }
+
+function Get-EndfieldServerVersionInfo {
+    param([Parameter(Mandatory = $true)][string]$DllPath)
+    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) {
+        return [PSCustomObject]@{ Exists = $false; ProductVersion = ""; LastWriteTimeUtc = [DateTime]::MinValue }
+    }
+    $item = Get-Item -LiteralPath $DllPath
+    $fvi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($item.FullName)
+    return [PSCustomObject]@{
+        Exists           = $true
+        ProductVersion   = [string]$fvi.ProductVersion
+        LastWriteTimeUtc = $item.LastWriteTimeUtc
+    }
+}
+
+function Test-EndfieldServerBuildFresh {
+    param(
+        [Parameter(Mandatory = $true)][string]$EfServerDir,
+        [Parameter(Mandatory = $true)][string]$DllPath
+    )
+    $info = Get-EndfieldServerVersionInfo -DllPath $DllPath
+    if (-not $info.Exists) {
+        return [PSCustomObject]@{
+            IsFresh          = $false
+            Reason           = "Release DLL missing"
+            DllTimeUtc       = $info.LastWriteTimeUtc
+            NewestSourceUtc  = [DateTime]::MinValue
+            NewestSourcePath = ""
+            ProductVersion   = ""
+        }
+    }
+
+    $newestUtc = [DateTime]::MinValue
+    $newestPath = ""
+    $scanSpecs = @(
+        @{ Dir = (Join-Path $EfServerDir "src"); Patterns = @("*.cs", "*.csproj") },
+        @{ Dir = (Join-Path $EfServerDir "proto"); Patterns = @("*.proto") },
+        @{ Dir = (Join-Path $EfServerDir "assets\configs"); Patterns = @("*.json") },
+        @{ Dir = (Join-Path $EfServerDir "assets\extracted"); Patterns = @("*.json") }
+    )
+    foreach ($spec in $scanSpecs) {
+        if (-not (Test-Path -LiteralPath $spec.Dir -PathType Container)) { continue }
+        $files = Get-ChildItem -LiteralPath $spec.Dir -File -Recurse -Include $spec.Patterns -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch "[\\/](bin|obj)[\\/]" }
+        foreach ($f in $files) {
+            if ($f.LastWriteTimeUtc -gt $newestUtc) {
+                $newestUtc = $f.LastWriteTimeUtc
+                $newestPath = $f.FullName
+            }
+        }
+    }
+
+    $isFresh = $info.LastWriteTimeUtc -ge $newestUtc
+    return [PSCustomObject]@{
+        IsFresh          = $isFresh
+        Reason           = if ($isFresh) { "Up to date" } else { "Source newer than Release DLL ($newestPath)" }
+        DllTimeUtc       = $info.LastWriteTimeUtc
+        NewestSourceUtc  = $newestUtc
+        NewestSourcePath = $newestPath
+        ProductVersion   = $info.ProductVersion
+    }
+}
+
+function Get-EndfieldDllLockingProcess {
+    param([Parameter(Mandatory = $true)][string]$DllPath)
+    if (-not (Test-Path -LiteralPath $DllPath -PathType Leaf)) { return $null }
+    try {
+        $fs = [System.IO.File]::Open($DllPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $fs.Dispose()
+        return $null
+    } catch {
+        $procs = Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -and $_.CommandLine -like "*Endfield.Server.dll*" }
+        if ($procs) {
+            return @($procs | ForEach-Object { [PSCustomObject]@{ ProcessId = $_.ProcessId; CommandLine = $_.CommandLine } })
+        }
+        return @([PSCustomObject]@{ ProcessId = 0; CommandLine = "(locked by unknown process)" })
+    }
+}

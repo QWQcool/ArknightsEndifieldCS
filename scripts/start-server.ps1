@@ -7,7 +7,8 @@ param(
     [string]$PublicHost = "",
     [switch]$NoAdmin,
     [switch]$SeparateWindows,
-    [switch]$Overlay
+    [switch]$Overlay,
+    [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -45,10 +46,25 @@ if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $
 }
 
 if ($Server -eq "New") {
-    if (-not (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
-        Write-Host "==> Unified .NET 9 server not built yet. Building Release..." -ForegroundColor Cyan
-        & (Join-Path $PSScriptRoot "setup.ps1") -Server New -SkipClient
-        if ($LASTEXITCODE -ne 0) { throw "Auto-build of ef-server failed." }
+    $fresh = Test-EndfieldServerBuildFresh -EfServerDir $EfServerDir -DllPath $EfServerDll
+    if (-not $fresh.IsFresh) {
+        if ($NoBuild -and (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
+            Write-Host "[WARN] Release server DLL is STALE ($($fresh.Reason))." -ForegroundColor Yellow
+            Write-Host "       DLL UTC: $($fresh.DllTimeUtc.ToString('u')) | Newest source UTC: $($fresh.NewestSourceUtc.ToString('u')) | Version: $($fresh.ProductVersion)" -ForegroundColor Yellow
+        } else {
+            $lockers = Get-EndfieldDllLockingProcess -DllPath $EfServerDll
+            if ($lockers) {
+                $pidList = ($lockers | ForEach-Object { if ($_.ProcessId -gt 0) { "PID $($_.ProcessId)" } else { $_.CommandLine } }) -join ", "
+                throw "Release server DLL is stale ($($fresh.Reason)) and currently locked by running process: $pidList. Stop it first or pass -NoBuild to launch with the existing DLL."
+            }
+            Write-Host "==> Unified .NET 9 server missing or stale ($($fresh.Reason)). Building Release..." -ForegroundColor Cyan
+            & (Join-Path $PSScriptRoot "setup.ps1") -Server New -SkipClient
+            if ($LASTEXITCODE -ne 0) { throw "Auto-build of ef-server failed." }
+        }
+    }
+    $dllInfo = Get-EndfieldServerVersionInfo -DllPath $EfServerDll
+    if ($dllInfo.Exists) {
+        Write-Host "==> Server DLL: $EfServerDll (Version: $($dllInfo.ProductVersion), Built UTC: $($dllInfo.LastWriteTimeUtc.ToString('u')))" -ForegroundColor DarkGray
     }
 
     $assetsDir = Join-Path $EfServerDir "assets"

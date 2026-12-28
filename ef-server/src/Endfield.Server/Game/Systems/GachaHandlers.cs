@@ -122,18 +122,19 @@ public sealed class GachaHandlers
 
             if (pool.GachaType == 0)
             {
-                var charIdNum = ctx.Assets.CharStrToNum.TryGetValue(itemId, out var cid) ? cid : 0;
+                var canonicalCharId = DefaultPlayerFactory.NormalizeEndminTemplateId(itemId);
+                var charIdNum = ctx.Assets.CharStrToNum.TryGetValue(canonicalCharId, out var cid) ? cid : 0;
                 var existing = charIdNum != 0 ? ctx.Player.CharBag.FindByTemplateId(charIdNum) : null;
 
                 if (existing is null && charIdNum != 0)
                 {
                     isNew = true;
-                    var weaponTemplateId = ctx.Assets.ResolveDefaultWeaponTemplateId(itemId);
+                    var weaponTemplateId = ctx.Assets.ResolveDefaultWeaponTemplateId(canonicalCharId);
                     var weapon = ctx.Player.ItemBag.AddWeapon(weaponTemplateId, weaponLv: 1, breakthroughLv: 0);
 
                     double hp = 100.0;
                     float sp = 100.0f;
-                    if (ctx.Assets.Characters.TryGetValue(itemId, out var charData) && charData.Attributes.Count > 0)
+                    if (ctx.Assets.Characters.TryGetValue(canonicalCharId, out var charData) && charData.Attributes.Count > 0)
                     {
                         foreach (var attr in charData.Attributes[0].Attribute.Attrs)
                         {

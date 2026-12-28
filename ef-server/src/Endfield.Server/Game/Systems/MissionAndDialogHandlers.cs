@@ -472,7 +472,7 @@ public sealed class MissionAndDialogHandlers
         {
             Key = req.Key,
             Value = req.Value,
-            Type = 1
+            Type = 0 // Beyond.GEnums.GameVarType.Client
         }, ct);
 
         await ctx.SaveAsync(ct);
