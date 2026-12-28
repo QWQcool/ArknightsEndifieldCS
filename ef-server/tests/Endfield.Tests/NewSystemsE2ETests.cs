@@ -845,9 +845,11 @@ public sealed class NewSystemsE2ETests
                 var rbCollectResp = await client.ExpectAsync<SC_RECYCLE_BIN_MODIFY>();
                 Assert.True(rbCollectResp.RecycleBin.LastCollectTime > 0);
 
+                // P2-02: daily cooldown prevents re-collecting the same bin via CollectAll on the same UTC day.
                 await client.SendAsync(new CS_RECYCLE_BIN_COLLECT_ALL { DomainId = "domain_1" });
                 var rbAllResp = await client.ExpectAsync<SC_RECYCLE_BIN_COLLECT_ALL>();
-                Assert.Contains(rbAllResp.CollectedRecycleBins, b => b.RecycleBinId == recycleBinId);
+                Assert.DoesNotContain(rbAllResp.CollectedRecycleBins, b => b.RecycleBinId == recycleBinId);
+                Assert.NotEmpty(rbAllResp.CollectedRecycleBins);
 
                 await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 303 });
                 await client.ExpectAsync<SC_FLUSH_SYNC>();

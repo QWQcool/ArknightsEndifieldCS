@@ -174,9 +174,9 @@ public static class TrainerEndpoints
                 return Results.Json(new { ok = false, error = readErr }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
 
             var onlineUids = GetSortedOnlineUids(sessions);
-            var (uidOk, targetUid, uidErr) = ResolveTargetUid(req.Uid, onlineUids);
+            var (uidOk, targetUid, uidErr, uidStatus) = ResolveTargetUid(req.Uid, onlineUids, allowAutoSelectMultiple: false);
             if (!uidOk)
-                return Results.Json(new { ok = false, error = uidErr }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
+                return Results.Json(new { ok = false, error = uidErr }, PrettyJsonOpts, statusCode: uidStatus);
             if (string.IsNullOrEmpty(targetUid))
             {
                 return Results.Json(
@@ -307,13 +307,13 @@ public static class TrainerEndpoints
             }
 
             var onlineUids = GetSortedOnlineUids(sessions);
-            var (uidOk, targetUid, uidErr) = ResolveTargetUid(req.Uid, onlineUids);
+            var (uidOk, targetUid, uidErr, uidStatus) = ResolveTargetUid(req.Uid, onlineUids, allowAutoSelectMultiple: false);
             if (!uidOk || string.IsNullOrEmpty(targetUid))
             {
                 return Results.Json(
                     new { ok = false, message = uidErr ?? "No UID specified and no player is currently online.", scene = (PlayerSceneData?)null },
                     PrettyJsonOpts,
-                    statusCode: StatusCodes.Status400BadRequest);
+                    statusCode: uidOk ? StatusCodes.Status400BadRequest : uidStatus);
             }
 
             var targetSceneNumId = req.SceneNumId ?? req.LevelNumId;
@@ -862,15 +862,29 @@ public static class TrainerEndpoints
 
     private static (bool Ok, string Uid, string? Error) ResolveTargetUid(string? requestedUid, IReadOnlyList<string> onlineUids)
     {
+        var (ok, uid, err, _) = ResolveTargetUid(requestedUid, onlineUids, allowAutoSelectMultiple: true);
+        return (ok, uid, err);
+    }
+
+    private static (bool Ok, string Uid, string? Error, int StatusCode) ResolveTargetUid(
+        string? requestedUid,
+        IReadOnlyList<string> onlineUids,
+        bool allowAutoSelectMultiple)
+    {
         if (!string.IsNullOrWhiteSpace(requestedUid))
         {
             var trimmed = requestedUid.Trim();
             if (!GmCommandService.IsValidUid(trimmed))
-                return (false, "", $"Invalid UID '{trimmed}': must be 1..16 ASCII alphanumeric characters.");
-            return (true, trimmed, null);
+                return (false, "", $"Invalid UID '{trimmed}': must be 1..16 ASCII alphanumeric characters.", StatusCodes.Status400BadRequest);
+            return (true, trimmed, null, StatusCodes.Status200OK);
         }
 
-        return (true, onlineUids.Count > 0 ? onlineUids[0] : "", null);
+        if (!allowAutoSelectMultiple && onlineUids.Count > 1)
+        {
+            return (false, "", "Multiple players are online; specify 'uid' explicitly.", StatusCodes.Status409Conflict);
+        }
+
+        return (true, onlineUids.Count > 0 ? onlineUids[0] : "", null, StatusCodes.Status200OK);
     }
 
     private static (bool Ok, PlayerSessionContext? Ctx, string? Error, int StatusCode) ResolveOnlineSession(
@@ -878,9 +892,9 @@ public static class TrainerEndpoints
         SessionRegistry sessions)
     {
         var onlineUids = GetSortedOnlineUids(sessions);
-        var (uidOk, targetUid, uidErr) = ResolveTargetUid(requestedUid, onlineUids);
+        var (uidOk, targetUid, uidErr, uidStatus) = ResolveTargetUid(requestedUid, onlineUids, allowAutoSelectMultiple: false);
         if (!uidOk)
-            return (false, null, uidErr, StatusCodes.Status400BadRequest);
+            return (false, null, uidErr, uidStatus);
         if (string.IsNullOrEmpty(targetUid))
             return (false, null, "No player is currently online.", StatusCodes.Status404NotFound);
         if (!sessions.TryGet(targetUid, out var liveCtx) || liveCtx is null)

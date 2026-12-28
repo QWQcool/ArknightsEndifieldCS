@@ -15,6 +15,7 @@ public sealed class FactoryAdvancedHandlers
     private const int SoilComponentPos = 35;
     private const int SoilNodeType = 35;
     private const int ActionUnlockPanelLevel = 3000;
+    private const int ActionUnlockBusLine = 5114;
     private const int ActionAddBusFreeLimit = 5122;
 
     private readonly InventoryService _inventory;
@@ -1118,6 +1119,19 @@ public sealed class FactoryAdvancedHandlers
             return;
         }
 
+        if (good.Actions is { Count: > 0 })
+        {
+            foreach (var action in good.Actions)
+            {
+                if (action is not (ActionUnlockPanelLevel or ActionAddBusFreeLimit or ActionUnlockBusLine))
+                {
+                    _logger.LogWarning("UID {Uid}: unsupported panel store action {Action} for good '{Id}'.", ctx.Uid, action, good.Id);
+                    await SendErrorCodeAsync(ctx, CODE.ErrFactoryOpInvalid, $"Unsupported panel store action {action}.", ct);
+                    return;
+                }
+            }
+        }
+
         if (good.Cost > 0 && !_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
         {
             var currency = string.IsNullOrWhiteSpace(good.CurrencyType)
@@ -1190,6 +1204,19 @@ public sealed class FactoryAdvancedHandlers
                         chapter.ScenePanelLevels[sceneId]);
                     sceneModify.Panels.Add(panelProto);
                     sceneUpdates.Add(sceneModify);
+                }
+                else if (action == ActionUnlockBusLine && actionParams.Count >= 2)
+                {
+                    var levelId = actionParams[0];
+                    var busLineId = actionParams[1];
+                    fac.UnlockedBusLines ??= [];
+                    if (!fac.UnlockedBusLines.TryGetValue(levelId, out var busList))
+                    {
+                        busList = [];
+                        fac.UnlockedBusLines[levelId] = busList;
+                    }
+                    if (!string.IsNullOrWhiteSpace(busLineId) && !busList.Contains(busLineId, StringComparer.Ordinal))
+                        busList.Add(busLineId);
                 }
                 else if (action == ActionAddBusFreeLimit && actionParams.Count >= 4)
                 {

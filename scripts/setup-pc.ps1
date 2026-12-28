@@ -52,25 +52,8 @@ Write-Host "          Always make an isolated cold copy first with .\scripts\clo
 Write-Host ""
 
 $GameDir = Split-Path -Parent $ResolvedExe
-$sdk = Find-EndfieldSdkDll -GameDir $GameDir -Region $Region
-$TargetDll = $sdk.FullPath
-$BackupDll = "$TargetDll.bak"
-
-$originalSha = ""
-if (-not (Test-Path -LiteralPath $BackupDll -PathType Leaf)) {
-    Write-Host "==> Backing up original $($sdk.DllName) -> $BackupDll" -ForegroundColor Cyan
-    Copy-Item -LiteralPath $TargetDll -Destination $BackupDll -Force
-    $originalSha = Get-FileSha256 -Path $BackupDll
-} else {
-    $originalSha = Get-FileSha256 -Path $BackupDll
-    Write-Host "==> Preserving existing backup: $BackupDll" -ForegroundColor DarkGray
-}
-
-Write-Host "==> Deploying open-source LR/C patch as $($sdk.Region) $($sdk.DllName)..." -ForegroundColor Cyan
-Copy-Item -LiteralPath $PatchDll -Destination $TargetDll -Force
-$patchedSha = Get-FileSha256 -Path $TargetDll
-
 $statePath = Join-Path (Get-LocalStateDir) "client_state.json"
+$prevState = $null
 $prevAllowOfficial = $false
 if (Test-Path -LiteralPath $statePath -PathType Leaf) {
     try {
@@ -82,6 +65,56 @@ if (Test-Path -LiteralPath $statePath -PathType Leaf) {
     }
 }
 $effectiveAllowOfficial = [bool]($AllowOfficialDir -or $prevAllowOfficial)
+
+if ((-not $effectiveAllowOfficial) -and (Test-IsOfficialGamePath -Path $ResolvedExe)) {
+    throw "Refusing to patch official Hypergryph Launcher directory: $GameDir. Clone first with .\scripts\clone-client.ps1 (or pass -AllowOfficialDir explicitly)."
+}
+
+$sdk = Find-EndfieldSdkDll -GameDir $GameDir -Region $Region
+$TargetDll = $sdk.FullPath
+$BackupDll = "$TargetDll.bak"
+
+if (Test-PathEscapesRootViaReparse -TargetPath $TargetDll -RootDir $GameDir) {
+    throw "Refusing to patch '$TargetDll': parent directory traverses a junction/symlink outside '$GameDir' (protecting shared official data)."
+}
+if ((-not $effectiveAllowOfficial) -and (Test-IsOfficialGamePath -Path $TargetDll)) {
+    throw "Refusing to patch resolved official DLL path: $TargetDll."
+}
+
+$patchSha = Get-FileSha256 -Path $PatchDll
+$currentTargetSha = Get-FileSha256 -Path $TargetDll
+$originalSha = ""
+if (-not (Test-Path -LiteralPath $BackupDll -PathType Leaf)) {
+    if ($currentTargetSha -ieq $patchSha) {
+        throw "Target DLL already matches patch DLL and no backup exists at $BackupDll. Refusing to create a bogus backup."
+    }
+    Write-Host "==> Backing up original $($sdk.DllName) -> $BackupDll" -ForegroundColor Cyan
+    Copy-Item -LiteralPath $TargetDll -Destination $BackupDll -Force
+    $originalSha = Get-FileSha256 -Path $BackupDll
+} else {
+    $originalSha = Get-FileSha256 -Path $BackupDll
+    if ($prevState -and
+        $prevState.targetDllPath -and
+        ([string]$prevState.targetDllPath -ieq $TargetDll) -and
+        $prevState.originalSha256 -and
+        ($originalSha -ine [string]$prevState.originalSha256) -and
+        (-not $Force)) {
+        throw "Existing backup SHA256 mismatch at $BackupDll (expected $($prevState.originalSha256), got $originalSha). Pass -Force to override."
+    }
+    if (($currentTargetSha -ine $originalSha) -and
+        ($currentTargetSha -ine $patchSha) -and
+        (-not ($prevState -and $prevState.patchedSha256 -and ($currentTargetSha -ieq [string]$prevState.patchedSha256))) -and
+        (-not $Force)) {
+        throw "Existing backup $BackupDll may be stale: target DLL SHA256 ($currentTargetSha) matches neither backup nor previous patch. Pass -Force after verifying client version."
+    }
+    Write-Host "==> Preserving verified backup: $BackupDll" -ForegroundColor DarkGray
+}
+
+Write-Host "==> Deploying open-source LR/C patch as $($sdk.Region) $($sdk.DllName)..." -ForegroundColor Cyan
+$deployTmp = "$TargetDll.deploy.tmp"
+Copy-Item -LiteralPath $PatchDll -Destination $deployTmp -Force
+Move-Item -LiteralPath $deployTmp -Destination $TargetDll -Force
+$patchedSha = Get-FileSha256 -Path $TargetDll
 
 $state = [ordered]@{
     exePath          = $ResolvedExe

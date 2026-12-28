@@ -917,11 +917,14 @@ public static class DefaultPlayerFactory
         player.ItemBag.ConfirmedExpireRecordIds ??= [];
         player.Shop ??= new PlayerShopData();
         player.Shop.DomainChannels ??= [];
+        player.Shop.PurchasedPeriods ??= [];
         player.Shop.DomainPositions ??= [];
         player.Adventure ??= new PlayerAdventureData();
         player.Adventure.DailyActivationGatheredRewardIds ??= [];
         player.Adventure.ClaimedBookStageRewards ??= [];
         player.Adventure.Tasks ??= [];
+        player.Dungeon.SeasonTowerRecords ??= [];
+        player.Factory.UnlockedBusLines ??= [];
         player.Mail ??= new PlayerMailData();
         player.Mail.Mails ??= [];
         player.RedDot ??= new PlayerRedDotData();
@@ -945,6 +948,7 @@ public static class DefaultPlayerFactory
         player.ProfileExtras.DisplayCharObjIds ??= [];
         player.ProfileExtras.ClientSettingBase64 ??= "";
         player.ProfileExtras.Stats ??= [];
+        player.ProfileExtras.StatEntries ??= [];
         player.ProfileExtras.CompletedMiniGames ??= [];
         player.ProfileExtras.LatestUnlockWikis ??= [];
         player.ProfileExtras.SnsChats ??= [];

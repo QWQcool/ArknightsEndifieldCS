@@ -8,9 +8,12 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
-Split-HostPort -Endpoint $AdminAddr | Out-Null
+$adminEp = Split-HostPort -Endpoint $AdminAddr
 if ($BridgePort -lt 1 -or $BridgePort -gt 65535) {
     throw "Invalid BridgePort '$BridgePort' (must be 1..65535)."
+}
+if ($BridgePort -ne 10081) {
+    Write-Host "[WARN] BridgePort '$BridgePort' differs from Zig trainer_bridge default (10081); in-game bridge may not connect." -ForegroundColor Yellow
 }
 
 $Root = Get-WorkspaceRoot
@@ -38,7 +41,7 @@ if ($SelfTest) {
     exit $LASTEXITCODE
 }
 
-$adminUrl = "http://$AdminAddr"
+$adminUrl = "http://$(ConvertTo-ProbeHost -Addr $adminEp.Addr):$($adminEp.Port)"
 $overlayDir = Split-Path -Parent $exe
 $proc = Start-Process -FilePath $exe `
     -ArgumentList @("--admin-url", $adminUrl, "--bridge-port", "$BridgePort") `

@@ -102,6 +102,9 @@ public static class WindowTracker
     private static readonly nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = new(-4);
 
     public const int VK_INSERT = 0x2D;
+    public const int VK_SHIFT = 0x10;
+    public const int VK_CONTROL = 0x11;
+    public const int VK_MENU = 0x12;
     public const int VK_F1 = 0x70;
     public const int VK_F2 = 0x71;
     public const int VK_F3 = 0x72;
@@ -233,6 +236,9 @@ public static class WindowTracker
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
@@ -825,6 +831,18 @@ public static class WindowTracker
     }
 
     public static bool IsKeyDown(int vKey) => (GetAsyncKeyState(vKey) & 0x8000) != 0;
+
+    public static bool HasModifierKeyDown() =>
+        IsKeyDown(VK_CONTROL) || IsKeyDown(VK_MENU) || IsKeyDown(VK_SHIFT);
+
+    public static bool IsForegroundMatching(nint targetHwnd, nint overlayHwnd)
+    {
+        var fg = GetForegroundWindow();
+        if (fg == nint.Zero)
+            return false;
+        return (targetHwnd != nint.Zero && fg == targetHwnd) ||
+               (overlayHwnd != nint.Zero && fg == overlayHwnd);
+    }
 
     private static long GetWindowLongPtr(nint hWnd, int nIndex) =>
         IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLong32(hWnd, nIndex);

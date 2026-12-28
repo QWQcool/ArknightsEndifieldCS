@@ -433,6 +433,7 @@ public sealed class DomainShopPositionRecord
 public sealed class PlayerShopData
 {
     [JsonPropertyName("purchasedCounts")] public Dictionary<string, int> PurchasedCounts { get; set; } = [];
+    [JsonPropertyName("purchasedPeriods")] public Dictionary<string, string> PurchasedPeriods { get; set; } = [];
     [JsonPropertyName("manualRefreshCounts")] public Dictionary<string, int> ManualRefreshCounts { get; set; } = [];
     [JsonPropertyName("domainChannels")] public Dictionary<string, Dictionary<string, int>> DomainChannels { get; set; } = [];
     [JsonPropertyName("domainPositions")] public Dictionary<string, Dictionary<string, DomainShopPositionRecord>> DomainPositions { get; set; } = [];
@@ -509,6 +510,14 @@ public sealed class RacingDungeonRecord
     [JsonPropertyName("receivedMilestones")] public List<string> ReceivedMilestones { get; set; } = [];
 }
 
+public sealed class SeasonTowerGroupRecord
+{
+    [JsonPropertyName("seasonId")] public int SeasonId { get; set; } = 1;
+    [JsonPropertyName("groupId")] public string GroupId { get; set; } = "";
+    [JsonPropertyName("bestStars")] public int BestStars { get; set; }
+    [JsonPropertyName("completeTs")] public long CompleteTs { get; set; }
+}
+
 public sealed class PlayerDungeonData
 {
     [JsonPropertyName("activeDungeonId")] public string ActiveDungeonId { get; set; } = "";
@@ -518,6 +527,7 @@ public sealed class PlayerDungeonData
     [JsonPropertyName("records")] public Dictionary<string, DungeonClearRecord> Records { get; set; } = [];
     [JsonPropertyName("contingencySelectTags")] public Dictionary<string, List<string>> ContingencySelectTags { get; set; } = [];
     [JsonPropertyName("seasonTowerAchieves")] public Dictionary<string, List<string>> SeasonTowerAchieves { get; set; } = [];
+    [JsonPropertyName("seasonTowerRecords")] public Dictionary<string, SeasonTowerGroupRecord> SeasonTowerRecords { get; set; } = [];
     [JsonPropertyName("activeFocusModeId")] public string ActiveFocusModeId { get; set; } = "";
     [JsonPropertyName("timeFreezeReasons")] public List<int> TimeFreezeReasons { get; set; } = [];
     [JsonPropertyName("racingRecords")] public Dictionary<string, RacingDungeonRecord> RacingRecords { get; set; } = [];
@@ -671,6 +681,7 @@ public sealed class PlayerFactoryData
     [JsonPropertyName("decorates")] public Dictionary<string, FactoryDecorateRecord> Decorates { get; set; } = [];
     [JsonPropertyName("purchasedPanelStoreGoods")] public List<string> PurchasedPanelStoreGoods { get; set; } = [];
     [JsonPropertyName("busFreeLimits")] public Dictionary<string, Dictionary<int, FactoryBusFreeLimitRecord>> BusFreeLimits { get; set; } = [];
+    [JsonPropertyName("unlockedBusLines")] public Dictionary<string, List<string>> UnlockedBusLines { get; set; } = [];
     [JsonPropertyName("disableBackPowerAutoStartup")] public bool DisableBackPowerAutoStartup { get; set; }
     [JsonPropertyName("nextBlueprintUid")] public ulong NextBlueprintUid { get; set; } = 1;
     [JsonPropertyName("blueprints")] public List<FactoryBlueprintRecord> Blueprints { get; set; } = [];
@@ -1087,6 +1098,7 @@ public sealed class PlayerProfileExtrasData
     [JsonPropertyName("clientSettingBase64")] public string ClientSettingBase64 { get; set; } = "";
     [JsonPropertyName("clientLanguage")] public int ClientLanguage { get; set; }
     [JsonPropertyName("stats")] public Dictionary<int, uint> Stats { get; set; } = [];
+    [JsonPropertyName("statEntries")] public Dictionary<string, uint> StatEntries { get; set; } = [];
     [JsonPropertyName("completedMiniGames")] public List<string> CompletedMiniGames { get; set; } = [];
     [JsonPropertyName("latestUnlockWikis")] public List<string> LatestUnlockWikis { get; set; } = [];
     [JsonPropertyName("snsChats")] public Dictionary<string, SnsChatRecord> SnsChats { get; set; } = [];
@@ -1252,6 +1264,8 @@ public sealed class InnActiveGameState
     [JsonPropertyName("startTs")] public long StartTs { get; set; }
     [JsonPropertyName("paused")] public bool Paused { get; set; }
     [JsonPropertyName("timeStopped")] public bool TimeStopped { get; set; }
+    [JsonPropertyName("pausedAtMs")] public long PausedAtMs { get; set; }
+    [JsonPropertyName("accumulatedPausedMs")] public long AccumulatedPausedMs { get; set; }
     [JsonPropertyName("rushActive")] public bool RushActive { get; set; }
     [JsonPropertyName("guestGeneratePaused")] public bool GuestGeneratePaused { get; set; }
     [JsonPropertyName("score")] public int Score { get; set; }

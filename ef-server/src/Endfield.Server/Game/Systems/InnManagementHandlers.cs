@@ -1,5 +1,6 @@
 using System.Globalization;
 using Endfield.Proto;
+using Endfield.Server.Assets;
 using Endfield.Server.Storage;
 using Google.Protobuf;
 
@@ -54,7 +55,7 @@ public sealed class InnManagementHandlers
     // Static Sync Helper (consumed by LoginSyncService)
     // -------------------------------------------------------------------------
 
-    public static SC_INN_MANAGEMENT_SYSTEM_SYNC BuildInnManagementSync(PlayerSaveData player)
+    public static SC_INN_MANAGEMENT_SYSTEM_SYNC BuildInnManagementSync(PlayerSaveData player, AssetManager? assets = null)
     {
         var inn = EnsureInn(player);
         var sync = new SC_INN_MANAGEMENT_SYSTEM_SYNC
@@ -73,7 +74,8 @@ public sealed class InnManagementHandlers
 
         foreach (var kv in inn.TopicSettingsBase64)
         {
-            if (int.TryParse(kv.Key, NumberStyles.Integer, CultureInfo.InvariantCulture, out var topicId))
+            var topicId = ResolveTopicNumId(kv.Key, assets);
+            if (topicId > 0)
                 sync.TopicSetting[topicId] = ParseSettingOrDefault(kv.Value);
         }
 
@@ -513,10 +515,13 @@ public sealed class InnManagementHandlers
             return;
         }
 
+        var nowMs = (long)PlayerSessionContext.ServerTimeMs();
+        if (!game.Paused && !game.TimeStopped)
+            game.PausedAtMs = nowMs;
         game.Paused = true;
         await ctx.SendAsync(new SC_INN_MANAGEMENT_STOP
         {
-            ProgressValue = BuildProgressValue(game, (long)PlayerSessionContext.ServerTimeMs())
+            ProgressValue = BuildProgressValue(game, nowMs)
         }, ct);
 
         await ctx.SaveAsync(ct);
@@ -535,11 +540,17 @@ public sealed class InnManagementHandlers
             return;
         }
 
+        var nowMs = (long)PlayerSessionContext.ServerTimeMs();
         game.Paused = false;
+        if (!game.TimeStopped && game.PausedAtMs > 0)
+        {
+            game.AccumulatedPausedMs += Math.Max(0L, nowMs - game.PausedAtMs);
+            game.PausedAtMs = 0;
+        }
         await ctx.SendAsync(new SC_INN_MANAGEMENT_CONTINUE
         {
-            ProgressValue = BuildProgressValue(game, (long)PlayerSessionContext.ServerTimeMs()),
-            StopCumMs = 0
+            ProgressValue = BuildProgressValue(game, nowMs),
+            StopCumMs = game.AccumulatedPausedMs
         }, ct);
 
         await ctx.SaveAsync(ct);
@@ -765,10 +776,13 @@ public sealed class InnManagementHandlers
             return;
         }
 
+        var nowMs = (long)PlayerSessionContext.ServerTimeMs();
+        if (!game.Paused && !game.TimeStopped)
+            game.PausedAtMs = nowMs;
         game.TimeStopped = true;
         await ctx.SendAsync(new SC_INN_MANAGEMENT_STOP_GAME_TIME
         {
-            ProgressValue = BuildProgressValue(game, (long)PlayerSessionContext.ServerTimeMs())
+            ProgressValue = BuildProgressValue(game, nowMs)
         }, ct);
 
         await ctx.SaveAsync(ct);
@@ -787,10 +801,16 @@ public sealed class InnManagementHandlers
             return;
         }
 
+        var nowMs = (long)PlayerSessionContext.ServerTimeMs();
         game.TimeStopped = false;
+        if (!game.Paused && game.PausedAtMs > 0)
+        {
+            game.AccumulatedPausedMs += Math.Max(0L, nowMs - game.PausedAtMs);
+            game.PausedAtMs = 0;
+        }
         await ctx.SendAsync(new SC_INN_MANAGEMENT_CONTINUE_GAME_TIME
         {
-            ProgressValue = BuildProgressValue(game, (long)PlayerSessionContext.ServerTimeMs())
+            ProgressValue = BuildProgressValue(game, nowMs)
         }, ct);
 
         await ctx.SaveAsync(ct);
@@ -817,6 +837,14 @@ public sealed class InnManagementHandlers
     {
         var inn = EnsureInn(ctx.Player);
         inn.TopicSettingsBase64.Remove(req.TopicId.ToString(CultureInfo.InvariantCulture));
+        if (ctx.Assets.StrIdNumCategories.TryGetValue("inn_management_topic_id", out var topicDict))
+        {
+            foreach (var (strKey, numId) in topicDict)
+            {
+                if (numId == req.TopicId)
+                    inn.TopicSettingsBase64.Remove(strKey);
+            }
+        }
 
         await ctx.SendAsync(new SC_INN_MANAGEMENT_TOPIC_SETTING_MODIFY
         {
@@ -1135,12 +1163,33 @@ public sealed class InnManagementHandlers
         };
     }
 
-    private static INN_MANAGEMENT_PROGRESS_VALUE BuildProgressValue(InnActiveGameState game, long nowMs)
+    public static int ResolveTopicNumId(string? topicKey, AssetManager? assets)
+    {
+        if (string.IsNullOrWhiteSpace(topicKey))
+            return 0;
+        if (assets is not null &&
+            assets.StrIdNumCategories.TryGetValue("inn_management_topic_id", out var topicDict) &&
+            topicDict.TryGetValue(topicKey, out var mapped) &&
+            mapped > 0)
+        {
+            return mapped;
+        }
+        return int.TryParse(topicKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed
+            : 0;
+    }
+
+    public static INN_MANAGEMENT_PROGRESS_VALUE BuildProgressValue(InnActiveGameState game, long nowMs)
     {
         var startMs = game.StartTs is > 0 and < 10_000_000_000L
             ? game.StartTs * 1000L
             : game.StartTs;
-        var elapsedMs = startMs > 0 ? Math.Max(0L, nowMs - startMs) : 0L;
+        var activePausedMs = (game.Paused || game.TimeStopped) && game.PausedAtMs > 0
+            ? Math.Max(0L, nowMs - game.PausedAtMs)
+            : 0L;
+        var elapsedMs = startMs > 0
+            ? Math.Max(0L, nowMs - startMs - game.AccumulatedPausedMs - activePausedMs)
+            : 0L;
         return new INN_MANAGEMENT_PROGRESS_VALUE
         {
             LastTms = nowMs,

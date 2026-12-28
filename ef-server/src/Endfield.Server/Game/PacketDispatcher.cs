@@ -574,7 +574,7 @@ public sealed class PacketDispatcher
         if (!_handlers.TryGetValue(msgId, out var handler))
         {
             _unhandledTracker.Record(msgId, MessageRegistry.GetCsName(msgId), ctx.Uid, body.Length);
-            _logger.LogDebug("UID {Uid}: no handler for {MsgName} ({MsgId}).", ctx.Uid, MessageRegistry.GetCsName(msgId), msgId);
+            _logger.LogWarning("UID {Uid}: unhandled CS message {MsgName} (msgId={MsgId}, bytes={Bytes}).", ctx.Uid, MessageRegistry.GetCsName(msgId), msgId, body.Length);
             return true;
         }
 

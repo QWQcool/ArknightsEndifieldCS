@@ -249,6 +249,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         if (_keys.WasPressed(WindowTracker.VK_INSERT) || _keys.WasPressed(WindowTracker.VK_F1))
             _menuOpen = !_menuOpen;
 
+        var targetHwnd = TrackedHwnd;
+        var overlayHwnd = window?.Handle ?? nint.Zero;
+        if (!WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd))
+            return;
+        if (WindowTracker.HasModifierKeyDown())
+            return;
+
         if (_keys.WasPressed(WindowTracker.VK_F2))
         {
             _flyEnabled = !_flyEnabled;

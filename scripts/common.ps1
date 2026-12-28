@@ -146,15 +146,99 @@ function Split-HostPort {
     }
 }
 
+function ConvertTo-ProbeHost {
+    param([Parameter(Mandatory = $true)][string]$Addr)
+    $trimmed = $Addr.Trim().Trim("[", "]")
+    switch ($trimmed) {
+        "0.0.0.0" { return "127.0.0.1" }
+        "::"      { return "127.0.0.1" }
+        "*"       { return "127.0.0.1" }
+        default   { return $trimmed }
+    }
+}
+
+function Resolve-PhysicalPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $full = [System.IO.Path]::GetFullPath($Path)
+    $current = $full
+    $segments = New-Object System.Collections.Generic.Stack[string]
+    while ($current -and -not (Test-Path -LiteralPath $current)) {
+        $parent = Split-Path -Parent $current
+        if ($parent -eq $current) { break }
+        $segments.Push((Split-Path -Leaf $current))
+        $current = $parent
+    }
+    if ($current -and (Test-Path -LiteralPath $current)) {
+        try {
+            $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+            if ($item.LinkType -and $item.Target) {
+                $target = @($item.Target)[0]
+                if (-not [System.IO.Path]::IsPathRooted($target)) {
+                    $target = Join-Path (Split-Path -Parent $current) $target
+                }
+                $current = [System.IO.Path]::GetFullPath($target)
+            }
+        } catch {
+        }
+    }
+    $result = $current
+    while ($segments.Count -gt 0) {
+        $result = Join-Path $result $segments.Pop()
+    }
+    return [System.IO.Path]::GetFullPath($result)
+}
+
+function Test-IsOfficialGamePath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $phys = Resolve-PhysicalPath -Path $Path
+    return ($Path -match "Hypergryph Launcher[\\/]+games[\\/]+") -or
+           ($phys -match "Hypergryph Launcher[\\/]+games[\\/]+")
+}
+
+function Test-PathEscapesRootViaReparse {
+    param(
+        [Parameter(Mandatory = $true)][string]$TargetPath,
+        [Parameter(Mandatory = $true)][string]$RootDir
+    )
+    $rootFull = [System.IO.Path]::GetFullPath($RootDir).TrimEnd('\', '/')
+    $cursor = Split-Path -Parent ([System.IO.Path]::GetFullPath($TargetPath))
+    while ($cursor -and $cursor.Length -ge $rootFull.Length) {
+        if (Test-Path -LiteralPath $cursor) {
+            try {
+                $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
+                if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                    $target = @($item.Target)[0]
+                    if (-not $target) { return $true }
+                    if (-not [System.IO.Path]::IsPathRooted($target)) {
+                        $target = Join-Path (Split-Path -Parent $cursor) $target
+                    }
+                    $resolvedTarget = [System.IO.Path]::GetFullPath($target).TrimEnd('\', '/')
+                    if (-not $resolvedTarget.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+                        return $true
+                    }
+                }
+            } catch {
+                return $true
+            }
+        }
+        if ($cursor -ieq $rootFull) { break }
+        $parent = Split-Path -Parent $cursor
+        if ($parent -eq $cursor) { break }
+        $cursor = $parent
+    }
+    return $false
+}
+
 function Test-TcpPortListening {
     param(
         [Parameter(Mandatory = $true)][string]$Addr,
         [Parameter(Mandatory = $true)][int]$Port,
         [int]$TimeoutMs = 300
     )
+    $probeHost = ConvertTo-ProbeHost -Addr $Addr
     $client = New-Object System.Net.Sockets.TcpClient
     try {
-        $iar = $client.BeginConnect($Addr, $Port, $null, $null)
+        $iar = $client.BeginConnect($probeHost, $Port, $null, $null)
         $connected = $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)
         if (-not $connected) {
             return $false

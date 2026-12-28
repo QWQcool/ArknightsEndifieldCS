@@ -1222,6 +1222,20 @@ public sealed class WorldPoiAndExplorationHandlers
             await ctx.SaveAsync(ct);
     }
 
+    private static bool CanCollectRecycleBin(RecycleBinRecord rec, RecycleBinEntry? entry, long nowSec)
+    {
+        if (rec.LastCollectTime <= 0)
+            return true;
+        var refreshMode = entry?.RefreshMode ?? 1;
+        if (refreshMode == 1)
+        {
+            var lastDay = DateTimeOffset.FromUnixTimeSeconds(rec.LastCollectTime).UtcDateTime.Date;
+            var today = DateTimeOffset.FromUnixTimeSeconds(nowSec).UtcDateTime.Date;
+            return today > lastDay;
+        }
+        return true;
+    }
+
     public async Task OnRecycleBinCollectAsync(
         PlayerSessionContext ctx,
         CS_RECYCLE_BIN_COLLECT req,
@@ -1229,9 +1243,20 @@ public sealed class WorldPoiAndExplorationHandlers
     {
         var binId = req.RecycleBinId ?? "";
         var rec = GetOrAddRecycleBin(ctx.Player.WorldPois, binId);
-        var lv = Math.Max(1, rec.Lv);
+        var nowSec = PlayerSessionContext.ServerTimeSec();
+        ctx.Assets.Extracted.RecycleBins.TryGetValue(binId, out var binEntry);
 
-        if (ctx.Assets.Extracted.RecycleBins.TryGetValue(binId, out var binEntry) &&
+        if (!CanCollectRecycleBin(rec, binEntry, nowSec))
+        {
+            await ctx.SendAsync(new SC_RECYCLE_BIN_MODIFY
+            {
+                RecycleBin = ToRecycleBinProto(rec)
+            }, ct);
+            return;
+        }
+
+        var lv = Math.Max(1, rec.Lv);
+        if (binEntry is not null &&
             binEntry.LevelData is not null &&
             binEntry.LevelData.TryGetValue(lv.ToString(CultureInfo.InvariantCulture), out var lvEntry) &&
             !string.IsNullOrWhiteSpace(lvEntry.RewardId))
@@ -1240,7 +1265,7 @@ public sealed class WorldPoiAndExplorationHandlers
                 ctx.Player, ctx, ctx.Assets, lvEntry.RewardId, sendToast: true, ct: ct);
         }
 
-        rec.LastCollectTime = PlayerSessionContext.ServerTimeSec();
+        rec.LastCollectTime = nowSec;
 
         await ctx.SendAsync(new SC_RECYCLE_BIN_MODIFY
         {
@@ -1269,6 +1294,9 @@ public sealed class WorldPoiAndExplorationHandlers
             }
 
             var rec = GetOrAddRecycleBin(ctx.Player.WorldPois, binEntry.RecycleBinId);
+            if (!CanCollectRecycleBin(rec, binEntry, nowSec))
+                continue;
+
             var lv = Math.Max(1, rec.Lv);
             if (binEntry.LevelData is not null &&
                 binEntry.LevelData.TryGetValue(lv.ToString(CultureInfo.InvariantCulture), out var lvEntry) &&

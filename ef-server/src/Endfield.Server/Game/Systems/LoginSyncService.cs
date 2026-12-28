@@ -1107,7 +1107,7 @@ public sealed class LoginSyncService
         await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildMonthlyCardSync(ctx.Player), ct);
         await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildRanchSync(ctx.Player), ct);
         await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildWeekRaidSync(ctx.Player), ct);
-        await ctx.SendAsync(InnManagementHandlers.BuildInnManagementSync(ctx.Player), ct);
+        await ctx.SendAsync(InnManagementHandlers.BuildInnManagementSync(ctx.Player, ctx.Assets), ct);
     }
 
     public static ValueTask SyncShopAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -1127,9 +1127,15 @@ public sealed class LoginSyncService
             });
         }
 
+        var shopNowUtc = DateTimeOffset.UtcNow;
         foreach (var (goodsId, count) in ctx.Player.Shop.PurchasedCounts)
         {
-            var lim = new SCD_SHOP_FREQUENCY_LIMIT { FrequencyLimitId = goodsId, Count = count };
+            var effective = ctx.Assets.Extracted.ShopGoods.TryGetValue(goodsId, out var goodsCfg)
+                ? ItemBagAndShopHandlers.GetEffectivePurchasedCount(ctx.Player.Shop, goodsCfg, shopNowUtc)
+                : count;
+            if (effective <= 0)
+                continue;
+            var lim = new SCD_SHOP_FREQUENCY_LIMIT { FrequencyLimitId = goodsId, Count = effective };
             msg.FrequencyLimits.Add(lim);
             msg.FrequencyLimitMgr.UseCount.Add(lim.Clone());
         }

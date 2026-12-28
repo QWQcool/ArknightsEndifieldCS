@@ -55,6 +55,11 @@ internal static class Program
         if (selfTest)
             return RunSelfTest();
 
+        if (bridgePort != DefaultBridgePort)
+        {
+            Console.Error.WriteLine($"[WARN] Custom bridge port {bridgePort} differs from Zig trainer_bridge default ({DefaultBridgePort}); in-game bridge may not connect.");
+        }
+
         WindowTracker.EnablePerMonitorDpiV2();
         using var app = new EndfieldOverlayApp(adminUrl, bridgePort);
         app.Run().GetAwaiter().GetResult();

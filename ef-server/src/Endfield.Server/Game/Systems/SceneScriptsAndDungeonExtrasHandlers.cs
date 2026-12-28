@@ -112,10 +112,26 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             CompleteAllPlusTasks = false
         };
 
+        var towerRecords = player.Dungeon?.SeasonTowerRecords;
         var achieves = player.Dungeon?.SeasonTowerAchieves;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (towerRecords is { Count: > 0 })
+        {
+            foreach (var rec in towerRecords.Values.Where(r => r.SeasonId == SeasonTowerDefaultSeasonId))
+            {
+                if (string.IsNullOrWhiteSpace(rec.GroupId) || !seen.Add(rec.GroupId))
+                    continue;
+                msg.AchieveInfos.Add(new SEASON_TOWER_DUNGEON_GAME_ACHIEVE
+                {
+                    GameGroupId = rec.GroupId,
+                    BestStars = rec.BestStars,
+                    PassTs = rec.CompleteTs
+                });
+                msg.SeasonBestStars = Math.Max(msg.SeasonBestStars, rec.BestStars);
+            }
+        }
         if (achieves is { Count: > 0 })
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var groupList in achieves.Values)
             {
                 if (groupList is null)
@@ -1037,6 +1053,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         var groupId = req.GameGroupId ?? "";
         var nowSec = PlayerSessionContext.ServerTimeSec();
 
+        SeasonTowerGroupRecord? towerRec = null;
         if (!string.IsNullOrWhiteSpace(groupId))
         {
             var achieves = ctx.Player.Dungeon.SeasonTowerAchieves ??=
@@ -1050,6 +1067,24 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             if (!claimedList.Contains(groupId, StringComparer.Ordinal))
                 claimedList.Add(groupId);
 
+            ctx.Player.Dungeon.SeasonTowerRecords ??= new Dictionary<string, SeasonTowerGroupRecord>(StringComparer.Ordinal);
+            var key = $"{SeasonTowerDefaultSeasonId}:{groupId}";
+            if (!ctx.Player.Dungeon.SeasonTowerRecords.TryGetValue(key, out towerRec))
+            {
+                towerRec = new SeasonTowerGroupRecord
+                {
+                    SeasonId = SeasonTowerDefaultSeasonId,
+                    GroupId = groupId,
+                    BestStars = 0,
+                    CompleteTs = nowSec
+                };
+                ctx.Player.Dungeon.SeasonTowerRecords[key] = towerRec;
+            }
+            else if (towerRec.CompleteTs <= 0)
+            {
+                towerRec.CompleteTs = nowSec;
+            }
+
             await ctx.SaveAsync(ct);
         }
 
@@ -1058,8 +1093,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             Achieve = new SEASON_TOWER_DUNGEON_GAME_ACHIEVE
             {
                 GameGroupId = groupId,
-                BestStars = 0,
-                PassTs = nowSec
+                BestStars = towerRec?.BestStars ?? 0,
+                PassTs = towerRec?.CompleteTs ?? nowSec
             }
         }, ct);
     }

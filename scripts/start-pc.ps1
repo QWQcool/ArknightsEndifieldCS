@@ -114,7 +114,7 @@ if ($ExePath) {
 
 # 3. Guard against accidentally patching the live Hypergryph Launcher directory
 $savedAllowOfficial = ($state -and $state.allowOfficialDir -eq $true -and $state.exePath -and ([string]$state.exePath -ieq $targetExe))
-if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and ($targetExe -match "Hypergryph Launcher[\\/]+games[\\/]+")) {
+if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and (Test-IsOfficialGamePath -Path $targetExe)) {
     $srcDir = Split-Path -Parent $targetExe
     $driveRoot = [System.IO.Path]::GetPathRoot($srcDir)
     $defaultJunctionDir = Join-Path $driveRoot "ArknightsEndifieldClient_Junction"
@@ -172,14 +172,17 @@ if ($state -and
     ([string]$state.exePath -ieq $targetExe) -and
     $state.targetDllPath -and
     $state.backupDllPath -and
+    (($Region -eq "Auto") -or ([string]$state.region -ieq $Region)) -and
     (Test-Path -LiteralPath ([string]$state.targetDllPath) -PathType Leaf) -and
     (Test-Path -LiteralPath ([string]$state.backupDllPath) -PathType Leaf)) {
     $currentDllSha = Get-FileSha256 -Path ([string]$state.targetDllPath)
-    if ($currentDllSha -ieq $builtPatchSha) {
+    $stateShaMatches = (-not $state.patchedSha256) -or ([string]$state.patchedSha256 -ieq $currentDllSha)
+    $regionDllMatches = (-not $state.dllName) -or ((Split-Path -Leaf ([string]$state.targetDllPath)) -ieq [string]$state.dllName)
+    if (($currentDllSha -ieq $builtPatchSha) -and $stateShaMatches -and $regionDllMatches) {
         $needsPatch = $false
         Write-Host "==> Client patch is up to date ($($state.region) $($state.dllName))." -ForegroundColor DarkGray
     } else {
-        Write-Host "==> Rebuilt LR/C DLL detected; refreshing client patch (preserving .bak)..." -ForegroundColor Cyan
+        Write-Host "==> Rebuilt LR/C DLL or region mismatch detected; refreshing client patch (preserving .bak)..." -ForegroundColor Cyan
     }
 }
 
@@ -233,7 +236,7 @@ function Start-ClientAutoLaunchHelper {
 
     $safeExe = $targetExe.Replace("'", "''")
     $safeDir = $gameDir.Replace("'", "''")
-    $safeAddr = $gameEp.Addr.Replace("'", "''")
+    $safeAddr = (ConvertTo-ProbeHost -Addr $gameEp.Addr).Replace("'", "''")
     $launchLine = if ($ForceD3D11) {
         "Start-Process -FilePath '$safeExe' -ArgumentList @('-force-d3d11') -WorkingDirectory '$safeDir'"
     } else {
@@ -257,6 +260,8 @@ while ((Get-Date) -lt `$deadline) {
     }
     Start-Sleep -Milliseconds 250
 }
+[Console]::Error.WriteLine("[ERROR] Timed out waiting for gamesv on $safeAddr`:$($gameEp.Port) after 20s; Endfield.exe was not launched.")
+exit 1
 "@
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($helperCmd))
     $shellExe = (Get-Process -Id $PID).Path
@@ -297,8 +302,9 @@ if ($Server -eq "New") {
         $launchHelperProc = Start-ClientAutoLaunchHelper
         if ($Overlay -and -not $NoAdmin) {
             $overlayDir = Split-Path -Parent $OverlayExe
+            $overlayAdminUrl = "http://$(ConvertTo-ProbeHost -Addr $adminEp.Addr):$($adminEp.Port)"
             $overlayProc = Start-Process -FilePath $OverlayExe `
-                -ArgumentList @("--admin-url", "http://$AdminAddr") `
+                -ArgumentList @("--admin-url", $overlayAdminUrl) `
                 -WorkingDirectory $overlayDir `
                 -PassThru
         } elseif ($Overlay -and $NoAdmin) {

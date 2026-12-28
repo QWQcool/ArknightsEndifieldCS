@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Globalization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
 using Endfield.Server.Storage;
@@ -1047,7 +1048,9 @@ public sealed class ItemBagAndShopHandlers
             return;
         }
 
-        var alreadyBought = ctx.Player.Shop.PurchasedCounts.TryGetValue(goods.GoodsId, out var bought) ? bought : 0;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var currentPeriod = GetShopLimitPeriodKey(goods.LimitCountRefreshType, nowUtc);
+        var alreadyBought = GetEffectivePurchasedCount(ctx.Player.Shop, goods, nowUtc);
         if (goods.LimitCount > 0 && alreadyBought + req.Count > goods.LimitCount)
         {
             await SendErrorAsync(
@@ -1141,7 +1144,12 @@ public sealed class ItemBagAndShopHandlers
         }
 
         var newBought = alreadyBought + req.Count;
+        ctx.Player.Shop.PurchasedPeriods ??= [];
         ctx.Player.Shop.PurchasedCounts[goods.GoodsId] = newBought;
+        if (!string.IsNullOrEmpty(currentPeriod))
+            ctx.Player.Shop.PurchasedPeriods[goods.GoodsId] = currentPeriod;
+        else
+            ctx.Player.Shop.PurchasedPeriods.Remove(goods.GoodsId);
 
         var lim = new SCD_SHOP_FREQUENCY_LIMIT
         {
@@ -1469,6 +1477,29 @@ public sealed class ItemBagAndShopHandlers
         Id = grid.Id,
         Count = grid.Count
     };
+
+    public static string GetShopLimitPeriodKey(int limitCountRefreshType, DateTimeOffset nowUtc) =>
+        limitCountRefreshType switch
+        {
+            1 => nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            2 => $"{ISOWeek.GetYear(nowUtc.UtcDateTime):D4}-W{ISOWeek.GetWeekOfYear(nowUtc.UtcDateTime):D2}",
+            3 => nowUtc.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+            _ => ""
+        };
+
+    public static int GetEffectivePurchasedCount(PlayerShopData shop, ShopGoodsEntry goods, DateTimeOffset nowUtc)
+    {
+        if (!shop.PurchasedCounts.TryGetValue(goods.GoodsId, out var count) || count <= 0)
+            return 0;
+        var currentPeriod = GetShopLimitPeriodKey(goods.LimitCountRefreshType, nowUtc);
+        if (string.IsNullOrEmpty(currentPeriod))
+            return count;
+        return shop.PurchasedPeriods is not null &&
+               shop.PurchasedPeriods.TryGetValue(goods.GoodsId, out var savedPeriod) &&
+               string.Equals(savedPeriod, currentPeriod, StringComparison.Ordinal)
+            ? count
+            : 0;
+    }
 
     private static ValueTask SendErrorAsync(PlayerSessionContext ctx, CODE code, string details, CancellationToken ct) =>
         ctx.SendAsync(new SC_NTF_ERROR_CODE

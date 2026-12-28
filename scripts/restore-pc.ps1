@@ -48,8 +48,20 @@ if (-not (Test-Path -LiteralPath $backupDll -PathType Leaf)) {
     throw "Backup DLL not found at: $backupDll"
 }
 
-Write-Host "==> Restoring original DLL from backup..." -ForegroundColor Cyan
-Copy-Item -LiteralPath $backupDll -Destination $targetDll -Force
+$backupSha = Get-FileSha256 -Path $backupDll
+if ($expectedSha -and ($backupSha -ine $expectedSha)) {
+    throw "Backup SHA256 mismatch BEFORE restore! Expected $expectedSha, got $backupSha. Target DLL left untouched; keeping backup at $backupDll."
+}
+
+Write-Host "==> Restoring original DLL from verified backup..." -ForegroundColor Cyan
+$restoreTmp = "$targetDll.restore.tmp"
+Copy-Item -LiteralPath $backupDll -Destination $restoreTmp -Force
+$tmpSha = Get-FileSha256 -Path $restoreTmp
+if ($tmpSha -ine $backupSha) {
+    Remove-Item -LiteralPath $restoreTmp -Force -ErrorAction SilentlyContinue
+    throw "Temp restore file SHA256 verification failed! Target DLL left untouched."
+}
+Move-Item -LiteralPath $restoreTmp -Destination $targetDll -Force
 $restoredSha = Get-FileSha256 -Path $targetDll
 
 if ($expectedSha -and ($restoredSha -ine $expectedSha)) {

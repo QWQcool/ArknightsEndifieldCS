@@ -98,8 +98,9 @@ if ($Server -eq "New") {
                 if ($LASTEXITCODE -ne 0) { throw "Auto-build of Endfield.Overlay failed." }
             }
             $overlayDir = Split-Path -Parent $OverlayExe
+            $overlayAdminUrl = "http://$(ConvertTo-ProbeHost -Addr $adminEp.Addr):$($adminEp.Port)"
             $overlayProc = Start-Process -FilePath $OverlayExe `
-                -ArgumentList @("--admin-url", "http://$AdminAddr") `
+                -ArgumentList @("--admin-url", $overlayAdminUrl) `
                 -WorkingDirectory $overlayDir `
                 -PassThru
             Write-Host "    Overlay     : PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan

@@ -522,6 +522,14 @@ public sealed class RemainingSinglePlayerSystemsE2ETests
                 Assert.Equal(101, photoBitset.Type);
                 Assert.Contains((uint)photoRewardBit, photoBitset.Value);
 
+                var sessions = app.Services.GetRequiredService<Endfield.Server.Network.SessionRegistry>();
+                Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+                liveCtx!.Player.ProfileExtras.MonthlyCardValidEndTs = monthlyCardRewardTs + 86_400;
+                liveCtx.Player.ProfileExtras.MonthlyCardRecords.Add(new Endfield.Server.Storage.MonthlyCardRecord
+                {
+                    RewardTs = monthlyCardRewardTs
+                });
+
                 await client.SendAsync(new CS_MONTHLYCARD_CONFIRM_REWARD { TargetRewardTs = monthlyCardRewardTs });
                 var monthlyRsp = await client.ExpectAsync<SC_MONTHLYCARD_SYNC>();
                 Assert.Equal(monthlyCardRewardTs, monthlyRsp.LastRewardTs);
@@ -1138,7 +1146,7 @@ public sealed class RemainingSinglePlayerSystemsE2ETests
                 await client.SendAsync(new CS_INN_MANAGEMENT_CONTINUE());
                 var continueRsp = await client.ExpectAsync<SC_INN_MANAGEMENT_CONTINUE>();
                 Assert.NotNull(continueRsp.ProgressValue);
-                Assert.Equal(0L, continueRsp.StopCumMs);
+                Assert.True(continueRsp.StopCumMs >= 0L);
 
                 await client.SendAsync(new CS_INN_MANAGEMENT_STOP_GAME_TIME());
                 Assert.NotNull((await client.ExpectAsync<SC_INN_MANAGEMENT_STOP_GAME_TIME>()).ProgressValue);

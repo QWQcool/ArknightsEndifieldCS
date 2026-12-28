@@ -70,16 +70,44 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         return msg;
     }
 
+    private static string MakeStatKey(int type, int param) =>
+        $"{type.ToString(CultureInfo.InvariantCulture)}:{param.ToString(CultureInfo.InvariantCulture)}";
+
+    private static bool TryParseStatKey(string key, out int type, out int param)
+    {
+        type = 0;
+        param = 0;
+        var sep = key.IndexOf(':');
+        if (sep <= 0 || sep >= key.Length - 1)
+            return false;
+        return int.TryParse(key.AsSpan(0, sep), NumberStyles.Integer, CultureInfo.InvariantCulture, out type) &&
+               int.TryParse(key.AsSpan(sep + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out param);
+    }
+
     public static SC_SYNC_ALL_STAT BuildStatSync(PlayerSaveData player)
     {
         var msg = new SC_SYNC_ALL_STAT();
-        foreach (var (type, value) in player.ProfileExtras.Stats.OrderBy(kv => kv.Key))
+        var merged = new Dictionary<(int Type, int Param), uint>();
+
+        foreach (var (type, value) in player.ProfileExtras.Stats)
+            merged[(type, 0)] = value;
+
+        if (player.ProfileExtras.StatEntries is { Count: > 0 } entries)
+        {
+            foreach (var (key, value) in entries)
+            {
+                if (TryParseStatKey(key, out var t, out var p))
+                    merged[(t, p)] = value;
+            }
+        }
+
+        foreach (var ((type, param), value) in merged.OrderBy(kv => kv.Key.Type).ThenBy(kv => kv.Key.Param))
         {
             msg.StatsInfo.Add(new STAT_INFO
             {
                 Type = type,
                 Value = value,
-                Param = 0
+                Param = param
             });
         }
 
@@ -573,10 +601,15 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         CS_STAT_REQ_INC_STAT req,
         CancellationToken ct)
     {
-        var stats = ctx.Player.ProfileExtras.Stats;
-        var cur = stats.TryGetValue(req.Type, out var existing) ? existing : 0u;
+        ctx.Player.ProfileExtras.StatEntries ??= [];
+        var key = MakeStatKey(req.Type, req.Param);
+        var cur = ctx.Player.ProfileExtras.StatEntries.TryGetValue(key, out var entryVal)
+            ? entryVal
+            : (req.Param == 0 && ctx.Player.ProfileExtras.Stats.TryGetValue(req.Type, out var legacyVal) ? legacyVal : 0u);
         var next = cur == uint.MaxValue ? uint.MaxValue : cur + 1u;
-        stats[req.Type] = next;
+        ctx.Player.ProfileExtras.StatEntries[key] = next;
+        if (req.Param == 0)
+            ctx.Player.ProfileExtras.Stats[req.Type] = next;
 
         await ctx.SendAsync(new SC_SYNC_STAT
         {
@@ -595,7 +628,10 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         CS_STAT_REQ_SET_STAT req,
         CancellationToken ct)
     {
-        ctx.Player.ProfileExtras.Stats[req.Type] = req.Value;
+        ctx.Player.ProfileExtras.StatEntries ??= [];
+        ctx.Player.ProfileExtras.StatEntries[MakeStatKey(req.Type, req.Param)] = req.Value;
+        if (req.Param == 0)
+            ctx.Player.ProfileExtras.Stats[req.Type] = req.Value;
 
         await ctx.SendAsync(new SC_SYNC_STAT
         {
@@ -669,22 +705,23 @@ public sealed class ProfileSnsWikiAndSystemHandlers
     {
         var extras = ctx.Player.ProfileExtras;
         var nowSec = (int)Math.Clamp(PlayerSessionContext.ServerTimeSec(), 0L, int.MaxValue);
-        var rewardTs = req.TargetRewardTs > 0 ? req.TargetRewardTs : nowSec;
+        var rewardTs = req.TargetRewardTs > 0 ? req.TargetRewardTs : 0;
 
-        if (rewardTs > extras.MonthlyCardLastRewardTs)
-            extras.MonthlyCardLastRewardTs = rewardTs;
-
-        if (!extras.MonthlyCardRecords.Any(r => r.RewardTs == rewardTs))
+        // Only allow confirming an existing server-recorded pending reward timestamp within validity window.
+        var matchingRecord = rewardTs > 0
+            ? extras.MonthlyCardRecords.FirstOrDefault(r => r.RewardTs == rewardTs)
+            : null;
+        if (matchingRecord is not null &&
+            (extras.MonthlyCardValidEndTs <= 0 || rewardTs <= extras.MonthlyCardValidEndTs))
         {
-            extras.MonthlyCardRecords.Add(new MonthlyCardRecord
-            {
-                RewardTs = rewardTs,
-                RewardId = nowSec.ToString(CultureInfo.InvariantCulture)
-            });
+            if (rewardTs > extras.MonthlyCardLastRewardTs)
+                extras.MonthlyCardLastRewardTs = rewardTs;
+            if (string.IsNullOrEmpty(matchingRecord.RewardId))
+                matchingRecord.RewardId = nowSec.ToString(CultureInfo.InvariantCulture);
+            await ctx.SaveAsync(ct);
         }
 
         await ctx.SendAsync(BuildMonthlyCardSync(ctx.Player), ct);
-        await ctx.SaveAsync(ct);
     }
 
     public async Task OnDoSkipChapterAsync(
