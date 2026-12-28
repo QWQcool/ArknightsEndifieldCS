@@ -856,7 +856,7 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             if (equip is null)
                 continue;
 
-            sroleChar.Equip[slotId] = CharPacketBuilder.BuildEquipGrid(equip, ch.ObjId).Inst.Equip;
+            sroleChar.Equip[slotId] = CharPacketBuilder.BuildEquipGrid(equip, ch.ObjId, assets).Inst.Equip;
         }
 
         if (ch.WeaponInstId != 0)
@@ -864,13 +864,13 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             var weapon = itemBag.FindWeapon(ch.WeaponInstId);
             if (weapon is not null)
             {
-                sroleChar.Weapon = CharPacketBuilder.BuildWeaponGrid(weapon, ch.ObjId).Inst.Weapon;
+                sroleChar.Weapon = CharPacketBuilder.BuildWeaponGrid(weapon, ch.ObjId, assets).Inst.Weapon;
 
                 if (weapon.AttachGemId != 0)
                 {
                     var gem = itemBag.FindGem(weapon.AttachGemId);
                     if (gem is not null)
-                        sroleChar.Gem[gem.InstId] = CharPacketBuilder.BuildGemGrid(gem, weapon.InstId).Inst.Gem;
+                        sroleChar.Gem[gem.InstId] = CharPacketBuilder.BuildGemGrid(gem, weapon.InstId, assets).Inst.Gem;
                 }
             }
         }

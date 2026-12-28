@@ -1,0 +1,1460 @@
+{
+  "bp_01_task_label_activity": {
+    "conditionHint": {
+      "id": -3116845487592623633,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_label_activity",
+    "name": {
+      "id": 764231754485424340,
+      "text": "活动任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_01_task_label_catchup": {
+    "conditionHint": {
+      "id": 4342428637749037965,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_label_catchup",
+    "name": {
+      "id": 5066978747284131553,
+      "text": "当期提速任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_01_task_label_season": {
+    "conditionHint": {
+      "id": -6544264356043443382,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_label_season",
+    "name": {
+      "id": 2508997467468793188,
+      "text": "当期任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_01_task_label_weekly": {
+    "conditionHint": {
+      "id": -3151205122390251279,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_label_weekly",
+    "name": {
+      "id": 899513096749302558,
+      "text": "周任务"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_01_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_1",
+    "name": {
+      "id": 1160641505489600554,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_01_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_2",
+    "name": {
+      "id": -3723860582372813387,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": -6878613087030898324,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_01_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_3",
+    "name": {
+      "id": -4665994277736449259,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 6707535841592486937,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_01_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_4",
+    "name": {
+      "id": 6846653062936977533,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 7562339348487831823,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_01_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_5",
+    "name": {
+      "id": -808504604513834331,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": -8562770964217485873,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_01_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_01_task_sublabel_week_6",
+    "name": {
+      "id": 631876529886399638,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": 3327968714070465836,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_02_task_label_activity": {
+    "conditionHint": {
+      "id": 7911701615683082865,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": 843400561065611344,
+      "text": "活动任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_02_task_label_catchup": {
+    "conditionHint": {
+      "id": -2385614788686741848,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_label_catchup",
+    "name": {
+      "id": 5028860463683507736,
+      "text": "当期提速任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_02_task_label_season": {
+    "conditionHint": {
+      "id": 1846717384731022256,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_label_season",
+    "name": {
+      "id": -8102314734613505882,
+      "text": "当期任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_02_task_label_weekly": {
+    "conditionHint": {
+      "id": 4215570523829667991,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_label_weekly",
+    "name": {
+      "id": -6111518587962772233,
+      "text": "周任务"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_02_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_sublabel_week_1",
+    "name": {
+      "id": -2337772311183224166,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_02_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_sublabel_week_2",
+    "name": {
+      "id": 5109839876695396732,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": -8441792273243891840,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_02_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_sublabel_week_3",
+    "name": {
+      "id": -1095327973319881236,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": -8516901558928626074,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_02_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_sublabel_week_4",
+    "name": {
+      "id": -3725395514122819435,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -3652257642396440362,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_02_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_02_task_sublabel_week_5",
+    "name": {
+      "id": -464180578444486759,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 8009346924216041976,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_03_task_label_activity": {
+    "conditionHint": {
+      "id": 6780080486302181978,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_label_activity",
+    "name": {
+      "id": 7848498769331219813,
+      "text": "活动任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_03_task_label_catchup": {
+    "conditionHint": {
+      "id": 1669935766446683470,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_label_catchup",
+    "name": {
+      "id": 6253099267570966606,
+      "text": "当期提速任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_03_task_label_season": {
+    "conditionHint": {
+      "id": 2355489808957691096,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_label_season",
+    "name": {
+      "id": 7351206041386830743,
+      "text": "当期任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_03_task_label_weekly": {
+    "conditionHint": {
+      "id": -9046046830220452796,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_label_weekly",
+    "name": {
+      "id": 2867921512688406119,
+      "text": "周任务"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_03_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_1",
+    "name": {
+      "id": -2352933927341702701,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_03_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_2",
+    "name": {
+      "id": -1666422400347282256,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": -1231492605432970953,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_03_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_3",
+    "name": {
+      "id": 7580573431133670372,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": -4747869678964126010,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_03_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_4",
+    "name": {
+      "id": -7765314023899584956,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -8522819597349398352,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_03_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_5",
+    "name": {
+      "id": 7463990777228704640,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 1797327915686153560,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_03_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_03_task_sublabel_week_6",
+    "name": {
+      "id": -941452000149721188,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": -2125664370858353853,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_04_task_label_activity": {
+    "conditionHint": {
+      "id": -2965710147229775117,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_label_activity",
+    "name": {
+      "id": 4269183421442443739,
+      "text": "活动任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_04_task_label_catchup": {
+    "conditionHint": {
+      "id": -584868860795664577,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_label_catchup",
+    "name": {
+      "id": 5092605308228408065,
+      "text": "当期提速任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_04_task_label_season": {
+    "conditionHint": {
+      "id": 97195213508077235,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_label_season",
+    "name": {
+      "id": -5054842139401306933,
+      "text": "当期任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_04_task_label_weekly": {
+    "conditionHint": {
+      "id": 108358822034047614,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_label_weekly",
+    "name": {
+      "id": -2085679887400466584,
+      "text": "周任务"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_04_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_1",
+    "name": {
+      "id": 5089764412363571851,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_04_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_2",
+    "name": {
+      "id": 5274938192960012425,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": -3054544502392506300,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_04_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_3",
+    "name": {
+      "id": -5803292120314498527,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": -319859395445690316,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_04_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_4",
+    "name": {
+      "id": -2717890318208431991,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -8757028519071478764,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_04_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_5",
+    "name": {
+      "id": 3113087069112598647,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": -2033769419651807532,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_04_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_04_task_sublabel_week_6",
+    "name": {
+      "id": 8692969295047697266,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": 674940053973211897,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_05_task_label_activity": {
+    "conditionHint": {
+      "id": -334605769823867900,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": -4744931437506755107,
+      "text": "活动任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_05_task_label_catchup": {
+    "conditionHint": {
+      "id": 550313319782020419,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_label_catchup",
+    "name": {
+      "id": -4191804307212651852,
+      "text": "当期提速任务"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_05_task_label_season": {
+    "conditionHint": {
+      "id": -1617425537776335245,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_label_season",
+    "name": {
+      "id": -6633753062044394016,
+      "text": "当期任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_05_task_label_weekly": {
+    "conditionHint": {
+      "id": -5950374981543853077,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_label_weekly",
+    "name": {
+      "id": -4055643544008442660,
+      "text": "周任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_05_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_1",
+    "name": {
+      "id": 9001472954404820049,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_05_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_2",
+    "name": {
+      "id": -318467176224149342,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": -914112245796971216,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_05_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_3",
+    "name": {
+      "id": 3292158446805488188,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 3917387079201376468,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_05_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_4",
+    "name": {
+      "id": -1591450613089278668,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -8731528909443955838,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_05_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_5",
+    "name": {
+      "id": -5134304161004557274,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 3028179658067739874,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_05_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_05_task_sublabel_week_6",
+    "name": {
+      "id": -1846932583618634667,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": -3975452629208333606,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_06_task_label_activity": {
+    "conditionHint": {
+      "id": -1108956732446849634,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_label_activity",
+    "name": {
+      "id": -3632399934917194129,
+      "text": "活动任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_06_task_label_catchup": {
+    "conditionHint": {
+      "id": -931776055574954660,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_label_catchup",
+    "name": {
+      "id": -6013974555524499701,
+      "text": "当期提速任务"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_06_task_label_season": {
+    "conditionHint": {
+      "id": 8629753022395926081,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_label_season",
+    "name": {
+      "id": -4979090331035659640,
+      "text": "当期任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_06_task_label_weekly": {
+    "conditionHint": {
+      "id": -4231162200976037608,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_label_weekly",
+    "name": {
+      "id": -7729291606988546380,
+      "text": "周任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_06_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_1",
+    "name": {
+      "id": -5525579012871817606,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_06_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_2",
+    "name": {
+      "id": 7085051180594693638,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 5409125332954944372,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_06_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_3",
+    "name": {
+      "id": 3815655933289868497,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": -7318534798618901636,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_06_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_4",
+    "name": {
+      "id": 2670538462425689557,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -221269215687463236,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_06_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_5",
+    "name": {
+      "id": 1894596070037319845,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 2429446672226505309,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_06_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_06_task_sublabel_week_6",
+    "name": {
+      "id": 2381500017005116846,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": -3713989994323730532,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_07_task_label_activity": {
+    "conditionHint": {
+      "id": -5723084815663482993,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": -663049930794714719,
+      "text": "活动任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_07_task_label_catchup": {
+    "conditionHint": {
+      "id": -6813334852101347298,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_label_catchup",
+    "name": {
+      "id": -2134438154795618002,
+      "text": "当期提速任务"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_07_task_label_season": {
+    "conditionHint": {
+      "id": 2357347447110038234,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_label_season",
+    "name": {
+      "id": -8115179273268786179,
+      "text": "当期任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_07_task_label_weekly": {
+    "conditionHint": {
+      "id": -7319488711310460548,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_label_weekly",
+    "name": {
+      "id": -4363987291736309031,
+      "text": "周任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_07_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_1",
+    "name": {
+      "id": -4346177794970446188,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_07_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_2",
+    "name": {
+      "id": -5422394541317210965,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 2778673472577722438,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_07_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_3",
+    "name": {
+      "id": 1364727292916323110,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 7230613425912780539,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_07_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_4",
+    "name": {
+      "id": 2404581227817814585,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": -3126566492933606706,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_07_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_5",
+    "name": {
+      "id": -7068217510512425530,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": -8962414214811161073,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_07_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_07_task_sublabel_week_6",
+    "name": {
+      "id": 4828601855459627400,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": -1685900003523166453,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_08_task_label_activity": {
+    "conditionHint": {
+      "id": -4256605055682579176,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": 1979362034751499601,
+      "text": "活动任务"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_08_task_label_catchup": {
+    "conditionHint": {
+      "id": -4541194098115173378,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_label_catchup",
+    "name": {
+      "id": 5702261993045705176,
+      "text": "当期提速任务"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_08_task_label_season": {
+    "conditionHint": {
+      "id": 9033323107571003147,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_label_season",
+    "name": {
+      "id": 1191032504135507428,
+      "text": "当期任务"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_08_task_label_weekly": {
+    "conditionHint": {
+      "id": 1561258546854164359,
+      "text": "完成主线任务「第一章 - 进程Ⅱ - 开拓前路」后开放"
+    },
+    "forecastType": 2,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_label_weekly",
+    "name": {
+      "id": 5624302069962433581,
+      "text": "周任务"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_08_task_sublabel_week_1": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_1",
+    "name": {
+      "id": 8326310579105817492,
+      "text": "第一周"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 0,
+      "text": ""
+    }
+  },
+  "bp_08_task_sublabel_week_2": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_2",
+    "name": {
+      "id": -6478638667364097955,
+      "text": "第二周"
+    },
+    "sortId": 1,
+    "subName": {
+      "id": 3515245929523889919,
+      "text": "第二周任务已更新"
+    }
+  },
+  "bp_08_task_sublabel_week_3": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_3",
+    "name": {
+      "id": -3749948334681271919,
+      "text": "第三周"
+    },
+    "sortId": 2,
+    "subName": {
+      "id": -157322436494704042,
+      "text": "第三周任务已更新"
+    }
+  },
+  "bp_08_task_sublabel_week_4": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_4",
+    "name": {
+      "id": -1862077488453707698,
+      "text": "第四周"
+    },
+    "sortId": 3,
+    "subName": {
+      "id": 3469882588615277760,
+      "text": "第四周任务已更新"
+    }
+  },
+  "bp_08_task_sublabel_week_5": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_5",
+    "name": {
+      "id": 4252856008382722600,
+      "text": "第五周"
+    },
+    "sortId": 4,
+    "subName": {
+      "id": 3627457051191285945,
+      "text": "第五周任务已更新"
+    }
+  },
+  "bp_08_task_sublabel_week_6": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_08_task_sublabel_week_6",
+    "name": {
+      "id": 2292199140048919493,
+      "text": "第六周"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": 844000466951805527,
+      "text": "周任务已全部更新"
+    }
+  },
+  "bp_task_label_once": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": true,
+    "labelId": "bp_task_label_once",
+    "name": {
+      "id": -1910322806419894611,
+      "text": "启程任务"
+    },
+    "sortId": 5,
+    "subName": {
+      "id": -6901595665293935939,
+      "text": "永久有效"
+    }
+  },
+  "bp_task_label_return_01": {
+    "conditionHint": {
+      "id": 0,
+      "text": ""
+    },
+    "forecastType": 0,
+    "isLifeTime": false,
+    "labelId": "bp_task_label_return_01",
+    "name": {
+      "id": -2372427261290159505,
+      "text": "回归任务"
+    },
+    "sortId": 0,
+    "subName": {
+      "id": 3231509939238974067,
+      "text": "回归身份期间有效"
+    }
+  }
+}

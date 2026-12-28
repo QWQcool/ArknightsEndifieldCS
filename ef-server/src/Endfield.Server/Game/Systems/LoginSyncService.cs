@@ -121,7 +121,7 @@ public sealed class LoginSyncService
         foreach (var weapon in bagData.Weapons)
         {
             var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-            weaponDepot.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+            weaponDepot.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
         }
         msg.Depot[1] = weaponDepot;
 
@@ -129,7 +129,7 @@ public sealed class LoginSyncService
         foreach (var gem in bagData.Gems)
         {
             var attachWeapon = bagData.FindWeaponWithGem(gem.InstId);
-            gemDepot.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+            gemDepot.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL, ctx.Assets));
         }
         msg.Depot[2] = gemDepot;
 
@@ -137,12 +137,14 @@ public sealed class LoginSyncService
         foreach (var equip in bagData.Equips)
         {
             var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
-            equipDepot.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+            equipDepot.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL, ctx.Assets));
         }
         msg.Depot[3] = equipDepot;
 
         foreach (var (depotType, items) in bagData.StackableDepot)
         {
+            if (depotType is >= 1 and <= 3)
+                continue;
             var depot = new SCD_ITEM_DEPOT();
             foreach (var (itemId, count) in items)
             {
@@ -998,7 +1000,7 @@ public sealed class LoginSyncService
         await SyncWorldPoisAsync(ctx, ct);
         await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildWikiSync(ctx.Player), ct);
         await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildStatSync(ctx.Player), ct);
-        await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player), ct);
+        await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player, ctx.Assets), ct);
         await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildAchieveSyncMessage(ctx.Player), ct);
         var activitySync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(ctx.Player, ctx.Assets);
         RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(activitySync, ctx.Player, ctx.Assets);

@@ -116,9 +116,9 @@ public sealed class EquipAndGemHandlers
         targetChar.Equips[req.Slotid] = equip.InstId;
 
         var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-        depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, targetChar.ObjId));
+        depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, targetChar.ObjId, ctx.Assets));
         if (displacedEquip is not null)
-            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(displacedEquip, 0UL));
+            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(displacedEquip, 0UL, ctx.Assets));
 
         await SendDepotModifyAsync(ctx, EquipDepotType, depotMod, scopeName: 1, ct);
 
@@ -164,7 +164,7 @@ public sealed class EquipAndGemHandlers
             if (removedEquip is not null)
             {
                 var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(removedEquip, 0UL));
+                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(removedEquip, 0UL, ctx.Assets));
                 await SendDepotModifyAsync(ctx, EquipDepotType, depotMod, scopeName: 1, ct);
             }
         }
@@ -332,7 +332,7 @@ public sealed class EquipAndGemHandlers
             for (var i = 0; i < prodCount; i++)
             {
                 var created = ctx.Player.ItemBag.AddEquip(tmplNum);
-                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(created, 0UL));
+                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(created, 0UL, ctx.Assets));
             }
 
             alreadyProduced.Add(new EQUIP_PRODUCED_INFO
@@ -355,7 +355,7 @@ public sealed class EquipAndGemHandlers
         equip.Enhance[req.AttrIndex] = curLv + 1;
 
         var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
-        var updatedGrid = CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL);
+        var updatedGrid = CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL, ctx.Assets);
         depotMod.InstList.Add(updatedGrid);
 
         await SendDepotModifyAsync(ctx, EquipDepotType, depotMod, scopeName: 1, ct);
@@ -401,7 +401,7 @@ public sealed class EquipAndGemHandlers
         {
             var created = ctx.Player.ItemBag.AddEquip(tmplNum);
             createdIds.Add(created.InstId);
-            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(created, 0UL));
+            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(created, 0UL, ctx.Assets));
         }
 
         await SendDepotModifyAsync(ctx, EquipDepotType, depotMod, scopeName: 1, ct);
@@ -625,7 +625,7 @@ public sealed class EquipAndGemHandlers
                 if (eq is null)
                     continue;
                 var owner = ctx.Player.CharBag.FindWithEquip(eqId);
-                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(eq, owner?.Char.ObjId ?? 0UL));
+                depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(eq, owner?.Char.ObjId ?? 0UL, ctx.Assets));
             }
             if (depotMod.InstList.Count > 0)
                 await SendDepotModifyAsync(ctx, EquipDepotType, depotMod, scopeName: 1, ct);
@@ -832,7 +832,7 @@ public sealed class EquipAndGemHandlers
             var terms = PickRecastGemTerms(ctx.Assets);
             var gem = ctx.Player.ItemBag.AddGem(gemTmplNum, domainId, terms);
             createdIds.Add(gem.InstId);
-            depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, 0UL));
+            depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, 0UL, ctx.Assets));
         }
 
         await SendDepotModifyAsync(ctx, GemDepotType, depotMod, scopeName: 1, ct);
@@ -937,7 +937,7 @@ public sealed class EquipAndGemHandlers
         }
 
         var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
-        depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+        depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL, ctx.Assets));
         await SendDepotModifyAsync(ctx, GemDepotType, depotMod, scopeName: 1, ct);
 
         var resp = new SC_GEM_ENHANCE
@@ -1073,20 +1073,20 @@ public sealed class EquipAndGemHandlers
 
         var weaponMod = new SCD_ITEM_DEPOT_MODIFY();
         var weaponOwner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-        weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, weaponOwner?.ObjId ?? 0UL));
+        weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, weaponOwner?.ObjId ?? 0UL, ctx.Assets));
         if (prevWeapon is not null && prevWeapon.InstId != weapon.InstId)
         {
             var prevOwner = ctx.Player.CharBag.FindWithWeapon(prevWeapon.InstId);
-            weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(prevWeapon, prevOwner?.ObjId ?? 0UL));
+            weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(prevWeapon, prevOwner?.ObjId ?? 0UL, ctx.Assets));
         }
 
         var gemMod = new SCD_ITEM_DEPOT_MODIFY();
-        gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, weapon.InstId));
+        gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, weapon.InstId, ctx.Assets));
         if (detachGemId != 0)
         {
             var detachedGem = ctx.Player.ItemBag.FindGem(detachGemId);
             if (detachedGem is not null)
-                gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(detachedGem, 0UL));
+                gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(detachedGem, 0UL, ctx.Assets));
         }
 
         var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
@@ -1126,7 +1126,7 @@ public sealed class EquipAndGemHandlers
         var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
         var weaponMod = new SCD_ITEM_DEPOT_MODIFY();
         var weaponOwner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-        weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, weaponOwner?.ObjId ?? 0UL));
+        weaponMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, weaponOwner?.ObjId ?? 0UL, ctx.Assets));
         scopeMod.Depot[WeaponDepotType] = weaponMod;
 
         if (detachGemId != 0)
@@ -1135,7 +1135,7 @@ public sealed class EquipAndGemHandlers
             if (detachedGem is not null)
             {
                 var gemMod = new SCD_ITEM_DEPOT_MODIFY();
-                gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(detachedGem, 0UL));
+                gemMod.InstList.Add(CharPacketBuilder.BuildGemGrid(detachedGem, 0UL, ctx.Assets));
                 scopeMod.Depot[GemDepotType] = gemMod;
             }
         }

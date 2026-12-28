@@ -1,0 +1,1002 @@
+{
+  "bp_01_taskgroup_activity_1": {
+    "groupId": "bp_01_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_01_task_label_activity",
+    "name": {
+      "id": 8182238762641500491,
+      "text": "卡莉的谷地童话"
+    },
+    "sortId": 9
+  },
+  "bp_01_taskgroup_activity_2": {
+    "groupId": "bp_01_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_01_task_label_activity",
+    "name": {
+      "id": 711034711681059862,
+      "text": "密境行者"
+    },
+    "sortId": 10
+  },
+  "bp_01_taskgroup_activity_3": {
+    "groupId": "bp_01_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_01_task_label_activity",
+    "name": {
+      "id": 5531691958701936753,
+      "text": "影拓丰碑"
+    },
+    "sortId": 10
+  },
+  "bp_01_taskgroup_catchup": {
+    "groupId": "bp_01_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_01_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_01_taskgroup_once": {
+    "groupId": "bp_01_taskgroup_once",
+    "isDefault": true,
+    "labelId": "bp_task_label_once",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 8
+  },
+  "bp_01_taskgroup_season": {
+    "groupId": "bp_01_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_01_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_01_taskgroup_weekly_1": {
+    "groupId": "bp_01_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_01_taskgroup_weekly_2": {
+    "groupId": "bp_01_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_01_taskgroup_weekly_3": {
+    "groupId": "bp_01_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_01_taskgroup_weekly_4": {
+    "groupId": "bp_01_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_01_taskgroup_weekly_5": {
+    "groupId": "bp_01_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_01_taskgroup_weekly_6": {
+    "groupId": "bp_01_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_01_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_02_taskgroup_activity_1": {
+    "groupId": "bp_02_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": 3023095263212334883,
+      "text": "丰碑留名·炽痕"
+    },
+    "sortId": 8
+  },
+  "bp_02_taskgroup_activity_2": {
+    "groupId": "bp_02_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": -1398056442398743224,
+      "text": "物资供给·开拓节"
+    },
+    "sortId": 7
+  },
+  "bp_02_taskgroup_activity_3": {
+    "groupId": "bp_02_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": -1854822381963918638,
+      "text": "密境行者"
+    },
+    "sortId": 9
+  },
+  "bp_02_taskgroup_activity_4": {
+    "groupId": "bp_02_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": -4083271561381078494,
+      "text": "净流涤尘"
+    },
+    "sortId": 10
+  },
+  "bp_02_taskgroup_activity_5": {
+    "groupId": "bp_02_taskgroup_activity_5",
+    "isDefault": false,
+    "labelId": "bp_02_task_label_activity",
+    "name": {
+      "id": -5735497859513078936,
+      "text": "生存特训"
+    },
+    "sortId": 11
+  },
+  "bp_02_taskgroup_catchup": {
+    "groupId": "bp_02_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_02_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_02_taskgroup_season": {
+    "groupId": "bp_02_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_02_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_02_taskgroup_weekly_1": {
+    "groupId": "bp_02_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_02_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_02_taskgroup_weekly_2": {
+    "groupId": "bp_02_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_02_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_02_taskgroup_weekly_3": {
+    "groupId": "bp_02_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_02_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_02_taskgroup_weekly_4": {
+    "groupId": "bp_02_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_02_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_02_taskgroup_weekly_5": {
+    "groupId": "bp_02_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_02_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_03_taskgroup_activity_1": {
+    "groupId": "bp_03_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_03_task_label_activity",
+    "name": {
+      "id": 5426151047284783725,
+      "text": "镌宇铭星·留影"
+    },
+    "sortId": 9
+  },
+  "bp_03_taskgroup_activity_2": {
+    "groupId": "bp_03_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_03_task_label_activity",
+    "name": {
+      "id": -6567304482955731313,
+      "text": "集成援助·掌中救星"
+    },
+    "sortId": 10
+  },
+  "bp_03_taskgroup_activity_3": {
+    "groupId": "bp_03_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_03_task_label_activity",
+    "name": {
+      "id": 6162992975203549458,
+      "text": "丰碑留名·秽流"
+    },
+    "sortId": 11
+  },
+  "bp_03_taskgroup_activity_4": {
+    "groupId": "bp_03_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_03_task_label_activity",
+    "name": {
+      "id": -749411200863028687,
+      "text": "物资供给·武陵特厨"
+    },
+    "sortId": 12
+  },
+  "bp_03_taskgroup_catchup": {
+    "groupId": "bp_03_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_03_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_03_taskgroup_season": {
+    "groupId": "bp_03_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_03_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_03_taskgroup_weekly_1": {
+    "groupId": "bp_03_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_03_taskgroup_weekly_2": {
+    "groupId": "bp_03_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_03_taskgroup_weekly_3": {
+    "groupId": "bp_03_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_03_taskgroup_weekly_4": {
+    "groupId": "bp_03_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_03_taskgroup_weekly_5": {
+    "groupId": "bp_03_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_03_taskgroup_weekly_6": {
+    "groupId": "bp_03_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_03_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_04_taskgroup_activity_1": {
+    "groupId": "bp_04_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_04_task_label_activity",
+    "name": {
+      "id": -2052626564153685712,
+      "text": "丰碑留名·忿声"
+    },
+    "sortId": 9
+  },
+  "bp_04_taskgroup_activity_2": {
+    "groupId": "bp_04_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_04_task_label_activity",
+    "name": {
+      "id": 7977068908122325286,
+      "text": "危机合约"
+    },
+    "sortId": 10
+  },
+  "bp_04_taskgroup_activity_3": {
+    "groupId": "bp_04_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_04_task_label_activity",
+    "name": {
+      "id": 1227005075791975603,
+      "text": "卡莉的武陵童话"
+    },
+    "sortId": 11
+  },
+  "bp_04_taskgroup_catchup": {
+    "groupId": "bp_04_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_04_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_04_taskgroup_season": {
+    "groupId": "bp_04_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_04_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_04_taskgroup_weekly_1": {
+    "groupId": "bp_04_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_04_taskgroup_weekly_2": {
+    "groupId": "bp_04_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_04_taskgroup_weekly_3": {
+    "groupId": "bp_04_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_04_taskgroup_weekly_4": {
+    "groupId": "bp_04_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_04_taskgroup_weekly_5": {
+    "groupId": "bp_04_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_04_taskgroup_weekly_6": {
+    "groupId": "bp_04_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_04_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_05_taskgroup_activity_1": {
+    "groupId": "bp_05_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": -1015684713583344213,
+      "text": "战争回响"
+    },
+    "sortId": 9
+  },
+  "bp_05_taskgroup_activity_2": {
+    "groupId": "bp_05_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": -1808496684881882586,
+      "text": "炽燃！竞技大会"
+    },
+    "sortId": 10
+  },
+  "bp_05_taskgroup_activity_3": {
+    "groupId": "bp_05_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": 6646442437656090786,
+      "text": "丰碑留名·兽犼"
+    },
+    "sortId": 11
+  },
+  "bp_05_taskgroup_activity_4": {
+    "groupId": "bp_05_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": 29802496770931451,
+      "text": "根脉奇境"
+    },
+    "sortId": 12
+  },
+  "bp_05_taskgroup_activity_5": {
+    "groupId": "bp_05_taskgroup_activity_5",
+    "isDefault": false,
+    "labelId": "bp_05_task_label_activity",
+    "name": {
+      "id": 3162674727280604424,
+      "text": "密境行者"
+    },
+    "sortId": 13
+  },
+  "bp_05_taskgroup_catchup": {
+    "groupId": "bp_05_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_05_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 8
+  },
+  "bp_05_taskgroup_return": {
+    "groupId": "bp_05_taskgroup_return",
+    "isDefault": true,
+    "labelId": "bp_task_label_return_01",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_05_taskgroup_season": {
+    "groupId": "bp_05_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_05_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_05_taskgroup_weekly_1": {
+    "groupId": "bp_05_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_05_taskgroup_weekly_2": {
+    "groupId": "bp_05_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_05_taskgroup_weekly_3": {
+    "groupId": "bp_05_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_05_taskgroup_weekly_4": {
+    "groupId": "bp_05_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_05_taskgroup_weekly_5": {
+    "groupId": "bp_05_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_05_taskgroup_weekly_6": {
+    "groupId": "bp_05_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_05_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_06_taskgroup_activity_1": {
+    "groupId": "bp_06_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_06_task_label_activity",
+    "name": {
+      "id": 1176992797089579558,
+      "text": "提弗洛斯的靶场"
+    },
+    "sortId": 8
+  },
+  "bp_06_taskgroup_activity_2": {
+    "groupId": "bp_06_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_06_task_label_activity",
+    "name": {
+      "id": 820772718586266043,
+      "text": "集成援助·泡泡出击"
+    },
+    "sortId": 9
+  },
+  "bp_06_taskgroup_activity_3": {
+    "groupId": "bp_06_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_06_task_label_activity",
+    "name": {
+      "id": -9048513803432701279,
+      "text": "跑者运动会"
+    },
+    "sortId": 10
+  },
+  "bp_06_taskgroup_activity_4": {
+    "groupId": "bp_06_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_06_task_label_activity",
+    "name": {
+      "id": 2466226395185258613,
+      "text": "丰碑留名·刻影"
+    },
+    "sortId": 11
+  },
+  "bp_06_taskgroup_catchup": {
+    "groupId": "bp_06_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_06_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_06_taskgroup_season": {
+    "groupId": "bp_06_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_06_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_06_taskgroup_weekly_1": {
+    "groupId": "bp_06_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_06_taskgroup_weekly_2": {
+    "groupId": "bp_06_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_06_taskgroup_weekly_3": {
+    "groupId": "bp_06_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_06_taskgroup_weekly_4": {
+    "groupId": "bp_06_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_06_taskgroup_weekly_5": {
+    "groupId": "bp_06_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_06_taskgroup_weekly_6": {
+    "groupId": "bp_06_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_06_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_07_taskgroup_activity_1": {
+    "groupId": "bp_07_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": -3942179174066726843,
+      "text": "烟火生缘"
+    },
+    "sortId": 8
+  },
+  "bp_07_taskgroup_activity_2": {
+    "groupId": "bp_07_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": -846761440686190619,
+      "text": "卡莉的芳菲童话"
+    },
+    "sortId": 9
+  },
+  "bp_07_taskgroup_activity_3": {
+    "groupId": "bp_07_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": 2952090762095587419,
+      "text": "丰碑留名·魇林"
+    },
+    "sortId": 10
+  },
+  "bp_07_taskgroup_activity_4": {
+    "groupId": "bp_07_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": -9083607498655162203,
+      "text": "百趣演武"
+    },
+    "sortId": 11
+  },
+  "bp_07_taskgroup_activity_5": {
+    "groupId": "bp_07_taskgroup_activity_5",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": 33469349133320983,
+      "text": "危机合约"
+    },
+    "sortId": 12
+  },
+  "bp_07_taskgroup_activity_6": {
+    "groupId": "bp_07_taskgroup_activity_6",
+    "isDefault": false,
+    "labelId": "bp_07_task_label_activity",
+    "name": {
+      "id": -242806618648431567,
+      "text": "密境行者"
+    },
+    "sortId": 13
+  },
+  "bp_07_taskgroup_catchup": {
+    "groupId": "bp_07_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_07_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_07_taskgroup_season": {
+    "groupId": "bp_07_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_07_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_07_taskgroup_weekly_1": {
+    "groupId": "bp_07_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_07_taskgroup_weekly_2": {
+    "groupId": "bp_07_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_07_taskgroup_weekly_3": {
+    "groupId": "bp_07_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_07_taskgroup_weekly_4": {
+    "groupId": "bp_07_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_07_taskgroup_weekly_5": {
+    "groupId": "bp_07_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_07_taskgroup_weekly_6": {
+    "groupId": "bp_07_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_07_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  },
+  "bp_08_taskgroup_activity_1": {
+    "groupId": "bp_08_taskgroup_activity_1",
+    "isDefault": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": -7519003469753813609,
+      "text": "阵列建设：旧伤弥合"
+    },
+    "sortId": 8
+  },
+  "bp_08_taskgroup_activity_2": {
+    "groupId": "bp_08_taskgroup_activity_2",
+    "isDefault": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": -4377631555090561534,
+      "text": "丰碑揭示·暴虐"
+    },
+    "sortId": 9
+  },
+  "bp_08_taskgroup_activity_3": {
+    "groupId": "bp_08_taskgroup_activity_3",
+    "isDefault": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": -7458841368663627682,
+      "text": "“幸运萝卜”的妙趣游乐"
+    },
+    "sortId": 10
+  },
+  "bp_08_taskgroup_activity_4": {
+    "groupId": "bp_08_taskgroup_activity_4",
+    "isDefault": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": -8676696760996377377,
+      "text": "方兴！竞技大会！"
+    },
+    "sortId": 11
+  },
+  "bp_08_taskgroup_activity_5": {
+    "groupId": "bp_08_taskgroup_activity_5",
+    "isDefault": false,
+    "labelId": "bp_08_task_label_activity",
+    "name": {
+      "id": -2563677539569029023,
+      "text": "密境行者"
+    },
+    "sortId": 12
+  },
+  "bp_08_taskgroup_catchup": {
+    "groupId": "bp_08_taskgroup_catchup",
+    "isDefault": true,
+    "labelId": "bp_08_task_label_catchup",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 7
+  },
+  "bp_08_taskgroup_season": {
+    "groupId": "bp_08_taskgroup_season",
+    "isDefault": true,
+    "labelId": "bp_08_task_label_season",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 6
+  },
+  "bp_08_taskgroup_weekly_1": {
+    "groupId": "bp_08_taskgroup_weekly_1",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_1",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 0
+  },
+  "bp_08_taskgroup_weekly_2": {
+    "groupId": "bp_08_taskgroup_weekly_2",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_2",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 1
+  },
+  "bp_08_taskgroup_weekly_3": {
+    "groupId": "bp_08_taskgroup_weekly_3",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_3",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 2
+  },
+  "bp_08_taskgroup_weekly_4": {
+    "groupId": "bp_08_taskgroup_weekly_4",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_4",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 3
+  },
+  "bp_08_taskgroup_weekly_5": {
+    "groupId": "bp_08_taskgroup_weekly_5",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_5",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 4
+  },
+  "bp_08_taskgroup_weekly_6": {
+    "groupId": "bp_08_taskgroup_weekly_6",
+    "isDefault": true,
+    "labelId": "bp_08_task_sublabel_week_6",
+    "name": {
+      "id": 0,
+      "text": ""
+    },
+    "sortId": 5
+  }
+}

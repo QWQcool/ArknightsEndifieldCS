@@ -649,6 +649,10 @@ public static class DefaultPlayerFactory
         EnsureWalletAndDepotsInitialized(player, assets);
         EnsureNewSystemDefaults(player, assets);
         EnsureCanonicalEndmin(player, assets);
+        ReconcileDuplicateDepots(player, assets);
+        MigrateLegacyShopGroups(player, assets);
+        EnsureCanonicalBattlePass(player, assets);
+        player.StarterResourcesSeeded = true;
         // Backfill map01_lv001_hasPower (ID 80) so neither story nor endgame triggers missing global var errors.
         player.GameVars.ClientVars.TryAdd(80, string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase) ? 0 : 1);
 
@@ -670,29 +674,176 @@ public static class DefaultPlayerFactory
 
     public static void EnsureWalletAndDepotsInitialized(PlayerSaveData player, AssetManager assets)
     {
+        if (player.StarterResourcesSeeded)
+            return;
+
+        // If an existing save already has wallet/depot entries, treat it as seeded and only reconcile duplicates.
+        if (player.Wallet.Count > 0 || player.ItemBag.StackableDepot.Values.Any(d => d.Count > 0))
+        {
+            player.StarterResourcesSeeded = true;
+            return;
+        }
+
         foreach (var (id, amount) in DefaultCoreCurrencies)
         {
-            player.Wallet.TryAdd(id, amount);
+            var depot = assets.ResolveCanonicalItemDepot(id);
+            if (depot == 0)
+                player.Wallet.TryAdd(id, amount);
+            else
+                player.ItemBag.GetOrAddDepot(depot).TryAdd(id, (int)Math.Clamp(amount, 0L, int.MaxValue));
         }
 
-        foreach (var itemId in assets.WalletTicketItemIds)
-        {
-            player.Wallet.TryAdd(itemId, 9_999);
-        }
-
-        var depot4 = player.ItemBag.GetOrAddDepot(4);
-        var depot10 = player.ItemBag.GetOrAddDepot(10);
         foreach (var itemId in assets.SpecialTicketItemIds)
         {
-            depot4.TryAdd(itemId, 9_999);
-            depot10.TryAdd(itemId, 9_999);
+            var depot = assets.ResolveCanonicalItemDepot(itemId);
+            if (depot == 0)
+                player.Wallet.TryAdd(itemId, 9_999);
+            else
+                player.ItemBag.GetOrAddDepot(depot).TryAdd(itemId, 9_999);
         }
 
-        // Seed starter growth materials for M1 usability
+        // Seed starter growth materials for M1 usability into their single canonical depot.
         foreach (var expId in assets.Extracted.CharExpItems.Keys)
-            depot4.TryAdd(expId, 999);
+        {
+            var depot = assets.ResolveCanonicalItemDepot(expId);
+            if (depot > 3)
+                player.ItemBag.GetOrAddDepot(depot).TryAdd(expId, 999);
+        }
         foreach (var wpnExpId in assets.Extracted.WeaponExpItemsById.Keys)
-            depot4.TryAdd(wpnExpId, 999);
+        {
+            var depot = assets.ResolveCanonicalItemDepot(wpnExpId);
+            if (depot > 3)
+                player.ItemBag.GetOrAddDepot(depot).TryAdd(wpnExpId, 999);
+        }
+
+        player.StarterResourcesSeeded = true;
+    }
+
+    public static bool ReconcileDuplicateDepots(PlayerSaveData player, AssetManager assets)
+    {
+        var changed = false;
+
+        // Never allow stackable depots 1..3 (reserved for Weapon/Gem/Equip instances).
+        foreach (var reserved in new[] { 1, 2, 3 })
+        {
+            if (player.ItemBag.StackableDepot.Remove(reserved, out var badDepot) && badDepot.Count > 0)
+                changed = true;
+        }
+
+        // Consolidate wallet items that were duplicated into stackable depots.
+        foreach (var (depotType, items) in player.ItemBag.StackableDepot.ToList())
+        {
+            foreach (var (itemId, count) in items.ToList())
+            {
+                var canonical = assets.ResolveCanonicalItemDepot(itemId);
+                if (canonical == depotType)
+                    continue;
+
+                if (canonical == 0)
+                {
+                    if (!player.Wallet.TryGetValue(itemId, out var existing) || count > existing)
+                        player.Wallet[itemId] = count;
+                }
+                else
+                {
+                    var target = player.ItemBag.GetOrAddDepot(canonical);
+                    if (!target.TryGetValue(itemId, out var existing) || count > existing)
+                        target[itemId] = count;
+                }
+                items.Remove(itemId);
+                changed = true;
+            }
+        }
+
+        // Remove any non-wallet item that leaked into Wallet when it belongs in a stackable depot.
+        foreach (var (itemId, amount) in player.Wallet.ToList())
+        {
+            var canonical = assets.ResolveCanonicalItemDepot(itemId);
+            if (canonical <= 3)
+                continue;
+
+            var target = player.ItemBag.GetOrAddDepot(canonical);
+            var clamped = (int)Math.Clamp(amount, 0L, int.MaxValue);
+            if (!target.TryGetValue(itemId, out var existing) || clamped > existing)
+                target[itemId] = clamped;
+            player.Wallet.Remove(itemId);
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    public static bool MigrateLegacyShopGroups(PlayerSaveData player, AssetManager assets)
+    {
+        var domainChannels = player.Shop.DomainChannels;
+        if (domainChannels is null || domainChannels.Count == 0 || assets.Extracted.ShopGroupDomains.Count == 0)
+            return false;
+
+        var changed = false;
+        foreach (var (legacyKey, channels) in domainChannels.ToList())
+        {
+            if (assets.Extracted.ShopGroupDomains.ContainsKey(legacyKey))
+                continue;
+
+            if (assets.Extracted.ShopDomainIdToGroupId.TryGetValue(legacyKey, out var mappedGroupId) &&
+                assets.Extracted.ShopGroupDomains.TryGetValue(mappedGroupId, out var entry))
+            {
+                if (!domainChannels.TryGetValue(mappedGroupId, out var target))
+                {
+                    target = new Dictionary<string, int>(StringComparer.Ordinal);
+                    domainChannels[mappedGroupId] = target;
+                }
+                var allowed = new HashSet<string>(entry.ChannelPartnerList ?? [], StringComparer.Ordinal);
+                foreach (var (chId, lv) in channels)
+                {
+                    if ((allowed.Count == 0 || allowed.Contains(chId)) && lv > 0)
+                    {
+                        if (!target.TryGetValue(chId, out var curLv) || lv > curLv)
+                            target[chId] = lv;
+                    }
+                }
+                domainChannels.Remove(legacyKey);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    public static bool EnsureCanonicalBattlePass(PlayerSaveData player, AssetManager assets)
+    {
+        var bp = player.BattlePass;
+        var changed = false;
+        var latestSeason = assets.Extracted.GetLatestBpSeasonId();
+
+        if (string.IsNullOrWhiteSpace(bp.SeasonId) ||
+            string.Equals(bp.SeasonId, "bp_season_1", StringComparison.Ordinal) ||
+            (assets.Extracted.BattlePassSeasons.Count > 0 && !assets.Extracted.BattlePassSeasons.ContainsKey(bp.SeasonId)))
+        {
+            bp.SeasonId = latestSeason;
+            changed = true;
+        }
+
+        if (assets.Extracted.BattlePassTasks.Count > 0)
+        {
+            foreach (var badTask in bp.TaskStates.Keys
+                         .Where(id => !assets.Extracted.BattlePassTasks.ContainsKey(id))
+                         .ToList())
+            {
+                bp.TaskStates.Remove(badTask);
+                changed = true;
+            }
+
+            if (bp.TaskStates.Count == 0)
+            {
+                foreach (var taskId in assets.Extracted.GetDefaultBpTaskIds(bp.SeasonId).Take(2))
+                {
+                    bp.TaskStates[taskId] = 2; // HasCompleted so default accounts can claim immediately
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
     }
 
     public static void EnsureNewSystemDefaults(PlayerSaveData player, AssetManager assets)
@@ -1217,8 +1368,11 @@ public static class DefaultPlayerFactory
 
         if (player.BattlePass.TaskStates.Count == 0)
         {
-            player.BattlePass.TaskStates["bp_task_daily_1"] = 2;
-            player.BattlePass.TaskStates["bp_task_weekly_1"] = 2;
+            var seasonId = assets.Extracted.GetLatestBpSeasonId();
+            player.BattlePass.SeasonId = seasonId;
+            var defaultTasks = assets.Extracted.GetDefaultBpTaskIds(seasonId);
+            foreach (var taskId in defaultTasks.Take(2))
+                player.BattlePass.TaskStates[taskId] = 2;
         }
 
         // Starter welcome mail (only once; deleting all mails won't re-seed because NextMailId > 1)

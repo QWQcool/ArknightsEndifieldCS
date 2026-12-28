@@ -115,6 +115,13 @@ CURATED_TABLES: tuple[str, ...] = (
     "ActivityTable",
     "CheckInRewardTable",
     "DailyActivationRewardTable",
+    "BattlePassSeasonTable",
+    "BattlePassTrackTable",
+    "BattlePassLevelTable",
+    "BattlePassTaskLabelTable",
+    "BattlePassTaskGroupTable",
+    "BattlePassTaskTable",
+    "BattlePassConst",
     "GameSystemConfigTable",
     "GlobalConst",
     # World exploration: doodads, recycle bins, kite stations, areas & map marks

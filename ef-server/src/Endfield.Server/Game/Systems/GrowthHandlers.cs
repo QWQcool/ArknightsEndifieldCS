@@ -566,12 +566,12 @@ public sealed class GrowthHandlers
         ch.WeaponInstId = weapon.InstId;
 
         var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, ch.ObjId));
+        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, ch.ObjId, ctx.Assets));
         if (oldWeaponId != 0)
         {
             var oldWeapon = ctx.Player.ItemBag.FindWeapon(oldWeaponId);
             if (oldWeapon is not null)
-                depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(oldWeapon, putOffCharId));
+                depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(oldWeapon, putOffCharId, ctx.Assets));
         }
 
         await SendWeaponDepotModifyAsync(ctx, depotMod, ct);
@@ -754,7 +754,7 @@ public sealed class GrowthHandlers
         weapon.Exp = simExp;
 
         var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
         await SendWeaponDepotModifyAsync(ctx, depotMod, ct);
 
         await ctx.SendAsync(new SC_WEAPON_ADD_EXP
@@ -847,7 +847,7 @@ public sealed class GrowthHandlers
 
         var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
         var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
         await SendWeaponDepotModifyAsync(ctx, depotMod, ct);
 
         await ctx.SendAsync(new SC_WEAPON_BREAKTHROUGH
@@ -996,7 +996,7 @@ public sealed class GrowthHandlers
         weapon.RefineLv = targetRefineLv;
 
         var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
         await SendWeaponDepotModifyAsync(ctx, depotMod, ct);
 
         await ctx.SendAsync(new SC_WEAPON_REFINE_UPGRADE
@@ -1033,7 +1033,7 @@ public sealed class GrowthHandlers
 
                     wpn.IsLocked = targetLock;
                     var owner = ctx.Player.CharBag.FindWithWeapon(wpn.InstId);
-                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(wpn, owner?.ObjId ?? 0UL));
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(wpn, owner?.ObjId ?? 0UL, ctx.Assets));
                 }
                 break;
             }
@@ -1065,7 +1065,7 @@ public sealed class GrowthHandlers
                                 ctx.Player.CharBag.FindWithWeapon(wpn.InstId) is null)
                             {
                                 wpn.IsLocked = false;
-                                depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(wpn, 0UL));
+                                depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(wpn, 0UL, ctx.Assets));
                             }
                         }
                         else

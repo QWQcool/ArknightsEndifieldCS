@@ -128,10 +128,12 @@ public static class CharPacketBuilder
         return charInfo;
     }
 
-    public static SCD_ITEM_GRID BuildWeaponGrid(WeaponRecord weapon, ulong equipCharObjId)
+    public static SCD_ITEM_GRID BuildWeaponGrid(WeaponRecord weapon, ulong equipCharObjId, AssetManager assets)
     {
+        assets.ItemNumToStr.TryGetValue(weapon.TemplateId, out var templateStrId);
         return new SCD_ITEM_GRID
         {
+            Id = templateStrId ?? "",
             Count = 1,
             Inst = new ITEM_INST
             {
@@ -153,8 +155,9 @@ public static class CharPacketBuilder
         };
     }
 
-    public static SCD_ITEM_GRID BuildEquipGrid(EquipRecord equip, ulong equipCharObjId)
+    public static SCD_ITEM_GRID BuildEquipGrid(EquipRecord equip, ulong equipCharObjId, AssetManager assets)
     {
+        assets.ItemNumToStr.TryGetValue(equip.TemplateId, out var templateStrId);
         var equipData = new EQUIP_DATA
         {
             Equipid = equip.InstId,
@@ -182,6 +185,7 @@ public static class CharPacketBuilder
 
         return new SCD_ITEM_GRID
         {
+            Id = templateStrId ?? "",
             Count = 1,
             Inst = new ITEM_INST
             {
@@ -194,8 +198,9 @@ public static class CharPacketBuilder
         };
     }
 
-    public static SCD_ITEM_GRID BuildGemGrid(GemRecord gem, ulong attachWeaponId)
+    public static SCD_ITEM_GRID BuildGemGrid(GemRecord gem, ulong attachWeaponId, AssetManager assets)
     {
+        assets.ItemNumToStr.TryGetValue(gem.TemplateId, out var templateStrId);
         var gemData = new GEM_DATA
         {
             GemId = gem.InstId,
@@ -216,6 +221,7 @@ public static class CharPacketBuilder
 
         return new SCD_ITEM_GRID
         {
+            Id = templateStrId ?? "",
             Count = 1,
             Inst = new ITEM_INST
             {

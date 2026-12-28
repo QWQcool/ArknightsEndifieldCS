@@ -231,6 +231,15 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
         foreach (var activityId in activityIds)
         {
+            var tableType = assets?.Extracted.Activities.TryGetValue(activityId, out var actCfg) == true && actCfg.Type > 0
+                ? actCfg.Type
+                : 0;
+            if (tableType == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew &&
+                !WorldEnergySettlementAndProfileHandlers.HasActiveReflowState(player, activityId))
+            {
+                continue;
+            }
+
             if (existingById.TryGetValue(activityId, out var existing))
             {
                 MergeActivityInfoIntoExisting(existing, player, activityId, nowSec, assets);
@@ -238,8 +247,24 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             }
 
             var created = BuildActivityInfo(player, activityId, nowSec, assets);
+            if (created.Typ == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew &&
+                created.Data?.DataCase != ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew)
+            {
+                continue;
+            }
             msg.Info.Add(created);
             existingById[activityId] = created;
+        }
+
+        // Enforce invariant: never emit Typ=42 (ReflowNew) without matching ReflowNew payload.
+        for (var i = msg.Info.Count - 1; i >= 0; i--)
+        {
+            var entry = msg.Info[i];
+            if (entry.Typ == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew &&
+                entry.Data?.DataCase != ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew)
+            {
+                msg.Info.RemoveAt(i);
+            }
         }
     }
 
@@ -1585,10 +1610,13 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         long nowSec,
         AssetManager? assets = null)
     {
-        var specified = BuildActivitySpecified(player, activityId, nowSec);
-        var typ = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
+        var tableType = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
             ? cfg.Type
-            : InferActivityType(specified);
+            : 0;
+        var specified = tableType == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew
+            ? BuildReflowSpecified(player, activityId, nowSec)
+            : BuildActivitySpecified(player, activityId, nowSec);
+        var typ = tableType > 0 ? tableType : InferActivityType(specified);
         var info = new ACTIVITY_INFO
         {
             IsEnable = true,
@@ -1612,7 +1640,12 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         long nowSec,
         AssetManager? assets = null)
     {
-        var specified = BuildActivitySpecified(player, activityId, nowSec);
+        var tableType = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
+            ? cfg.Type
+            : existing.Typ;
+        var specified = tableType == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew
+            ? BuildReflowSpecified(player, activityId, nowSec)
+            : BuildActivitySpecified(player, activityId, nowSec);
         if (existing.Data is null || existing.Data.DataCase == ACTIVITY_INFO_SPECIFIED.DataOneofCase.None)
         {
             if (specified is not null)
@@ -1628,10 +1661,67 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
         if (existing.Typ == 0)
         {
-            existing.Typ = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
-                ? cfg.Type
-                : InferActivityType(existing.Data);
+            existing.Typ = tableType > 0 ? tableType : InferActivityType(existing.Data);
         }
+    }
+
+    private static ACTIVITY_INFO_SPECIFIED? BuildReflowSpecified(PlayerSaveData player, string activityId, long nowSec)
+    {
+        if (!WorldEnergySettlementAndProfileHandlers.HasActiveReflowState(player, activityId))
+            return null;
+
+        var act = player.GameplayModes.Activities;
+        var hasReflowOneTime = act.ReflowOneTimeClaimed.Contains(activityId, StringComparer.Ordinal);
+        var questionnaires = BuildQuestionnaireProgressList(act, activityId);
+        var hasTaskMilestones = act.TaskMilestoneClaimed.TryGetValue(activityId, out var taskMilestones) && taskMilestones.Count > 0;
+        var todayUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var checkin = new ACTIVITY_INFO_SPECIFIED_CHECKIN
+        {
+            LoginDays = WorldEnergySettlementAndProfileHandlers.EnsureCheckInLoginDays(player.ProfileExtras, activityId, 7, todayUtc)
+        };
+        if (player.ProfileExtras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays))
+        {
+            foreach (var day in claimedDays.OrderBy(d => d))
+                checkin.RewardDays.Add(day);
+        }
+
+        var reflow = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
+        {
+            StartTime = nowSec - 86_400L * 30,
+            EndTime = nowSec + 86_400L * 3_650,
+            Checkin = checkin,
+            OneTimeRewardReceived = hasReflowOneTime
+        };
+        reflow.QuestionnaireList.AddRange(questionnaires);
+
+        if (hasTaskMilestones && taskMilestones is not null)
+        {
+            var groups = taskMilestones
+                .Select(SplitMilestoneStageKey)
+                .GroupBy(pair => pair.MilestoneId, StringComparer.Ordinal);
+            foreach (var group in groups)
+            {
+                var progress = new ACTIVITY_TASK_MILESTONE_PROGRESS
+                {
+                    MilestoneId = group.Key
+                };
+                foreach (var (_, stageId) in group)
+                {
+                    if (!string.IsNullOrWhiteSpace(stageId))
+                    {
+                        progress.StageList.Add(new ACTIVITY_TASK_MILESTONE_STAGE_PROGRESS
+                        {
+                            StageId = stageId,
+                            Reached = true,
+                            Rewarded = true
+                        });
+                    }
+                }
+                reflow.MilestoneList.Add(progress);
+            }
+        }
+
+        return new ACTIVITY_INFO_SPECIFIED { ReflowNew = reflow };
     }
 
     private static int InferActivityType(ACTIVITY_INFO_SPECIFIED? specified) =>

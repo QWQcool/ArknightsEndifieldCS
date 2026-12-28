@@ -57,7 +57,7 @@ public sealed class ItemBagAndShopHandlers
                     gem.IsLocked = isLocked;
                     gem.ItemFlag = (int)resolvedFlag;
                     var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
-                    gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+                    gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL, ctx.Assets));
                 }
             }
             else if (itemType == 6)
@@ -68,7 +68,7 @@ public sealed class ItemBagAndShopHandlers
                     equip.IsLocked = isLocked;
                     equip.ItemFlag = (int)resolvedFlag;
                     var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
-                    equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+                    equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL, ctx.Assets));
                 }
             }
             else if (itemType == 5 || (!string.IsNullOrEmpty(itemId) && ctx.Assets.Weapons.ContainsKey(itemId)))
@@ -78,28 +78,28 @@ public sealed class ItemBagAndShopHandlers
                 {
                     weapon.IsLocked = isLocked;
                     var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-                    weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+                    weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
                 }
             }
             else if (ctx.Player.ItemBag.FindWeapon(info.InstId) is { } weapon)
             {
                 weapon.IsLocked = isLocked;
                 var owner = ctx.Player.CharBag.FindWithWeapon(weapon.InstId);
-                weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL));
+                weaponDepotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, owner?.ObjId ?? 0UL, ctx.Assets));
             }
             else if (ctx.Player.ItemBag.FindGem(info.InstId) is { } gem)
             {
                 gem.IsLocked = isLocked;
                 gem.ItemFlag = (int)resolvedFlag;
                 var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
-                gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL));
+                gemDepotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL, ctx.Assets));
             }
             else if (ctx.Player.ItemBag.FindEquip(info.InstId) is { } equip)
             {
                 equip.IsLocked = isLocked;
                 equip.ItemFlag = (int)resolvedFlag;
                 var owner = ctx.Player.CharBag.FindWithEquip(equip.InstId);
-                equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL));
+                equipDepotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, owner?.Char.ObjId ?? 0UL, ctx.Assets));
             }
 
             resp.LockInfoList.Add(new ITEM_INST_LOCK_INFO

@@ -4,6 +4,7 @@ using System.Text.Json;
 using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
+using Endfield.Server.Game.Systems;
 using Endfield.Server.Options;
 using Google.Protobuf;
 using Microsoft.Extensions.DependencyInjection;
@@ -897,6 +898,7 @@ public sealed class NewSystemsE2ETests
             await using (var app = ServerHostFactory.CreateApp(CreateOptions(confPort1, gamePort1, adminPort1, storeDir)))
             {
                 await app.StartAsync();
+                var assets = app.Services.GetRequiredService<AssetManager>();
                 using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort1}") };
 
                 await using var client = new HeadlessClient();
@@ -994,13 +996,26 @@ public sealed class NewSystemsE2ETests
                     Assert.Contains(203u, readEquipFormulas);
                 }
 
-                // Battle Pass: take task reward -> buy originium track -> buy level 5 -> take free track reward level 1.
-                await client.SendAsync(new CS_BP_TAKE_TASK_REWARD { TaskIds = { "bp_task_daily_1" } });
+                // Battle Pass: take real bp_08 task reward -> buy originium track -> buy level 5 -> take free track reward level 1.
+                var bpSync = initialSync.OfType<SC_BP_SYNC_ALL>().Single();
+                Assert.Equal(assets.Extracted.GetLatestBpSeasonId(), bpSync.SeasonData.SeasonId);
+                var bpTaskId = bpSync.BpTaskMgr.Labels
+                    .SelectMany(l => l.Groups)
+                    .SelectMany(g => g.Tasks)
+                    .First().TaskId;
+                var expectedBpExp = assets.Extracted.BattlePassTasks.TryGetValue(bpTaskId, out var bpTaskCfg) && bpTaskCfg.AddExp > 0
+                    ? bpTaskCfg.AddExp
+                    : MailRedDotAndBpHandlers.BpTaskExpReward;
+                var expAfterTaskLv = 1 + (expectedBpExp / MailRedDotAndBpHandlers.BpExpPerLevel);
+                var expAfterTaskRem = expectedBpExp % MailRedDotAndBpHandlers.BpExpPerLevel;
+                await client.SendAsync(new CS_BP_TAKE_TASK_REWARD { TaskIds = { bpTaskId } });
                 var bpTaskMsgs = await CollectUntilAsync<SC_BP_LEVEL_MODIFY>(client);
                 Assert.Equal(
                     BP_TASK_STATE.TakeReward,
-                    bpTaskMsgs.OfType<SC_BP_TASK_STATE_MODIFY>().Single().TaskState["bp_task_daily_1"]);
-                Assert.Equal(500, bpTaskMsgs.OfType<SC_BP_LEVEL_MODIFY>().Single().LevelData.CurExp);
+                    bpTaskMsgs.OfType<SC_BP_TASK_STATE_MODIFY>().Single().TaskState[bpTaskId]);
+                var bpLvAfterTask = bpTaskMsgs.OfType<SC_BP_LEVEL_MODIFY>().Single().LevelData;
+                Assert.Equal(expAfterTaskLv, bpLvAfterTask.CurLevel);
+                Assert.Equal(expAfterTaskRem, bpLvAfterTask.CurExp);
 
                 await client.SendAsync(new CS_BP_BUY_ORIGINIUM_TRACK());
                 var bpOrigMsgs = await CollectUntilAsync<SC_BP_TRACK_MGR_MODIFY>(client);

@@ -754,6 +754,44 @@ public sealed record ActivityTableEntry(
     [property: JsonPropertyName("popUpPanelId")] string? PopUpPanelId,
     [property: JsonPropertyName("sortId")] int SortId);
 
+public sealed record ItemTypeEntry(
+    [property: JsonPropertyName("itemType")] int ItemType,
+    [property: JsonPropertyName("storageSpace")] int StorageSpace,
+    [property: JsonPropertyName("valuableTabType")] int ValuableTabType);
+
+public sealed record ValuableDepotEntry(
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("gridLimit")] int GridLimit,
+    [property: JsonPropertyName("isHidden")] bool IsHidden,
+    [property: JsonPropertyName("storageItemType")] List<int>? StorageItemType);
+
+public sealed record BattlePassSeasonEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("levelGroupId")] string? LevelGroupId,
+    [property: JsonPropertyName("maxLevel")] int MaxLevel);
+
+public sealed record BattlePassTrackEntry(
+    [property: JsonPropertyName("trackId")] string TrackId,
+    [property: JsonPropertyName("trackType")] int TrackType,
+    [property: JsonPropertyName("bpExpUpRatio")] int BpExpUpRatio);
+
+public sealed record BattlePassTaskLabelEntry(
+    [property: JsonPropertyName("labelId")] string LabelId,
+    [property: JsonPropertyName("sortId")] int SortId,
+    [property: JsonPropertyName("isLifeTime")] bool IsLifeTime);
+
+public sealed record BattlePassTaskGroupEntry(
+    [property: JsonPropertyName("groupId")] string GroupId,
+    [property: JsonPropertyName("labelId")] string? LabelId,
+    [property: JsonPropertyName("isDefault")] bool IsDefault,
+    [property: JsonPropertyName("sortId")] int SortId);
+
+public sealed record BattlePassTaskEntry(
+    [property: JsonPropertyName("taskId")] string? TaskId,
+    [property: JsonPropertyName("groupId")] string? GroupId,
+    [property: JsonPropertyName("addexp")] int AddExp,
+    [property: JsonPropertyName("defaultEnable")] bool DefaultEnable);
+
 public sealed class ExtractedAssets
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -863,6 +901,36 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<int, AdventureBookStageRewardEntry> AdventureBookStageRewards { get; private set; } = FrozenDictionary<int, AdventureBookStageRewardEntry>.Empty;
     public IReadOnlyDictionary<string, CheckInRewardTableEntry> CheckInRewards { get; private set; } = FrozenDictionary<string, CheckInRewardTableEntry>.Empty;
     public IReadOnlyDictionary<string, ActivityTableEntry> Activities { get; private set; } = FrozenDictionary<string, ActivityTableEntry>.Empty;
+    public IReadOnlyDictionary<int, ItemTypeEntry> ItemTypes { get; private set; } = FrozenDictionary<int, ItemTypeEntry>.Empty;
+    public IReadOnlyDictionary<int, ValuableDepotEntry> ValuableDepots { get; private set; } = FrozenDictionary<int, ValuableDepotEntry>.Empty;
+    public IReadOnlyDictionary<int, int> ItemTypeToDepot { get; private set; } = FrozenDictionary<int, int>.Empty;
+    public IReadOnlyDictionary<string, BattlePassSeasonEntry> BattlePassSeasons { get; private set; } = FrozenDictionary<string, BattlePassSeasonEntry>.Empty;
+    public IReadOnlyDictionary<string, BattlePassTrackEntry> BattlePassTracks { get; private set; } = FrozenDictionary<string, BattlePassTrackEntry>.Empty;
+    public IReadOnlyDictionary<string, BattlePassTaskLabelEntry> BattlePassTaskLabels { get; private set; } = FrozenDictionary<string, BattlePassTaskLabelEntry>.Empty;
+    public IReadOnlyDictionary<string, BattlePassTaskGroupEntry> BattlePassTaskGroups { get; private set; } = FrozenDictionary<string, BattlePassTaskGroupEntry>.Empty;
+    public IReadOnlyDictionary<string, BattlePassTaskEntry> BattlePassTasks { get; private set; } = FrozenDictionary<string, BattlePassTaskEntry>.Empty;
+    public IReadOnlyDictionary<string, string> ShopDomainIdToGroupId { get; private set; } = FrozenDictionary<string, string>.Empty;
+
+    public string GetLatestBpSeasonId() =>
+        BattlePassSeasons.Keys.OrderByDescending(k => k, StringComparer.Ordinal).FirstOrDefault() ?? "bp_08";
+
+    public IReadOnlyList<string> GetDefaultBpTaskIds(string seasonId)
+    {
+        var prefix = seasonId + "_";
+        var candidates = BattlePassTasks
+            .Where(kv => kv.Key.StartsWith(prefix, StringComparison.Ordinal) && kv.Value.DefaultEnable)
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => kv.Key)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            candidates = BattlePassTasks.Keys
+                .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+                .OrderBy(k => k, StringComparer.Ordinal)
+                .ToList();
+        }
+        return candidates;
+    }
 
     public async Task LoadIfPresentAsync(string extractedDir, ILogger logger, CancellationToken ct)
     {
@@ -969,6 +1037,13 @@ public sealed class ExtractedAssets
         var tAdvBookRewards = LoadOptionalIntDictAsync<AdventureBookStageRewardEntry>(Path.Combine(extractedDir, "AdventureBookStageRewardTable.json"), ct);
         var tCheckInRewards = LoadOptionalDictAsync<CheckInRewardTableEntry>(Path.Combine(extractedDir, "CheckInRewardTable.json"), ct);
         var tActivities = LoadOptionalDictAsync<ActivityTableEntry>(Path.Combine(extractedDir, "ActivityTable.json"), ct);
+        var tItemTypes = LoadOptionalIntDictAsync<ItemTypeEntry>(Path.Combine(extractedDir, "ItemTypeTable.json"), ct);
+        var tValuableDepots = LoadOptionalIntDictAsync<ValuableDepotEntry>(Path.Combine(extractedDir, "ValuableDepot.json"), ct);
+        var tBpSeasons = LoadOptionalDictAsync<BattlePassSeasonEntry>(Path.Combine(extractedDir, "BattlePassSeasonTable.json"), ct);
+        var tBpTracks = LoadOptionalDictAsync<BattlePassTrackEntry>(Path.Combine(extractedDir, "BattlePassTrackTable.json"), ct);
+        var tBpLabels = LoadOptionalDictAsync<BattlePassTaskLabelEntry>(Path.Combine(extractedDir, "BattlePassTaskLabelTable.json"), ct);
+        var tBpGroups = LoadOptionalDictAsync<BattlePassTaskGroupEntry>(Path.Combine(extractedDir, "BattlePassTaskGroupTable.json"), ct);
+        var tBpTasks = LoadOptionalDictAsync<BattlePassTaskEntry>(Path.Combine(extractedDir, "BattlePassTaskTable.json"), ct);
 
         await Task.WhenAll(
             tItems, tMoneyEx, tCharExp, tWpnExp, tAp, tChests,
@@ -985,7 +1060,8 @@ public sealed class ExtractedAssets
             tSpConst, tSpRoomTypes, tSpRoomLvs, tSpMfg, tSpGrow,
             tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates,
             tSoilMgrs, tWepConst, tWepGroups, tWepPoints, tShopGroupDomains,
-            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards, tActivities);
+            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards, tActivities,
+            tItemTypes, tValuableDepots, tBpSeasons, tBpTracks, tBpLabels, tBpGroups, tBpTasks);
 
         Items = tItems.Result;
         MoneyExchanges = tMoneyEx.Result;
@@ -1099,6 +1175,28 @@ public sealed class ExtractedAssets
         AdventureBookStageRewards = tAdvBookRewards.Result;
         CheckInRewards = tCheckInRewards.Result;
         Activities = tActivities.Result;
+        ItemTypes = tItemTypes.Result;
+        ValuableDepots = tValuableDepots.Result;
+        var itemTypeToDepot = new Dictionary<int, int>();
+        foreach (var (depotId, vd) in ValuableDepots)
+        {
+            if (vd.StorageItemType is null) continue;
+            foreach (var itemType in vd.StorageItemType)
+                itemTypeToDepot.TryAdd(itemType, depotId);
+        }
+        ItemTypeToDepot = itemTypeToDepot.ToFrozenDictionary();
+        BattlePassSeasons = tBpSeasons.Result;
+        BattlePassTracks = tBpTracks.Result;
+        BattlePassTaskLabels = tBpLabels.Result;
+        BattlePassTaskGroups = tBpGroups.Result;
+        BattlePassTasks = tBpTasks.Result;
+        var domainToGroup = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (groupId, entry) in ShopGroupDomains)
+        {
+            if (!string.IsNullOrWhiteSpace(entry.DomainId))
+                domainToGroup.TryAdd(entry.DomainId, groupId);
+        }
+        ShopDomainIdToGroupId = domainToGroup.ToFrozenDictionary(StringComparer.Ordinal);
 
         IsLoaded = true;
 

@@ -1413,6 +1413,56 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
             Assert.Contains(1UL, reflowInfo.Data.ReflowNew.Checkin.RewardDays);
             Assert.True(reflowInfo.Data.ReflowNew.OneTimeRewardReceived);
 
+            // 6. Batch 2 regressions: ReflowNew mixed states, shop legacy migration, grid IDs, depot dedupe, BP bp_08.
+            var mixedReflow = DefaultPlayerFactory.CreateDefault("reflowmix", assets);
+            mixedReflow.ProfileExtras.ActivityTakenMilestones["activity_v1d4_01_returnback_new_1"] = ["ms_1"];
+            mixedReflow.GameplayModes.Activities.TaskGained["activity_v1d4_01_returnback_new_2"] = ["task_1"];
+            var mixedSync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(mixedReflow, assets);
+            RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(mixedSync, mixedReflow, assets);
+            Assert.DoesNotContain(mixedSync.Info, i => i.Typ == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew && i.Data?.DataCase != ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew);
+
+            var legShopPlayer = DefaultPlayerFactory.CreateDefault("legshop", assets);
+            legShopPlayer.Shop.DomainChannels["domain_1"] = new Dictionary<string, int>(StringComparer.Ordinal)
+            {
+                ["domainshop_channel_map01_1"] = 3
+            };
+            var legShopMsg = new SC_SHOP_SYNC { ShopGroupData = new SCD_SHOP_GROUP_DATA() };
+            CharShopAndBagExtrasHandlers.PopulateShopGroupData(legShopMsg, legShopPlayer, assets);
+            Assert.DoesNotContain(legShopMsg.ShopGroupData.DomainChannels, dc => dc.DomainId == "domain_1");
+            Assert.Equal(3, legShopMsg.ShopGroupData.DomainChannels.Single(dc => dc.DomainId == "domainshop_map01").Channels["domainshop_channel_map01_1"]);
+
+            var bagSync = sync.OfType<SC_ITEM_BAG_SCOPE_SYNC>().Single();
+            Assert.NotEmpty(bagSync.Depot[1].InstList);
+            Assert.All(bagSync.Depot[1].InstList, g => Assert.False(string.IsNullOrEmpty(g.Id)));
+            var walletSync = sync.OfType<SC_SYNC_WALLET>().Single();
+            var walletIds = walletSync.MoneyList.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+            foreach (var (depotId, depot) in bagSync.Depot)
+            {
+                if (depotId <= 3) continue;
+                foreach (var itemId in depot.StackableItems.Keys)
+                    Assert.DoesNotContain(itemId, walletIds);
+            }
+            if (bagSync.Depot.TryGetValue(4, out var d4) && bagSync.Depot.TryGetValue(10, out var d10))
+            {
+                foreach (var itemId in d10.StackableItems.Keys)
+                    Assert.False(d4.StackableItems.ContainsKey(itemId), $"Item {itemId} duplicated across Depot 4 and Depot 10.");
+            }
+
+            var bpSync = sync.OfType<SC_BP_SYNC_ALL>().Single();
+            Assert.Equal(assets.Extracted.GetLatestBpSeasonId(), bpSync.SeasonData.SeasonId);
+            Assert.NotEqual("bp_season_1", bpSync.SeasonData.SeasonId);
+            foreach (var task in bpSync.BpTaskMgr.Labels.SelectMany(l => l.Groups).SelectMany(g => g.Tasks))
+                Assert.True(assets.Extracted.BattlePassTasks.ContainsKey(task.TaskId), $"Unknown BP task '{task.TaskId}'.");
+
+            var legacyBp = DefaultPlayerFactory.CreateDefault("legbp01", assets);
+            legacyBp.BattlePass.SeasonId = "bp_season_1";
+            legacyBp.BattlePass.TaskStates.Clear();
+            legacyBp.BattlePass.TaskStates["bp_task_daily_1"] = 2;
+            DefaultPlayerFactory.EnsureSchemaDefaults(legacyBp, assets);
+            Assert.Equal(assets.Extracted.GetLatestBpSeasonId(), legacyBp.BattlePass.SeasonId);
+            Assert.False(legacyBp.BattlePass.TaskStates.ContainsKey("bp_task_daily_1"));
+            Assert.NotEmpty(legacyBp.BattlePass.TaskStates);
+
             await app.StopAsync();
         }
         finally

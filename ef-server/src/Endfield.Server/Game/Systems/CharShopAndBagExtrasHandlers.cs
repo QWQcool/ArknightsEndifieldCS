@@ -73,12 +73,11 @@ public sealed class CharShopAndBagExtrasHandlers
 
     public static void PopulateShopGroupData(SC_SHOP_SYNC msg, PlayerSaveData player, AssetManager assets)
     {
+        DefaultPlayerFactory.MigrateLegacyShopGroups(player, assets);
         msg.ShopGroupData ??= new SCD_SHOP_GROUP_DATA();
-        var seenGroups = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (shopGroupId, entry) in assets.Extracted.ShopGroupDomains)
         {
-            seenGroups.Add(shopGroupId);
             var channelProto = new SCD_SHOP_DOMAIN_CHANNEL
             {
                 DomainId = shopGroupId,
@@ -86,6 +85,9 @@ public sealed class CharShopAndBagExtrasHandlers
             };
 
             player.Shop.DomainChannels.TryGetValue(shopGroupId, out var savedChannels);
+            var allowedChannels = new HashSet<string>(
+                (entry.ChannelPartnerList ?? []).Where(c => !string.IsNullOrWhiteSpace(c)),
+                StringComparer.Ordinal);
 
             if (entry.ChannelPartnerList is { Count: > 0 })
             {
@@ -105,32 +107,17 @@ public sealed class CharShopAndBagExtrasHandlers
             {
                 foreach (var (channelId, level) in savedChannels)
                 {
-                    if (!string.IsNullOrWhiteSpace(channelId) && level > 0 && !channelProto.Channels.ContainsKey(channelId))
+                    if (!string.IsNullOrWhiteSpace(channelId) &&
+                        level > 0 &&
+                        (allowedChannels.Count == 0 || allowedChannels.Contains(channelId)) &&
+                        !channelProto.Channels.ContainsKey(channelId))
+                    {
                         channelProto.Channels[channelId] = level;
+                    }
                 }
             }
 
             msg.ShopGroupData.DomainChannels.Add(channelProto);
-        }
-
-        foreach (var (shopGroupId, savedChannels) in player.Shop.DomainChannels)
-        {
-            if (seenGroups.Contains(shopGroupId) || savedChannels.Count == 0)
-                continue;
-
-            var channelProto = new SCD_SHOP_DOMAIN_CHANNEL
-            {
-                DomainId = shopGroupId,
-                Version = ""
-            };
-            foreach (var (channelId, level) in savedChannels)
-            {
-                if (!string.IsNullOrWhiteSpace(channelId) && level > 0)
-                    channelProto.Channels[channelId] = level;
-            }
-
-            if (channelProto.Channels.Count > 0)
-                msg.ShopGroupData.DomainChannels.Add(channelProto);
         }
     }
 
@@ -316,6 +303,13 @@ public sealed class CharShopAndBagExtrasHandlers
         if (string.IsNullOrWhiteSpace(req.ShopGroupId) || string.IsNullOrWhiteSpace(req.ChannelId))
         {
             await SendErrorAsync(ctx, CODE.ErrCommonParamInvalid, "ShopGroupId and ChannelId are required.", ct);
+            return;
+        }
+
+        if (!ctx.Assets.Extracted.ShopGroupDomains.TryGetValue(req.ShopGroupId, out var groupEntry) ||
+            (groupEntry.ChannelPartnerList is { Count: > 0 } && !groupEntry.ChannelPartnerList.Contains(req.ChannelId, StringComparer.Ordinal)))
+        {
+            await SendErrorAsync(ctx, CODE.ErrCommonParamInvalid, $"Invalid shop group/channel '{req.ShopGroupId}'/'{req.ChannelId}'.", ct);
             return;
         }
 

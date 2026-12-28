@@ -7,6 +7,7 @@ public sealed class PlayerSaveData
     public const int CurrentSchemaVersion = 3;
 
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+    [JsonPropertyName("starterResourcesSeeded")] public bool StarterResourcesSeeded { get; set; }
     [JsonPropertyName("preset")] public string Preset { get; set; } = "endgame";
     [JsonPropertyName("uid")] public string Uid { get; set; } = "";
     [JsonPropertyName("base")] public PlayerBaseData Base { get; set; } = new();
@@ -1029,7 +1030,7 @@ public sealed class BattlePassTrackRecord
 
 public sealed class PlayerBattlePassData
 {
-    [JsonPropertyName("seasonId")] public string SeasonId { get; set; } = "bp_season_1";
+    [JsonPropertyName("seasonId")] public string SeasonId { get; set; } = "bp_08";
     [JsonPropertyName("curLevel")] public int CurLevel { get; set; } = 1;
     [JsonPropertyName("curExp")] public int CurExp { get; set; }
     [JsonPropertyName("abscentCount")] public int AbscentCount { get; set; }
@@ -1069,6 +1070,8 @@ public sealed class PlayerProfileExtrasData
     [JsonPropertyName("birthdayDay")] public int BirthdayDay { get; set; }
     [JsonPropertyName("birthdayVisible")] public bool BirthdayVisible { get; set; } = true;
     [JsonPropertyName("checkInRewardDays")] public Dictionary<string, List<uint>> CheckInRewardDays { get; set; } = [];
+    [JsonPropertyName("checkInLoginDays")] public Dictionary<string, int> CheckInLoginDays { get; set; } = [];
+    [JsonPropertyName("checkInLastLoginDateUtc")] public Dictionary<string, string> CheckInLastLoginDateUtc { get; set; } = [];
     [JsonPropertyName("calendarCheckInCounts")] public Dictionary<string, int> CalendarCheckInCounts { get; set; } = [];
     [JsonPropertyName("calendarCheckInLastDay")] public Dictionary<string, string> CalendarCheckInLastDay { get; set; } = [];
     [JsonPropertyName("activityTakenMilestones")] public Dictionary<string, List<string>> ActivityTakenMilestones { get; set; } = [];

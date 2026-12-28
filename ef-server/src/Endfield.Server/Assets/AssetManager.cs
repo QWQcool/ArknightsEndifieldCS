@@ -149,15 +149,16 @@ public sealed class AssetManager : IDisposable
         ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
         SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
 
+        await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
+
         SpecialTicketItemIds = ItemStrToNum.Keys
             .Where(id => id.Contains("ticketgacha", StringComparison.Ordinal) ||
                          id.Contains("ticketweaponbox", StringComparison.Ordinal) ||
                          id.Contains("gachabyproducts", StringComparison.Ordinal))
             .ToList();
 
-        WalletTicketItemIds = ItemStrToNum.Keys
-            .Where(id => id.Contains("ticketgacha", StringComparison.Ordinal) ||
-                         id.Contains("ticketweaponbox", StringComparison.Ordinal))
+        WalletTicketItemIds = SpecialTicketItemIds
+            .Where(id => ResolveCanonicalItemDepot(id) == 0)
             .ToList();
 
         ReloadGachaConfig();
@@ -180,8 +181,6 @@ public sealed class AssetManager : IDisposable
             ClientVersion = new ClientVersionConfig();
         }
 
-        await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
-
         if (enableHotReload)
             StartGachaConfigWatcher(configsDir);
 
@@ -200,6 +199,41 @@ public sealed class AssetManager : IDisposable
             _gachaConfig.Pools.Count,
             _gachaConfig.Pools.Count(p => p.GachaType == 0),
             _gachaConfig.Pools.Count(p => p.GachaType == 1));
+    }
+
+    public int ResolveCanonicalItemDepot(string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return 4;
+
+        // Keep explicit wallet currencies (including gachabyproducts used by existing wallet flows) in Wallet (0).
+        if (Endfield.Server.Game.Systems.InventoryService.WalletItemIds.Contains(itemId))
+            return 0;
+
+        if (Extracted.Items.TryGetValue(itemId, out var info))
+        {
+            if (info.Type == 1)
+                return 0;
+            if (Extracted.ItemTypes.TryGetValue(info.Type, out var typeInfo))
+            {
+                if (typeInfo.StorageSpace == 1)
+                    return 0;
+                if (typeInfo.StorageSpace == 2 &&
+                    Extracted.ItemTypeToDepot.TryGetValue(info.Type, out var mappedDepot) &&
+                    mappedDepot is > 3)
+                {
+                    return mappedDepot;
+                }
+            }
+        }
+
+        if (itemId.Contains("ticketgacha", StringComparison.Ordinal) ||
+            itemId.Contains("ticketweaponbox", StringComparison.Ordinal))
+        {
+            return itemId.StartsWith("item_", StringComparison.Ordinal) ? 10 : 0;
+        }
+
+        return 4;
     }
 
     public bool ReloadGachaConfig()

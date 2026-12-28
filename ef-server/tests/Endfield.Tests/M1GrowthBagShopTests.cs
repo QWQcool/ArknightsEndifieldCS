@@ -766,7 +766,8 @@ public sealed class M1GrowthBagShopTests
             Assert.Equal(newRoleName, saved.Base.RoleName);
             Assert.Equal((int)GENDER.GenFemale, saved.Base.Gender);
             Assert.Equal(initialStamina + apItem.ApRecoverValue, saved.Adventure.CurStamina);
-            Assert.Equal(1, saved.ItemBag.GetOrAddDepot(4)[apItem.Id]);
+            var apDepot = assets.ResolveCanonicalItemDepot(apItem.Id);
+            Assert.Equal(1, saved.ItemBag.GetOrAddDepot(apDepot)[apItem.Id]);
             Assert.Equal(50, saved.ItemBag.GetOrAddFactoryDepot(chapterId)[facItemId]);
             Assert.Empty(saved.ItemBag.BagGrids);
 

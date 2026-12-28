@@ -159,7 +159,7 @@ public sealed class GachaHandlers
                     });
 
                     var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, newChar.ObjId));
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, newChar.ObjId, ctx.Assets));
                     var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
                     scopeMod.Depot[1] = depotMod;
                     await ctx.SendAsync(scopeMod, ct);
@@ -187,7 +187,7 @@ public sealed class GachaHandlers
                     var weapon = ctx.Player.ItemBag.AddWeapon(weaponTmplId, weaponLv: 1, breakthroughLv: 0);
 
                     var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0));
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0, ctx.Assets));
                     var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
                     scopeMod.Depot[1] = depotMod;
                     await ctx.SendAsync(scopeMod, ct);

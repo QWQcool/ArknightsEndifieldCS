@@ -1,4 +1,5 @@
 using Endfield.Proto;
+using Endfield.Server.Assets;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -49,14 +50,18 @@ public sealed class MailRedDotAndBpHandlers
         return msg;
     }
 
-    public static SC_BP_SYNC_ALL BuildBpSyncMessage(PlayerSaveData player)
+    public static SC_BP_SYNC_ALL BuildBpSyncMessage(PlayerSaveData player, AssetManager? assets = null)
     {
         var bp = player.BattlePass;
+        var defaultSeason = assets?.Extracted.GetLatestBpSeasonId() ?? "bp_08";
+        var seasonId = !string.IsNullOrWhiteSpace(bp.SeasonId) && !string.Equals(bp.SeasonId, "bp_season_1", StringComparison.Ordinal)
+            ? bp.SeasonId
+            : defaultSeason;
         return new SC_BP_SYNC_ALL
         {
             SeasonData = new SCD_BP_SEASON_DATA
             {
-                SeasonId = string.IsNullOrEmpty(bp.SeasonId) ? "bp_season_1" : bp.SeasonId,
+                SeasonId = seasonId,
                 AbscentCnt = bp.AbscentCount,
                 OpenTime = 0,
                 CloseTime = 4102444800L,
@@ -65,7 +70,7 @@ public sealed class MailRedDotAndBpHandlers
             },
             LevelData = BuildBpLevelData(bp),
             BpTrackMgr = BuildBpTrackMgr(bp),
-            BpTaskMgr = BuildBpTaskMgr(bp)
+            BpTaskMgr = BuildBpTaskMgr(bp, assets)
         };
     }
 
@@ -507,7 +512,10 @@ public sealed class MailRedDotAndBpHandlers
             {
                 bp.TaskStates[taskId] = (int)BP_TASK_STATE.TakeReward;
                 stateMod.TaskState[taskId] = BP_TASK_STATE.TakeReward;
-                expGained += BpTaskExpReward;
+                var rewardExp = ctx.Assets.Extracted.BattlePassTasks.TryGetValue(taskId, out var taskCfg) && taskCfg.AddExp > 0
+                    ? taskCfg.AddExp
+                    : BpTaskExpReward;
+                expGained += rewardExp;
                 dirty = true;
             }
             else
@@ -756,19 +764,74 @@ public sealed class MailRedDotAndBpHandlers
         return data;
     }
 
-    private static SCD_BP_TASK_MGR BuildBpTaskMgr(PlayerBattlePassData bp)
+    private static SCD_BP_TASK_MGR BuildBpTaskMgr(PlayerBattlePassData bp, AssetManager? assets)
     {
         var mgr = new SCD_BP_TASK_MGR();
         if (bp.TaskStates.Count == 0)
             return mgr;
 
-        var group = new SCD_BP_TASK_GROUP
+        var hasTables = assets is not null && assets.Extracted.BattlePassTasks.Count > 0;
+        if (!hasTables)
         {
-            TaskGroupId = "bp_group_default",
-            CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
-        };
-        foreach (var (taskId, state) in bp.TaskStates)
+            var fallbackGroup = new SCD_BP_TASK_GROUP
+            {
+                TaskGroupId = "bp_group_default",
+                CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
+            };
+            foreach (var (taskId, state) in bp.TaskStates)
+            {
+                fallbackGroup.Tasks.Add(new SCD_BP_TASK
+                {
+                    TaskId = taskId,
+                    TaskState = ToBpTaskState(state),
+                    CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
+                });
+            }
+            var fallbackLabel = new SCD_BP_TASK_LABEL
+            {
+                TaskLabelId = "bp_label_default",
+                CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
+            };
+            fallbackLabel.Groups.Add(fallbackGroup);
+            mgr.Labels.Add(fallbackLabel);
+            return mgr;
+        }
+
+        var labelsById = new Dictionary<string, (SCD_BP_TASK_LABEL Label, Dictionary<string, SCD_BP_TASK_GROUP> Groups)>(StringComparer.Ordinal);
+        foreach (var (taskId, state) in bp.TaskStates.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
+            if (!assets!.Extracted.BattlePassTasks.TryGetValue(taskId, out var taskCfg))
+                continue;
+
+            var groupId = !string.IsNullOrWhiteSpace(taskCfg.GroupId) ? taskCfg.GroupId : "bp_group_default";
+            var labelId = assets.Extracted.BattlePassTaskGroups.TryGetValue(groupId, out var grpCfg) &&
+                          !string.IsNullOrWhiteSpace(grpCfg.LabelId)
+                ? grpCfg.LabelId
+                : "bp_label_default";
+
+            if (!labelsById.TryGetValue(labelId, out var labelEntry))
+            {
+                var label = new SCD_BP_TASK_LABEL
+                {
+                    TaskLabelId = labelId,
+                    CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
+                };
+                labelEntry = (label, new Dictionary<string, SCD_BP_TASK_GROUP>(StringComparer.Ordinal));
+                labelsById[labelId] = labelEntry;
+                mgr.Labels.Add(label);
+            }
+
+            if (!labelEntry.Groups.TryGetValue(groupId, out var group))
+            {
+                group = new SCD_BP_TASK_GROUP
+                {
+                    TaskGroupId = groupId,
+                    CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
+                };
+                labelEntry.Groups[groupId] = group;
+                labelEntry.Label.Groups.Add(group);
+            }
+
             group.Tasks.Add(new SCD_BP_TASK
             {
                 TaskId = taskId,
@@ -777,13 +840,6 @@ public sealed class MailRedDotAndBpHandlers
             });
         }
 
-        var label = new SCD_BP_TASK_LABEL
-        {
-            TaskLabelId = "bp_label_default",
-            CloseStatus = new SCD_BP_CLOSE_STATUS { IsClose = false }
-        };
-        label.Groups.Add(group);
-        mgr.Labels.Add(label);
         return mgr;
     }
 

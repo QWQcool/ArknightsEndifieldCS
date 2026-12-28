@@ -219,12 +219,7 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
             if (activityType == ActivityTypeReflowNew)
             {
-                var hasReflowState =
-                    (extras.CheckInRewardDays.TryGetValue(activityId, out var reflowDays) && reflowDays.Count > 0) ||
-                    player.GameplayModes.Activities.ReflowOneTimeClaimed.Contains(activityId, StringComparer.Ordinal) ||
-                    (player.GameplayModes.Activities.TaskMilestoneClaimed.TryGetValue(activityId, out var taskMs) && taskMs.Count > 0) ||
-                    player.GameplayModes.Activities.CompletedQuestionnaires.Any(q => q.StartsWith(activityId + "|", StringComparison.Ordinal));
-                if (!hasReflowState)
+                if (!HasActiveReflowState(player, activityId))
                     continue;
 
                 emitted.Add(activityId);
@@ -242,7 +237,7 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                         {
                             StartTime = startTs,
                             EndTime = endTs,
-                            Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0)
+                            Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0, todayUtc)
                         }
                     }
                 };
@@ -262,7 +257,7 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                 Status = ActivityStatusInProgress,
                 Data = new ACTIVITY_INFO_SPECIFIED
                 {
-                    Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0)
+                    Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0, todayUtc)
                 }
             };
             AttachMilestonesIfAny(checkinInfo, extras, activityId);
@@ -277,6 +272,8 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             var calType = assets.Extracted.Activities.TryGetValue(activityId, out var calCfg) && calCfg.Type > 0
                 ? calCfg.Type
                 : ActivityTypeCalendarCheckin;
+            if (calType == ActivityTypeReflowNew)
+                continue;
             var lastDay = extras.CalendarCheckInLastDay.GetValueOrDefault(activityId, "");
             var info = new ACTIVITY_INFO
             {
@@ -307,6 +304,9 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             var msType = assets.Extracted.Activities.TryGetValue(activityId, out var msCfg) && msCfg.Type > 0
                 ? msCfg.Type
                 : ActivityTypeBasic;
+            // Never emit a ReflowNew activity (Typ=42) without an explicit active reflow payload.
+            if (msType == ActivityTypeReflowNew)
+                continue;
             var info = new ACTIVITY_INFO
             {
                 IsEnable = true,
@@ -324,14 +324,51 @@ public sealed class WorldEnergySettlementAndProfileHandlers
         return msg;
     }
 
+    internal static bool HasActiveReflowState(PlayerSaveData player, string activityId)
+    {
+        var extras = player.ProfileExtras;
+        var act = player.GameplayModes.Activities;
+        return (extras.CheckInRewardDays.TryGetValue(activityId, out var reflowDays) && reflowDays.Count > 0) ||
+               act.ReflowOneTimeClaimed.Contains(activityId, StringComparer.Ordinal) ||
+               (act.TaskMilestoneClaimed.TryGetValue(activityId, out var taskMs) && taskMs.Count > 0) ||
+               act.CompletedQuestionnaires.Any(q => q.StartsWith(activityId + "|", StringComparison.Ordinal));
+    }
+
+    internal static int EnsureCheckInLoginDays(
+        PlayerProfileExtrasData extras,
+        string activityId,
+        int stageCount,
+        string todayUtc)
+    {
+        var maxDays = Math.Max(stageCount, 1);
+        var claimedMax = extras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays) && claimedDays.Count > 0
+            ? (int)claimedDays.Max()
+            : 0;
+        var current = extras.CheckInLoginDays.GetValueOrDefault(activityId, 0);
+        var lastDate = extras.CheckInLastLoginDateUtc.GetValueOrDefault(activityId, "");
+        if (!string.Equals(lastDate, todayUtc, StringComparison.Ordinal))
+        {
+            current = Math.Clamp(Math.Max(current + 1, Math.Max(1, claimedMax)), 1, maxDays);
+            extras.CheckInLoginDays[activityId] = current;
+            extras.CheckInLastLoginDateUtc[activityId] = todayUtc;
+        }
+        else
+        {
+            current = Math.Clamp(Math.Max(current, Math.Max(1, claimedMax)), 1, maxDays);
+            extras.CheckInLoginDays[activityId] = current;
+        }
+        return current;
+    }
+
     private static ACTIVITY_INFO_SPECIFIED_CHECKIN BuildCheckinPayload(
         PlayerProfileExtrasData extras,
         string activityId,
-        int stageCount)
+        int stageCount,
+        string todayUtc)
     {
         var checkin = new ACTIVITY_INFO_SPECIFIED_CHECKIN
         {
-            LoginDays = stageCount > 0 ? stageCount : 7
+            LoginDays = EnsureCheckInLoginDays(extras, activityId, stageCount, todayUtc)
         };
         if (extras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays))
         {
@@ -827,9 +864,14 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
         var claimedSet = new HashSet<uint>(claimedDays);
         ctx.Assets.Extracted.CheckInRewards.TryGetValue(req.Id, out var table);
+        var stageCount = table?.StageList?.Count ?? 7;
+        var todayUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var loginDays = EnsureCheckInLoginDays(extras, req.Id, stageCount, todayUtc);
 
         foreach (var day in req.Days)
         {
+            if (day == 0 || day > (uint)loginDays)
+                continue;
             if (!claimedSet.Add(day))
                 continue;
 

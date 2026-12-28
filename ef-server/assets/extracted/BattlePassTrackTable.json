@@ -1,0 +1,29 @@
+{
+  "bp_track_free": {
+    "bpExpUpRatio": 0,
+    "name": {
+      "id": -3668241830614711637,
+      "text": "基础配给"
+    },
+    "trackId": "bp_track_free",
+    "trackType": 0
+  },
+  "bp_track_originium": {
+    "bpExpUpRatio": 30,
+    "name": {
+      "id": -4658806603086110313,
+      "text": "源石配给"
+    },
+    "trackId": "bp_track_originium",
+    "trackType": 1
+  },
+  "bp_track_pay": {
+    "bpExpUpRatio": 30,
+    "name": {
+      "id": 8401849806210408005,
+      "text": "协议定制"
+    },
+    "trackId": "bp_track_pay",
+    "trackType": 2
+  }
+}

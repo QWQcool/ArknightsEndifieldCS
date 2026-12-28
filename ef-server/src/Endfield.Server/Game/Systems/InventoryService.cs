@@ -20,7 +20,7 @@ public sealed class InventoryService
         _trainers = trainers;
     }
 
-    private static readonly HashSet<string> WalletItemIds = new(StringComparer.Ordinal)
+    internal static readonly HashSet<string> WalletItemIds = new(StringComparer.Ordinal)
     {
         "item_diamond",
         "item_gold",
@@ -37,10 +37,7 @@ public sealed class InventoryService
     };
 
     public static bool IsWalletCurrency(string itemId, AssetManager assets) =>
-        WalletItemIds.Contains(itemId) ||
-        itemId.Contains("ticketgacha", StringComparison.Ordinal) ||
-        itemId.Contains("ticketweaponbox", StringComparison.Ordinal) ||
-        (assets.Extracted.Items.TryGetValue(itemId, out var info) && info.Type == 1);
+        assets.ResolveCanonicalItemDepot(itemId) == 0;
 
     public long GetMoney(PlayerSaveData player, string moneyId) =>
         player.Wallet.TryGetValue(moneyId, out var amount) ? amount : 0L;
@@ -192,7 +189,7 @@ public sealed class InventoryService
         if (liveCtx is not null)
         {
             var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-            depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0));
+            depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0, assets));
             var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
             scopeMod.Depot[1] = depotMod;
             await liveCtx.SendAsync(scopeMod, ct);
@@ -216,7 +213,7 @@ public sealed class InventoryService
         if (liveCtx is not null)
         {
             var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, equipCharObjId: 0));
+            depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, equipCharObjId: 0, assets));
             var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
             scopeMod.Depot[3] = depotMod;
             await liveCtx.SendAsync(scopeMod, ct);
@@ -259,7 +256,7 @@ public sealed class InventoryService
         if (liveCtx is not null)
         {
             var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-            depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeaponId: 0));
+            depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeaponId: 0, assets));
             var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
             scopeMod.Depot[2] = depotMod;
             await liveCtx.SendAsync(scopeMod, ct);
@@ -337,7 +334,7 @@ public sealed class InventoryService
         if (liveCtx is not null)
         {
             var depotMod = new SCD_ITEM_DEPOT_MODIFY();
-            depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, newChar.ObjId));
+            depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, newChar.ObjId, assets));
             var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
             scopeMod.Depot[1] = depotMod;
             await liveCtx.SendAsync(scopeMod, ct);
