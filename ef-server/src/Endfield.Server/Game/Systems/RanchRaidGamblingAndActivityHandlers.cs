@@ -1,5 +1,6 @@
 using System.Globalization;
 using Endfield.Proto;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -29,15 +30,21 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
+    private readonly IPlayerStore _store;
+    private readonly SessionRegistry _sessions;
     private readonly ILogger<RanchRaidGamblingAndActivityHandlers> _logger;
 
     public RanchRaidGamblingAndActivityHandlers(
         InventoryService inventory,
         TrainerStateStore trainers,
+        IPlayerStore store,
+        SessionRegistry sessions,
         ILogger<RanchRaidGamblingAndActivityHandlers> logger)
     {
         _inventory = inventory;
         _trainers = trainers;
+        _store = store;
+        _sessions = sessions;
         _logger = logger;
     }
 
@@ -1105,22 +1112,87 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         CS_ACTIVITY_REQ_FRIEND_RANK req,
         CancellationToken ct)
     {
-        var selfBest = 0L;
-        if (ctx.Player.Dungeon.RacingRecords.Count > 0)
-            selfBest = ctx.Player.Dungeon.RacingRecords.Values.Max(r => r.BestScore);
+        var activityId = req.ActivityId ?? "";
+        var key = req.Key ?? "";
+        var entries = new List<ACTIVITY_FRIEND_RANK_INFO>
+        {
+            new()
+            {
+                RoleId = ctx.Player.Base.RoleId,
+                Value = ComputeActivityRankScore(ctx.Player, activityId, key)
+            }
+        };
+
+        foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
+        {
+            if (friendRoleId == 0 || friendRoleId == ctx.Player.Base.RoleId)
+                continue;
+
+            PlayerSaveData? friend = null;
+            if (_sessions.TryGetByRoleId(friendRoleId, out var liveCtx) && liveCtx is not null)
+                friend = liveCtx.Player;
+            else
+                friend = await _store.LoadByRoleIdAsync(friendRoleId, ctx.Assets, ct);
+
+            if (friend is null)
+                continue;
+
+            entries.Add(new ACTIVITY_FRIEND_RANK_INFO
+            {
+                RoleId = friend.Base.RoleId,
+                Value = ComputeActivityRankScore(friend, activityId, key)
+            });
+        }
+
+        entries.Sort((a, b) =>
+        {
+            var cmp = b.Value.CompareTo(a.Value);
+            return cmp != 0 ? cmp : a.RoleId.CompareTo(b.RoleId);
+        });
 
         var resp = new SC_ACTIVITY_REQ_FRIEND_RANK
         {
-            ActivityId = req.ActivityId ?? "",
-            Key = req.Key ?? ""
+            ActivityId = activityId,
+            Key = key
         };
-        resp.FriendRankList.Add(new ACTIVITY_FRIEND_RANK_INFO
-        {
-            RoleId = ctx.Player.Base.RoleId,
-            Value = (int)Math.Clamp(selfBest, 0L, int.MaxValue)
-        });
+        resp.FriendRankList.AddRange(entries);
 
         await ctx.SendAsync(resp, ct);
+    }
+
+    private static int ComputeActivityRankScore(PlayerSaveData player, string activityId, string key)
+    {
+        long best = 0L;
+        var racingRecords = player.Dungeon.RacingRecords;
+        if (!string.IsNullOrWhiteSpace(activityId) && racingRecords.TryGetValue(activityId, out var byActivity))
+        {
+            best = byActivity.BestScore;
+        }
+        else if (!string.IsNullOrWhiteSpace(key) && racingRecords.TryGetValue(key, out var byKey))
+        {
+            best = byKey.BestScore;
+        }
+        else if (racingRecords.Count > 0)
+        {
+            best = racingRecords.Values.Max(r => r.BestScore);
+        }
+
+        if (best <= 0)
+        {
+            if (activityId.Contains("shoot", StringComparison.OrdinalIgnoreCase) &&
+                player.GameplayModes.ShootingRange.DailyStars > 0)
+            {
+                best = player.GameplayModes.ShootingRange.DailyStars;
+            }
+            else if ((activityId.Contains("week", StringComparison.OrdinalIgnoreCase) ||
+                      activityId.Contains("raid", StringComparison.OrdinalIgnoreCase)) &&
+                     player.GameplayModes.WeekRaid.BpScore > 0)
+            {
+                best = player.GameplayModes.WeekRaid.BpScore;
+            }
+        }
+
+        return (int)Math.Clamp(best, 0L, int.MaxValue);
     }
 
     public async Task OnActivityTaskGainRewardAsync(

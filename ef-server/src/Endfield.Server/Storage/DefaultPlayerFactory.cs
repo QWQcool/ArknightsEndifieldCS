@@ -85,6 +85,7 @@ public static class DefaultPlayerFactory
                 CreateTs = nowSec,
                 RoleName = "Endministrator",
                 RoleId = 1,
+                ShortId = "1",
                 Level = 1,
                 Exp = 0,
                 CreateTsDisplay = nowSec,
@@ -861,6 +862,39 @@ public static class DefaultPlayerFactory
             foreach (var desk in player.InnManagement.ActiveGame.Desks)
                 desk.OrderIds ??= [];
         }
+
+        player.Base ??= new PlayerBaseData();
+        if (string.IsNullOrWhiteSpace(player.Base.ShortId) && player.Base.RoleId > 0)
+            player.Base.ShortId = player.Base.RoleId.ToString();
+
+        player.Social ??= new PlayerSocialData();
+        player.Social.Friends ??= [];
+        foreach (var entry in player.Social.Friends.Values)
+            entry.RemarkName ??= "";
+        player.Social.IncomingRequests ??= [];
+        foreach (var req in player.Social.IncomingRequests)
+        {
+            req.ApplyPhaseId ??= "";
+            req.ApplyPanelId ??= "";
+            req.SocialBuildingTemplateId ??= "";
+        }
+        player.Social.OutgoingRequests ??= [];
+        player.Social.BlackList ??= [];
+        player.Social.ChatThreads ??= [];
+        foreach (var thread in player.Social.ChatThreads.Values)
+        {
+            thread.Messages ??= [];
+            foreach (var msg in thread.Messages)
+            {
+                msg.ChapterId ??= "";
+                msg.Pos ??= [];
+                msg.SharedCode ??= "";
+                msg.RoomShareCode ??= "";
+                msg.RoomStrId ??= "";
+            }
+        }
+        player.Social.CardGameCharTemplateId ??= "";
+        player.Social.NewbieGuideDoneGameIds ??= [];
 
         var isStory = string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase);
         if (!isStory)

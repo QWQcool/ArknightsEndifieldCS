@@ -267,12 +267,12 @@ public sealed class ItemBagAndShopHandlers
             resp.RenameCard = new USE_ITEM_RESULT_RENAME_CARD
             {
                 Name = validatedNewName,
-                ShortId = "1"
+                ShortId = ctx.Player.Base.GetShortId()
             };
             await ctx.SendAsync(new SC_SET_NAME
             {
                 Name = validatedNewName,
-                ShortId = "1"
+                ShortId = ctx.Player.Base.GetShortId()
             }, ct);
         }
         else if (ctx.Assets.Extracted.UsableChests.TryGetValue(itemId, out var chest))
@@ -913,7 +913,7 @@ public sealed class ItemBagAndShopHandlers
         await ctx.SendAsync(new SC_SET_NAME
         {
             Name = trimmed,
-            ShortId = "1"
+            ShortId = ctx.Player.Base.GetShortId()
         }, ct);
 
         await ctx.SaveAsync(ct);

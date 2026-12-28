@@ -1,6 +1,7 @@
 using System.Globalization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -25,6 +26,8 @@ public sealed class WorldPoiAndExplorationHandlers
     private readonly BattleAndDungeonHandlers _battle;
     private readonly SceneService _sceneService;
     private readonly TrainerStateStore _trainers;
+    private readonly IPlayerStore _store;
+    private readonly SessionRegistry _sessions;
     private readonly ILogger<WorldPoiAndExplorationHandlers> _logger;
 
     public WorldPoiAndExplorationHandlers(
@@ -32,12 +35,16 @@ public sealed class WorldPoiAndExplorationHandlers
         BattleAndDungeonHandlers battle,
         SceneService sceneService,
         TrainerStateStore trainers,
+        IPlayerStore store,
+        SessionRegistry sessions,
         ILogger<WorldPoiAndExplorationHandlers> logger)
     {
         _inventory = inventory;
         _battle = battle;
         _sceneService = sceneService;
         _trainers = trainers;
+        _store = store;
+        _sessions = sessions;
         _logger = logger;
     }
 
@@ -798,15 +805,46 @@ public sealed class WorldPoiAndExplorationHandlers
         var domainId = req.DomainId ?? "";
         var nowSec = PlayerSessionContext.ServerTimeSec();
 
-        var active = pois.DomainDepotDelivers
+        var activeEntries = pois.DomainDepotDelivers
             .Where(d =>
                 d.State is DeliverStateDelegated or DeliverStateAccepted &&
                 d.ExpireTs > nowSec &&
                 MatchesDomain(ctx.Assets, d.DomainDepotId, domainId))
+            .Select(d => (Deliver: d, Peer: (PlayerSaveData?)null))
             .ToList();
 
+        var seenKeys = activeEntries
+            .Select(e => (e.Deliver.OriginalRoleId, e.Deliver.InstId))
+            .ToHashSet();
+
+        foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
+        {
+            if (friendRoleId == 0 || friendRoleId == ctx.Player.Base.RoleId)
+                continue;
+
+            var friend = await ResolveOtherPlayerAsync(ctx, friendRoleId, ct);
+            if (friend is null)
+                continue;
+
+            foreach (var deliver in friend.WorldPois.DomainDepotDelivers)
+            {
+                if (deliver.State != DeliverStateDelegated ||
+                    deliver.OriginalRoleId == 0 ||
+                    deliver.OriginalRoleId == ctx.Player.Base.RoleId ||
+                    (deliver.DelegateRoleId != 0 && deliver.DelegateRoleId != deliver.OriginalRoleId) ||
+                    deliver.ExpireTs <= nowSec ||
+                    !MatchesDomain(ctx.Assets, deliver.DomainDepotId, domainId))
+                {
+                    continue;
+                }
+
+                if (seenKeys.Add((deliver.OriginalRoleId, deliver.InstId)))
+                    activeEntries.Add((deliver, friend));
+            }
+        }
+
         var generated = false;
-        if (active.Count == 0)
+        if (activeEntries.Count == 0)
         {
             var depotId = ctx.Assets.Extracted.DomainDepots.Values
                 .FirstOrDefault(e => string.IsNullOrEmpty(domainId) ||
@@ -837,13 +875,13 @@ public sealed class WorldPoiAndExplorationHandlers
                 State = DeliverStateDelegated
             };
             pois.DomainDepotDelivers.Add(fallback);
-            active.Add(fallback);
+            activeEntries.Add((fallback, null));
             generated = true;
         }
 
         var resp = new SC_DOMAIN_DEPOT_FETCH_DELEGATE_RSP();
-        foreach (var deliver in active)
-            resp.DelegateInfoList.Add(ToDomainDepotDeliverProto(deliver, ctx.Player.Base.RoleId));
+        foreach (var (deliver, peer) in activeEntries)
+            resp.DelegateInfoList.Add(ToDomainDepotDeliverProto(deliver, ctx.Player.Base.RoleId, peer));
 
         await ctx.SendAsync(resp, ct);
         if (generated)
@@ -931,6 +969,49 @@ public sealed class WorldPoiAndExplorationHandlers
                 deliver.ExpireTs = expireTs;
             else
                 expireTs = deliver.ExpireTs;
+
+            if (deliver.OriginalRoleId != 0 && deliver.OriginalRoleId != ctx.Player.Base.RoleId)
+            {
+                var owner = await ResolveOtherPlayerAsync(ctx, deliver.OriginalRoleId, ct);
+                var ownerDeliver = owner?.WorldPois.DomainDepotDelivers
+                    .FirstOrDefault(d => d.InstId == req.DeliverInstId);
+                if (owner is not null && ownerDeliver is not null)
+                {
+                    ownerDeliver.State = DeliverStateAccepted;
+                    ownerDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
+                    ownerDeliver.ExpireTs = expireTs;
+                    await _store.SaveAsync(owner, ct);
+                }
+            }
+        }
+        else
+        {
+            foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
+            {
+                if (friendRoleId == 0 || friendRoleId == ctx.Player.Base.RoleId)
+                    continue;
+
+                var friend = await ResolveOtherPlayerAsync(ctx, friendRoleId, ct);
+                var friendDeliver = friend?.WorldPois.DomainDepotDelivers.FirstOrDefault(d =>
+                    d.InstId == req.DeliverInstId &&
+                    d.State == DeliverStateDelegated &&
+                    d.OriginalRoleId != 0 &&
+                    d.OriginalRoleId != ctx.Player.Base.RoleId &&
+                    (d.DelegateRoleId == 0 || d.DelegateRoleId == d.OriginalRoleId));
+                if (friend is null || friendDeliver is null)
+                    continue;
+
+                friendDeliver.State = DeliverStateAccepted;
+                friendDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
+                if (friendDeliver.ExpireTs <= nowSec)
+                    friendDeliver.ExpireTs = expireTs;
+                else
+                    expireTs = friendDeliver.ExpireTs;
+
+                await _store.SaveAsync(friend, ct);
+                pois.DomainDepotDelivers.Add(CloneDeliverRecord(friendDeliver));
+                break;
+            }
         }
 
         await ctx.SendAsync(new SC_DOMAIN_DEPOT_TAKE_DELEGATE_RSP
@@ -1248,7 +1329,8 @@ public sealed class WorldPoiAndExplorationHandlers
 
     private static DOMAIN_DEPOT_DELIVER_DATA ToDomainDepotDeliverProto(
         DomainDepotDeliverRecord deliver,
-        ulong selfRoleId)
+        ulong selfRoleId,
+        PlayerSaveData? peerPlayer = null)
     {
         var isSystemFallback = deliver.OriginalRoleId == 0;
         var proto = new DOMAIN_DEPOT_DELIVER_DATA
@@ -1282,9 +1364,67 @@ public sealed class WorldPoiAndExplorationHandlers
                 PeerType = DOMAIN_DEPOT_PEER_TYPE.SystemAgent
             };
         }
+        else if (peerPlayer is not null)
+        {
+            proto.PeerRoleInfo = new DOMAIN_DEPOT_DELIVER_PEER_ROLE_INFO
+            {
+                RoleId = peerPlayer.Base.RoleId,
+                Name = peerPlayer.Base.RoleName ?? "",
+                UserAvatarId = peerPlayer.ProfileExtras.UserAvatarId,
+                UserAvatarFrameId = peerPlayer.ProfileExtras.UserAvatarFrameId,
+                AdventureLevel = peerPlayer.Adventure.Level,
+                ShortId = peerPlayer.Base.GetShortId(),
+                BusinessCardTopicId = unchecked((int)peerPlayer.ProfileExtras.BusinessCardTopicId),
+                PeerType = DOMAIN_DEPOT_PEER_TYPE.Player
+            };
+        }
 
         return proto;
     }
+
+    private async Task<PlayerSaveData?> ResolveOtherPlayerAsync(
+        PlayerSessionContext ctx,
+        ulong roleId,
+        CancellationToken ct)
+    {
+        if (roleId == 0 || roleId == ctx.Player.Base.RoleId)
+            return null;
+
+        if (_sessions.TryGetByRoleId(roleId, out var liveCtx) && liveCtx is not null)
+            return liveCtx.Player;
+
+        return await _store.LoadByRoleIdAsync(roleId, ctx.Assets, ct);
+    }
+
+    private static DomainDepotDeliverRecord CloneDeliverRecord(DomainDepotDeliverRecord source) => new()
+    {
+        InstId = source.InstId,
+        DomainDepotId = source.DomainDepotId,
+        DomainDepotNumId = source.DomainDepotNumId,
+        PackageType = source.PackageType,
+        PackageProgress = source.PackageProgress,
+        OriginalRoleId = source.OriginalRoleId,
+        CargoIntegrity = source.CargoIntegrity,
+        ExpireTs = source.ExpireTs,
+        OriginalPrice = source.OriginalPrice,
+        DeliverPackType = source.DeliverPackType,
+        DeliverItemType = source.DeliverItemType,
+        BuyerList = source.BuyerList.Select(b => new DomainDepotBuyerRecord
+        {
+            DeliverNumId = b.DeliverNumId,
+            BuyerNumId = b.BuyerNumId,
+            RewardValue = b.RewardValue,
+            IsCritical = b.IsCritical,
+            PriceCfgIdx = b.PriceCfgIdx
+        }).ToList(),
+        SelectedBuyerNumId = source.SelectedBuyerNumId,
+        SelectedBuyerId = source.SelectedBuyerId,
+        DelegateRoleId = source.DelegateRoleId,
+        FinalPaymentValue = source.FinalPaymentValue,
+        State = source.State,
+        RewardCollected = source.RewardCollected,
+        Items = new Dictionary<string, long>(source.Items, StringComparer.Ordinal)
+    };
 
     private static RECYCLE_BIN ToRecycleBinProto(RecycleBinRecord rec) => new()
     {

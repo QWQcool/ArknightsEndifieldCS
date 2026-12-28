@@ -14,6 +14,20 @@ public sealed class PlayerSessionContext
     public AssetManager Assets { get; }
     public IPlayerStore Store { get; }
     public ulong LastClientTs { get; set; }
+    public ulong ActiveVisitHostRoleId { get; set; }
+    public bool ExternalRoleMoveEnabled { get; set; }
+    public int ExternalRoleMoveReason { get; set; }
+    public string ExternalRoleMoveRuleId { get; set; } = "";
+    public string ActiveMatchRoomCode { get; set; } = "";
+    public string ActivePlayRoomCode { get; set; } = "";
+    public int ActiveQuickMatchGameType { get; set; }
+
+    private volatile bool _isSuperseded;
+    public bool IsSuperseded
+    {
+        get => _isSuperseded;
+        internal set => _isSuperseded = value;
+    }
 
     public PlayerSessionContext(
         GameSession session,

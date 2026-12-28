@@ -1,5 +1,6 @@
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -35,15 +36,21 @@ public sealed class SpaceshipHandlers
 
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
+    private readonly IPlayerStore _store;
+    private readonly SessionRegistry _sessions;
     private readonly ILogger<SpaceshipHandlers> _logger;
 
     public SpaceshipHandlers(
         InventoryService inventory,
         TrainerStateStore trainers,
+        IPlayerStore store,
+        SessionRegistry sessions,
         ILogger<SpaceshipHandlers> logger)
     {
         _inventory = inventory;
         _trainers = trainers;
+        _store = store;
+        _sessions = sessions;
         _logger = logger;
     }
 
@@ -923,24 +930,29 @@ public sealed class SpaceshipHandlers
         CS_SPACESHIP_VISIT_REQ req,
         CancellationToken ct)
     {
-        var selfSync = BuildSyncMessage(ctx.Player, ctx.Assets);
+        var (host, _, found) = await ResolvePlayerAsync(ctx, req.HostRoleId, ct);
+        ctx.ActiveVisitHostRoleId = found && host.Base.RoleId != ctx.Player.Base.RoleId
+            ? host.Base.RoleId
+            : 0;
+
+        var hostSync = BuildSyncMessage(host, ctx.Assets);
         var visitSync = new SC_SPACESHIP_VISIT_SYNC
         {
-            HostRoleId = req.HostRoleId != 0 ? req.HostRoleId : ctx.Player.Base.RoleId,
-            HostRoleName = ctx.Player.Base.RoleName,
-            HostShortId = ctx.Uid,
-            AssistData = selfSync.AssistData,
-            ExpeditionData = selfSync.ExpeditionData,
+            HostRoleId = req.HostRoleId != 0 ? req.HostRoleId : host.Base.RoleId,
+            HostRoleName = host.Base.RoleName,
+            HostShortId = host.Base.GetShortId(),
+            AssistData = hostSync.AssistData,
+            ExpeditionData = hostSync.ExpeditionData,
             ExtraData = new SCD_SPACESHIP_VISIT_EXTRA_DATA
             {
                 Achievement = new SCD_SPACESHIP_VISIT_EXTRA_DATA_ACHIEVEMENT()
             }
         };
-        visitSync.Rooms.AddRange(selfSync.Rooms);
-        visitSync.Chars.AddRange(selfSync.Chars);
-        foreach (var (k, v) in selfSync.BlackboardKvs)
+        visitSync.Rooms.AddRange(hostSync.Rooms);
+        visitSync.Chars.AddRange(hostSync.Chars);
+        foreach (var (k, v) in hostSync.BlackboardKvs)
             visitSync.BlackboardKvs[k] = v;
-        foreach (var (k, v) in selfSync.ShowcaseInfo)
+        foreach (var (k, v) in hostSync.ShowcaseInfo)
             visitSync.ShowcaseInfo[k] = v;
 
         await ctx.SendAsync(visitSync, ct);
@@ -951,6 +963,7 @@ public sealed class SpaceshipHandlers
         CS_SPACESHIP_LEAVE_VISIT_REQ req,
         CancellationToken ct)
     {
+        ctx.ActiveVisitHostRoleId = 0;
         await ctx.SendAsync(BuildSyncMessage(ctx.Player, ctx.Assets), ct);
     }
 
@@ -959,13 +972,57 @@ public sealed class SpaceshipHandlers
         CS_SPACESHIP_HELP_ROOM req,
         CancellationToken ct)
     {
+        var roomKey = req.RoomId ?? "";
+        if (ctx.ActiveVisitHostRoleId != 0 && ctx.ActiveVisitHostRoleId != ctx.Player.Base.RoleId)
+        {
+            var (host, hostLiveCtx, found) = await ResolvePlayerAsync(ctx, ctx.ActiveVisitHostRoleId, ct);
+            if (found && host.Base.RoleId != ctx.Player.Base.RoleId)
+            {
+                ctx.Player.Spaceship.Assist.HelpOthersCount++;
+
+                var hostShip = host.Spaceship;
+                var hostAssist = hostShip.Assist;
+                hostAssist.BeHelpedCountTotal++;
+                hostAssist.BeHelpedCreditLeft++;
+
+                if (!string.IsNullOrEmpty(roomKey))
+                {
+                    hostAssist.BeHelpedCountMap[roomKey] = hostAssist.BeHelpedCountMap.GetValueOrDefault(roomKey) + 1;
+                    if (!hostAssist.HelpedRoomIds.Contains(roomKey, StringComparer.Ordinal))
+                        hostAssist.HelpedRoomIds.Add(roomKey);
+                }
+
+                var hostRoomType = hostShip.Rooms.TryGetValue(roomKey, out var hostRoom)
+                    ? hostRoom.RoomType
+                    : RoomTypeControlCenter;
+                var hostRoomCount = hostAssist.BeHelpedCountMap.GetValueOrDefault(roomKey, hostAssist.BeHelpedCountTotal);
+
+                await _store.SaveAsync(host, ct);
+                if (hostLiveCtx is not null)
+                    await TryPushAsync(hostLiveCtx, BuildSyncMessage(host, ctx.Assets), ct);
+
+                await ctx.SendAsync(new SC_SPACESHIP_HELP_ROOM
+                {
+                    RoomId = roomKey,
+                    ErrorCode = 0,
+                    BeHelpedCountTotal = BuildBeHelpedCount(hostRoomType, hostRoomCount)
+                }, ct);
+
+                await ctx.SendAsync(new SC_SPACESHIP_ASSIST_DATA
+                {
+                    AssistData = BuildAssistProto(ctx.Player.Spaceship)
+                }, ct);
+                await ctx.SaveAsync(ct);
+                return;
+            }
+        }
+
         var ship = ctx.Player.Spaceship;
         var assist = ship.Assist;
         assist.HelpOthersCount++;
         assist.BeHelpedCountTotal++;
         assist.BeHelpedCreditLeft++;
 
-        var roomKey = req.RoomId ?? "";
         if (!string.IsNullOrEmpty(roomKey))
         {
             assist.BeHelpedCountMap[roomKey] = assist.BeHelpedCountMap.GetValueOrDefault(roomKey) + 1;
@@ -1033,15 +1090,17 @@ public sealed class SpaceshipHandlers
         CS_FRIEND_VISIT_SPACESHIP req,
         CancellationToken ct)
     {
-        var ship = ctx.Player.Spaceship;
+        var (target, _, _) = await ResolvePlayerAsync(ctx, req.RoleId, ct);
+        var ship = target.Spaceship;
         var resp = new SC_FRIEND_VISIT_SPACESHIP
         {
-            RoleId = req.RoleId != 0 ? req.RoleId : ctx.Player.Base.RoleId,
+            RoleId = req.RoleId != 0 ? req.RoleId : target.Base.RoleId,
             ClueEndTs = (ulong)Math.Max(0L, ship.GuestRoom.InfoExchangeExpireTs),
             ControlCenterFlag = ship.Rooms.Values.Any(r => r.RoomType == RoomTypeControlCenter),
             ManufacturingStationFlag = ship.Rooms.Values.Any(r => r.RoomType == RoomTypeManufacturingStation),
             GrowCabinFlag = ship.Rooms.Values.Any(r => r.RoomType == RoomTypeGrowCabin),
             CommandCenterFlag = ship.Rooms.Values.Any(r => r.RoomType == RoomTypeCommandCenter),
+            HasJoinedInfoExchange = ship.GuestRoom.JoinedInfoExchangeRoleIds.ContainsKey(ctx.Player.Base.RoleId),
             GuestRoomUnlock = ship.Rooms.Values.Any(r => r.RoomType == RoomTypeGuestRoom)
         };
 
@@ -1106,7 +1165,21 @@ public sealed class SpaceshipHandlers
         CancellationToken ct)
     {
         var gr = ctx.Player.Spaceship.GuestRoom;
+        var sourceClue = gr.SelfClues.FirstOrDefault(c => c.InstId == req.ClueInstId)
+                         ?? gr.ReceiveClues.FirstOrDefault(c => c.InstId == req.ClueInstId);
         RemoveClueByInstId(gr, req.ClueInstId, out _);
+
+        if (sourceClue is not null && req.FriendRoleId != 0 && req.FriendRoleId != ctx.Player.Base.RoleId)
+        {
+            var (target, targetLiveCtx, found) = await ResolvePlayerAsync(ctx, req.FriendRoleId, ct);
+            if (found && target.Base.RoleId != ctx.Player.Base.RoleId)
+            {
+                DeliverClueToTarget(target.Spaceship.GuestRoom, sourceClue, ctx.Player.Base.RoleId);
+                await _store.SaveAsync(target, ct);
+                if (targetLiveCtx is not null)
+                    await TryPushAsync(targetLiveCtx, BuildClueInfoMessage(target), ct);
+            }
+        }
 
         await ctx.SendAsync(new SC_SPACESHIP_GUEST_ROOM_PRESENT_FRIEND_CLUE
         {
@@ -1121,7 +1194,68 @@ public sealed class SpaceshipHandlers
         CS_SPACESHIP_BATCH_PRESENT_CLUE req,
         CancellationToken ct)
     {
-        await ctx.SendAsync(new SC_SPACESHIP_BATCH_PRESENT_CLUE(), ct);
+        var resp = new SC_SPACESHIP_BATCH_PRESENT_CLUE();
+        var friendRoleIds = ctx.Player.Social.Friends.Keys
+            .Where(id => id != 0 && id != ctx.Player.Base.RoleId)
+            .ToList();
+
+        if (friendRoleIds.Count > 0)
+        {
+            var gr = ctx.Player.Spaceship.GuestRoom;
+            var placedInstIds = new HashSet<ulong>(gr.PlacedClues.Values);
+            var candidates = gr.SelfClues
+                .Concat(gr.ReceiveClues)
+                .Where(c => !placedInstIds.Contains(c.InstId))
+                .ToList();
+
+            if (candidates.Count > 0)
+            {
+                var targets = new List<(PlayerSaveData Player, PlayerSessionContext? LiveCtx, HashSet<int> OwnedClueIds, bool Dirty)>();
+                foreach (var friendRoleId in friendRoleIds)
+                {
+                    var (target, targetLiveCtx, found) = await ResolvePlayerAsync(ctx, friendRoleId, ct);
+                    if (!found || target.Base.RoleId == ctx.Player.Base.RoleId)
+                        continue;
+
+                    var targetGr = target.Spaceship.GuestRoom;
+                    var owned = targetGr.SelfClues
+                        .Concat(targetGr.ReceiveClues)
+                        .Concat(targetGr.PreReceiveClues)
+                        .Select(c => c.ClueId)
+                        .ToHashSet();
+                    targets.Add((target, targetLiveCtx, owned, false));
+                }
+
+                for (var cIdx = 0; cIdx < candidates.Count && targets.Count > 0; cIdx++)
+                {
+                    var clue = candidates[cIdx];
+                    var matchIdx = targets.FindIndex(t => !t.OwnedClueIds.Contains(clue.ClueId));
+                    if (matchIdx < 0)
+                        continue;
+
+                    var t = targets[matchIdx];
+                    RemoveClueByInstId(gr, clue.InstId, out _);
+                    DeliverClueToTarget(t.Player.Spaceship.GuestRoom, clue, ctx.Player.Base.RoleId);
+                    t.OwnedClueIds.Add(clue.ClueId);
+                    targets[matchIdx] = (t.Player, t.LiveCtx, t.OwnedClueIds, true);
+                    resp.SuccessPresentClueInstIds.Add(clue.InstId);
+                }
+
+                foreach (var t in targets)
+                {
+                    if (!t.Dirty)
+                        continue;
+                    await _store.SaveAsync(t.Player, ct);
+                    if (t.LiveCtx is not null)
+                        await TryPushAsync(t.LiveCtx, BuildClueInfoMessage(t.Player), ct);
+                }
+
+                if (resp.SuccessPresentClueInstIds.Count > 0)
+                    await ctx.SaveAsync(ct);
+            }
+        }
+
+        await ctx.SendAsync(resp, ct);
     }
 
     public async Task OnAutoPlaceClueAsync(
@@ -1353,8 +1487,22 @@ public sealed class SpaceshipHandlers
     {
         var gr = ctx.Player.Spaceship.GuestRoom;
         gr.WeeklyJoinInfoExchangeCnt++;
+        var now = PlayerSessionContext.ServerTimeSec();
         if (req.FriendRoleId != 0)
-            gr.JoinedInfoExchangeRoleIds[req.FriendRoleId] = PlayerSessionContext.ServerTimeSec();
+        {
+            gr.JoinedInfoExchangeRoleIds[req.FriendRoleId] = now;
+            if (req.FriendRoleId != ctx.Player.Base.RoleId)
+            {
+                var (target, targetLiveCtx, found) = await ResolvePlayerAsync(ctx, req.FriendRoleId, ct);
+                if (found && target.Base.RoleId != ctx.Player.Base.RoleId)
+                {
+                    target.Spaceship.GuestRoom.JoinedInfoExchangeRoleIds[ctx.Player.Base.RoleId] = now;
+                    await _store.SaveAsync(target, ct);
+                    if (targetLiveCtx is not null)
+                        await TryPushAsync(targetLiveCtx, BuildClueInfoMessage(target), ct);
+                }
+            }
+        }
 
         var resp = new SC_SPACESHIP_GUEST_ROOM_JOIN_FRIEND_INFO_EXCHANGE
         {
@@ -2448,5 +2596,81 @@ public sealed class SpaceshipHandlers
                 result.Add(s);
         }
         return result;
+    }
+
+    private async Task<(PlayerSaveData Player, PlayerSessionContext? LiveCtx, bool Found)> ResolvePlayerAsync(
+        PlayerSessionContext ctx,
+        ulong roleId,
+        CancellationToken ct)
+    {
+        if (roleId == 0 || roleId == ctx.Player.Base.RoleId)
+            return (ctx.Player, ctx, true);
+
+        if (_sessions.TryGetByRoleId(roleId, out var liveCtx) && liveCtx is not null)
+            return (liveCtx.Player, liveCtx, true);
+
+        var loaded = await _store.LoadByRoleIdAsync(roleId, ctx.Assets, ct);
+        if (loaded is not null)
+            return (loaded, null, true);
+
+        return (ctx.Player, ctx, false);
+    }
+
+    private static void DeliverClueToTarget(
+        SpaceshipGuestRoomRecord targetGr,
+        SpaceshipClueRecord sourceClue,
+        ulong fromRoleId)
+    {
+        var existingIds = targetGr.SelfClues
+            .Concat(targetGr.ReceiveClues)
+            .Concat(targetGr.PreReceiveClues)
+            .Select(c => c.InstId)
+            .ToHashSet();
+
+        var nextInstId = targetGr.NextClueInstId == 0 ? 1UL : targetGr.NextClueInstId;
+        while (nextInstId == 0 || existingIds.Contains(nextInstId))
+            nextInstId++;
+        targetGr.NextClueInstId = nextInstId + 1;
+
+        targetGr.PreReceiveClues.Add(new SpaceshipClueRecord
+        {
+            ClueId = sourceClue.ClueId,
+            InstId = nextInstId,
+            FromRoleId = fromRoleId,
+            GenerateTs = sourceClue.GenerateTs,
+            ExpireTs = sourceClue.ExpireTs,
+            IsRead = false
+        });
+    }
+
+    private static SC_SPACESHIP_GUEST_ROOM_GET_CLUE_INFO BuildClueInfoMessage(PlayerSaveData player)
+    {
+        var ship = player.Spaceship;
+        var gr = ship.GuestRoom;
+        var clueRoomLevel = ship.Rooms.Values
+            .FirstOrDefault(r => r.RoomType == RoomTypeGuestRoomClueExtension)?.Level ?? 1;
+
+        var msg = new SC_SPACESHIP_GUEST_ROOM_GET_CLUE_INFO
+        {
+            Data = BuildClueDataProto(gr, clueRoomLevel)
+        };
+        msg.JoinedInfoExchangeRoleIds.AddRange(gr.JoinedInfoExchangeRoleIds.Keys);
+        return msg;
+    }
+
+    private async Task TryPushAsync(
+        PlayerSessionContext targetCtx,
+        Google.Protobuf.IMessage message,
+        CancellationToken ct)
+    {
+        try
+        {
+            await targetCtx.SendAsync(message, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Failed to push {MessageType} to online role {RoleId}.",
+                message.GetType().Name, targetCtx.Player.Base.RoleId);
+        }
     }
 }

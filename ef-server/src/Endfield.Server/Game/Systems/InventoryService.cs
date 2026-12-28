@@ -30,7 +30,10 @@ public sealed class InventoryService
         "item_gachabyproducts_weapongold",
         "item_gachabyproducts_weaponticket",
         "item_gachabyproducts_charticket",
-        "item_gachabyproducts_potentialticket"
+        "item_gachabyproducts_potentialticket",
+        "item_inn_gold",
+        "item_cardgame_gold_1",
+        "item_activity_cardgame_token_1"
     };
 
     public static bool IsWalletCurrency(string itemId, AssetManager assets) =>

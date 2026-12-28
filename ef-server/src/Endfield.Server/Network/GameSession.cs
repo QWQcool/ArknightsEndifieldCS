@@ -13,8 +13,26 @@ namespace Endfield.Server.Network;
 public sealed class SessionRegistry
 {
     private readonly ConcurrentDictionary<string, PlayerSessionContext> _active = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<Func<PlayerSessionContext, Task>> _disconnectHooks = new();
 
-    public void Register(PlayerSessionContext ctx) => _active[ctx.Uid] = ctx;
+    public void Register(PlayerSessionContext ctx)
+    {
+        PlayerSessionContext? previous = null;
+        _active.AddOrUpdate(
+            ctx.Uid,
+            ctx,
+            (_, existing) =>
+            {
+                previous = existing;
+                return ctx;
+            });
+
+        if (previous is not null && !ReferenceEquals(previous, ctx))
+        {
+            previous.IsSuperseded = true;
+            previous.Session?.Kick("Duplicate login");
+        }
+    }
 
     public void Unregister(PlayerSessionContext ctx)
     {
@@ -22,8 +40,55 @@ public sealed class SessionRegistry
             _active.TryRemove(ctx.Uid, out _);
     }
 
+    public bool IsCurrent(PlayerSessionContext ctx) =>
+        _active.TryGetValue(ctx.Uid, out var current) && ReferenceEquals(current, ctx);
+
     public bool TryGet(string uid, out PlayerSessionContext? ctx) => _active.TryGetValue(uid, out ctx);
+
+    public bool TryGetByRoleId(ulong roleId, out PlayerSessionContext? ctx)
+    {
+        if (roleId != 0)
+        {
+            foreach (var session in _active.Values)
+            {
+                if (session.Player.Base.RoleId == roleId)
+                {
+                    ctx = session;
+                    return true;
+                }
+            }
+        }
+
+        ctx = null;
+        return false;
+    }
+
     public IReadOnlyCollection<string> OnlineUids => _active.Keys.ToList();
+    public IReadOnlyList<PlayerSessionContext> OnlineSessions => _active.Values.ToList();
+
+    public void RegisterDisconnectHook(Func<PlayerSessionContext, Task> hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        _disconnectHooks.Enqueue(hook);
+    }
+
+    internal Task InvokeDisconnectHooksAsync(PlayerSessionContext ctx) =>
+        InvokeDisconnectHooksAsync(ctx, logger: null);
+
+    internal async Task InvokeDisconnectHooksAsync(PlayerSessionContext ctx, ILogger? logger)
+    {
+        foreach (var hook in _disconnectHooks)
+        {
+            try
+            {
+                await hook(ctx);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Disconnect hook failed for UID '{Uid}'.", ctx.Uid);
+            }
+        }
+    }
 }
 
 public sealed class GameSession : IAsyncDisposable
@@ -43,6 +108,7 @@ public sealed class GameSession : IAsyncDisposable
 
     private ulong _clientSeqId;
     private ulong _serverSeqId;
+    private CancellationTokenSource? _sessionCts;
 
     public string RemoteEndPoint { get; }
 
@@ -89,17 +155,46 @@ public sealed class GameSession : IAsyncDisposable
         }
     }
 
+    public void Kick(string reason)
+    {
+        _logger.LogInformation("Kicking session {Remote}: {Reason}.", RemoteEndPoint, reason);
+        var cts = _sessionCts;
+        if (cts is not null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Session already disposed
+            }
+        }
+
+        try
+        {
+            _client.Close();
+        }
+        catch
+        {
+            // Best effort close
+        }
+    }
+
     public async Task RunAsync(CancellationToken serverShutdownToken)
     {
         _logger.LogDebug("TCP client connected from {Remote}.", RemoteEndPoint);
         PlayerSessionContext? ctx = null;
+        var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(serverShutdownToken);
+        _sessionCts = sessionCts;
+        var sessionToken = sessionCts.Token;
 
         try
         {
             // 1. Receive first request (must be CS_LOGIN within FirstRequestTimeoutSeconds)
             var (firstFrame, firstErr) = await ReadWithTimeoutAsync(
                 TimeSpan.FromSeconds(_options.FirstRequestTimeoutSeconds),
-                serverShutdownToken);
+                sessionToken);
 
             if (firstErr != FrameReadError.None)
             {
@@ -146,25 +241,48 @@ public sealed class GameSession : IAsyncDisposable
                 return;
             }
 
+            if (_registry.TryGet(loginReq.Uid, out var existingCtx) && existingCtx is not null)
+            {
+                existingCtx.IsSuperseded = true;
+                try
+                {
+                    existingCtx.Player.Social ??= new PlayerSocialData();
+                    existingCtx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
+                    await existingCtx.SaveAsync(CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to save existing session for UID '{Uid}' before duplicate login swap.", loginReq.Uid);
+                }
+
+                existingCtx.Session?.Kick("Duplicate login");
+            }
+
             await SendAsync(new SC_LOGIN
             {
                 Uid = loginReq.Uid,
                 ServerTime = PlayerSessionContext.ServerTimeSec(),
                 ServerTimeZone = 3
-            }, serverShutdownToken);
+            }, sessionToken);
 
-            var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, serverShutdownToken);
+            var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+            player.Social ??= new PlayerSocialData();
+            player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
             ctx = new PlayerSessionContext(this, player, _assets, _store);
             _registry.Register(ctx);
 
-            _logger.LogInformation("Client {Remote} logged in as UID '{Uid}'.", RemoteEndPoint, loginReq.Uid);
-            await _loginSync.SyncOnLoginAsync(ctx, serverShutdownToken);
+            _logger.LogInformation(
+                "Client {Remote} logged in as UID '{Uid}' (roleId={RoleId}).",
+                RemoteEndPoint,
+                loginReq.Uid,
+                player.Base.RoleId);
+            await _loginSync.SyncOnLoginAsync(ctx, sessionToken);
 
             // 2. Main packet receive loop
             var idleTimeout = TimeSpan.FromSeconds(_options.SubsequentRequestTimeoutSeconds);
-            while (!serverShutdownToken.IsCancellationRequested)
+            while (!sessionToken.IsCancellationRequested)
             {
-                var (frame, err) = await ReadWithTimeoutAsync(idleTimeout, serverShutdownToken);
+                var (frame, err) = await ReadWithTimeoutAsync(idleTimeout, sessionToken);
                 if (err != FrameReadError.None)
                 {
                     if (err != FrameReadError.EndOfStream)
@@ -172,7 +290,7 @@ public sealed class GameSession : IAsyncDisposable
                     break;
                 }
 
-                if (!await ProcessFrameAsync(ctx, frame, serverShutdownToken))
+                if (!await ProcessFrameAsync(ctx, frame, sessionToken))
                     break;
             }
         }
@@ -180,9 +298,17 @@ public sealed class GameSession : IAsyncDisposable
         {
             await TrySendErrorAsync(CODE.ErrServerClosed);
         }
+        catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
+        {
+            _logger.LogDebug("Session from {Remote} cancelled.", RemoteEndPoint);
+        }
         catch (TimeoutException)
         {
             _logger.LogWarning("Session from {Remote} timed out.", RemoteEndPoint);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Normal close triggered by Kick or shutdown
         }
         catch (IOException)
         {
@@ -195,7 +321,29 @@ public sealed class GameSession : IAsyncDisposable
         finally
         {
             if (ctx is not null)
+            {
+                var wasCurrent = _registry.IsCurrent(ctx);
                 _registry.Unregister(ctx);
+
+                if (!ctx.IsSuperseded && wasCurrent)
+                {
+                    try
+                    {
+                        ctx.Player.Social ??= new PlayerSocialData();
+                        ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
+                        await ctx.SaveAsync(CancellationToken.None);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                    }
+                }
+
+                await _registry.InvokeDisconnectHooksAsync(ctx, _logger);
+            }
+
+            _sessionCts = null;
+            sessionCts.Dispose();
             _logger.LogDebug("TCP client disconnected from {Remote}.", RemoteEndPoint);
         }
     }

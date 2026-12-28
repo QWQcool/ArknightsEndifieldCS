@@ -1,5 +1,6 @@
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -27,15 +28,21 @@ public sealed class CharShopAndBagExtrasHandlers
 
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
+    private readonly IPlayerStore _store;
+    private readonly SessionRegistry _sessions;
     private readonly ILogger<CharShopAndBagExtrasHandlers> _logger;
 
     public CharShopAndBagExtrasHandlers(
         InventoryService inventory,
         TrainerStateStore trainers,
+        IPlayerStore store,
+        SessionRegistry sessions,
         ILogger<CharShopAndBagExtrasHandlers> logger)
     {
         _inventory = inventory;
         _trainers = trainers;
+        _store = store;
+        _sessions = sessions;
         _logger = logger;
     }
 
@@ -399,11 +406,16 @@ public sealed class CharShopAndBagExtrasHandlers
         CancellationToken ct)
     {
         var basePrice = 100;
-        if (!string.IsNullOrWhiteSpace(req.GoodsId) &&
-            ctx.Assets.Extracted.ShopGoods.TryGetValue(req.GoodsId, out var goods) &&
-            goods.Price > 0)
+        var baseDiscount = 1.0f;
+        var shopId = req.ShopId ?? "";
+        var goodsId = req.GoodsId ?? "";
+        if (!string.IsNullOrWhiteSpace(goodsId) &&
+            ctx.Assets.Extracted.ShopGoods.TryGetValue(goodsId, out var goods))
         {
-            basePrice = (int)Math.Min(goods.Price, int.MaxValue);
+            if (goods.Price > 0)
+                basePrice = (int)Math.Min(goods.Price, int.MaxValue);
+            if (goods.CnDiscount > 0)
+                baseDiscount = (float)goods.CnDiscount;
         }
 
         var resp = new SC_SHOP_QUERY_FRIEND_GOODS_PRICE();
@@ -413,13 +425,18 @@ public sealed class CharShopAndBagExtrasHandlers
 
         foreach (var roleId in roleIds)
         {
+            var isRealFriend = await IsRealOtherPlayerAsync(ctx, roleId, ct);
+            var price = isRealFriend
+                ? ComputeFriendGoodsOffer(roleId, shopId, goodsId, basePrice, baseDiscount).Price
+                : basePrice;
+
             var his = new SCD_GOODS_HIS_PRICE
             {
                 RoleId = roleId,
-                ShopId = req.ShopId ?? "",
-                GoodsId = req.GoodsId ?? ""
+                ShopId = shopId,
+                GoodsId = goodsId
             };
-            his.Price.Add(basePrice);
+            his.Price.Add(price);
             resp.HisPrice.Add(his);
         }
 
@@ -431,6 +448,7 @@ public sealed class CharShopAndBagExtrasHandlers
         CS_SHOP_QUERY_FRIEND_SHOP req,
         CancellationToken ct)
     {
+        var isRealFriend = await IsRealOtherPlayerAsync(ctx, req.FriendRoleId, ct);
         var resp = new SC_SHOP_QUERY_FRIEND_SHOP
         {
             FriendRoleId = req.FriendRoleId
@@ -459,6 +477,9 @@ public sealed class CharShopAndBagExtrasHandlers
                             price = (int)Math.Min(goods.Price, int.MaxValue);
                     }
 
+                    if (isRealFriend)
+                        (price, discount) = ComputeFriendGoodsOffer(req.FriendRoleId, shopId, goodsId, price, discount);
+
                     priceMap.Discounts.Add(new SCD_SHOP_DISCOUNT
                     {
                         GoodsId = goodsId,
@@ -480,6 +501,54 @@ public sealed class CharShopAndBagExtrasHandlers
         }
 
         await ctx.SendAsync(resp, ct);
+    }
+
+    private async Task<bool> IsRealOtherPlayerAsync(
+        PlayerSessionContext ctx,
+        ulong roleId,
+        CancellationToken ct)
+    {
+        if (roleId == 0 || roleId == ctx.Player.Base.RoleId)
+            return false;
+
+        if (_sessions.TryGetByRoleId(roleId, out var liveCtx) && liveCtx is not null)
+            return true;
+
+        return await _store.LoadByRoleIdAsync(roleId, ctx.Assets, ct) is not null;
+    }
+
+    private static (int Price, float Discount) ComputeFriendGoodsOffer(
+        ulong targetRoleId,
+        string shopId,
+        string goodsId,
+        int basePrice,
+        float baseDiscount)
+    {
+        var dayBucket = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 86400L;
+        unchecked
+        {
+            ulong hash = 14695981039346656037UL;
+            hash ^= targetRoleId;
+            hash *= 1099511628211UL;
+            hash ^= (ulong)dayBucket;
+            hash *= 1099511628211UL;
+            foreach (var ch in shopId)
+            {
+                hash ^= ch;
+                hash *= 1099511628211UL;
+            }
+            foreach (var ch in goodsId)
+            {
+                hash ^= ch;
+                hash *= 1099511628211UL;
+            }
+
+            var step = (int)(hash % 41UL);
+            var multiplier = 0.80f + step * 0.01f;
+            var variedPrice = Math.Max(1, (int)Math.Round(basePrice * multiplier));
+            var variedDiscount = (float)Math.Round(baseDiscount * multiplier, 2);
+            return (variedPrice, variedDiscount);
+        }
     }
 
     // -------------------------------------------------------------------------

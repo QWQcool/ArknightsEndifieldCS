@@ -115,6 +115,7 @@ public static class AdminEndpoints
                 version = options.ResolveClientVersion(cv),
                 resVersion = cv.EffectiveResVersion,
                 region = cv.Region,
+                publicHost = options.PublicHost ?? "",
                 ports = new
                 {
                     conf = options.ConfAddr,
@@ -1234,6 +1235,7 @@ public static class AdminEndpoints
         target.Ranch = source.Ranch ?? new PlayerRanchData();
         target.GameplayModes = source.GameplayModes ?? new PlayerGameplayModesData();
         target.InnManagement = source.InnManagement ?? new PlayerInnManagementData();
+        target.Social = source.Social ?? new PlayerSocialData();
         target.Sandbox = source.Sandbox ?? new PlayerSandboxData();
     }
 }

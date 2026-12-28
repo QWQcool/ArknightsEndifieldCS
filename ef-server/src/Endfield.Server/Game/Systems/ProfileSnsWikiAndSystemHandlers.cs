@@ -1,6 +1,7 @@
 using System.Globalization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
@@ -15,10 +16,17 @@ public sealed class ProfileSnsWikiAndSystemHandlers
     private const int BitsetPhotoRewardReceived = 101;
     private const string PhotoRewardIdCategory = "photo_reward_id";
 
+    private readonly IPlayerStore _store;
+    private readonly SessionRegistry _sessions;
     private readonly ILogger<ProfileSnsWikiAndSystemHandlers> _logger;
 
-    public ProfileSnsWikiAndSystemHandlers(ILogger<ProfileSnsWikiAndSystemHandlers> logger)
+    public ProfileSnsWikiAndSystemHandlers(
+        IPlayerStore store,
+        SessionRegistry sessions,
+        ILogger<ProfileSnsWikiAndSystemHandlers> logger)
     {
+        _store = store;
+        _sessions = sessions;
         _logger = logger;
     }
 
@@ -36,7 +44,9 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             BusinessCardTopicId = unchecked((int)extras.BusinessCardTopicId),
             Signature = extras.Signature ?? "",
             BusinessCardExpandFlag = extras.BusinessCardExpandFlag,
-            HideSeasonTowerRecordFlag = extras.HideSeasonTowerRecordFlag
+            HideSeasonTowerRecordFlag = extras.HideSeasonTowerRecordFlag,
+            PsnOnly = player.Social?.PsnOnly ?? false,
+            DailySubmitRequestCnt = player.Social?.DailySubmitRequestCnt ?? 0
         };
         data.CharList.AddRange(extras.DisplayCharObjIds);
 
@@ -232,13 +242,14 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         await ctx.SaveAsync(ct);
     }
 
-    public ValueTask OnFriendBusinessCardQueryAsync(
+    public async ValueTask OnFriendBusinessCardQueryAsync(
         PlayerSessionContext ctx,
         CS_FRIEND_BUSINESS_CARD_QUERY req,
         CancellationToken ct)
     {
         var roleId = req.RoleId != 0 ? req.RoleId : ctx.Player.Base.RoleId;
-        var roleInfo = BuildSelfRoleInfo(ctx.Player, ctx.Assets);
+        var (target, isOnline) = await ResolveTargetPlayerAsync(ctx, roleId, ct);
+        var roleInfo = BuildRoleInfo(target, ctx.Assets, isOnline);
 
         var resp = new SC_FRIEND_BUSINESS_CARD_QUERY
         {
@@ -248,10 +259,13 @@ public sealed class ProfileSnsWikiAndSystemHandlers
 
         if (req.Type == FRIEND_BUSINESS_CARD_TYPE.Friend)
         {
+            var remarkName = ctx.Player.Social.Friends.TryGetValue(roleId, out var friendEntry)
+                ? friendEntry.RemarkName ?? ""
+                : "";
             resp.FriendData = new FRIEND_BUSINESS_CARD_DATA_FRIEND
             {
                 BaseData = roleInfo,
-                RemarkName = ""
+                RemarkName = remarkName
             };
         }
         else
@@ -262,17 +276,19 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             };
         }
 
-        return ctx.SendAsync(resp, ct);
+        await ctx.SendAsync(resp, ct);
     }
 
-    public ValueTask OnFriendSroleCharQueryAsync(
+    public async ValueTask OnFriendSroleCharQueryAsync(
         PlayerSessionContext ctx,
         CS_FRIEND_SROLE_CHAR_QUERY req,
         CancellationToken ct)
     {
+        var roleId = req.RoleId != 0 ? req.RoleId : ctx.Player.Base.RoleId;
+        var (target, _) = await ResolveTargetPlayerAsync(ctx, roleId, ct);
         var resp = new SC_FRIEND_SROLE_CHAR_QUERY
         {
-            RoleId = req.RoleId != 0 ? req.RoleId : ctx.Player.Base.RoleId
+            RoleId = roleId
         };
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -284,16 +300,16 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             if (!ctx.Assets.CharStrToNum.TryGetValue(templateId, out var numId))
                 continue;
 
-            var ch = ctx.Player.CharBag.FindByTemplateId(numId);
+            var ch = target.CharBag.FindByTemplateId(numId);
             if (ch is null)
                 continue;
 
-            var sroleChar = BuildSroleDataChar(ch, ctx.Player.ItemBag, ctx.Assets);
+            var sroleChar = BuildSroleDataChar(ch, target.ItemBag, ctx.Assets);
             if (sroleChar is not null)
                 resp.CharData.Add(sroleChar);
         }
 
-        return ctx.SendAsync(resp, ct);
+        await ctx.SendAsync(resp, ct);
     }
 
     // -------------------------------------------------------------------------
@@ -721,8 +737,11 @@ public sealed class ProfileSnsWikiAndSystemHandlers
     // Internal Helpers
     // -------------------------------------------------------------------------
 
-    private static SROLE_INFO BuildSelfRoleInfo(PlayerSaveData player, AssetManager assets)
+    public static SROLE_INFO BuildRoleInfo(PlayerSaveData player, AssetManager assets, bool isOnline = true)
     {
+        // Note: SROLE_INFO in endfield.proto does not define last_login_time/last_logout_time/online
+        // (those live on FRIEND_BASE_USER_INFO and SCD_FRIEND_FRIEND_SIMPLE_INFO).
+        _ = isOnline;
         var extras = player.ProfileExtras;
         var domainDev = new SROLE_DATA_DOMAIN_DEV_SYSTEM();
         foreach (var (domainId, level) in player.DomainDevLevels.OrderBy(kv => kv.Key, StringComparer.Ordinal))
@@ -741,7 +760,7 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         var info = new SROLE_INFO
         {
             Name = player.Base.RoleName ?? "",
-            ShortId = "1",
+            ShortId = player.Base.GetShortId(),
             Gender = (uint)Math.Max(0, player.Base.Gender),
             BusinessCardTopicId = unchecked((int)extras.BusinessCardTopicId),
             Signature = extras.Signature ?? "",
@@ -764,6 +783,9 @@ public sealed class ProfileSnsWikiAndSystemHandlers
             BusinessCardExpandFlag = extras.BusinessCardExpandFlag
         };
 
+        info.RoomGameUnlockList.Add(new SROLE_DATA_ROOM_GAME_UNLOCK { GameId = 1, Unlocked = true });
+        info.RoomGameUnlockList.Add(new SROLE_DATA_ROOM_GAME_UNLOCK { GameId = 3, Unlocked = true });
+
         foreach (var objId in extras.DisplayCharObjIds)
         {
             var ch = player.CharBag.FindByObjId(objId);
@@ -782,6 +804,24 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         }
 
         return info;
+    }
+
+    private async ValueTask<(PlayerSaveData Player, bool IsOnline)> ResolveTargetPlayerAsync(
+        PlayerSessionContext ctx,
+        ulong roleId,
+        CancellationToken ct)
+    {
+        if (roleId == 0 || roleId == ctx.Player.Base.RoleId)
+            return (ctx.Player, true);
+
+        if (_sessions.TryGetByRoleId(roleId, out var liveCtx) && liveCtx is not null)
+            return (liveCtx.Player, true);
+
+        var loaded = await _store.LoadByRoleIdAsync(roleId, ctx.Assets, ct);
+        if (loaded is not null)
+            return (loaded, false);
+
+        return (ctx.Player, true);
     }
 
     private static SROLE_DATA_CHAR? BuildSroleDataChar(

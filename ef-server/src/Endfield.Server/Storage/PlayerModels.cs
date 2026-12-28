@@ -34,6 +34,7 @@ public sealed class PlayerSaveData
     [JsonPropertyName("ranch")] public PlayerRanchData Ranch { get; set; } = new();
     [JsonPropertyName("gameplayModes")] public PlayerGameplayModesData GameplayModes { get; set; } = new();
     [JsonPropertyName("innManagement")] public PlayerInnManagementData InnManagement { get; set; } = new();
+    [JsonPropertyName("social")] public PlayerSocialData Social { get; set; } = new();
 }
 
 public sealed class PlayerBaseData
@@ -41,10 +42,14 @@ public sealed class PlayerBaseData
     [JsonPropertyName("createTs")] public long CreateTs { get; set; }
     [JsonPropertyName("roleName")] public string RoleName { get; set; } = "Endministrator";
     [JsonPropertyName("roleId")] public ulong RoleId { get; set; } = 1;
+    [JsonPropertyName("shortId")] public string ShortId { get; set; } = "";
     [JsonPropertyName("level")] public uint Level { get; set; } = 1;
     [JsonPropertyName("exp")] public uint Exp { get; set; }
     [JsonPropertyName("createTsDisplay")] public long CreateTsDisplay { get; set; }
     [JsonPropertyName("gender")] public int Gender { get; set; } = 1; // 1 = Male, 2 = Female
+
+    public string GetShortId() =>
+        !string.IsNullOrWhiteSpace(ShortId) ? ShortId : (RoleId > 0 ? RoleId.ToString() : "1");
 }
 
 public sealed class AdventureTaskRecord
@@ -1269,4 +1274,68 @@ public sealed class PlayerInnManagementData
     [JsonPropertyName("currentSettingBase64")] public string CurrentSettingBase64 { get; set; } = "";
     [JsonPropertyName("topicSettingsBase64")] public Dictionary<string, string> TopicSettingsBase64 { get; set; } = [];
     [JsonPropertyName("activeGame")] public InnActiveGameState? ActiveGame { get; set; }
+}
+
+// --- Social / Friends / Chat ---
+public sealed class FriendEntryRecord
+{
+    [JsonPropertyName("roleId")] public ulong RoleId { get; set; }
+    [JsonPropertyName("createTime")] public long CreateTime { get; set; }
+    [JsonPropertyName("remarkName")] public string RemarkName { get; set; } = "";
+}
+
+public sealed class FriendRequestRecord
+{
+    [JsonPropertyName("roleId")] public ulong RoleId { get; set; }
+    [JsonPropertyName("createTime")] public long CreateTime { get; set; }
+    [JsonPropertyName("applyPhaseId")] public string ApplyPhaseId { get; set; } = "";
+    [JsonPropertyName("applyPanelId")] public string ApplyPanelId { get; set; } = "";
+    [JsonPropertyName("socialBuildingTemplateId")] public string SocialBuildingTemplateId { get; set; } = "";
+}
+
+public sealed class FriendChatMsgRecord
+{
+    [JsonPropertyName("msgIndex")] public uint MsgIndex { get; set; }
+    [JsonPropertyName("ownerId")] public ulong OwnerId { get; set; }
+    [JsonPropertyName("ts")] public long Ts { get; set; }
+    [JsonPropertyName("type")] public int Type { get; set; }
+    [JsonPropertyName("extraFlag")] public int ExtraFlag { get; set; }
+    [JsonPropertyName("presetOrEmojiNumId")] public int PresetOrEmojiNumId { get; set; }
+    [JsonPropertyName("chapterId")] public string ChapterId { get; set; } = "";
+    [JsonPropertyName("nodeId")] public uint NodeId { get; set; }
+    [JsonPropertyName("sceneNumId")] public int SceneNumId { get; set; }
+    [JsonPropertyName("templateId")] public int TemplateId { get; set; }
+    [JsonPropertyName("pos")] public float[] Pos { get; set; } = [];
+    [JsonPropertyName("dirY")] public int DirY { get; set; }
+    [JsonPropertyName("sharedCode")] public string SharedCode { get; set; } = "";
+    [JsonPropertyName("gameId")] public int GameId { get; set; }
+    [JsonPropertyName("isMatchRoom")] public bool IsMatchRoom { get; set; }
+    [JsonPropertyName("roomShareCode")] public string RoomShareCode { get; set; } = "";
+    [JsonPropertyName("roomStrId")] public string RoomStrId { get; set; } = "";
+}
+
+public sealed class FriendChatThreadRecord
+{
+    [JsonPropertyName("peerRoleId")] public ulong PeerRoleId { get; set; }
+    [JsonPropertyName("isOpen")] public bool IsOpen { get; set; } = true;
+    [JsonPropertyName("readIndex")] public uint ReadIndex { get; set; }
+    [JsonPropertyName("newestIndex")] public uint NewestIndex { get; set; }
+    [JsonPropertyName("messages")] public List<FriendChatMsgRecord> Messages { get; set; } = [];
+}
+
+public sealed class PlayerSocialData
+{
+    [JsonPropertyName("friends")] public Dictionary<ulong, FriendEntryRecord> Friends { get; set; } = [];
+    [JsonPropertyName("incomingRequests")] public List<FriendRequestRecord> IncomingRequests { get; set; } = [];
+    [JsonPropertyName("outgoingRequests")] public List<ulong> OutgoingRequests { get; set; } = [];
+    [JsonPropertyName("blackList")] public List<ulong> BlackList { get; set; } = [];
+    [JsonPropertyName("chatThreads")] public Dictionary<ulong, FriendChatThreadRecord> ChatThreads { get; set; } = [];
+    [JsonPropertyName("psnOnly")] public bool PsnOnly { get; set; }
+    [JsonPropertyName("dailySubmitRequestCnt")] public int DailySubmitRequestCnt { get; set; }
+    [JsonPropertyName("dailySocialBuildingShareCnt")] public int DailySocialBuildingShareCnt { get; set; }
+    [JsonPropertyName("dailyBluePrintShareCnt")] public int DailyBluePrintShareCnt { get; set; }
+    [JsonPropertyName("lastLoginTime")] public long LastLoginTime { get; set; }
+    [JsonPropertyName("lastLogoutTime")] public long LastLogoutTime { get; set; }
+    [JsonPropertyName("cardGameCharTemplateId")] public string CardGameCharTemplateId { get; set; } = "";
+    [JsonPropertyName("newbieGuideDoneGameIds")] public List<int> NewbieGuideDoneGameIds { get; set; } = [];
 }

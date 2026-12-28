@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using Endfield.Server.Assets;
@@ -13,7 +14,6 @@ public static class ConfEndpoints
     public static void MapConfEndpoints(this WebApplication app, ServerOptions options)
     {
         var (gameIp, gamePort) = options.ParseGameEndpoint();
-        var advertisedHost = gameIp.ToString();
 
         app.MapMethods("/api/game/get_latest", SupportedMethods, (AssetManager assets) =>
         {
@@ -75,9 +75,10 @@ public static class ConfEndpoints
             return Results.Json(payload);
         });
 
-        app.MapMethods("/get_server_list", SupportedMethods, (GameTcpServer tcpServer) =>
+        app.MapMethods("/get_server_list", SupportedMethods, (HttpContext http, GameTcpServer tcpServer) =>
         {
             var effectivePort = tcpServer.ListeningPort > 0 ? tcpServer.ListeningPort : gamePort;
+            var advertisedHost = ResolveAdvertisedHost(options, gameIp, http);
             var payload = new
             {
                 servers = new[]
@@ -139,5 +140,20 @@ public static class ConfEndpoints
                 game = options.GameAddr
             });
         });
+    }
+
+    private static string ResolveAdvertisedHost(ServerOptions options, IPAddress gameIp, HttpContext http)
+    {
+        if (!string.IsNullOrWhiteSpace(options.PublicHost))
+            return options.PublicHost.Trim();
+
+        if (!gameIp.Equals(IPAddress.Any) && !gameIp.Equals(IPAddress.IPv6Any))
+            return gameIp.ToString();
+
+        var reqHost = http.Request.Host.Host;
+        if (!string.IsNullOrWhiteSpace(reqHost) && reqHost is not ("0.0.0.0" or "::" or "[::]"))
+            return reqHost;
+
+        return "127.0.0.1";
     }
 }
