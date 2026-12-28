@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net.Sockets;
 using Endfield.Proto;
 using Endfield.Server.Assets;
@@ -258,14 +259,21 @@ public sealed class GameSession : IAsyncDisposable
                 existingCtx.Session?.Kick("Duplicate login");
             }
 
+            var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+            var branchVersion = !string.IsNullOrWhiteSpace(loginReq.BranchVersion)
+                ? loginReq.BranchVersion
+                : expectedClientVersion;
+
             await SendAsync(new SC_LOGIN
             {
                 Uid = loginReq.Uid,
+                RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
                 ServerTime = PlayerSessionContext.ServerTimeSec(),
-                ServerTimeZone = 3
+                ServerTimeZone = 3,
+                ServerAreaType = 1,
+                BranchVersion = branchVersion
             }, sessionToken);
 
-            var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
             player.Social ??= new PlayerSocialData();
             player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
             ctx = new PlayerSessionContext(this, player, _assets, _store);

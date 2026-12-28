@@ -81,7 +81,7 @@ public sealed class CharShopAndBagExtrasHandlers
             seenGroups.Add(shopGroupId);
             var channelProto = new SCD_SHOP_DOMAIN_CHANNEL
             {
-                DomainId = !string.IsNullOrWhiteSpace(entry.DomainId) ? entry.DomainId : shopGroupId,
+                DomainId = shopGroupId,
                 Version = ""
             };
 

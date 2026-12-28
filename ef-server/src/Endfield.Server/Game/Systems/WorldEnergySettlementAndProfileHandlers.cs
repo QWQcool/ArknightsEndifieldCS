@@ -11,6 +11,12 @@ namespace Endfield.Server.Game.Systems;
 /// </summary>
 public sealed class WorldEnergySettlementAndProfileHandlers
 {
+    public const int ActivityTypeBasic = 1;
+    public const int ActivityTypeCheckin = 2;
+    public const int ActivityTypeCalendarCheckin = 28;
+    public const int ActivityTypeReflowNew = 42;
+    public const int ActivityStatusInProgress = 2;
+
     private const int BitsetPrtsCollectRead = 8;
     private const int BitsetPrtsCollectUnread = 9;
     private const int BitsetPrtsRichContentRead = 10;
@@ -181,30 +187,86 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
         foreach (var (activityId, table) in assets.Extracted.CheckInRewards.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            emitted.Add(activityId);
-            var stageCount = table.StageList?.Count ?? 0;
-            var checkin = new ACTIVITY_INFO_SPECIFIED_CHECKIN
+            var activityType = assets.Extracted.Activities.TryGetValue(activityId, out var actCfg) && actCfg.Type > 0
+                ? actCfg.Type
+                : ActivityTypeCheckin;
+
+            if (activityType == ActivityTypeCalendarCheckin)
             {
-                LoginDays = Math.Max(stageCount, 14)
-            };
-            if (extras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays))
-            {
-                foreach (var day in claimedDays.OrderBy(d => d))
-                    checkin.RewardDays.Add(day);
+                emitted.Add(activityId);
+                var lastDay = extras.CalendarCheckInLastDay.GetValueOrDefault(activityId, "");
+                var info = new ACTIVITY_INFO
+                {
+                    IsEnable = true,
+                    Id = activityId,
+                    StartTime = startTs,
+                    EndTime = endTs,
+                    Typ = ActivityTypeCalendarCheckin,
+                    Status = ActivityStatusInProgress,
+                    Data = new ACTIVITY_INFO_SPECIFIED
+                    {
+                        CalendarCheckin = new ACTIVITY_INFO_SPECIFIED_CALENDAR_CHECKIN
+                        {
+                            CurDayRewarded = string.Equals(lastDay, todayUtc, StringComparison.Ordinal),
+                            RewardCnt = extras.CalendarCheckInCounts.GetValueOrDefault(activityId, 0)
+                        }
+                    }
+                };
+                AttachMilestonesIfAny(info, extras, activityId);
+                msg.Info.Add(info);
+                continue;
             }
 
-            var info = new ACTIVITY_INFO
+            if (activityType == ActivityTypeReflowNew)
+            {
+                var hasReflowState =
+                    (extras.CheckInRewardDays.TryGetValue(activityId, out var reflowDays) && reflowDays.Count > 0) ||
+                    player.GameplayModes.Activities.ReflowOneTimeClaimed.Contains(activityId, StringComparer.Ordinal) ||
+                    (player.GameplayModes.Activities.TaskMilestoneClaimed.TryGetValue(activityId, out var taskMs) && taskMs.Count > 0) ||
+                    player.GameplayModes.Activities.CompletedQuestionnaires.Any(q => q.StartsWith(activityId + "|", StringComparison.Ordinal));
+                if (!hasReflowState)
+                    continue;
+
+                emitted.Add(activityId);
+                var info = new ACTIVITY_INFO
+                {
+                    IsEnable = true,
+                    Id = activityId,
+                    StartTime = startTs,
+                    EndTime = endTs,
+                    Typ = ActivityTypeReflowNew,
+                    Status = ActivityStatusInProgress,
+                    Data = new ACTIVITY_INFO_SPECIFIED
+                    {
+                        ReflowNew = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
+                        {
+                            StartTime = startTs,
+                            EndTime = endTs,
+                            Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0)
+                        }
+                    }
+                };
+                AttachMilestonesIfAny(info, extras, activityId);
+                msg.Info.Add(info);
+                continue;
+            }
+
+            emitted.Add(activityId);
+            var checkinInfo = new ACTIVITY_INFO
             {
                 IsEnable = true,
                 Id = activityId,
                 StartTime = startTs,
                 EndTime = endTs,
-                Typ = 1,
-                Status = 1,
-                Data = new ACTIVITY_INFO_SPECIFIED { Checkin = checkin }
+                Typ = activityType,
+                Status = ActivityStatusInProgress,
+                Data = new ACTIVITY_INFO_SPECIFIED
+                {
+                    Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0)
+                }
             };
-            AttachMilestonesIfAny(info, extras, activityId);
-            msg.Info.Add(info);
+            AttachMilestonesIfAny(checkinInfo, extras, activityId);
+            msg.Info.Add(checkinInfo);
         }
 
         foreach (var (activityId, count) in extras.CalendarCheckInCounts.OrderBy(kv => kv.Key, StringComparer.Ordinal))
@@ -212,6 +274,9 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             if (!emitted.Add(activityId))
                 continue;
 
+            var calType = assets.Extracted.Activities.TryGetValue(activityId, out var calCfg) && calCfg.Type > 0
+                ? calCfg.Type
+                : ActivityTypeCalendarCheckin;
             var lastDay = extras.CalendarCheckInLastDay.GetValueOrDefault(activityId, "");
             var info = new ACTIVITY_INFO
             {
@@ -219,8 +284,8 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                 Id = activityId,
                 StartTime = startTs,
                 EndTime = endTs,
-                Typ = 2,
-                Status = 1,
+                Typ = calType,
+                Status = ActivityStatusInProgress,
                 Data = new ACTIVITY_INFO_SPECIFIED
                 {
                     CalendarCheckin = new ACTIVITY_INFO_SPECIFIED_CALENDAR_CHECKIN
@@ -239,13 +304,17 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             if (!emitted.Add(activityId))
                 continue;
 
+            var msType = assets.Extracted.Activities.TryGetValue(activityId, out var msCfg) && msCfg.Type > 0
+                ? msCfg.Type
+                : ActivityTypeBasic;
             var info = new ACTIVITY_INFO
             {
                 IsEnable = true,
                 Id = activityId,
                 StartTime = startTs,
                 EndTime = endTs,
-                Status = 1,
+                Typ = msType,
+                Status = ActivityStatusInProgress,
                 Milestone = new ACTIVITY_INFO_MILESTONE()
             };
             info.Milestone.TakenMilestoneIdSet.AddRange(taken);
@@ -253,6 +322,23 @@ public sealed class WorldEnergySettlementAndProfileHandlers
         }
 
         return msg;
+    }
+
+    private static ACTIVITY_INFO_SPECIFIED_CHECKIN BuildCheckinPayload(
+        PlayerProfileExtrasData extras,
+        string activityId,
+        int stageCount)
+    {
+        var checkin = new ACTIVITY_INFO_SPECIFIED_CHECKIN
+        {
+            LoginDays = stageCount > 0 ? stageCount : 7
+        };
+        if (extras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays))
+        {
+            foreach (var day in claimedDays.OrderBy(d => d))
+                checkin.RewardDays.Add(day);
+        }
+        return checkin;
     }
 
     public static void PopulateAdventureBookSync(SC_ADVENTURE_BOOK_SYNC msg, PlayerSaveData player)

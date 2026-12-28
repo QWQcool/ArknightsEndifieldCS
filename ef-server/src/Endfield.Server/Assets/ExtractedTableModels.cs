@@ -747,6 +747,13 @@ public sealed record CheckInStageEntry(
 public sealed record CheckInRewardTableEntry(
     [property: JsonPropertyName("stageList")] List<CheckInStageEntry>? StageList);
 
+public sealed record ActivityTableEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("panelId")] string? PanelId,
+    [property: JsonPropertyName("popUpPanelId")] string? PopUpPanelId,
+    [property: JsonPropertyName("sortId")] int SortId);
+
 public sealed class ExtractedAssets
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -855,6 +862,7 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<string, AdventureTaskEntry> AdventureTasks { get; private set; } = FrozenDictionary<string, AdventureTaskEntry>.Empty;
     public IReadOnlyDictionary<int, AdventureBookStageRewardEntry> AdventureBookStageRewards { get; private set; } = FrozenDictionary<int, AdventureBookStageRewardEntry>.Empty;
     public IReadOnlyDictionary<string, CheckInRewardTableEntry> CheckInRewards { get; private set; } = FrozenDictionary<string, CheckInRewardTableEntry>.Empty;
+    public IReadOnlyDictionary<string, ActivityTableEntry> Activities { get; private set; } = FrozenDictionary<string, ActivityTableEntry>.Empty;
 
     public async Task LoadIfPresentAsync(string extractedDir, ILogger logger, CancellationToken ct)
     {
@@ -960,6 +968,7 @@ public sealed class ExtractedAssets
         var tAdvTasks = LoadOptionalDictAsync<AdventureTaskEntry>(Path.Combine(extractedDir, "AdventureTaskTable.json"), ct);
         var tAdvBookRewards = LoadOptionalIntDictAsync<AdventureBookStageRewardEntry>(Path.Combine(extractedDir, "AdventureBookStageRewardTable.json"), ct);
         var tCheckInRewards = LoadOptionalDictAsync<CheckInRewardTableEntry>(Path.Combine(extractedDir, "CheckInRewardTable.json"), ct);
+        var tActivities = LoadOptionalDictAsync<ActivityTableEntry>(Path.Combine(extractedDir, "ActivityTable.json"), ct);
 
         await Task.WhenAll(
             tItems, tMoneyEx, tCharExp, tWpnExp, tAp, tChests,
@@ -976,7 +985,7 @@ public sealed class ExtractedAssets
             tSpConst, tSpRoomTypes, tSpRoomLvs, tSpMfg, tSpGrow,
             tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates,
             tSoilMgrs, tWepConst, tWepGroups, tWepPoints, tShopGroupDomains,
-            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards);
+            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards, tActivities);
 
         Items = tItems.Result;
         MoneyExchanges = tMoneyEx.Result;
@@ -1089,6 +1098,7 @@ public sealed class ExtractedAssets
         AdventureTasks = tAdvTasks.Result;
         AdventureBookStageRewards = tAdvBookRewards.Result;
         CheckInRewards = tCheckInRewards.Result;
+        Activities = tActivities.Result;
 
         IsLoaded = true;
 

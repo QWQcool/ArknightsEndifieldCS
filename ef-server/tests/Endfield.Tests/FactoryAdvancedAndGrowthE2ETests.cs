@@ -5,7 +5,9 @@ using System.Text.Json.Nodes;
 using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
+using Endfield.Server.Game.Systems;
 using Endfield.Server.Options;
+using Endfield.Server.Storage;
 using Google.Protobuf;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -1033,7 +1035,7 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
 
                 var reShop = resync.OfType<SC_SHOP_SYNC>().Single();
                 Assert.Contains(reShop.ShopGroupData.DomainChannels,
-                    dc => dc.DomainId == "domain_1" && dc.Channels.TryGetValue(shopChannelId, out var lv) && lv == 3);
+                    dc => dc.DomainId == "domainshop_map01" && dc.Channels.TryGetValue(shopChannelId, out var lv) && lv == 3);
 
                 var reAchieve = resync.OfType<SC_ACHIEVE_SYNC>().Single();
                 Assert.Equal(57, reAchieve.AchieveDisplayInfo.Display[1]);
@@ -1331,6 +1333,92 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
         var pingTs = Interlocked.Increment(ref _pingCounter);
         await client.SendAsync(new CS_PING { ClientTs = pingTs });
         return await CollectUntilAsync<SC_PING>(client, p => p.ClientTs == pingTs, timeout);
+    }
+
+    [Fact]
+    public async Task LoginSync_ActivityTypes_ShopGroupIds_BirthdayOrder_AndLoginMetadata()
+    {
+        var storeDir = TestPaths.CreateTempDir("login_sync_contract_e2e");
+        const string uid = "loginsync01";
+        try
+        {
+            var (confPort, gamePort, adminPort) = ReserveThreeDistinctPorts();
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            Assert.True(assets.Extracted.Activities.Count >= 100);
+            Assert.Equal(2, assets.Extracted.Activities["activity_checkin_1"].Type);
+            Assert.Equal(28, assets.Extracted.Activities["activity_pristine_access_v1d2"].Type);
+            Assert.Equal(42, assets.Extracted.Activities["activity_v1d4_01_returnback_new_1"].Type);
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+
+            // 1. SC_LOGIN carries CN ServerAreaType=1, non-empty BranchVersion, and numeric RoleId.
+            var login = sync.OfType<SC_LOGIN>().Single();
+            Assert.Equal(1, login.ServerAreaType);
+            Assert.False(string.IsNullOrWhiteSpace(login.BranchVersion));
+            Assert.True(ulong.TryParse(login.RoleId, out var loginRoleId) && loginRoleId > 0);
+
+            // 2. SC_FRIEND_PERSONAL_DATA_SYNC arrives strictly before SC_BIRTHDAY_SYNC.
+            var friendSyncIdx = sync.FindIndex(m => m is SC_FRIEND_PERSONAL_DATA_SYNC);
+            var birthdaySyncIdx = sync.FindIndex(m => m is SC_BIRTHDAY_SYNC);
+            Assert.True(friendSyncIdx >= 0, "Expected SC_FRIEND_PERSONAL_DATA_SYNC in initial sync.");
+            Assert.True(birthdaySyncIdx > friendSyncIdx,
+                $"Expected SC_BIRTHDAY_SYNC (idx={birthdaySyncIdx}) after SC_FRIEND_PERSONAL_DATA_SYNC (idx={friendSyncIdx}).");
+
+            // 3. Every SCD_SHOP_DOMAIN_CHANNEL uses a ShopGroupDomainTable key as DomainId.
+            var shopSync = sync.OfType<SC_SHOP_SYNC>().Single();
+            Assert.NotEmpty(shopSync.ShopGroupData.DomainChannels);
+            Assert.All(shopSync.ShopGroupData.DomainChannels,
+                dc => Assert.Contains(dc.DomainId, assets.Extracted.ShopGroupDomains.Keys));
+            Assert.Contains(shopSync.ShopGroupData.DomainChannels, dc => dc.DomainId == "domainshop_map01");
+            Assert.Contains(shopSync.ShopGroupData.DomainChannels, dc => dc.DomainId == "domainshop_map02");
+
+            // 4. SC_ACTIVITY_SYNC matches ActivityTable types/statuses and suppresses unused ReflowNew campaigns.
+            var actSync = sync.OfType<SC_ACTIVITY_SYNC>().Single();
+            var checkInInfos = actSync.Info.Where(i => i.Id.StartsWith("activity_checkin_", StringComparison.Ordinal)).ToList();
+            Assert.NotEmpty(checkInInfos);
+            foreach (var info in checkInInfos)
+            {
+                Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin, info.Typ);
+                Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, info.Status);
+                Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.Checkin, info.Data.DataCase);
+                var stageCount = assets.Extracted.CheckInRewards[info.Id].StageList?.Count ?? 0;
+                if (stageCount > 0)
+                    Assert.InRange(info.Data.Checkin.LoginDays, 1, stageCount);
+            }
+
+            var calInfo = actSync.Info.Single(i => i.Id == "activity_pristine_access_v1d2");
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeCalendarCheckin, calInfo.Typ);
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, calInfo.Status);
+            Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.CalendarCheckin, calInfo.Data.DataCase);
+
+            Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_v1d4_01_returnback_new_1");
+            Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_v1d4_01_returnback_new_2");
+
+            // 5. Saved ReflowNew state emits Typ=42, Status=2, non-null Checkin, and merged reflow fields.
+            var reflowPlayer = DefaultPlayerFactory.CreateDefault("reflow01", assets);
+            reflowPlayer.ProfileExtras.CheckInRewardDays["activity_v1d4_01_returnback_new_1"] = [1u];
+            reflowPlayer.GameplayModes.Activities.ReflowOneTimeClaimed.Add("activity_v1d4_01_returnback_new_1");
+            var reflowSync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(reflowPlayer, assets);
+            RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(reflowSync, reflowPlayer, assets);
+            var reflowInfo = reflowSync.Info.Single(i => i.Id == "activity_v1d4_01_returnback_new_1");
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew, reflowInfo.Typ);
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, reflowInfo.Status);
+            Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew, reflowInfo.Data.DataCase);
+            Assert.NotNull(reflowInfo.Data.ReflowNew.Checkin);
+            Assert.Contains(1UL, reflowInfo.Data.ReflowNew.Checkin.RewardDays);
+            Assert.True(reflowInfo.Data.ReflowNew.OneTimeRewardReceived);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
     }
 
     private static (int ConfPort, int GamePort, int AdminPort) ReserveThreeDistinctPorts()

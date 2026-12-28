@@ -1,5 +1,6 @@
 using System.Globalization;
 using Endfield.Proto;
+using Endfield.Server.Assets;
 using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
@@ -194,7 +195,7 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         };
     }
 
-    public static void AppendActivitySyncInfos(SC_ACTIVITY_SYNC msg, PlayerSaveData player)
+    public static void AppendActivitySyncInfos(SC_ACTIVITY_SYNC msg, PlayerSaveData player, AssetManager? assets = null)
     {
         var act = player.GameplayModes.Activities;
         var nowSec = PlayerSessionContext.ServerTimeSec();
@@ -232,11 +233,11 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         {
             if (existingById.TryGetValue(activityId, out var existing))
             {
-                MergeActivityInfoIntoExisting(existing, player, activityId);
+                MergeActivityInfoIntoExisting(existing, player, activityId, nowSec, assets);
                 continue;
             }
 
-            var created = BuildActivityInfo(player, activityId, nowSec);
+            var created = BuildActivityInfo(player, activityId, nowSec, assets);
             msg.Info.Add(created);
             existingById[activityId] = created;
         }
@@ -1019,7 +1020,7 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
         var modify = new SC_ACTIVITY_MODIFY();
         if (!string.IsNullOrWhiteSpace(activityId))
-            modify.Info.Add(BuildActivityInfo(ctx.Player, activityId, PlayerSessionContext.ServerTimeSec()));
+            modify.Info.Add(BuildActivityInfo(ctx.Player, activityId, PlayerSessionContext.ServerTimeSec(), ctx.Assets));
 
         await ctx.SendAsync(modify, ct);
         await ctx.SaveAsync(ct);
@@ -1578,35 +1579,79 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         return rec;
     }
 
-    private static ACTIVITY_INFO BuildActivityInfo(PlayerSaveData player, string activityId, long nowSec)
+    private static ACTIVITY_INFO BuildActivityInfo(
+        PlayerSaveData player,
+        string activityId,
+        long nowSec,
+        AssetManager? assets = null)
     {
+        var specified = BuildActivitySpecified(player, activityId, nowSec);
+        var typ = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
+            ? cfg.Type
+            : InferActivityType(specified);
         var info = new ACTIVITY_INFO
         {
             IsEnable = true,
             Id = activityId,
             StartTime = nowSec - 86_400L * 30,
             EndTime = nowSec + 86_400L * 3_650,
-            Status = 1
+            Typ = typ,
+            Status = WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress
         };
 
-        var specified = BuildActivitySpecified(player, activityId);
         if (specified is not null)
             info.Data = specified;
 
         return info;
     }
 
-    private static void MergeActivityInfoIntoExisting(ACTIVITY_INFO existing, PlayerSaveData player, string activityId)
+    private static void MergeActivityInfoIntoExisting(
+        ACTIVITY_INFO existing,
+        PlayerSaveData player,
+        string activityId,
+        long nowSec,
+        AssetManager? assets = null)
     {
+        var specified = BuildActivitySpecified(player, activityId, nowSec);
         if (existing.Data is null || existing.Data.DataCase == ACTIVITY_INFO_SPECIFIED.DataOneofCase.None)
         {
-            var specified = BuildActivitySpecified(player, activityId);
             if (specified is not null)
                 existing.Data = specified;
         }
+        else if (existing.Data.DataCase == ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew &&
+                 specified?.DataCase == ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew)
+        {
+            existing.Data.ReflowNew.OneTimeRewardReceived |= specified.ReflowNew.OneTimeRewardReceived;
+            existing.Data.ReflowNew.QuestionnaireList.AddRange(specified.ReflowNew.QuestionnaireList);
+            existing.Data.ReflowNew.MilestoneList.AddRange(specified.ReflowNew.MilestoneList);
+        }
+
+        if (existing.Typ == 0)
+        {
+            existing.Typ = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
+                ? cfg.Type
+                : InferActivityType(existing.Data);
+        }
     }
 
-    private static ACTIVITY_INFO_SPECIFIED? BuildActivitySpecified(PlayerSaveData player, string activityId)
+    private static int InferActivityType(ACTIVITY_INFO_SPECIFIED? specified) =>
+        specified?.DataCase switch
+        {
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.Checkin => WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.CalendarCheckin => WorldEnergySettlementAndProfileHandlers.ActivityTypeCalendarCheckin,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew => WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.CharTrial => 9,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.WeeklyTask => 16,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.Lottery => 14,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.BaseMultiStage => 3,
+            ACTIVITY_INFO_SPECIFIED.DataOneofCase.ConditionalMultiStage =>
+                specified.ConditionalMultiStage.RacingDungeon is not null
+                    ? 40
+                    : (specified.ConditionalMultiStage.FightingDungeon is not null ? 17 : 7),
+            _ => WorldEnergySettlementAndProfileHandlers.ActivityTypeBasic
+        };
+
+    private static ACTIVITY_INFO_SPECIFIED? BuildActivitySpecified(PlayerSaveData player, string activityId, long nowSec)
     {
         var act = player.GameplayModes.Activities;
 
@@ -1707,8 +1752,18 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
         if (hasReflowOneTime || questionnaires.Count > 0 || hasTaskMilestones)
         {
+            var checkin = new ACTIVITY_INFO_SPECIFIED_CHECKIN { LoginDays = 7 };
+            if (player.ProfileExtras.CheckInRewardDays.TryGetValue(activityId, out var claimedDays))
+            {
+                foreach (var day in claimedDays.OrderBy(d => d))
+                    checkin.RewardDays.Add(day);
+            }
+
             var reflow = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
             {
+                StartTime = nowSec - 86_400L * 30,
+                EndTime = nowSec + 86_400L * 3_650,
+                Checkin = checkin,
                 OneTimeRewardReceived = hasReflowOneTime
             };
             reflow.QuestionnaireList.AddRange(questionnaires);

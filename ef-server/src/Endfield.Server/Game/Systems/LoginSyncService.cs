@@ -39,6 +39,7 @@ public sealed class LoginSyncService
         await SyncMissionsAsync(ctx, ct);
         await SyncDialogsAndGuidesAsync(ctx, ct);
         await SyncSpaceshipAsync(ctx, ct);
+        await SyncBirthdayAsync(ctx, ct);
         await SyncWalletAsync(ctx, ct);
         await SyncGachaAsync(ctx, ct);
         await _sceneService.BeginChangeSceneAsync(ctx, ct);
@@ -999,9 +1000,8 @@ public sealed class LoginSyncService
         await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildStatSync(ctx.Player), ct);
         await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildAchieveSyncMessage(ctx.Player), ct);
-        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildBirthdaySyncMessage(ctx.Player), ct);
         var activitySync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(ctx.Player, ctx.Assets);
-        RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(activitySync, ctx.Player);
+        RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(activitySync, ctx.Player, ctx.Assets);
         await ctx.SendAsync(activitySync, ct);
         await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildMonthlyCardSync(ctx.Player), ct);
         await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildRanchSync(ctx.Player), ct);
@@ -1155,6 +1155,9 @@ public sealed class LoginSyncService
 
     private static ValueTask SyncSpaceshipAsync(PlayerSessionContext ctx, CancellationToken ct) =>
         ctx.SendAsync(SpaceshipHandlers.BuildSyncMessage(ctx.Player, ctx.Assets), ct);
+
+    public static ValueTask SyncBirthdayAsync(PlayerSessionContext ctx, CancellationToken ct) =>
+        ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildBirthdaySyncMessage(ctx.Player), ct);
 
     public static ValueTask SyncWalletAsync(PlayerSessionContext ctx, CancellationToken ct)
     {

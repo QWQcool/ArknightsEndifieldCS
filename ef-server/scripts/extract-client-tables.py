@@ -112,6 +112,7 @@ CURATED_TABLES: tuple[str, ...] = (
     "AdventureTaskTable",
     "AdventureTaskGroupTable",
     "AdventureBookStageRewardTable",
+    "ActivityTable",
     "CheckInRewardTable",
     "DailyActivationRewardTable",
     "GameSystemConfigTable",
