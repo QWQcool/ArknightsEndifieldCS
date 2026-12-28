@@ -65,11 +65,16 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<ProfileSnsWikiAndSystemHandlers>();
         builder.Services.AddSingleton<RanchRaidGamblingAndActivityHandlers>();
         builder.Services.AddSingleton<InnManagementHandlers>();
+        builder.Services.AddSingleton<MultiplayerRoomHandlers>();
+        builder.Services.AddSingleton<SocialAndFriendHandlers>();
         builder.Services.AddSingleton<PacketDispatcher>();
         builder.Services.AddSingleton<GameTcpServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());
 
         var app = builder.Build();
+        var sessionRegistry = app.Services.GetRequiredService<SessionRegistry>();
+        var multiplayerRoomHandlers = app.Services.GetRequiredService<MultiplayerRoomHandlers>();
+        sessionRegistry.RegisterDisconnectHook(multiplayerRoomHandlers.OnPlayerDisconnectedAsync);
         app.MapConfEndpoints(options);
         app.MapAdminEndpoints(options);
         return app;

@@ -1,5 +1,6 @@
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 using Endfield.Server.Storage;
 using Google.Protobuf;
 
@@ -11,10 +12,12 @@ namespace Endfield.Server.Game.Systems;
 public sealed class LoginSyncService
 {
     private readonly SceneService _sceneService;
+    private readonly SessionRegistry _sessions;
 
-    public LoginSyncService(SceneService sceneService)
+    public LoginSyncService(SceneService sceneService, SessionRegistry sessions)
     {
         _sceneService = sceneService;
+        _sessions = sessions;
     }
 
     public async Task SyncOnLoginAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -32,6 +35,7 @@ public sealed class LoginSyncService
         await SyncStubsAsync(ctx, ct);
         await SyncShopAsync(ctx, ct);
         await SyncFriendPersonalDataAsync(ctx, ct);
+        await SyncSocialAndRoomGamesAsync(ctx, ct);
         await SyncMissionsAsync(ctx, ct);
         await SyncDialogsAndGuidesAsync(ctx, ct);
         await SyncSpaceshipAsync(ctx, ct);
@@ -50,7 +54,7 @@ public sealed class LoginSyncService
             Level = b.Level,
             Exp = b.Exp,
             Gender = (GENDER)b.Gender,
-            ShortId = "1",
+            ShortId = b.GetShortId(),
             CreateTs = b.CreateTs,
             CreateTsDisplay = b.CreateTsDisplay
         };
@@ -1042,6 +1046,14 @@ public sealed class LoginSyncService
 
     private static ValueTask SyncFriendPersonalDataAsync(PlayerSessionContext ctx, CancellationToken ct) =>
         ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildFriendPersonalDataSync(ctx.Player), ct);
+
+    private async Task SyncSocialAndRoomGamesAsync(PlayerSessionContext ctx, CancellationToken ct)
+    {
+        await ctx.SendAsync(SocialAndFriendHandlers.BuildFriendListLoginNotify(ctx.Player), ct);
+        await ctx.SendAsync(SocialAndFriendHandlers.BuildFriendRequestListLoginNotify(ctx.Player), ct);
+        await ctx.SendAsync(await SocialAndFriendHandlers.BuildBlackListSyncAsync(ctx.Player, ctx.Store, _sessions, ctx.Assets, ct), ct);
+        await ctx.SendAsync(MultiplayerRoomHandlers.BuildRoomGameSyncAll(ctx.Player), ct);
+    }
 
     public static ValueTask SyncMissionsAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
