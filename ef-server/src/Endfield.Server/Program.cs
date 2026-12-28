@@ -61,6 +61,10 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<FactoryAdvancedHandlers>();
         builder.Services.AddSingleton<WorldEnergySettlementAndProfileHandlers>();
         builder.Services.AddSingleton<CharShopAndBagExtrasHandlers>();
+        builder.Services.AddSingleton<SceneScriptsAndDungeonExtrasHandlers>();
+        builder.Services.AddSingleton<ProfileSnsWikiAndSystemHandlers>();
+        builder.Services.AddSingleton<RanchRaidGamblingAndActivityHandlers>();
+        builder.Services.AddSingleton<InnManagementHandlers>();
         builder.Services.AddSingleton<PacketDispatcher>();
         builder.Services.AddSingleton<GameTcpServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());

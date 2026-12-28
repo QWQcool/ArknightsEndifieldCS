@@ -35,6 +35,10 @@ public sealed class PacketDispatcher
         FactoryAdvancedHandlers factoryAdvancedHandlers,
         WorldEnergySettlementAndProfileHandlers worldEnergySettlementAndProfileHandlers,
         CharShopAndBagExtrasHandlers charShopAndBagExtrasHandlers,
+        SceneScriptsAndDungeonExtrasHandlers sceneScriptsAndDungeonExtrasHandlers,
+        ProfileSnsWikiAndSystemHandlers profileSnsWikiAndSystemHandlers,
+        RanchRaidGamblingAndActivityHandlers ranchRaidGamblingAndActivityHandlers,
+        InnManagementHandlers innManagementHandlers,
         ILogger<PacketDispatcher> logger)
     {
         _unhandledTracker = unhandledTracker;
@@ -365,6 +369,146 @@ public sealed class PacketDispatcher
         Register(CS_ITEM_BAG_SET_BATCH_MOVE_FLAG.Parser, charShopAndBagExtrasHandlers.OnSetBatchMoveFlagAsync);
         Register(CS_ITEM_BAG_SPRAY_TO_BUILDING.Parser, charShopAndBagExtrasHandlers.OnSprayToBuildingAsync);
         Register(CS_ITEM_BAG_LT_ITEMS_EXPIRE_CONFIRM_REQ.Parser, charShopAndBagExtrasHandlers.OnLtItemsExpireConfirmAsync);
+
+        // --- M5: Scene Scripts, Game Mechanics & Dungeon Extras (33) ---
+        Register(CS_SCENE_MONSTER_SPAWNER_BEGIN_WAVE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneMonsterSpawnerBeginWaveAsync);
+        Register(CS_SCENE_MONSTER_SPAWNER_WAVE_CONFIRM_COMPLETE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneMonsterSpawnerWaveConfirmCompleteAsync);
+        Register(CS_SCENE_LEAVE_PLANE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneLeavePlaneAsync);
+        Register(CS_SCENE_SET_LEVEL_SCRIPT_ACTIVE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneSetLevelScriptActiveAsync);
+        Register(CS_SCENE_SET_LEVEL_SCRIPT_START.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneSetLevelScriptStartAsync);
+        Register(CS_SCENE_LEVEL_SCRIPT_EVENT_TRIGGER.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneLevelScriptEventTriggerAsync);
+        Register(CS_SCENE_INTERACTIVE_EVENT_TRIGGER.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneInteractiveEventTriggerAsync);
+        Register(CS_SCENE_SPAWN_SUMMON.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneSpawnSummonAsync);
+        Register(CS_SCENE_INTERACT_TREE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneInteractTreeAsync);
+        Register(CS_SCENE_SET_LAST_SAFE_ZONE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneSetLastSafeZoneAsync);
+        Register(CS_SCENE_CLEAR_LAST_SAFE_ZONE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneClearLastSafeZoneAsync);
+        Register(CS_SCENE_UPDATE_SCRIPT_TASK_PROGRESS.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneUpdateScriptTaskProgressAsync);
+        Register(CS_SCENE_TOUCH_TRIGGER_VOLUME_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneTouchTriggerVolumeReqAsync);
+        Register(CS_SCENE_REFRESH_LS_INTERACTIVE_META_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneRefreshLsInteractiveMetaReqAsync);
+        Register(CS_SCENE_CLEAR_CHECKPOINT.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneClearCheckpointAsync);
+        Register(CS_SCENE_SUBMIT_ITEM.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSceneSubmitItemAsync);
+        Register(CS_GAME_MECHANICS_REQ_ACTIVE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsReqActiveAsync);
+        Register(CS_GAME_MECHANICS_DIRECT_REWARD_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsDirectRewardReqAsync);
+        Register(CS_GAME_MECHANICS_NTF_INST_PREPARE_FINISH.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsNtfInstPrepareFinishAsync);
+        Register(CS_GAME_MECHANICS_REQ_SET_CUSTOM_REWARD_INDEX.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsReqSetCustomRewardIndexAsync);
+        Register(CS_GAME_MECHANICS_REQ_STOP.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsReqStopAsync);
+        Register(CS_GAME_MECHANICS_CONFIRM_LEAVE_GAME_INST.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsConfirmLeaveGameInstAsync);
+        Register(CS_GAME_MECHANICS_NTF_INST_PRE_COMPLETION_ACK.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameMechanicsNtfInstPreCompletionAckAsync);
+        Register(CS_GAME_TIME_FREEZE_START_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameTimeFreezeStartReqAsync);
+        Register(CS_GAME_TIME_FREEZE_END_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnGameTimeFreezeEndReqAsync);
+        Register(CS_DUNGEON_RESTORE_AP.Parser, sceneScriptsAndDungeonExtrasHandlers.OnDungeonRestoreApAsync);
+        Register(CS_DUNGEON_TOUCH_ENTRANCE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnDungeonTouchEntranceAsync);
+        Register(CS_ENTER_TRAIN_DUNGEON.Parser, sceneScriptsAndDungeonExtrasHandlers.OnEnterTrainDungeonAsync);
+        Register(CS_FOCUS_MODE_ENTER_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnFocusModeEnterReqAsync);
+        Register(CS_FOCUS_MODE_LEAVE_REQ.Parser, sceneScriptsAndDungeonExtrasHandlers.OnFocusModeLeaveReqAsync);
+        Register(CS_CONTINGENCY_CONTRACT_SET_TAG.Parser, sceneScriptsAndDungeonExtrasHandlers.OnContingencyContractSetTagAsync);
+        Register(CS_PARKOUR_DUNGEON_COLLECT_INTERACTIVE.Parser, sceneScriptsAndDungeonExtrasHandlers.OnParkourDungeonCollectInteractiveAsync);
+        Register(CS_SEASON_TOWER_DUNGEON_RECEIVE_GAME_ACHIEVE_REWARD.Parser, sceneScriptsAndDungeonExtrasHandlers.OnSeasonTowerDungeonReceiveGameAchieveRewardAsync);
+
+        // --- M5: Profile, SNS, Wiki, NPC Meta & System/QoL (29) ---
+        Register(CS_FRIEND_USER_AVATAR_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendUserAvatarModifyAsync);
+        Register(CS_FRIEND_USER_AVATAR_FRAME_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendUserAvatarFrameModifyAsync);
+        Register(CS_FRIEND_SIGNATURE_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendSignatureModifyAsync);
+        Register(CS_FRIEND_DISPLAY_CHAR_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendDisplayCharModifyAsync);
+        Register(CS_FRIEND_BUSINESS_CARD_TOPIC_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendBusinessCardTopicModifyAsync);
+        Register(CS_FRIEND_BUSINESS_CARD_EXPAND_FLAG_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendBusinessCardExpandFlagModifyAsync);
+        Register(CS_FRIEND_SET_HIDE_SEASON_TOWER_RECORD_FLAG_MODIFY.Parser, profileSnsWikiAndSystemHandlers.OnFriendSetHideSeasonTowerRecordFlagModifyAsync);
+        RegisterVt(CS_FRIEND_BUSINESS_CARD_QUERY.Parser, profileSnsWikiAndSystemHandlers.OnFriendBusinessCardQueryAsync);
+        RegisterVt(CS_FRIEND_SROLE_CHAR_QUERY.Parser, profileSnsWikiAndSystemHandlers.OnFriendSroleCharQueryAsync);
+        RegisterVt(CS_SNS_GET_LIST.Parser, profileSnsWikiAndSystemHandlers.OnSnsGetListAsync);
+        Register(CS_SNS_CHAT_DIALOG_JUMP.Parser, profileSnsWikiAndSystemHandlers.OnSnsChatDialogJumpAsync);
+        Register(CS_SNS_FINISH_DIALOG.Parser, profileSnsWikiAndSystemHandlers.OnSnsFinishDialogAsync);
+        Register(CS_SNS_READ_DIALOG.Parser, profileSnsWikiAndSystemHandlers.OnSnsReadDialogAsync);
+        Register(CS_UNLOCK_WIKI.Parser, profileSnsWikiAndSystemHandlers.OnUnlockWikiAsync);
+        Register(CS_MARK_WIKI_READ.Parser, profileSnsWikiAndSystemHandlers.OnMarkWikiReadAsync);
+        Register(CS_NPC_SET_META_DATA_REQ.Parser, profileSnsWikiAndSystemHandlers.OnNpcSetMetaDataAsync);
+        Register(CS_NPC_BATCH_SET_META_DATA_REQ.Parser, profileSnsWikiAndSystemHandlers.OnNpcBatchSetMetaDataAsync);
+        Register(CS_SET_CLIENT_SETTING.Parser, profileSnsWikiAndSystemHandlers.OnSetClientSettingAsync);
+        Register(CS_UPDATE_CLIENT_LANGUAGE.Parser, profileSnsWikiAndSystemHandlers.OnUpdateClientLanguageAsync);
+        Register(CS_SET_NEW_MISSION_TAG_DONE.Parser, profileSnsWikiAndSystemHandlers.OnSetNewMissionTagDoneAsync);
+        Register(CS_STAT_REQ_INC_STAT.Parser, profileSnsWikiAndSystemHandlers.OnStatReqIncStatAsync);
+        Register(CS_STAT_REQ_SET_STAT.Parser, profileSnsWikiAndSystemHandlers.OnStatReqSetStatAsync);
+        Register(CS_COMPLETE_MINI_GAME.Parser, profileSnsWikiAndSystemHandlers.OnCompleteMiniGameAsync);
+        Register(CS_PHOTO_GAIN_REWARD.Parser, profileSnsWikiAndSystemHandlers.OnPhotoGainRewardAsync);
+        Register(CS_MONTHLYCARD_CONFIRM_REWARD.Parser, profileSnsWikiAndSystemHandlers.OnMonthlyCardConfirmRewardAsync);
+        Register(CS_DO_SKIP_CHAPTER.Parser, profileSnsWikiAndSystemHandlers.OnDoSkipChapterAsync);
+        RegisterVt(CS_CHECK_SENSITIVE.Parser, profileSnsWikiAndSystemHandlers.OnCheckSensitiveAsync);
+        Register(CS_SYNC_LOGICAL_TS.Parser, profileSnsWikiAndSystemHandlers.OnSyncLogicalTsAsync);
+        Register(CS_LOGOUT.Parser, profileSnsWikiAndSystemHandlers.OnLogoutAsync);
+
+        // --- M5: Ranch, Shooting Range, Week Raid, Gambling, Racing & Activities (46) ---
+        Register(CS_RANCH_UNLOCK_STABLE.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchUnlockStableAsync);
+        Register(CS_RANCH_APPLY_ANIMAL.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchApplyAnimalAsync);
+        Register(CS_RANCH_FEED_STABLE_ANIMAL.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchFeedStableAnimalAsync);
+        Register(CS_RANCH_TAKE_PRODUCT.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchTakeProductAsync);
+        Register(CS_RANCH_AUTO_FEED.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchAutoFeedAsync);
+        Register(CS_RANCH_SWITCH_AUTO_FEED_ID.Parser, ranchRaidGamblingAndActivityHandlers.OnRanchSwitchAutoFeedIdAsync);
+        Register(CS_SHOOTING_RANGE_SAVE_CHIP_CONFIG.Parser, ranchRaidGamblingAndActivityHandlers.OnShootingRangeSaveChipConfigAsync);
+        Register(CS_SHOOTING_RANGE_GET_CHALLENGE_AFFIX_INFO.Parser, ranchRaidGamblingAndActivityHandlers.OnShootingRangeGetChallengeAffixInfoAsync);
+        Register(CS_SHOOTING_RANGE_LEVEL_UP.Parser, ranchRaidGamblingAndActivityHandlers.OnShootingRangeLevelUpAsync);
+        Register(CS_WEEK_RAID_READ_VERSION.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidReadVersionAsync);
+        Register(CS_WEEK_RAID_BATTLE_PASS_RECEIVE_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidBattlePassReceiveRewardAsync);
+        Register(CS_WEEK_RAID_PICTORIAL_RECEIVE_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidPictorialReceiveRewardAsync);
+        Register(CS_WEEK_RAID_REFRESH_MISSION.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidRefreshMissionAsync);
+        Register(CS_WEEK_RAID_COMPLETE_MISSION.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidCompleteMissionAsync);
+        Register(CS_WEEK_RAID_SET_PIN_MISSION.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidSetPinMissionAsync);
+        Register(CS_WEEK_RAID_SET_BOMB_COUNT.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidSetBombCountAsync);
+        Register(CS_WEEK_RAID_TRIGGER_REGION.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidTriggerRegionAsync);
+        Register(CS_WEEK_RAID_LEAVE.Parser, ranchRaidGamblingAndActivityHandlers.OnWeekRaidLeaveAsync);
+        Register(CS_GAMBLING_BATTLE_START.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingBattleStartAsync);
+        Register(CS_GAMBLING_BATTLE_DRAW.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingBattleDrawAsync);
+        Register(CS_GAMBLING_BATTLE_DOUBLE.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingBattleDoubleAsync);
+        Register(CS_GAMBLING_BATTLE_FOLD.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingBattleFoldAsync);
+        Register(CS_GAMBLING_BATTLE_LEVEL_UP.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingBattleLevelUpAsync);
+        Register(CS_GAMBLING_DUNGEON_DRAW.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingDungeonDrawAsync);
+        Register(CS_GAMBLING_DUNGEON_DOUBLE.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingDungeonDoubleAsync);
+        Register(CS_GAMBLING_DUNGEON_RESET_HAND_CARD.Parser, ranchRaidGamblingAndActivityHandlers.OnGamblingDungeonResetHandCardAsync);
+        Register(CS_RACING_DUNGEON_MODIFY_GAME.Parser, ranchRaidGamblingAndActivityHandlers.OnRacingDungeonModifyGameAsync);
+        Register(CS_RACING_DUNGEON_LEAVE.Parser, ranchRaidGamblingAndActivityHandlers.OnRacingDungeonLeaveAsync);
+        Register(CS_RACING_DUNGEON_STATUS_REPORT.Parser, ranchRaidGamblingAndActivityHandlers.OnRacingDungeonStatusReportAsync);
+        Register(CS_BASE_MULTI_STAGE_ACTIVITY_RECEIVE_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnBaseMultiStageActivityReceiveRewardAsync);
+        Register(CS_CONDITIONAL_MULTI_STAGE_ACTIVITY_GAIN_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnConditionalMultiStageActivityGainRewardAsync);
+        Register(CS_ACTIVITY_CHAR_TRIAL_CLAIM_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityCharTrialClaimRewardAsync);
+        Register(CS_ACTIVITY_READ_PUSH.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityReadPushAsync);
+        Register(CS_ACTIVITY_READ_NOTIFY.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityReadNotifyAsync);
+        Register(CS_ACTIVITY_WEEKLY_TASK_TASK_GAIN_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityWeeklyTaskTaskGainRewardAsync);
+        Register(CS_ACTIVITY_WEEKLY_TASK_MILESTONE_GAIN_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityWeeklyTaskMilestoneGainRewardAsync);
+        Register(CS_ACTIVITY_REQ_FRIEND_RANK.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityReqFriendRankAsync);
+        Register(CS_ACTIVITY_TASK_GAIN_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityTaskGainRewardAsync);
+        Register(CS_ACTIVITY_LOTTERY_DRAW.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityLotteryDrawAsync);
+        Register(CS_ACTIVITY_RACING_DUNGEON_RECEIVE_MILESTONE_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityRacingDungeonReceiveMilestoneRewardAsync);
+        Register(CS_ACTIVITY_SET_TEAM.Parser, ranchRaidGamblingAndActivityHandlers.OnActivitySetTeamAsync);
+        Register(CS_ACTIVITY_SET_TEAM_COMBO_SKILL_ORDER.Parser, ranchRaidGamblingAndActivityHandlers.OnActivitySetTeamComboSkillOrderAsync);
+        Register(CS_ACTIVITY_SET_PRESET_TEAM.Parser, ranchRaidGamblingAndActivityHandlers.OnActivitySetPresetTeamAsync);
+        Register(CS_ACTIVITY_GAIN_TASK_MILESTONE_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityGainTaskMilestoneRewardAsync);
+        Register(CS_ACTIVITY_REFLOW_NEW_GAIN_ONE_TIME_REWARD.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityReflowNewGainOneTimeRewardAsync);
+        Register(CS_ACTIVITY_MARK_QUESTIONNAIRE_COMPLETED.Parser, ranchRaidGamblingAndActivityHandlers.OnActivityMarkQuestionnaireCompletedAsync);
+
+        // --- M5: Inn Management (24) ---
+        Register(CS_INN_MANAGEMENT_LEVEL_UP.Parser, innManagementHandlers.OnLevelUpAsync);
+        Register(CS_INN_MANAGEMENT_UNLOCK_EXTEND_ENTRY.Parser, innManagementHandlers.OnUnlockExtendEntryAsync);
+        Register(CS_INN_MANAGEMENT_GET_MILESTONE_REWARD.Parser, innManagementHandlers.OnGetMilestoneRewardAsync);
+        Register(CS_INN_MANAGEMENT_GET_MILESTONE_TASK_REWARD.Parser, innManagementHandlers.OnGetMilestoneTaskRewardAsync);
+        Register(CS_INN_MANAGEMENT_START_GAME.Parser, innManagementHandlers.OnStartGameAsync);
+        Register(CS_INN_MANAGEMENT_ORDER_FOOD.Parser, innManagementHandlers.OnOrderFoodAsync);
+        Register(CS_INN_MANAGEMENT_PICK_UP_FOOD.Parser, innManagementHandlers.OnPickUpFoodAsync);
+        Register(CS_INN_MANAGEMENT_SERVE_FOOD_COMPLETE.Parser, innManagementHandlers.OnServeFoodCompleteAsync);
+        Register(CS_INN_MANAGEMENT_CHECKOUT_COMPLETE.Parser, innManagementHandlers.OnCheckoutCompleteAsync);
+        Register(CS_INN_MANAGEMENT_STOP.Parser, innManagementHandlers.OnStopAsync);
+        Register(CS_INN_MANAGEMENT_CONTINUE.Parser, innManagementHandlers.OnContinueAsync);
+        Register(CS_INN_MANAGEMENT_EXIT.Parser, innManagementHandlers.OnExitAsync);
+        Register(CS_INN_MANAGEMENT_DROP_FOOD.Parser, innManagementHandlers.OnDropFoodAsync);
+        Register(CS_INN_MANAGEMENT_CANCEL_ORDER.Parser, innManagementHandlers.OnCancelOrderAsync);
+        Register(CS_INN_MANAGEMENT_RETURN_DISH_TO_SERVING_COUNTER.Parser, innManagementHandlers.OnReturnDishToServingCounterAsync);
+        Register(CS_INN_MANAGEMENT_RETURN_DRINK.Parser, innManagementHandlers.OnReturnDrinkAsync);
+        Register(CS_INN_MANAGEMENT_START_RUSH.Parser, innManagementHandlers.OnStartRushAsync);
+        Register(CS_INN_MANAGEMENT_SETTLE_OLD_GAME.Parser, innManagementHandlers.OnSettleOldGameAsync);
+        Register(CS_INN_MANAGEMENT_SET_INN_SHOP_DEPOT_FIRST.Parser, innManagementHandlers.OnSetInnShopDepotFirstAsync);
+        Register(CS_INN_MANAGEMENT_GUEST_GENERATE_CONTINUE.Parser, innManagementHandlers.OnGuestGenerateContinueAsync);
+        Register(CS_INN_MANAGEMENT_STOP_GAME_TIME.Parser, innManagementHandlers.OnStopGameTimeAsync);
+        Register(CS_INN_MANAGEMENT_CONTINUE_GAME_TIME.Parser, innManagementHandlers.OnContinueGameTimeAsync);
+        Register(CS_INN_MANAGEMENT_GAME_FINISH_NOTIFY.Parser, innManagementHandlers.OnGameFinishNotifyAsync);
+        Register(CS_INN_MANAGEMENT_TOPIC_SETTING_CLEAR.Parser, innManagementHandlers.OnTopicSettingClearAsync);
 
         _handlers = map.ToFrozenDictionary();
     }

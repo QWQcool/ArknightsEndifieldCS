@@ -1231,6 +1231,9 @@ public static class AdminEndpoints
         target.RedDot = source.RedDot ?? new PlayerRedDotData();
         target.BattlePass = source.BattlePass ?? new PlayerBattlePassData();
         target.ProfileExtras = source.ProfileExtras ?? new PlayerProfileExtrasData();
+        target.Ranch = source.Ranch ?? new PlayerRanchData();
+        target.GameplayModes = source.GameplayModes ?? new PlayerGameplayModesData();
+        target.InnManagement = source.InnManagement ?? new PlayerInnManagementData();
         target.Sandbox = source.Sandbox ?? new PlayerSandboxData();
     }
 }

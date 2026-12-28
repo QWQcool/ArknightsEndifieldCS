@@ -1,6 +1,7 @@
 using Endfield.Proto;
 using Endfield.Server.Assets;
 using Endfield.Server.Storage;
+using Google.Protobuf;
 
 namespace Endfield.Server.Game.Systems;
 
@@ -42,7 +43,7 @@ public sealed class LoginSyncService
     public static ValueTask SyncBaseDataAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var b = ctx.Player.Base;
-        return ctx.SendAsync(new SC_SYNC_BASE_DATA
+        var msg = new SC_SYNC_BASE_DATA
         {
             Roleid = b.RoleId,
             RoleName = b.RoleName,
@@ -52,7 +53,19 @@ public sealed class LoginSyncService
             ShortId = "1",
             CreateTs = b.CreateTs,
             CreateTsDisplay = b.CreateTsDisplay
-        }, ct);
+        };
+        if (!string.IsNullOrEmpty(ctx.Player.ProfileExtras?.ClientSettingBase64))
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(ctx.Player.ProfileExtras.ClientSettingBase64);
+                msg.ClientSetting = ByteString.CopyFrom(bytes);
+            }
+            catch (FormatException)
+            {
+            }
+        }
+        return ctx.SendAsync(msg, ct);
     }
 
     public static ValueTask SyncGameVarsAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -263,19 +276,11 @@ public sealed class LoginSyncService
         var gmSync = new SC_GAME_MECHANICS_SYNC();
         foreach (var rec in ctx.Player.Dungeon.Records.Values)
         {
-            gmSync.GameRecords.Add(new SCD_GAME_MECHANICS_RECORD
-            {
-                GameId = rec.DungeonId,
-                LastEnterGameTs = rec.LastEnterTs,
-                BestPassTime = rec.BestPassTime,
-                IsPass = rec.IsPass,
-                IsChallenged = rec.ClearCount > 0,
-                IsActive = true,
-                OnceRewardGot = rec.OnceRewardGot
-            });
+            gmSync.GameRecords.Add(SceneScriptsAndDungeonExtrasHandlers.BuildGameMechanicsRecord(rec));
         }
         gmSync.GameGroupRecords.AddRange(WorldEnergySettlementAndProfileHandlers.BuildGameGroupRecords(ctx.Player, ctx.Assets));
         await ctx.SendAsync(gmSync, ct);
+        await ctx.SendAsync(SceneScriptsAndDungeonExtrasHandlers.BuildSeasonTowerSyncMessage(ctx.Player), ct);
     }
 
     public static ValueTask SyncDomainDevAsync(PlayerSessionContext ctx, CancellationToken ct) =>
@@ -937,7 +942,6 @@ public sealed class LoginSyncService
     public static async Task SyncWorldPoisAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var isStory = string.Equals(ctx.Player.Preset, "story", StringComparison.OrdinalIgnoreCase);
-        var nowSec = PlayerSessionContext.ServerTimeSec();
 
         await ctx.SendAsync(WorldPoiAndExplorationHandlers.BuildKiteStationSyncMessage(ctx.Player, ctx.Assets), ct);
 
@@ -960,17 +964,8 @@ public sealed class LoginSyncService
 
         if (!isStory)
         {
-            await ctx.SendAsync(new SC_GAMBLING_BATTLE_SYSTEM_SYNC
-            {
-                Level = 4,
-                LastRefreshTs = nowSec,
-                GameRecord = new GAMBLING_BATTLE_GAME_RECORD()
-            }, ct);
-
-            await ctx.SendAsync(new SC_SHOOTING_RANGE_SYNC_ALL
-            {
-                Level = 4
-            }, ct);
+            await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildGamblingBattleSync(ctx.Player), ct);
+            await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildShootingRangeSync(ctx.Player), ct);
         }
     }
 
@@ -991,17 +986,23 @@ public sealed class LoginSyncService
     private static async Task SyncStubsAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         await SyncAdventureAsync(ctx, ct);
-        await ctx.SendAsync(new SC_SYNC_ALL_MINI_GAME(), ct);
+        await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildMiniGameSync(ctx.Player), ct);
         await ctx.SendAsync(MailRedDotAndBpHandlers.BuildMailSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(new SC_GLOBAL_EFFECT_SYNC_ALL(), ct);
         await SyncDoodadGroupsAsync(ctx, ct, asModify: false);
         await SyncWorldPoisAsync(ctx, ct);
-        await ctx.SendAsync(new SC_SYNC_ALL_WIKI(), ct);
-        await ctx.SendAsync(new SC_SYNC_ALL_STAT(), ct);
+        await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildWikiSync(ctx.Player), ct);
+        await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildStatSync(ctx.Player), ct);
         await ctx.SendAsync(MailRedDotAndBpHandlers.BuildBpSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildAchieveSyncMessage(ctx.Player), ct);
         await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildBirthdaySyncMessage(ctx.Player), ct);
-        await ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(ctx.Player, ctx.Assets), ct);
+        var activitySync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(ctx.Player, ctx.Assets);
+        RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(activitySync, ctx.Player);
+        await ctx.SendAsync(activitySync, ct);
+        await ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildMonthlyCardSync(ctx.Player), ct);
+        await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildRanchSync(ctx.Player), ct);
+        await ctx.SendAsync(RanchRaidGamblingAndActivityHandlers.BuildWeekRaidSync(ctx.Player), ct);
+        await ctx.SendAsync(InnManagementHandlers.BuildInnManagementSync(ctx.Player), ct);
     }
 
     public static ValueTask SyncShopAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -1040,15 +1041,7 @@ public sealed class LoginSyncService
     }
 
     private static ValueTask SyncFriendPersonalDataAsync(PlayerSessionContext ctx, CancellationToken ct) =>
-        ctx.SendAsync(new SC_FRIEND_PERSONAL_DATA_SYNC
-        {
-            Data = new FRIEND_PERSONAL_DATA
-            {
-                UserAvatarId = 7,
-                UserAvatarFrameId = 3,
-                BusinessCardTopicId = 11
-            }
-        }, ct);
+        ctx.SendAsync(ProfileSnsWikiAndSystemHandlers.BuildFriendPersonalDataSync(ctx.Player), ct);
 
     public static ValueTask SyncMissionsAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
@@ -1094,6 +1087,31 @@ public sealed class LoginSyncService
                 qProto.QuestObjectives.Add(objProto);
             }
             msg.CurQuests[qid] = qProto;
+        }
+
+        if (ctx.Player.ProfileExtras?.NewMissionTagsDone is { Count: > 0 } tags)
+        {
+            foreach (var entry in tags)
+            {
+                if (string.IsNullOrEmpty(entry))
+                    continue;
+                var sep = entry.IndexOf(':');
+                if (sep >= 0)
+                {
+                    msg.NewMissionTags.Add(new NEW_MISSION_TAG
+                    {
+                        MissionId = entry[..sep],
+                        QuestId = entry[(sep + 1)..]
+                    });
+                }
+                else
+                {
+                    msg.NewMissionTags.Add(new NEW_MISSION_TAG
+                    {
+                        MissionId = entry
+                    });
+                }
+            }
         }
 
         return ctx.SendAsync(msg, ct);
