@@ -34,9 +34,11 @@ ArknightsEndifieldCS/
 
 以下为隔离演示存档（`demo01`）下的本地 Web GM 控制台实拍（`http://127.0.0.1:10080`）：
 
-| GM 控制台与实时状态终端 | 干员 / 武器列表管理 | 1.7.2 卡池配置热重载 |
-| :---: | :---: | :---: |
-| ![Web GM Console](docs/images/web-gm-console.png) | ![Web GM Roster & Weapons](docs/images/web-gm-roster.png) | ![Web GM Gacha Config](docs/images/web-gm-gacha.png) |
+| GM 控制台与实时状态终端 | 干员 / 武器列表管理 |
+| :---: | :---: |
+| ![Web GM Console](docs/images/web-gm-console.png) | ![Web GM Roster & Weapons](docs/images/web-gm-roster.png) |
+| **离线 Box 导入与存档 I/O** | **1.7.2 卡池配置热重载** |
+| ![Web GM Box & Save I/O](docs/images/web-gm-box.png) | ![Web GM Gacha Config](docs/images/web-gm-gacha.png) |
 
 > *游戏内实机截图（大世界 + `Endfield.Overlay` 悬浮窗同框、抽卡、协议通行证 `bp_08` / 工厂 AIC / 帝江号）将在本轮实机复测后补入 `docs/images/`。*
 
@@ -47,7 +49,7 @@ ArknightsEndifieldCS/
   - 完整登录系统同步、进场景/移动/传送/遣返、7 编队管理（含中文 UTF-8 15 字节安全截断、连携技顺序、编队记录与培养计划）、`1.7.2` 21 干员池 + 25 武器池保底抽卡与 `GachaConfig.json` 热重载。
   - Schema v3 可读 JSON 持久化（`ef-server/store/players/<uid>.json`，原子替换写入，兼容 v1/v2 存档无损自动升级）。
 - **M1 可玩性工具化**：
-  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线暗黑工业风单页应用；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出（`CopySaveDataIntoLive` 覆盖全部新系统字段）、**自定义邮件发送（在线实时推包）**、**未注册 `CS_*` 协议遥测面板**与 `GachaConfig.json` 在线编辑热重载。
+  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线终末地协议终端风单页应用（支持**暗黑战术 / 日间工程纸**双主题切换）；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出（`CopySaveDataIntoLive` 覆盖全部新系统字段）、**自定义邮件发送（在线实时推包）**、**未注册 `CS_*` 协议遥测面板**与 `GachaConfig.json` 在线编辑热重载。
   - **离线 Box 导入/导出器**：基于 [box-import.example.json](ef-server/docs/box-import.example.json) 一键映射干员、等级、突破、潜能、技能、武器精炼与 7 支编队（纯离线 JSON，不接触官服账号凭据与目录）。
   - **干员/武器/装备/基质养成 + 背包/钱包/商店**：完整支持干员升级/突破/天赋/潜能/技能、武器经验/突破/精炼/换装/锁星/分解、装备制作/穿脱/套装/强化/预设方案/回收/战术药品（13 条 `CS_EQUIP_*`）、武器基质重铸/强化/拆解/镶嵌/心愿单（`CS_GEM_*` + `CS_WEAPON_*`）、背包仓库互转/销毁/倒瓶/失物招领与真实 1.7.2 商店（37 商店 / 1,133 商品 + 地区渠道升级与潜能兑换）。
 - **M2 核心玩法扩展与离线解包**：
