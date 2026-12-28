@@ -16,9 +16,9 @@ ArknightsEndifieldCS/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
 │   ├── src/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
-│   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，274/473 CS_*）
+│   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，406/473 CS_*）
 │   │   └── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（含 UIPI/路径守卫/v2 协议校验）
-│   └── tests/Endfield.Tests/       # 45 项无头 TCP Protobuf + HTTP + 跨进程重启持久化测试
+│   └── tests/Endfield.Tests/       # 49 项无头 TCP Protobuf + HTTP + 跨进程重启持久化测试
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
 ├── patches/apply_patches.py        # 6 项幂等补丁（国服适配 + 安全日志 + 桥接 v2 + RIP 相对重定位）
@@ -29,7 +29,7 @@ ArknightsEndifieldCS/
 
 > 本仓库**不包含、不分发**任何游戏客户端本体、版权数据或闭源预编译 DLL；1.7.2 运行时表/配置已通过离线净室脚本生成并入库方便多端同步，如需重新从本机隔离副本提取，执行 `python ef-server\scripts\extract-client-tables.py --client-dir "<隔离副本路径>" --include-core`。
 
-## 核心特性（已覆盖 `274 / 473` 条 `CS_*` 协议）
+## 核心特性（已覆盖 `406 / 473` 条 `CS_*` 协议，单人协议基本全覆盖）
 
 - **M0 基线全对齐**：
   - 单进程承载 HTTP 配置服（`127.0.0.1:10001`，含国服 `appId=3` & 国际服 `appId=1003` AES-128-CBC 加密）与 TCP 游戏服（`127.0.0.1:30000`，CRC32 校验、`CS_MERGE_MSG` 解包）。
@@ -45,6 +45,7 @@ ArknightsEndifieldCS/
   - **任务/剧情/对话与探索交互**：基于真实 591 任务与 5,314 子目标的任务状态机、对话/引导/Bitset/`PRTS` 档案（`CS_PRTS_*`）、地图动静态标点与追踪、环境监测站（`CS_KITE_STATION_*`）、地区仓库货运委托（`CS_DOMAIN_DEPOT_*`）、回收站（`CS_RECYCLE_BIN_*`）、据点委任与物资出售（`CS_SETTLEMENT_*`）、地区建设领奖（`CS_DOMAIN_DEVELOPMENT_*`）。
   - **基建/工厂 AIC 全量模拟（含进阶 26 条）**：建筑放置/移动/拆解/开关/配方/连线/缓存互转、电力网络动态计算、手搓与枢纽工坊制造，以及**蓝图系统（保存/编辑/分享码/导入/删除，无损 Protobuf 持久化）、农田种植/浇水/施肥/收获与自动农植机、枢纽跨区物流路线、面板商店（含区域扩大与公交上限副作用）、污水处理厂升级、奇观领奖、装饰获得与作用域选项**。
   - **帝江号基地（全量 51 条）与日常系统**：舱室建造/升级/拆除、干员排班与送礼收礼、制造站、培养舱、会客室线索/信息交流/音乐/展示、远征派遣、展示柜与一键收获；另含邮件（8 条）、红点消除（6 条）、通行证（4 条）、成就展示、签到与日历、冒险手册/活跃度领奖及生日设置。
+  - **其余单人玩法与系统全补齐（新增 132 条）**：旅社经营全流程（`CS_INN_MANAGEMENT_*` 24 条）、牧场（6 条）、靶场（3 条）、周常突袭（9 条）、牌局战斗/副本（8 条）、竞速副本（3 条）、多阶段活动与抽奖/活动编队（17 条）、场景脚本/触发器/召唤/刷怪波次与副本扩展（专注模式/跑酷/危机合约/爬塔/饭盒存体力 33 条），以及个人名片与角色展示（9 条）、SNS 对话（4 条）、百科（2 条）、NPC 元数据（2 条）、客户端设置/统计/小游戏/拍照领奖/月卡/跳章等系统接口（12 条）。剩余约 67 条均为多用户好友/聊天/联机匹配、付费、反作弊与内部框架消息。
 
 > [!WARNING]
 > 1. **时间窗口提醒**：当前 `1.7` 版本周期预计持续至 `2027-01-07`；留存一份 `1.7.2` 冷备副本可保证后续官服升级到新大版本后仍能随时回测当前基线。
@@ -96,7 +97,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 45 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
+# 运行 49 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
