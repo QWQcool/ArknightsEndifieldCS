@@ -32,6 +32,7 @@ OPTIONAL_OVERLAY_MARKER = b"tryLoadOptionalOverlay"
 TRAINER_BRIDGE_MARKER = b"TrainerBridge.init("
 CLIENT_TRAINER_BRIDGE_FILE = CLIENT / "src" / "trainer_bridge.zig"
 CLIENT_INTERCEPTOR_FILE = CLIENT / "src" / "interceptor.zig"
+CUSTOM_SERVER_URL_MARKER = b"lrc_server.txt"
 
 
 @dataclass(frozen=True)
@@ -2276,6 +2277,217 @@ def _apply_lrc_interceptor_rip_reloc() -> str:
     return "wrote client/src/interceptor.zig with RIP-relative relocation"
 
 
+def _check_lrc_custom_server_url() -> bool:
+    return CUSTOM_SERVER_URL_MARKER in CLIENT_ROOT_FILE.read_bytes()
+
+
+def _apply_lrc_custom_server_url() -> str:
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    if CUSTOM_SERVER_URL_MARKER in raw:
+        return "already applied"
+
+    nl = _detect_nl(raw)
+
+    def j(lines: list[bytes]) -> bytes:
+        return nl.join(lines)
+
+    # 1. Track DLL module handle for DLL-relative lrc_server.txt lookup
+    old_domain_var = b"var domain: Il2cpp.Domain = undefined;"
+    new_domain_var = j(
+        [
+            b"var domain: Il2cpp.Domain = undefined;",
+            b"var self_module: ?windows.HMODULE = null;",
+        ]
+    )
+    raw = _replace_once(raw, old_domain_var, new_domain_var, "self_module global")
+
+    # 2. Add default/configurable server URL state inside WebRequestPatch
+    old_uwr_vars = j(
+        [
+            b"const WebRequestPatch = struct {",
+            b"    const log = std.log.scoped(.uwr);",
+            b'    const https_prefix = "https://";',
+            b"",
+            b"    var uwrInternalSetUrl: *const fn (uwr: *anyopaque, url: *Il2cpp.String) callconv(.c) void = undefined;",
+        ]
+    )
+    new_uwr_vars = j(
+        [
+            b"const WebRequestPatch = struct {",
+            b"    const log = std.log.scoped(.uwr);",
+            b'    const https_prefix = "https://";',
+            b'    const default_server_url = "http://127.0.0.1:10001";',
+            b"",
+            b"    var server_url_buf: [512]u8 = undefined;",
+            b"    var server_url: []const u8 = default_server_url;",
+            b"    var uwrInternalSetUrl: *const fn (uwr: *anyopaque, url: *Il2cpp.String) callconv(.c) void = undefined;",
+        ]
+    )
+    raw = _replace_once(raw, old_uwr_vars, new_uwr_vars, "WebRequestPatch server_url state")
+
+    # 3. Load custom server URL before installing set_url replacement
+    old_replace_call = b"        interceptor.replace(set_url.address, onUwrSetUrl);"
+    new_replace_call = j(
+        [
+            b"        loadCustomServerUrl();",
+            b"        interceptor.replace(set_url.address, onUwrSetUrl);",
+        ]
+    )
+    raw = _replace_once(raw, old_replace_call, new_replace_call, "WebRequestPatch.init loadCustomServerUrl")
+
+    # 4. Use configured server_url instead of hardcoded localhost URL
+    old_replacement_arg = b'                    .{ "http://127.0.0.1:10001", url[https_prefix.len + i + 1 ..] },'
+    new_replacement_arg = b"                    .{ server_url, url[https_prefix.len + i + 1 ..] },"
+    raw = _replace_once(raw, old_replacement_arg, new_replacement_arg, "onUwrSetUrl server_url")
+
+    # 5. Add lrc_server.txt loader helpers inside WebRequestPatch
+    old_uwr_end = j(
+        [
+            b"        uwrInternalSetUrl(uwr, makeInitialUrl(url_string, localhost));",
+            b"    }",
+            b"};",
+        ]
+    )
+    new_uwr_end = j(
+        [
+            b"        uwrInternalSetUrl(uwr, makeInitialUrl(url_string, localhost));",
+            b"    }",
+            b"",
+            b"    const LoadResult = enum {",
+            b"        missing,",
+            b"        loaded,",
+            b"        invalid,",
+            b"    };",
+            b"",
+            b"    fn tryLoadServerUrlFromPathW(path_w: [*:0]const u16) LoadResult {",
+            b"        const h = CreateFileW(",
+            b"            path_w,",
+            b"            OVERLAY_GENERIC_READ,",
+            b"            OVERLAY_FILE_SHARE_ALL,",
+            b"            null,",
+            b"            OVERLAY_OPEN_EXISTING,",
+            b"            OVERLAY_FILE_ATTRIBUTE_NORMAL,",
+            b"            null,",
+            b"        );",
+            b"        if (h == windows.INVALID_HANDLE_VALUE) return .missing;",
+            b"        defer _ = CloseHandle(h);",
+            b"",
+            b"        var raw_buf: [4096]u8 = undefined;",
+            b"        var total_read: usize = 0;",
+            b"        while (total_read < raw_buf.len) {",
+            b"            var chunk_read: windows.DWORD = 0;",
+            b"            const ok = ReadFile(",
+            b"                h,",
+            b"                raw_buf[total_read..].ptr,",
+            b"                @intCast(raw_buf.len - total_read),",
+            b"                &chunk_read,",
+            b"                null,",
+            b"            );",
+            b"            if (ok == .FALSE or chunk_read == 0) break;",
+            b"            total_read += chunk_read;",
+            b"        }",
+            b"",
+            b"        var content: []const u8 = raw_buf[0..total_read];",
+            b"        if (content.len >= 3 and content[0] == 0xEF and content[1] == 0xBB and content[2] == 0xBF) {",
+            b"            content = content[3..];",
+            b"        }",
+            b"",
+            b"        var lines = std.mem.splitScalar(u8, content, '\\n');",
+            b"        while (lines.next()) |raw_line| {",
+            b'            const trimmed = std.mem.trim(u8, raw_line, " \\t\\r");',
+            b"            if (trimmed.len == 0 or trimmed[0] == '#' or trimmed[0] == ';') continue;",
+            b"",
+            b'            const candidate = std.mem.trimEnd(u8, trimmed, "/");',
+            b'            const scheme_len: usize = if (std.mem.startsWith(u8, candidate, "http://"))',
+            b'                "http://".len',
+            b'            else if (std.mem.startsWith(u8, candidate, "https://"))',
+            b'                "https://".len',
+            b"            else {",
+            b'                log.warn("ignoring invalid server URL in lrc_server.txt: {s}", .{trimmed});',
+            b"                return .invalid;",
+            b"            };",
+            b"",
+            b"            if (candidate.len <= scheme_len or",
+            b"                candidate.len > server_url_buf.len or",
+            b'                std.mem.findAny(u8, candidate, " \\t\\r\\n") != null)',
+            b"            {",
+            b'                log.warn("ignoring invalid server URL in lrc_server.txt: {s}", .{trimmed});',
+            b"                return .invalid;",
+            b"            }",
+            b"",
+            b"            @memcpy(server_url_buf[0..candidate.len], candidate);",
+            b"            server_url = server_url_buf[0..candidate.len];",
+            b"            return .loaded;",
+            b"        }",
+            b"        return .invalid;",
+            b"    }",
+            b"",
+            b"    fn tryLoadServerUrlFromModuleDir(module: ?windows.HMODULE) LoadResult {",
+            b"        var mod_path_w: [1024]u16 = undefined;",
+            b"        const mod_len_u32 = GetModuleFileNameW(module, &mod_path_w, @intCast(mod_path_w.len));",
+            b"        if (mod_len_u32 == 0 or mod_len_u32 >= mod_path_w.len) return .missing;",
+            b"",
+            b"        const mod_path_slice_w = mod_path_w[0..mod_len_u32];",
+            b"        const last_sep = std.mem.findScalarLast(u16, mod_path_slice_w, '\\\\') orelse",
+            b"            std.mem.findScalarLast(u16, mod_path_slice_w, '/') orelse",
+            b"            return .missing;",
+            b"        const mod_dir_w = mod_path_slice_w[0..last_sep];",
+            b"",
+            b"        var cfg_path_w_buf: [1024]u16 = undefined;",
+            b'        const cfg_path_w = buildChildPathW(&cfg_path_w_buf, mod_dir_w, "lrc_server.txt") orelse return .missing;',
+            b"        return tryLoadServerUrlFromPathW(cfg_path_w);",
+            b"    }",
+            b"",
+            b"    fn loadCustomServerUrl() void {",
+            b"        server_url = default_server_url;",
+            b"",
+            b"        var res: LoadResult = .missing;",
+            b'        var source: []const u8 = "default";',
+            b"",
+            b"        if (self_module != null) {",
+            b"            res = tryLoadServerUrlFromModuleDir(self_module);",
+            b'            if (res == .loaded) source = "DLL dir";',
+            b"        }",
+            b"        if (res == .missing) {",
+            b"            res = tryLoadServerUrlFromModuleDir(null);",
+            b'            if (res == .loaded) source = "EXE dir";',
+            b"        }",
+            b"        if (res == .missing) {",
+            b'            res = tryLoadServerUrlFromPathW(unicode.utf8ToUtf16LeStringLiteral("lrc_server.txt"));',
+            b'            if (res == .loaded) source = "CWD";',
+            b"        }",
+            b"",
+            b"        if (res == .loaded) {",
+            b'            log.info("server URL ({s}): {s}", .{ source, server_url });',
+            b"        } else {",
+            b'            log.info("server URL (default): {s}", .{server_url});',
+            b"        }",
+            b"    }",
+            b"};",
+        ]
+    )
+    raw = _replace_once(raw, old_uwr_end, new_uwr_end, "WebRequestPatch loader helpers")
+
+    # 6. Capture self_module in DllMain
+    old_dllmain = j(
+        [
+            b"pub export fn DllMain(_: windows.HINSTANCE, reason: windows.DWORD, _: windows.LPVOID) callconv(.winapi) windows.BOOL {",
+            b"    if (reason == 1) { // DLL_PROCESS_ATTACH",
+        ]
+    )
+    new_dllmain = j(
+        [
+            b"pub export fn DllMain(hinst: windows.HINSTANCE, reason: windows.DWORD, _: windows.LPVOID) callconv(.winapi) windows.BOOL {",
+            b"    if (reason == 1) { // DLL_PROCESS_ATTACH",
+            b"        self_module = @as(windows.HMODULE, @ptrCast(hinst));",
+        ]
+    )
+    raw = _replace_once(raw, old_dllmain, new_dllmain, "DllMain self_module capture")
+
+    CLIENT_ROOT_FILE.write_bytes(raw)
+    return "added lrc_server.txt custom server URL loader"
+
+
 PATCHES: list[PatchSpec] = [
     PatchSpec(
         name="cn_hgsdk_logout_and_remove",
@@ -2313,6 +2525,12 @@ PATCHES: list[PatchSpec] = [
         target="client",
         check=_check_lrc_interceptor_rip_reloc,
         apply=_apply_lrc_interceptor_rip_reloc,
+    ),
+    PatchSpec(
+        name="lrc_custom_server_url",
+        target="client",
+        check=_check_lrc_custom_server_url,
+        apply=_apply_lrc_custom_server_url,
     ),
 ]
 

@@ -7,6 +7,7 @@ param(
     [string]$ConfAddr = "127.0.0.1:10001",
     [string]$GameAddr = "127.0.0.1:30000",
     [string]$AdminAddr = "127.0.0.1:10080",
+    [string]$PublicHost = "",
     [switch]$NoAdmin,
     [switch]$NoLaunch,
     [switch]$AllowOfficialDir,
@@ -167,7 +168,7 @@ $gameEp = Split-HostPort -Endpoint $GameAddr
 $adminEp = Split-HostPort -Endpoint $AdminAddr
 
 if ($ConfAddr -ne "127.0.0.1:10001") {
-    Write-Host "[WARN] Non-default ConfAddr '$ConfAddr': upstream LR/C redirects HTTP traffic to http://127.0.0.1:10001." -ForegroundColor Yellow
+    Write-Host "[INFO] Non-default ConfAddr '$ConfAddr': place lrc_server.txt (e.g. http://<LAN-IP>:10001) beside Endfield.exe or hgsdk.dll (patch #7) so remote clients redirect here." -ForegroundColor Yellow
 }
 if ($GameAddr -ne "127.0.0.1:30000") {
     Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
@@ -246,6 +247,9 @@ if ($Server -eq "New") {
     $assetsDir = Join-Path $EfServerDir "assets"
     $storeDir = Join-Path $EfServerDir "store"
     $serverArgs = @($EfServerDll, "--conf-addr", $ConfAddr, "--game-addr", $GameAddr, "--assets-dir", $assetsDir, "--store-dir", $storeDir)
+    if (-not [string]::IsNullOrWhiteSpace($PublicHost)) {
+        $serverArgs += @("--public-host", $PublicHost.Trim())
+    }
     if ($NoAdmin) {
         $serverArgs += "--no-admin"
     } else {
@@ -276,6 +280,7 @@ if ($Server -eq "New") {
         Write-Host "==> Unified .NET 9 Server endpoints:" -ForegroundColor Green
         Write-Host "    confsv HTTP: http://$ConfAddr"
         Write-Host "    gamesv TCP:  tcp://$GameAddr (assets: $assetsDir, saves: $storeDir)"
+        if (-not [string]::IsNullOrWhiteSpace($PublicHost)) { Write-Host "    Public Host: $($PublicHost.Trim())" -ForegroundColor Cyan }
         if (-not $NoAdmin) { Write-Host "    Web Admin:   http://$AdminAddr (GM Console / Box Importer / Save Export)" -ForegroundColor Yellow }
         if ($overlayProc) { Write-Host "    Overlay:     PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan }
         Write-Host "    Client exe:  $targetExe"
