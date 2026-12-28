@@ -2,7 +2,7 @@
 """Offline IL2CPP Protobuf & Enum Extractor + Diff Engine for Arknights: Endfield.
 
 Pure Python stdlib (zero third-party dependencies, ~0.3s runtime). Reads strictly
-read-only from an isolated client copy (NEVER touching Hypergryph Launcher):
+read-only from a local client directory or isolated copy:
   - Endfield_Data/il2cpp_data/Metadata/global-metadata.dat
   - GameAssembly.dll (optional; enables 100.0% generic field resolution)
 
@@ -142,27 +142,10 @@ CS_INT_TO_BLOB_TYPE: dict[str, int] = {
 DATA_FORMAT_ZIGZAG = 1
 DATA_FORMAT_FIXED_SIZE = 3
 
-FORBIDDEN_PATH_TOKEN = "hypergryph launcher"
-
-
-# ---------------------------------------------------------------------------
-# Safety Guard & Helpers
-# ---------------------------------------------------------------------------
-
 def assert_safe_client_path(path: Path, label: str = "--client-dir") -> Path:
-    """Strictly block any path (raw or symlink/junction-resolved) under Hypergryph Launcher."""
-    raw_str = str(path)
-    resolved = path.resolve(strict=False)
-    resolved_str = str(resolved)
-    real_str = os.path.realpath(raw_str)
-    for candidate in (raw_str, resolved_str, real_str):
-        if FORBIDDEN_PATH_TOKEN in candidate.lower():
-            raise SystemExit(
-                f"[SAFETY BLOCK] Refusing to access {label} inside Hypergryph Launcher: {candidate}\n"
-                "Always point --client-dir at an isolated read-only client copy "
-                "(e.g., D:\\ArknightsEndifieldClient_1.7.2)."
-            )
-    return resolved
+    """Resolve a read-only client path."""
+    del label
+    return path.resolve(strict=False)
 
 
 def camel_to_snake(name: str) -> str:
@@ -1931,7 +1914,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--client-dir",
         type=Path,
         default=Path(r"D:\ArknightsEndifieldClient_1.7.2"),
-        help="Read-only isolated client root (or path to global-metadata.dat). Blocked if under Hypergryph Launcher.",
+        help="Read-only client root (or path to global-metadata.dat).",
     )
     parser.add_argument(
         "--diff-proto",

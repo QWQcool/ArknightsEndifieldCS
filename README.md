@@ -63,7 +63,7 @@ ArknightsEndifieldCS/
   - **离线 Box 导入/导出器**：基于 [box-import.example.json](ef-server/docs/box-import.example.json) 一键映射干员、等级、突破、潜能、技能、武器精炼与 7 支编队（纯离线 JSON，不接触官服账号凭据与目录）。
   - **干员/武器/装备/基质养成 + 背包/钱包/商店**：完整支持干员升级/突破/天赋/潜能/技能、武器经验/突破/精炼/换装/锁星/分解、装备制作/穿脱/套装/强化/预设方案/回收/战术药品（13 条 `CS_EQUIP_*`）、武器基质重铸/强化/拆解/镶嵌/心愿单（`CS_GEM_*` + `CS_WEAPON_*`）、背包仓库互转/销毁/倒瓶/失物招领与真实 1.7.2 商店（37 商店 / 1,133 商品 + 地区渠道升级与潜能兑换）。
 - **M2 核心玩法扩展与离线解包**：
-  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core` 从隔离副本离线提取 **核心 25（15 表 + 10 配置，含热重载 `ActivityConfig.json`）+ 扩展 142 份真实 1.7.2 JSON 文件**（新增 `TimeRangeTable.json` 495 条官方活动排期，含 7 张真实 `BattlePass*` 表对齐 `bp_08`，内置路径守卫严禁读取 `Hypergryph Launcher` 官服目录）。
+  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core` 从隔离副本离线提取 **核心 25（15 表 + 10 配置，含热重载 `ActivityConfig.json`）+ 扩展 142 份真实 1.7.2 JSON 文件**（新增 `TimeRangeTable.json` 495 条官方活动排期，含 7 张真实 `BattlePass*` 表对齐 `bp_08`，支持直接只读访问本地客户端或隔离副本）。
   - **战斗结算、副本与能量淤积点**：`CS_BATTLE_OP` 血量/技力同步、击杀怪物掉落与拾取、阵亡复活/营地休整、481 个真实副本生命周期与倍率领奖，以及能量淤积点词条定制与真实基质掉落（`CS_WORLD_ENERGY_POINT_*`）。
   - **任务/剧情/对话与探索交互**：基于真实 591 任务与 5,314 子目标的任务状态机、对话/引导/Bitset/`PRTS` 档案（`CS_PRTS_*`）、地图动静态标点与追踪、环境监测站（`CS_KITE_STATION_*`）、地区仓库货运委托（`CS_DOMAIN_DEPOT_*`）、回收站（`CS_RECYCLE_BIN_*`）、据点委任与物资出售（`CS_SETTLEMENT_*`）、地区建设领奖（`CS_DOMAIN_DEVELOPMENT_*`）。
   - **基建/工厂 AIC 全量模拟（含进阶 26 条）**：建筑放置/移动/拆解/开关/配方/连线/缓存互转、电力网络动态计算、手搓与枢纽工坊制造，以及**蓝图系统（保存/编辑/分享码/导入/删除，无损 Protobuf 持久化）、农田种植/浇水/施肥/收获与自动农植机、枢纽跨区物流路线、面板商店（含区域扩大与公交上限副作用）、污水处理厂升级、奇观领奖、装饰获得与作用域选项**。
@@ -76,7 +76,7 @@ ArknightsEndifieldCS/
 - **登录、活动排期治理与协议对齐**：补发 `SC_SCENE_CLIENT_ID_INFO`（消除客户端 `Client ID is not initialized.` 刷屏）、管理员身份严格收敛为唯一 `chr_9000_endmin`、修正 `GameVarType.Client` 与 `map01_lv001_hasPower`（变量 `80`）、`SCD_ITEM_GRID.id` 模板填充、真实 `bp_08` 通行证与 `ReflowNew`/商店分组/仓库去重（Schema v3 保持不变）；引入 **`TimeRangeTable.json`（495 条官方活动排期）+ 热重载 `ActivityConfig.json`** 治理登录签到活动，默认按官服真实排期仅开启常驻 14 日 `activity_checkin_1`，并在服务端**硬拦截缺失客户端 Prefab 的 `activity_pristine_access_v1d2`**（根治进游戏弹窗加载崩溃导致无 HUD 卡死）。
 - **并发与帧安全**：超大仓库/蓝图按 `<= 58 KB` 分片下发防 65KB 断线锁号；斗地主/21点/Demo 真人掉线自动转 NPC 托管完局；`SessionRegistry.Unregister` 原子注销与大小写无关 UID 统一；坏档唯一时间戳备份并保护 `story` 预设；`MutateTwoPlayersAsync` 跨玩家双锁防丢消息；邮件原子落盘与多人结算并发防重发（`InFlightRewardRoleIds`）；快速匹配枚举与 `RoomGameId` 正确双向映射。
 - **经济与玩法一致性**：武器箱商店真实发武器、出售先扣后付、实例销毁按 `Depot`（`1/2/3`）严格分派、无副作用库存查询、签到防双发与日历每日门控、任务/活动状态枚举 `Completed=2 / Rewarded=3` 与手册阶段去重、装备公式/基质强化校验、跨玩家全局蓝图分享码索引（`store/share_codes.json`）、物流委托全局唯一 ID 与状态机、场景提交防白嫖、飞船建造/升级全额校验与拆房记录持久化、统一副本会话注册表（`SCENE_IMPL_DUNGEON`）、传送权威场景与 `NaN/Inf` 坐标拦截，以及商店周期限购、回收站日冷却、统计 `(Type, Param)`、旅店主题 ID/暂停扣时、赛季塔星级记录、工厂面板动作 `5114`、月卡确认校验与未实现 `CS_*` Warning 日志。
-- **启动脚本、补丁与控制端防护**：`setup-pc.ps1` / `restore-pc.ps1` / `start-pc.ps1` 内置官服与 Junction 逃逸硬拦截、源码变更自动检测重编 Release、锁进程 PID 提示、`.bak` 先验后原子恢复、区域+哈希刷新检测及通配监听地址探测映射（`ConvertTo-ProbeHost`）；`apply_patches.py` 补丁 #8 增加 QuickEdit 回读校验；多账号同时在线时写类 Trainer API 未指定 `uid` 返回 `409 Conflict`。
+- **启动脚本、补丁与控制端防护**：`setup-pc.ps1` / `restore-pc.ps1` / `start-pc.ps1` 内置 Junction 逃逸硬拦截、源码变更自动检测重编 Release、锁进程 PID 提示、`.bak` 先验后原子恢复、区域+哈希刷新检测及通配监听地址探测映射（`ConvertTo-ProbeHost`）；`apply_patches.py` 补丁 #8 增加 QuickEdit 回读校验；多账号同时在线时写类 Trainer API 未指定 `uid` 返回 `409 Conflict`。
 
 > [!WARNING]
 > 1. **时间窗口提醒**：当前 `1.7` 版本周期预计持续至 `2027-01-07`；留存一份 `1.7.2` 冷备副本可保证后续官服升级到新大版本后仍能随时回测当前基线。
@@ -84,8 +84,9 @@ ArknightsEndifieldCS/
 ## 新手快速上手指南（Quick Start）
 
 ### 1. 环境准备
+- **已提前安装的《明日方舟：终末地》官方 PC 客户端本体**（通过鹰角启动器 / Gryphline 启动器下载，当前服务端对齐版本 **`1.7.2`**；国服默认目录通常为 `C:\Program Files\Hypergryph Launcher\games\Arknights Endfield` 或自定义安装目录）。本仓库仅提供本地开源服务端与代理补丁，**不包含游戏本体与资源**，无法脱离本地客户端直接进入游戏画面。
 - Windows 10 / 11（x64）
-- **.NET 9 SDK**（主服务端、`Endfield.Overlay` 悬浮窗与无头测试）
+- **.NET 9 SDK**（主服务端、`Endfield.Overlay` 悬浮窗与无头测试；可通过 `winget install Microsoft.DotNet.SDK.9` 安装）
 - **Python 3.12+**（补丁管理、Proto 规范化与离线表提取）
 - **Git**（拉取 `client/`、`server/` 子模块）
 - **Zig 0.17.0**（`setup.ps1` 自动下载至 `tools/`，仅用于编译开源 `LR/C` 客户端补丁及可选 `Legacy` 服务端）
@@ -100,20 +101,28 @@ cd ArknightsEndifieldCS
 git submodule update --init --recursive
 ```
 
-### 3. 创建隔离客户端副本（严禁直改官服目录）
+### 3. 选择客户端接入方式（推荐隔离副本，也支持原地补丁）
+
+| 模式 | 额外空间 | 是否修改官服目录 | 支持 `Endfield.Overlay` 悬浮窗 | 特点与注意事项 |
+| :--- | :---: | :---: | :---: | :--- |
+| **`[J]` NTFS Junction 轻量联接（推荐）** | `< 1 GB` | 否 | ✅ 支持 | 共享 `Endfield_Data` / `CefView`，秒级创建，不改动官服原 `hgsdk.dll`（未来官服大版本更新也会同步共享数据目录） |
+| **`[F]` 完整隔离冷备副本** | `~71 GB` | 否 | ✅ 支持 | 完全独立，不受后续官服大版本更新覆盖，适合长期保留 `1.7.2` 基线 |
+| **`[D]` 原地补丁（不克隆，默认直选可用）** | `0 GB` | 是（备份 `hgsdk.dll.bak`） | ✅ 支持 | 直接在 `start-pc.bat` 中选择客户端 `Endfield.exe` 即可（无路径硬拦截）；打补丁前须先关闭游戏，**切回官服或打开鹰角启动器前务必先执行 `.\restore-pc.bat` 还原** |
 
 ```powershell
-# 推荐：NTFS Junction 零额外空间轻量联接（绝不修改 Hypergryph Launcher 原目录）
+# 方式 J（推荐）：NTFS Junction 轻量联接（绝不修改 Hypergryph Launcher 原目录；按需替换 -SourceDir 为实际安装目录）
 .\scripts\clone-client.ps1 `
-  -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" `
+  -SourceDir "C:\Program Files\Hypergryph Launcher\games\Arknights Endfield" `
   -TargetDir "D:\ArknightsEndifieldClient_1.7.2" `
   -Junction
 
-# 或完整冷备克隆（去掉 -Junction 即可）
+# 方式 F：完整冷备克隆（去掉 -Junction 即可）
 .\scripts\clone-client.ps1 `
-  -SourceDir "D:\Hypergryph Launcher\games\Arknights Endfield" `
+  -SourceDir "C:\Program Files\Hypergryph Launcher\games\Arknights Endfield" `
   -TargetDir "D:\ArknightsEndifieldClient_1.7.2"
 ```
+
+> 若选择 **`[D]` 原地补丁（不克隆）**，可跳过本步，直接进入第 6 步运行 `.\start-pc.bat` 并选中官服目录下的 `Endfield.exe`（自动备份 `hgsdk.dll.bak`，且同样支持 `-Overlay`）。`[J]` / `[F]` 可按需通过 `clone-client.ps1` 创建。
 
 ### 4. 初始化编译与数据检查
 
@@ -134,11 +143,13 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
 .\scripts\test-server.ps1 -Server Both
 
-# 校验独立悬浮窗结构偏移、官服硬拦截与 UIPI 诊断逻辑
+# 校验独立悬浮窗结构偏移、路径规范化与 UIPI 诊断逻辑
 .\ef-server\src\Endfield.Overlay\bin\Release\net9.0-windows\Endfield.Overlay.exe --self-test
 ```
 
 ### 6. 一键启动游玩、登录与日常使用
+
+`.\start-pc.bat` **不会全盘自动搜索游戏目录**：首次运行会弹出 Windows 文件选择框让你点选 `Endfield.exe`（也可在命令行传 `-ExePath "<路径>\Endfield.exe"`）。选定后脚本会自动定位目录内的 `hgsdk.dll`（国服）/ `gfsdk.dll`（国际服），并将路径写入 `.local\client_state.json`，**后续再运行 `.\start-pc.bat` 会自动沿用**。若选中的是 `Hypergryph Launcher\games\` 目录，脚本会直接原地备份 `.bak` 并打印还原提示，无路径硬拦截（同样支持 `-Overlay`）。
 
 ```powershell
 # 方式 A：启动服务端 + 隔离客户端（Web GM 自动监听 http://127.0.0.1:10080）
@@ -149,6 +160,9 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 # 方式 C：仅起服调试 Web GM 或跑无头脚本（不拉起游戏窗口）
 .\scripts\start-server.ps1
+
+# 方式 D（0 GB 不克隆）：直接指定客户端目录原地打补丁启动（切回官服前务必先运行 .\restore-pc.bat）
+.\start-pc.bat -ExePath "C:\Program Files\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe"
 
 # 临时回退旧版 Zig LR/S 参考实现
 .\start-pc.bat -Server Legacy
@@ -162,7 +176,6 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 | 现象 | 处理方式 |
 | :--- | :--- |
-| 悬浮窗提示 **“安全拦截：检测到官服目录”** | 当前运行的是 `Hypergryph Launcher` 原目录进程，请关闭后改用 `.\start-pc.bat` 从隔离副本启动。 |
 | 悬浮窗提示 **UIPI 权限不匹配** | 游戏与悬浮窗运行权限不一致（一个管理员、一个普通权限），请保持两者同权限启动。 |
 | 悬浮窗提示 **协议版本不匹配（v1 vs v2）** | 重新运行 `.\start-pc.bat` 部署最新编译的 v2 `gfsdk.dll`（与 `Endfield.Overlay` 匹配）。 |
 | 点击某界面无响应或报未实现 | 打开 `http://127.0.0.1:10080` → **Unhandled CS Packets Telemetry** 刷新，即可看到实际触发的未注册 `CS_*` 包名与计数。 |
@@ -191,7 +204,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 ## 版本升级工具链（Version Upgrade Toolchain）
 
-面向后续客户端大/小版本更新（如 `1.7.2` → `1.8.0`），仓库内置一键化离线升级流水线：全程仅以**只读模式**访问隔离客户端副本（内置硬性路径守卫，严禁读取或修改 `Hypergryph Launcher` 官服目录），自动完成兼容性体检、全量表提取、IL2CPP 协议差异分析、快照归档与 Release 门禁测试，并输出统一升级报告 `ef-server/.upgrade/upgrade-report-<ver>.md`。
+面向后续客户端大/小版本更新（如 `1.7.2` → `1.8.0`），仓库内置一键化离线升级流水线：全程仅以**只读模式**访问目标客户端目录（支持直接读取本地客户端或隔离副本，绝不修改游戏文件），自动完成兼容性体检、全量表提取、IL2CPP 协议差异分析、快照归档与 Release 门禁测试，并输出统一升级报告 `ef-server/.upgrade/upgrade-report-<ver>.md`。
 
 ### 一键升级命令
 
@@ -226,7 +239,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 - **架构设计**：
   - **独立悬浮窗（`Endfield.Overlay.exe`）**：基于 `.NET 9`（`net9.0-windows`）+ DX11 透明置顶 ImGui 窗口（支持鼠标穿透，嵌入 `asInvoker` + `PerMonitorV2` 清单，**零注入、零游戏 DX11 Hook**）。
-  - **安全守卫与权限诊断**：路径规范化（解析 Junction/软链接）+ 硬拦截 `Hypergryph Launcher` 官服进程 + 多开拒绝附着 + `(PID, CreationTime)` 防 PID 复用 + 只读 `TokenElevation`/`TokenIntegrityLevel` UIPI 权限不匹配警示横幅。
+  - **安全守卫与权限诊断**：路径规范化（解析 Junction/软链接）+ 多开拒绝附着 + `(PID, CreationTime)` 防 PID 复用 + 只读 `TokenElevation`/`TokenIntegrityLevel` UIPI 权限不匹配警示横幅。
   - **服务端权威联动（`ef-server`）**：通过 `http://127.0.0.1:10080/api/admin/trainer/*` 与本地服务端同步状态并下发操作。
   - **可选零偏移 `LR/C` 桥接（协议 v2 + RIP 重定位）**：按需连接 `127.0.0.1:10081` 并读取 256B 共享内存快照 `Local\EndfieldBridgeSnapV1`（含分阶段初始化状态机、每进程防重入互斥体、Hook 掩码进度与协议版本检测），配合升级后的 `interceptor.zig` x86-64 RIP 相对指令近距 trampoline 重定位。
 - **启动方式**：
@@ -262,4 +275,4 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 | 本家 `ArknightsCS` | `127.0.0.1:8443` / `18443` | 完全隔离，互不冲突 |
 
 > [!WARNING]
-> **严禁直接修改登录正式官服/B 服账号的 `Hypergryph Launcher` 目录**。始终在隔离副本（如 `D:\ArknightsEndifieldClient_1.7.2` 或 `-Junction` 联接副本）上运行补丁、离线提取与本地私服；切回官服前如有直改请先执行 `restore-pc.bat`。
+> **切回官服前务必还原**：如在 `Hypergryph Launcher` 目录使用原地补丁模式（`[D]`），切勿在补丁生效期间打开鹰角启动器或登录正式官服；切回官服前请先关闭私服与悬浮窗，并执行 `.\restore-pc.bat` 还原 `hgsdk.dll.bak`（也可按需使用 `-Junction` 或完整冷备副本长期隔离）。

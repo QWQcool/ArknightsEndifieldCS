@@ -167,13 +167,8 @@ class CheckResult:
 # ---------------------------------------------------------------------------
 
 def _assert_safe_client_dir(client_dir: Path) -> tuple[Path, Path]:
-    """Strictly refuse any path under Hypergryph Launcher and verify Endfield_Data."""
+    """Resolve client directory and verify Endfield_Data exists."""
     resolved = client_dir.resolve()
-    if "hypergryph launcher" in str(resolved).lower():
-        raise RuntimeError(
-            f"BLOCKED: Refusing to inspect live official launcher directory: {resolved}. "
-            "Always point --client-dir to an isolated clone (e.g. D:\\ArknightsEndifieldClient_1.7.2)."
-        )
     if not resolved.is_dir():
         raise FileNotFoundError(f"Client directory does not exist: {resolved}")
     data_root = resolved / "Endfield_Data"

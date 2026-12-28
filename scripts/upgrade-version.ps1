@@ -60,22 +60,8 @@ function Read-Utf8Text {
 
 function Assert-SafeClientDir {
     param([Parameter(Mandatory = $true)][string]$Path)
-    $candidates = New-Object System.Collections.Generic.List[string]
-    $candidates.Add($Path)
-    try {
-        $candidates.Add([System.IO.Path]::GetFullPath($Path))
-    } catch {
-    }
-    if (Test-Path -LiteralPath $Path) {
-        try {
-            $candidates.Add((Resolve-Path -LiteralPath $Path).Path)
-        } catch {
-        }
-    }
-    foreach ($cand in $candidates) {
-        if ($cand -and ($cand.IndexOf("Hypergryph Launcher", [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
-            throw "[SAFETY BLOCK] Refusing to use ClientDir inside 'Hypergryph Launcher': '$cand'. Point -ClientDir to an isolated client clone (e.g. D:\ArknightsEndifieldClient_1.8.0) or pass -CloneFromOfficial."
-        }
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        throw "ClientDir cannot be empty."
     }
 }
 

@@ -426,12 +426,6 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
     private void RenderDiagnosticBanners()
     {
-        if (_attach.Status == GameWindowStatus.BlockedOfficialClient)
-        {
-            TextWrappedColored(ColorOffline,
-                "安全拦截：检测到官服目录 (Hypergryph Launcher) 进程，已拒绝附着！请使用隔离冷备目录运行私服。");
-        }
-
         if (_attach.Status == GameWindowStatus.MultipleInstances)
         {
             TextWrappedColored(ColorWarn,

@@ -97,12 +97,11 @@ if ($ExePath) {
 } else {
     Write-Host ""
     Write-Host "==> First-time client setup:" -ForegroundColor Cyan
-    Write-Host "    Select Endfield.exe from an ISOLATED COPY of your official client." -ForegroundColor Cyan
-    Write-Host "    (Do NOT pick the live Hypergryph Launcher directory unless you want to clone it.)" -ForegroundColor Yellow
+    Write-Host "    Select Endfield.exe from your Arknights: Endfield game directory." -ForegroundColor Cyan
     Write-Host ""
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
-    $dialog.Title = "Select Endfield.exe (isolated copy recommended)"
+    $dialog.Title = "Select Endfield.exe"
     $dialog.Filter = "Endfield.exe|Endfield.exe|Executable (*.exe)|*.exe"
     $dialog.CheckFileExists = $true
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) {
@@ -112,56 +111,12 @@ if ($ExePath) {
     $targetExe = (Resolve-Path -LiteralPath $dialog.FileName).Path
 }
 
-# 3. Guard against accidentally patching the live Hypergryph Launcher directory
-$savedAllowOfficial = ($state -and $state.allowOfficialDir -eq $true -and $state.exePath -and ([string]$state.exePath -ieq $targetExe))
-if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and (Test-IsOfficialGamePath -Path $targetExe)) {
+# 3. Log reminder if patching directly inside the Hypergryph Launcher directory
+if (Test-IsOfficialGamePath -Path $targetExe) {
     $srcDir = Split-Path -Parent $targetExe
-    $driveRoot = [System.IO.Path]::GetPathRoot($srcDir)
-    $defaultJunctionDir = Join-Path $driveRoot "ArknightsEndifieldClient_Junction"
-    $defaultCloneDir = Join-Path $driveRoot "ArknightsEndifieldClient_1.7.2"
-    Write-Host ""
-    Write-Host "[WARNING] Selected path looks like the LIVE Hypergryph Launcher game directory:" -ForegroundColor Yellow
-    Write-Host "          $srcDir" -ForegroundColor Yellow
-    Write-Host "          Patching it directly is NOT recommended (official accounts / auto-update risk)." -ForegroundColor Yellow
-    Write-Host ""
-    Write-Host "  [J] Lightweight NTFS Junction copy (<1 GB extra, shares Endfield_Data & CefView; official hgsdk.dll untouched)" -ForegroundColor Green
-    Write-Host "      -> $defaultJunctionDir"
-    Write-Host "  [F] Full isolated cold backup (~71 GB extra, immune to future official major updates)" -ForegroundColor Cyan
-    Write-Host "      -> $defaultCloneDir"
-    Write-Host "  [D] Direct in-place patch (0 GB extra; remember to run restore-pc.bat before official play)" -ForegroundColor Yellow
-    Write-Host "  [N] Cancel"
-    Write-Host ""
-    $answer = (Read-Host "Choose mode [J/F/D/N] (default N)").Trim().ToUpperInvariant()
-    switch ($answer) {
-        "J" {
-            $global:LASTEXITCODE = 0
-            & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultJunctionDir -Junction -Force
-            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "clone-client.ps1 -Junction failed." }
-            $clonedExe = Join-Path $defaultJunctionDir (Split-Path -Leaf $targetExe)
-            if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
-                throw "Cloned executable not found at: $clonedExe"
-            }
-            $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
-        }
-        "F" {
-            $global:LASTEXITCODE = 0
-            & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultCloneDir -Force
-            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
-            $clonedExe = Join-Path $defaultCloneDir (Split-Path -Leaf $targetExe)
-            if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
-                throw "Cloned executable not found at: $clonedExe"
-            }
-            $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
-        }
-        "D" {
-            Write-Host "[WARN] Proceeding with direct in-place patch. Run restore-pc.bat BEFORE launching official server!" -ForegroundColor Yellow
-            $AllowOfficialDir = $true
-        }
-        default {
-            Write-Host "==> Aborted to protect official client directory." -ForegroundColor Yellow
-            return
-        }
-    }
+    Write-Host "[INFO] Detected Hypergryph Launcher game directory: $srcDir" -ForegroundColor Yellow
+    Write-Host "       Patching in-place (original DLL backed up as .bak); run .\restore-pc.bat before launching the official launcher/server." -ForegroundColor Yellow
+    $AllowOfficialDir = $true
 }
 
 # 4. Ensure open-source LR/C patch DLL is deployed and up to date

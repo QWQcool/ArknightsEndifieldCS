@@ -26,20 +26,11 @@ if ($Deploy) {
         throw '-Deploy requires -ClientDir <isolated private-server client directory>.'
     }
 
-    $rawCheck = $ClientDir.Replace('/', '\')
-    if ($rawCheck -match 'Hypergryph Launcher') {
-        throw "Blocked: refusing to deploy into official Hypergryph Launcher path: $ClientDir"
-    }
-
     if (-not (Test-Path -LiteralPath $ClientDir -PathType Container)) {
         throw "ClientDir does not exist: $ClientDir"
     }
 
-    $resolvedClientDir = (Resolve-Path -LiteralPath $ClientDir).Path
-    if ($resolvedClientDir -match 'Hypergryph Launcher') {
-        throw "Blocked: resolved ClientDir points inside Hypergryph Launcher: $resolvedClientDir"
-    }
-    $ClientDir = $resolvedClientDir
+    $ClientDir = (Resolve-Path -LiteralPath $ClientDir).Path
 }
 
 # ---------------------------------------------------------------------------

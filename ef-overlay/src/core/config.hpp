@@ -162,11 +162,6 @@ inline std::wstring GetCurrentExeDir() {
     return buf.substr(0, slashPos);
 }
 
-inline bool ContainsBlockedLauncherPath(const std::wstring& dir) {
-    const std::wstring norm = NormalizePathForCompare(dir);
-    return norm.find(L"hypergryph launcher") != std::wstring::npos;
-}
-
 struct ConfigResult {
     bool authorized = false;
     std::wstring exeDir;
@@ -182,11 +177,6 @@ inline ConfigResult LoadAndVerifyConfig() {
     result.exeDir = GetCurrentExeDir();
     if (result.exeDir.empty()) {
         result.reason = "Failed to query current executable directory via GetModuleFileNameW.";
-        return result;
-    }
-
-    if (ContainsBlockedLauncherPath(result.exeDir)) {
-        result.reason = "Refusing to run inside official Hypergryph Launcher directory.";
         return result;
     }
 
@@ -256,7 +246,6 @@ inline ConfigResult LoadAndVerifyConfig() {
                 if (!ruleWide.empty()) {
                     result.allowedDirs.push_back(ruleWide);
                     if (!result.authorized &&
-                        !ContainsBlockedLauncherPath(ruleWide) &&
                         NormalizePathForCompare(ruleWide) == normExeDir) {
                         result.authorized = true;
                         result.matchedRule = ruleWide;

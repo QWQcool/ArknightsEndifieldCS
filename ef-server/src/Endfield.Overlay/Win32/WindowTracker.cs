@@ -8,7 +8,6 @@ public enum GameWindowStatus
 {
     NotFound,
     Attached,
-    BlockedOfficialClient,
     MultipleInstances,
     Minimized,
 }
@@ -359,12 +358,6 @@ public static class WindowTracker
         }
     }
 
-    public static bool IsOfficialLauncherPath(string? path)
-    {
-        var normalized = NormalizeWin32Path(path);
-        return normalized.Contains("hypergryph launcher", StringComparison.OrdinalIgnoreCase);
-    }
-
     public static bool EvaluateUipiMismatch(ProcessElevationInfo self, ProcessElevationInfo target)
     {
         if (target.QuerySucceeded && self.QuerySucceeded &&
@@ -581,7 +574,6 @@ public static class WindowTracker
         }
 
         var allowed = new List<CandidateInfo>();
-        var blockedCount = 0;
         var unverifiedCount = 0;
         var lastUnverifiedError = 0;
 
@@ -611,12 +603,6 @@ public static class WindowTracker
             {
                 unverifiedCount++;
                 lastUnverifiedError = idErr;
-                continue;
-            }
-
-            if (IsOfficialLauncherPath(rawPath) || IsOfficialLauncherPath(canonicalPath))
-            {
-                blockedCount++;
                 continue;
             }
 
@@ -650,23 +636,6 @@ public static class WindowTracker
             allowed.Add(new CandidateInfo(pid, hwnd, rawPath, canonicalPath, creationTime));
         }
 
-        if (allowed.Count == 0 && blockedCount > 0)
-        {
-            return new GameAttachResult(
-                GameWindowStatus.BlockedOfficialClient,
-                nint.Zero,
-                0,
-                0,
-                "",
-                "",
-                0,
-                blockedCount,
-                false,
-                selfElevation,
-                default,
-                $"已拦截官服目录进程 ({blockedCount} 个)，拒绝附着");
-        }
-
         if (allowed.Count > 1)
         {
             return new GameAttachResult(
@@ -677,7 +646,7 @@ public static class WindowTracker
                 "",
                 "",
                 allowed.Count,
-                blockedCount,
+                0,
                 false,
                 selfElevation,
                 default,
@@ -697,7 +666,7 @@ public static class WindowTracker
                 "",
                 "",
                 0,
-                blockedCount,
+                0,
                 false,
                 selfElevation,
                 default,
@@ -718,7 +687,7 @@ public static class WindowTracker
                 target.RawPath,
                 target.CanonicalPath,
                 1,
-                blockedCount,
+                0,
                 uipiMismatch,
                 selfElevation,
                 targetElevation,
@@ -744,7 +713,7 @@ public static class WindowTracker
                 target.RawPath,
                 target.CanonicalPath,
                 1,
-                blockedCount,
+                0,
                 uipiMismatch,
                 selfElevation,
                 targetElevation,
@@ -763,7 +732,7 @@ public static class WindowTracker
             target.RawPath,
             target.CanonicalPath,
             1,
-            blockedCount,
+            0,
             uipiMismatch,
             selfElevation,
             targetElevation,

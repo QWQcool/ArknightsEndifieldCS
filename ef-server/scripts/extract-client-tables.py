@@ -1989,12 +1989,6 @@ def format_diff_markdown(diff: dict[str, Any], max_ids_per_list: int = 200) -> s
 
 def _assert_safe_client_dir(client_dir: Path) -> Path:
     resolved = client_dir.resolve()
-    lower = str(resolved).lower()
-    if "hypergryph launcher" in lower:
-        raise RuntimeError(
-            f"Refusing to read from live launcher directory: {resolved}. "
-            "Use the isolated client copy (e.g. D:\\ArknightsEndifieldClient_1.7.2)."
-        )
     data_root = resolved / "Endfield_Data"
     if not data_root.is_dir():
         raise FileNotFoundError(f"Endfield_Data directory not found under {resolved}")

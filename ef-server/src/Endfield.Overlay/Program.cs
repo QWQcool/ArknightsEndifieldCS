@@ -92,12 +92,12 @@ internal static class Program
             Assert(BridgeSnapshot.ExpectedVersion == 2u,
                 $"BridgeSnapshot.ExpectedVersion expected 2, got {BridgeSnapshot.ExpectedVersion}");
 
-            Assert(WindowTracker.IsOfficialLauncherPath(@"D:\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe"),
-                "Official launcher path must be blocked");
-            Assert(WindowTracker.IsOfficialLauncherPath(@"\\?\D:\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe"),
-                "Extended-length official launcher path must be blocked");
-            Assert(!WindowTracker.IsOfficialLauncherPath(@"D:\ArknightsEndifieldClient_1.7.2\Endfield.exe"),
-                "Isolated client path must be allowed");
+            Assert(WindowTracker.NormalizeWin32Path(@"C:\Program Files\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe")
+                       .EndsWith(@"hypergryph launcher\games\arknights endfield\endfield.exe", StringComparison.OrdinalIgnoreCase),
+                "Standard path must normalize cleanly");
+            Assert(WindowTracker.NormalizeWin32Path(@"\\?\D:\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe")
+                       .Equals(@"D:\Hypergryph Launcher\games\Arknights Endfield\Endfield.exe", StringComparison.OrdinalIgnoreCase),
+                "Extended-length path prefix must be stripped");
 
             var selfElev = WindowTracker.QuerySelfElevation();
             Assert(selfElev.QuerySucceeded,

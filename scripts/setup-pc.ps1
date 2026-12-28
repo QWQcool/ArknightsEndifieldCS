@@ -46,9 +46,7 @@ if ((Split-Path -Leaf $ResolvedExe) -ine "Endfield.exe") {
     Write-Host "[WARN] Proceeding with non-standard executable name: $ResolvedExe" -ForegroundColor Yellow
 }
 
-Write-Host ""
-Write-Host "[WARNING] NEVER patch a game directory used with live official accounts!" -ForegroundColor Yellow
-Write-Host "          Always make an isolated cold copy first with .\scripts\clone-client.ps1." -ForegroundColor Yellow
+Write-Host "[INFO] Original SDK DLL will be backed up as .bak; when patching in-place, run .\restore-pc.bat before launching the official launcher/server." -ForegroundColor Yellow
 Write-Host ""
 
 $GameDir = Split-Path -Parent $ResolvedExe
@@ -64,11 +62,7 @@ if (Test-Path -LiteralPath $statePath -PathType Leaf) {
     } catch {
     }
 }
-$effectiveAllowOfficial = [bool]($AllowOfficialDir -or $prevAllowOfficial)
-
-if ((-not $effectiveAllowOfficial) -and (Test-IsOfficialGamePath -Path $ResolvedExe)) {
-    throw "Refusing to patch official Hypergryph Launcher directory: $GameDir. Clone first with .\scripts\clone-client.ps1 (or pass -AllowOfficialDir explicitly)."
-}
+$effectiveAllowOfficial = $true
 
 $sdk = Find-EndfieldSdkDll -GameDir $GameDir -Region $Region
 $TargetDll = $sdk.FullPath
@@ -76,9 +70,6 @@ $BackupDll = "$TargetDll.bak"
 
 if (Test-PathEscapesRootViaReparse -TargetPath $TargetDll -RootDir $GameDir) {
     throw "Refusing to patch '$TargetDll': parent directory traverses a junction/symlink outside '$GameDir' (protecting shared official data)."
-}
-if ((-not $effectiveAllowOfficial) -and (Test-IsOfficialGamePath -Path $TargetDll)) {
-    throw "Refusing to patch resolved official DLL path: $TargetDll."
 }
 
 $patchSha = Get-FileSha256 -Path $PatchDll
