@@ -112,3 +112,4 @@ Write-Host "      2. Run directly:     $ResolvedExe"
 Write-Host "      3. Verify an ASCII art console spawns, then enter a digits-only UID in the debug login window."
 Write-Host "    How to revert:"
 Write-Host "      .\scripts\restore-pc.ps1"
+$global:LASTEXITCODE = 0

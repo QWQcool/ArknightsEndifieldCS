@@ -381,8 +381,9 @@ if ($CloneFromOfficial) {
     Write-Host "==> Cloning official client via NTFS Junction (official directory remains untouched)..." -ForegroundColor Cyan
     Write-Host "    Source: $OfficialDir"
     Write-Host "    Target: $ClientDir"
+    $global:LASTEXITCODE = 0
     & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $OfficialDir -TargetDir $ClientDir -Junction -Force
-    if ($LASTEXITCODE -ne 0) {
+    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) {
         throw "clone-client.ps1 -Junction failed with exit code $LASTEXITCODE."
     }
     $isNewClone = $true

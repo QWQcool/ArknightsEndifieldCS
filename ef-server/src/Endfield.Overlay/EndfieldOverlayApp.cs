@@ -310,14 +310,20 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         ImGui.SetNextWindowSizeConstraints(new Vector2(560f, 420f), new Vector2(1400f, 1000f));
 
-        var open = _menuOpen;
-        if (!ImGui.Begin("Endfield 控制台  [Insert/F1 隐藏]", ref open, ImGuiWindowFlags.NoCollapse))
+        var open = true;
+        if (!ImGui.Begin("Endfield 控制台  [Insert/F1 隐藏 | X 退出]", ref open, ImGuiWindowFlags.NoCollapse))
         {
-            _menuOpen = open;
             ImGui.End();
+            if (!open)
+                Close();
             return;
         }
-        _menuOpen = open;
+        if (!open)
+        {
+            ImGui.End();
+            Close();
+            return;
+        }
 
         RenderTopStatusBar();
         RenderDiagnosticBanners();
@@ -374,7 +380,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         var bridgeState = _bridge.State;
 
         ImGui.TextColored(serverSnap.Reachable ? ColorOnline : ColorOffline,
-            serverSnap.Reachable ? "● 服务端在线" : "● 服务端离线");
+            serverSnap.Reachable ? "[在线] 服务端" : "[离线] 服务端");
         ImGui.SameLine();
 
         var uid = serverSnap.State?.Uid;
@@ -391,7 +397,17 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         ImGui.SameLine();
         ImGui.TextColored(bridgeState.IsConnected ? ColorOnline : ColorOffline,
-            bridgeState.IsConnected ? $"| ● 桥接 {bridgeState.LastLatencyMs:0.#}ms" : "| ● 桥接离线");
+            bridgeState.IsConnected ? $"| [在线] 桥接 {bridgeState.LastLatencyMs:0.#}ms" : "| [离线] 桥接");
+
+        var hideBtnWidth = 88f;
+        ImGui.SameLine();
+        var avail = ImGui.GetContentRegionAvail().X;
+        if (avail > hideBtnWidth + 12f)
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + avail - hideBtnWidth);
+            if (ImGui.SmallButton("隐藏 [F1]"))
+                _menuOpen = false;
+        }
     }
 
     private static void TextWrappedColored(Vector4 color, string text)

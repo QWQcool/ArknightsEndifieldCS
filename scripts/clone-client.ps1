@@ -165,3 +165,4 @@ if ($exeFound) {
     Write-Host ""
     Write-Host "==> Next step: locate Endfield.exe inside `"$dstFull`" and run .\scripts\setup-pc.ps1 -ExePath <path>" -ForegroundColor Cyan
 }
+$global:LASTEXITCODE = 0

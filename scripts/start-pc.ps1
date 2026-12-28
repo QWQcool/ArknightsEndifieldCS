@@ -44,8 +44,9 @@ if ($Server -eq "New") {
 }
 if ($needsBuild) {
     Write-Host "==> Build artifacts missing (Server=$Server). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
+    $global:LASTEXITCODE = 0
     & (Join-Path $PSScriptRoot "setup.ps1") -Server $Server
-    if ($LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
+    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
 }
 
 # 2. Resolve isolated client Endfield.exe path
@@ -110,8 +111,9 @@ if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and ($targetExe -m
     $answer = (Read-Host "Choose mode [J/F/D/N] (default N)").Trim().ToUpperInvariant()
     switch ($answer) {
         "J" {
+            $global:LASTEXITCODE = 0
             & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultJunctionDir -Junction -Force
-            if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 -Junction failed." }
+            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "clone-client.ps1 -Junction failed." }
             $clonedExe = Join-Path $defaultJunctionDir (Split-Path -Leaf $targetExe)
             if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
                 throw "Cloned executable not found at: $clonedExe"
@@ -119,8 +121,9 @@ if ((-not $AllowOfficialDir) -and (-not $savedAllowOfficial) -and ($targetExe -m
             $targetExe = (Resolve-Path -LiteralPath $clonedExe).Path
         }
         "F" {
+            $global:LASTEXITCODE = 0
             & (Join-Path $PSScriptRoot "clone-client.ps1") -SourceDir $srcDir -TargetDir $defaultCloneDir -Force
-            if ($LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
+            if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "clone-client.ps1 failed." }
             $clonedExe = Join-Path $defaultCloneDir (Split-Path -Leaf $targetExe)
             if (-not (Test-Path -LiteralPath $clonedExe -PathType Leaf)) {
                 throw "Cloned executable not found at: $clonedExe"
@@ -158,8 +161,9 @@ if ($state -and
 }
 
 if ($needsPatch) {
+    $global:LASTEXITCODE = 0
     & (Join-Path $PSScriptRoot "setup-pc.ps1") -ExePath $targetExe -Region $Region -AllowOfficialDir:$AllowOfficialDir
-    if ($LASTEXITCODE -ne 0) { throw "setup-pc.ps1 failed." }
+    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "setup-pc.ps1 failed." }
 }
 
 # 5. Validate ports before launching servers
@@ -170,7 +174,7 @@ $adminEp = Split-HostPort -Endpoint $AdminAddr
 if ($ConfAddr -ne "127.0.0.1:10001") {
     Write-Host "[INFO] Non-default ConfAddr '$ConfAddr': place lrc_server.txt (e.g. http://<LAN-IP>:10001) beside Endfield.exe or hgsdk.dll (patch #7) so remote clients redirect here." -ForegroundColor Yellow
 }
-if ($GameAddr -ne "127.0.0.1:30000") {
+if (($Server -eq "Legacy") -and ($GameAddr -ne "127.0.0.1:30000")) {
     Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
 }
 
