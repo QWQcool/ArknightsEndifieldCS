@@ -16,12 +16,12 @@ ArknightsEndifieldCS/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
 │   ├── src/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
-│   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，406/473 CS_*）
+│   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，456/473 CS_*）
 │   │   └── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（含 UIPI/路径守卫/v2 协议校验）
-│   └── tests/Endfield.Tests/       # 49 项无头 TCP Protobuf + HTTP + 跨进程重启持久化测试
+│   └── tests/Endfield.Tests/       # 54 项无头 TCP Protobuf + HTTP + 多客户端并发与重启持久化测试
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
-├── patches/apply_patches.py        # 6 项幂等补丁（国服适配 + 安全日志 + 桥接 v2 + RIP 相对重定位）
+├── patches/apply_patches.py        # 7 项幂等补丁（国服适配 + 安全日志 + 桥接 v2 + RIP 重定位 + 自定义服地址）
 ├── start-pc.bat / start-overlay.bat / restore-pc.bat   # 一键启动 / 悬浮窗 / 还原客户端补丁
 ├── scripts/                        # setup.ps1 / start-pc.ps1 / start-server.ps1 / start-overlay.ps1 / test-server.ps1 / clone-client.ps1 / upgrade-version.ps1
 └── endfield_ecosystem_summary.md   # 生态调研总结文档
@@ -29,7 +29,7 @@ ArknightsEndifieldCS/
 
 > 本仓库**不包含、不分发**任何游戏客户端本体、版权数据或闭源预编译 DLL；1.7.2 运行时表/配置已通过离线净室脚本生成并入库方便多端同步，如需重新从本机隔离副本提取，执行 `python ef-server\scripts\extract-client-tables.py --client-dir "<隔离副本路径>" --include-core`。
 
-## 核心特性（已覆盖 `406 / 473` 条 `CS_*` 协议，单人协议基本全覆盖）
+## 核心特性（已覆盖 `456 / 473` 条 `CS_*` 协议，单人 + 多人可玩协议全覆盖）
 
 - **M0 基线全对齐**：
   - 单进程承载 HTTP 配置服（`127.0.0.1:10001`，含国服 `appId=3` & 国际服 `appId=1003` AES-128-CBC 加密）与 TCP 游戏服（`127.0.0.1:30000`，CRC32 校验、`CS_MERGE_MSG` 解包）。
@@ -45,7 +45,8 @@ ArknightsEndifieldCS/
   - **任务/剧情/对话与探索交互**：基于真实 591 任务与 5,314 子目标的任务状态机、对话/引导/Bitset/`PRTS` 档案（`CS_PRTS_*`）、地图动静态标点与追踪、环境监测站（`CS_KITE_STATION_*`）、地区仓库货运委托（`CS_DOMAIN_DEPOT_*`）、回收站（`CS_RECYCLE_BIN_*`）、据点委任与物资出售（`CS_SETTLEMENT_*`）、地区建设领奖（`CS_DOMAIN_DEVELOPMENT_*`）。
   - **基建/工厂 AIC 全量模拟（含进阶 26 条）**：建筑放置/移动/拆解/开关/配方/连线/缓存互转、电力网络动态计算、手搓与枢纽工坊制造，以及**蓝图系统（保存/编辑/分享码/导入/删除，无损 Protobuf 持久化）、农田种植/浇水/施肥/收获与自动农植机、枢纽跨区物流路线、面板商店（含区域扩大与公交上限副作用）、污水处理厂升级、奇观领奖、装饰获得与作用域选项**。
   - **帝江号基地（全量 51 条）与日常系统**：舱室建造/升级/拆除、干员排班与送礼收礼、制造站、培养舱、会客室线索/信息交流/音乐/展示、远征派遣、展示柜与一键收获；另含邮件（8 条）、红点消除（6 条）、通行证（4 条）、成就展示、签到与日历、冒险手册/活跃度领奖及生日设置。
-  - **其余单人玩法与系统全补齐（新增 132 条）**：旅社经营全流程（`CS_INN_MANAGEMENT_*` 24 条）、牧场（6 条）、靶场（3 条）、周常突袭（9 条）、牌局战斗/副本（8 条）、竞速副本（3 条）、多阶段活动与抽奖/活动编队（17 条）、场景脚本/触发器/召唤/刷怪波次与副本扩展（专注模式/跑酷/危机合约/爬塔/饭盒存体力 33 条），以及个人名片与角色展示（9 条）、SNS 对话（4 条）、百科（2 条）、NPC 元数据（2 条）、客户端设置/统计/小游戏/拍照领奖/月卡/跳章等系统接口（12 条）。剩余约 67 条均为多用户好友/聊天/联机匹配、付费、反作弊与内部框架消息。
+  - **其余单人玩法与系统全补齐（新增 132 条）**：旅社经营全流程（`CS_INN_MANAGEMENT_*` 24 条）、牧场（6 条）、靶场（3 条）、周常突袭（9 条）、牌局战斗/副本（8 条）、竞速副本（3 条）、多阶段活动与抽奖/活动编队（17 条）、场景脚本/触发器/召唤/刷怪波次与副本扩展（专注模式/跑酷/危机合约/爬塔/饭盒存体力 33 条），以及个人名片与角色展示（9 条）、SNS 对话（4 条）、百科（2 条）、NPC 元数据（2 条）、客户端设置/统计/小游戏/拍照领奖/月卡/跳章等系统接口（12 条）。
+  - **多人联机基建、社交闭环与 1.7 牌桌小游戏（新增 50 条）**：全局唯一 `RoleId`/`ShortId`、同 UID 重复登录自动存盘并顶号踢旧连接、`--public-host` 可路由 `/get_server_list`、**好友申请/列表/备注/黑名单/搜索/推荐 + 实时私聊（预设文本/表情/社交建筑/蓝图卡片/牌桌邀约，在线推包）+ 帝江号互访/外部角色移动广播/助力/赠线索/信息交流会 + 好友商店查价/地区仓库代运/好友排行**（34 条 + 5 个现有模块跨玩家真联动），以及**快速匹配/匹配房/游玩房与全 AI 补位（16 条），内置权威回合制斗地主（14 牌型 3 人）、1.7 特色 21 点（`BlackjackV1D7` 遗物/商店/HP）与 `DemoGame` 引擎**。剩余仅 17 条非可玩消息（付费、反作弊、平台、调试及框架内部包）。
 
 > [!WARNING]
 > 1. **时间窗口提醒**：当前 `1.7` 版本周期预计持续至 `2027-01-07`；留存一份 `1.7.2` 冷备副本可保证后续官服升级到新大版本后仍能随时回测当前基线。
@@ -87,7 +88,7 @@ git submodule update --init --recursive
 ### 4. 初始化编译与数据检查
 
 ```powershell
-# 一键应用 6 项 LR/C 补丁（含桥接 v2 + RIP 相对重定位）、编译 gfsdk.dll 与 .NET 9 服务端
+# 一键应用 7 项 LR/C 补丁（含桥接 v2 + RIP 相对重定位 + lrc_server.txt 自定义地址）、编译 gfsdk.dll 与 .NET 9 服务端
 .\scripts\setup.ps1
 
 # 仓库已包含 1.7.2 提取表/配置可直接启动；如需从本机隔离副本重新离线提取：
@@ -97,7 +98,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 49 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
+# 运行 54 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
@@ -136,6 +137,27 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 | 悬浮窗提示 **协议版本不匹配（v1 vs v2）** | 重新运行 `.\start-pc.bat` 部署最新编译的 v2 `gfsdk.dll`（与 `Endfield.Overlay` 匹配）。 |
 | 点击某界面无响应或报未实现 | 打开 `http://127.0.0.1:10080` → **Unhandled CS Packets Telemetry** 刷新，即可看到实际触发的未注册 `CS_*` 包名与计数。 |
 | 还原隔离副本补丁 | 执行 `.\restore-pc.bat` 即可无损恢复备份的 `hgsdk.dll.bak`。 |
+
+### 8. 多人局域网 / 组网联机指南（Tailscale / ZeroTier / 局域网）
+
+1. **房主启动服务端**（监听所有网卡并下发可达组网 IP，Web GM `:10080` 默认仍**仅监听 `127.0.0.1`** 防止朋友误改全服）：
+   ```powershell
+   .\scripts\start-server.ps1 `
+     -ConfAddr "0.0.0.0:10001" `
+     -GameAddr "0.0.0.0:30000" `
+     -PublicHost "<你的局域网或组网IP>"
+   ```
+   （也可直接运行 `.\start-pc.bat -ConfAddr "0.0.0.0:10001" -GameAddr "0.0.0.0:30000" -PublicHost "<IP>"`；防火墙需放行 TCP `10001` 与 `30000`。）
+2. **朋友配置隔离客户端**：
+   - 使用 `.\scripts\clone-client.ps1 -Junction` 创建各自的隔离副本并部署最新 `gfsdk.dll` / `hgsdk.dll`（包含第 7 项补丁 `lrc_custom_server_url`）。
+   - 在 `Endfield.exe` 或 `hgsdk.dll` 同目录新建纯文本 `lrc_server.txt`，写入一行：
+     ```text
+     http://<房主的局域网或组网IP>:10001
+     ```
+     （未创建或内容无效时自动静默回退至 `http://127.0.0.1:10001`，不影响单机游玩；解析结果可在 `lrc.log` 查看。）
+3. **联机功能范围**：
+   - 每位玩家输入各自独有的字母数字 UID，系统自动分配全局唯一 `RoleId` / `ShortId`（老存档 `73y352y` 保持 `1`）。
+   - 支持加好友、实时私聊（预设文本/表情/蓝图/牌桌邀约）、查名片与干员展柜、互访帝江号（含外部角色走动同步/助力/赠线索/信息交流会）、好友商店查价、地区仓库代运、好友排行，以及**联机斗地主（`game_id=3`）与 1.7 特色 21 点（`game_id=1`）匹配房/游玩房/AI 补位**。
 
 ## 版本升级工具链（Version Upgrade Toolchain）
 

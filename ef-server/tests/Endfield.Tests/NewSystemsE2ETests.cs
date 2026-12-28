@@ -1030,18 +1030,14 @@ public sealed class NewSystemsE2ETests
                 Assert.Contains(bpRewardResp.Items, i => i.Id == "item_gold");
                 Assert.Contains(bpRewardResp.Items, i => i.Id == "item_diamond");
 
-                // Unhandled packet telemetry: send unregistered CS_FRIEND_SEARCH_NAME -> inspect -> clear -> verify 0.
-                await client.SendAsync(new CS_FRIEND_SEARCH_NAME
-                {
-                    Name = "unhandled_probe_e2e",
-                    Type = FRIEND_SEARCH_NAME_TYPE.Default
-                });
+                // Unhandled packet telemetry: send unregistered CS_PLATFORM_INFO_QUERY -> inspect -> clear -> verify 0.
+                await client.SendAsync(new CS_PLATFORM_INFO_QUERY());
                 await DrainWithPingBarrierAsync(client);
 
                 var diagResp = await adminHttp.GetAsync("/api/admin/diagnostics/unhandled-packets");
                 Assert.Equal(HttpStatusCode.OK, diagResp.StatusCode);
                 var diagBody = await diagResp.Content.ReadAsStringAsync();
-                Assert.Contains("CsFriendSearchName", diagBody, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("CsPlatformInfoQuery", diagBody, StringComparison.OrdinalIgnoreCase);
                 using (var doc = JsonDocument.Parse(diagBody))
                 {
                     Assert.True(GetPropertyIgnoreCase(doc.RootElement, "uniqueMsgTypes").GetInt32() >= 1);
@@ -1280,7 +1276,28 @@ public sealed class NewSystemsE2ETests
 
     private static void CleanupDirectory(string dir)
     {
-        if (Directory.Exists(dir))
-            Directory.Delete(dir, recursive: true);
+        if (!Directory.Exists(dir))
+            return;
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+                return;
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep(50);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+        }
     }
 }
