@@ -639,7 +639,7 @@ const SNAP_NAME: [*:0]const u8 = "Local\\EndfieldBridgeSnapV1";
 const SNAP_MAGIC: u32 = 0x45464253; // "EFBS"
 const SNAP_VERSION: u32 = 3;
 const TCP_PORT: u16 = 10081;
-const EXPECTED_HOOK_MASK: u32 = 0x7FF;
+const EXPECTED_HOOK_MASK: u32 = 0x1FFF;
 
 const PHASE_NONE: u32 = 0;
 const PHASE_STARTING: u32 = 1;
@@ -667,6 +667,9 @@ const FLAG_NO_CD: u32 = 1 << 5;
 const FLAG_NO_COST: u32 = 1 << 6;
 const FLAG_TIME_SCALE_ACTIVE: u32 = 1 << 7;
 const FLAG_DAMAGE_MULT_ACTIVE: u32 = 1 << 8;
+const FLAG_INF_ULT: u32 = 1 << 9;
+const FLAG_INF_ATB: u32 = 1 << 10;
+const FLAG_CAM_SENS_ACTIVE: u32 = 1 << 11;
 
 const HOOK_LATE_UPDATE: u32 = 1 << 0;
 const HOOK_DECREASE_DASH: u32 = 1 << 1;
@@ -679,6 +682,8 @@ const HOOK_CHECK_COST: u32 = 1 << 7;
 const HOOK_APPLY_COST: u32 = 1 << 8;
 const HOOK_COST_ATB: u32 = 1 << 9;
 const HOOK_DAMAGE_MULT: u32 = 1 << 10;
+const HOOK_UPDATE_ATB: u32 = 1 << 11;
+const HOOK_CAM_ON_INPUT: u32 = 1 << 12;
 
 const FACTION_GOOD: i32 = 2;
 
@@ -833,14 +838,24 @@ var g_speed_mult_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCa
 var g_time_scale_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
 var g_fov_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 0.0)));
 var g_damage_mult_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
+var g_inf_ult: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_inf_atb: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_fill_ult_once: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
+var g_cam_sens_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
 
-// Damage hook telemetry & rate-limited logging
+// Damage, ultimate SP, and ATB telemetry & rate-limited logging
 var g_dmg_hit_amplified: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
 var g_dmg_hit_skipped: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
 var g_dmg_log_budget_amp: std.atomic.Value(u32) = std.atomic.Value(u32).init(5);
 var g_dmg_log_budget_skip: std.atomic.Value(u32) = std.atomic.Value(u32).init(3);
 var g_dmg_last_log_amp_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
 var g_dmg_last_log_skip_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_ult_refill_count: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_ult_log_budget: std.atomic.Value(u32) = std.atomic.Value(u32).init(5);
+var g_ult_last_log_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_atb_refill_count: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
+var g_atb_log_budget: std.atomic.Value(u32) = std.atomic.Value(u32).init(5);
+var g_atb_last_log_ms: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
 
 // Pending teleport queue (SRWLock guarded)
 var g_tp_lock: SRWLOCK = .{};
@@ -859,6 +874,8 @@ var g_ts_was_active: bool = false;
 threadlocal var t_in_late_update: bool = false;
 threadlocal var t_in_fly: bool = false;
 threadlocal var t_in_dmg_hook: bool = false;
+threadlocal var t_in_atb_hook: bool = false;
+threadlocal var t_in_ult_fill: bool = false;
 
 // Unhooked Unity / gameplay function pointers
 var fn_cam_get_main: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
@@ -873,7 +890,18 @@ var fn_transform_set_pos: ?*const fn (tr: *anyopaque, val: *const [3]f32, mi: ?*
 var fn_time_set_scale: ?*const fn (value: f32, mi: ?*anyopaque) callconv(.c) void = null;
 
 var fn_gi_is_in_gameplay: ?*const fn (mi: ?*anyopaque) callconv(.c) bool = null;
+var fn_gi_get_player: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
 var fn_gi_get_player_ctrl: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var off_player_squad_mgr: ?usize = null;
+var fn_squad_get_slot_count: ?*const fn (squad: *anyopaque, mi: ?*anyopaque) callconv(.c) i32 = null;
+var fn_squad_get_member: ?*const fn (squad: *anyopaque, slot_idx: i32, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_entity_get_ability: ?*const fn (ent: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_ability_get_ult_sp: ?*const fn (ab: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
+var fn_ability_set_ult_sp: ?*const fn (ab: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_ability_get_max_ult_sp: ?*const fn (ab: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
+var fn_bm_get_atb: ?*const fn (bm: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
+var fn_bm_set_atb: ?*const fn (bm: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_bm_get_atb_max: ?*const fn (bm: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
 var fn_pc_get_main_char: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
 var fn_pc_get_max_dash: ?*const fn (pc: *anyopaque, mi: ?*anyopaque) callconv(.c) f32 = null;
 var fn_pc_set_curr_dash: ?*const fn (pc: *anyopaque, value: f32, mi: ?*anyopaque) callconv(.c) void = null;
@@ -906,6 +934,8 @@ var orig_CheckCost: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) b
 var orig_ApplyCost: *const fn (self: *anyopaque, as_skill_cast: bool, mi: ?*anyopaque) callconv(.c) void = undefined;
 var orig_CostAtb: *const fn (self: *anyopaque, source: ?*anyopaque, cost: f32, non_returned_atb_cost: ?*f32, pause_recover: bool, mi: ?*anyopaque) callconv(.c) bool = undefined;
 var orig_GetFinalAttackValue: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 = undefined;
+var orig_UpdateAtb: *const fn (self: *anyopaque, delta_time: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_CameraOnInput: *const fn (self: *anyopaque, delta_x: f32, delta_y: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
 
 fn getAtomicF32(slot: *const std.atomic.Value(u32)) f32 {
     return @bitCast(slot.load(.acquire));
@@ -941,18 +971,22 @@ fn methodPtr(comptime FnPtr: type, m: ?Il2cpp.Method) ?FnPtr {
     return @ptrFromInt(method.address);
 }
 
-fn findValueTypeFieldOffset(image: ?Il2cpp.Image, ns: [*:0]const u8, cls_name: [*:0]const u8, field_name: []const u8) ?usize {
+fn findClassFieldOffset(image: ?Il2cpp.Image, ns: [*:0]const u8, cls_name: [*:0]const u8, field_name: []const u8) ?usize {
     const img = image orelse return null;
     const cls = g_il2cpp.class_from_name(img, ns, cls_name) orelse return null;
     var iter: ?Il2cpp.Iter = null;
     while (g_il2cpp.class_get_fields(cls, &iter)) |f| {
         const name = std.mem.span(g_il2cpp.field_get_name(f));
         if (std.mem.eql(u8, name, field_name)) {
-            const boxed_off = g_il2cpp.field_get_offset(f);
-            if (boxed_off >= 16) return boxed_off - 16;
-            return null;
+            return g_il2cpp.field_get_offset(f);
         }
     }
+    return null;
+}
+
+fn findValueTypeFieldOffset(image: ?Il2cpp.Image, ns: [*:0]const u8, cls_name: [*:0]const u8, field_name: []const u8) ?usize {
+    const boxed_off = findClassFieldOffset(image, ns, cls_name, field_name) orelse return null;
+    if (boxed_off >= 16) return boxed_off - 16;
     return null;
 }
 
@@ -1019,12 +1053,18 @@ fn resetDefaults() void {
     g_inf_dash.store(false, .release);
     g_no_cd.store(false, .release);
     g_no_cost.store(false, .release);
+    g_inf_ult.store(false, .release);
+    g_inf_atb.store(false, .release);
+    g_fill_ult_once.store(false, .release);
     setAtomicF32(&g_fly_speed_bits, 18.0);
     setAtomicF32(&g_speed_mult_bits, 1.0);
     setAtomicF32(&g_time_scale_bits, 1.0);
     setAtomicF32(&g_fov_bits, 0.0);
     setAtomicF32(&g_damage_mult_bits, 1.0);
+    setAtomicF32(&g_cam_sens_bits, 1.0);
     resetDamageLogBudgets();
+    g_ult_log_budget.store(5, .release);
+    g_atb_log_budget.store(5, .release);
 }
 
 fn acquireProcessMutex() bool {
@@ -1065,6 +1105,9 @@ fn currentToggleFlags() u32 {
     if (g_no_cost.load(.acquire)) flags |= FLAG_NO_COST;
     if (@abs(getAtomicF32(&g_time_scale_bits) - 1.0) >= 0.001) flags |= FLAG_TIME_SCALE_ACTIVE;
     if (@abs(getAtomicF32(&g_damage_mult_bits) - 1.0) >= 0.001) flags |= FLAG_DAMAGE_MULT_ACTIVE;
+    if (g_inf_ult.load(.acquire)) flags |= FLAG_INF_ULT;
+    if (g_inf_atb.load(.acquire)) flags |= FLAG_INF_ATB;
+    if (@abs(getAtomicF32(&g_cam_sens_bits) - 1.0) >= 0.001) flags |= FLAG_CAM_SENS_ACTIVE;
     return flags;
 }
 
@@ -1183,7 +1226,7 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(cmd, "STATUS")) {
         return std.fmt.bufPrint(
             resp_buf,
-            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d} dmg_mult={d:.2} dmg_amp={d} dmg_skip={d}\n",
+            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d} dmg_mult={d:.2} dmg_amp={d} dmg_skip={d} inf_ult={d} inf_atb={d} cam_sens={d:.2} ult_fill={d} atb_fill={d}\n",
             .{
                 g_hook_mask.load(.acquire),
                 @intFromBool(g_fly_enabled.load(.acquire)),
@@ -1202,8 +1245,18 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
                 getAtomicF32(&g_damage_mult_bits),
                 g_dmg_hit_amplified.load(.acquire),
                 g_dmg_hit_skipped.load(.acquire),
+                @intFromBool(g_inf_ult.load(.acquire)),
+                @intFromBool(g_inf_atb.load(.acquire)),
+                getAtomicF32(&g_cam_sens_bits),
+                g_ult_refill_count.load(.acquire),
+                g_atb_refill_count.load(.acquire),
             },
         ) catch "ERR FMT\n";
+    }
+
+    if (std.ascii.eqlIgnoreCase(cmd, "FILL_ULT")) {
+        g_fill_ult_once.store(true, .release);
+        return "OK FILL_ULT_QUEUED\n";
     }
 
     if (std.ascii.eqlIgnoreCase(cmd, "RESET")) {
@@ -1287,6 +1340,36 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
             });
             return std.fmt.bufPrint(resp_buf, "OK damage_mult={d:.2}\n", .{v}) catch "ERR FMT\n";
         }
+        if (std.ascii.eqlIgnoreCase(key, "inf_ult")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_inf_ult.store(b, .release);
+            g_ult_log_budget.store(5, .release);
+            publishDiagnosticSnapshot();
+            log.info("SET inf_ult={d} (off_squad={?})", .{ @intFromBool(b), off_player_squad_mgr });
+            return std.fmt.bufPrint(resp_buf, "OK inf_ult={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "inf_atb")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_inf_atb.store(b, .release);
+            g_atb_log_budget.store(5, .release);
+            publishDiagnosticSnapshot();
+            log.info("SET inf_atb={d} (hook_ok={})", .{
+                @intFromBool(b),
+                (g_hook_mask.load(.acquire) & HOOK_UPDATE_ATB) != 0,
+            });
+            return std.fmt.bufPrint(resp_buf, "OK inf_atb={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "cam_sens")) {
+            var v = parseFiniteF32(val_s) orelse return "ERR FLOAT\n";
+            v = std.math.clamp(v, 0.2, 5.0);
+            setAtomicF32(&g_cam_sens_bits, v);
+            publishDiagnosticSnapshot();
+            log.info("SET cam_sens={d:.2}x (hook_ok={})", .{
+                v,
+                (g_hook_mask.load(.acquire) & HOOK_CAM_ON_INPUT) != 0,
+            });
+            return std.fmt.bufPrint(resp_buf, "OK cam_sens={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
         return "ERR UNKNOWN_KEY\n";
     }
 
@@ -1298,7 +1381,7 @@ fn handleClient(client: SOCKET) void {
     var line_buf: [512]u8 = undefined;
     var line_len: usize = 0;
     var overflow = false;
-    var resp_buf: [512]u8 = undefined;
+    var resp_buf: [768]u8 = undefined;
 
     while (true) {
         const n = recv(client, &rx_buf, @intCast(rx_buf.len), 0);
@@ -1398,6 +1481,42 @@ fn applyTeleportOnMainThread(move_comp: ?*anyopaque, pos: [3]f32) void {
     }
 }
 
+fn fillSquadUltimateSp() void {
+    if (t_in_ult_fill) return;
+    t_in_ult_fill = true;
+    defer t_in_ult_fill = false;
+
+    const get_player = fn_gi_get_player orelse return;
+    const off_sq = off_player_squad_mgr orelse return;
+    const get_slot_count = fn_squad_get_slot_count orelse return;
+    const get_member = fn_squad_get_member orelse return;
+    const get_ability = fn_entity_get_ability orelse return;
+    const get_ult_sp = fn_ability_get_ult_sp orelse return;
+    const set_ult_sp = fn_ability_set_ult_sp orelse return;
+    const get_max_ult_sp = fn_ability_get_max_ult_sp orelse return;
+
+    const player = get_player(null) orelse return;
+    const squad = readObjectPtr(player, off_sq) orelse return;
+    const slot_count = get_slot_count(squad, null);
+    if (slot_count <= 0 or slot_count > 16) return;
+
+    var slot: i32 = 0;
+    while (slot < slot_count) : (slot += 1) {
+        const ent = get_member(squad, slot, null) orelse continue;
+        const ab = get_ability(ent, null) orelse continue;
+        const max_sp = get_max_ult_sp(ab, null);
+        if (!std.math.isFinite(max_sp) or max_sp <= 0.0) continue;
+        const cur_sp = get_ult_sp(ab, null);
+        if (!std.math.isFinite(cur_sp) or cur_sp < max_sp - 0.5) {
+            set_ult_sp(ab, max_sp, null);
+            const n = g_ult_refill_count.fetchAdd(1, .acq_rel) + 1;
+            if (shouldLogRateLimited(&g_ult_log_budget, &g_ult_last_log_ms, 3000)) {
+                log.info("[ult] refill #{d}: slot={d} {d:.1} -> {d:.1}", .{ n, slot, cur_sp, max_sp });
+            }
+        }
+    }
+}
+
 fn isPlayerSkill(skill: *anyopaque) bool {
     const get_owner = fn_skill_get_owner orelse return false;
     const get_char_ctrl = fn_ability_get_char_ctrl orelse return false;
@@ -1424,6 +1543,9 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     const fly_speed = getAtomicF32(&g_fly_speed_bits);
     const fov = getAtomicF32(&g_fov_bits);
     const damage_mult = getAtomicF32(&g_damage_mult_bits);
+    const inf_ult = g_inf_ult.load(.acquire);
+    const inf_atb = g_inf_atb.load(.acquire);
+    const cam_sens = getAtomicF32(&g_cam_sens_bits);
 
     var flags: u32 = 0;
     var screen_w: i32 = 0;
@@ -1484,6 +1606,10 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     var active_move_comp: ?*anyopaque = null;
     if (in_gameplay) {
         flags |= FLAG_IN_GAMEPLAY;
+        const fill_once = g_fill_ult_once.swap(false, .acq_rel);
+        if (inf_ult or fill_once) {
+            fillSquadUltimateSp();
+        }
         if (fn_gi_get_player_ctrl) |get_pc| {
             if (get_pc(null)) |pc| {
                 if (inf_dash) {
@@ -1564,6 +1690,9 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     if (no_cd) flags |= FLAG_NO_CD;
     if (no_cost) flags |= FLAG_NO_COST;
     if (@abs(damage_mult - 1.0) >= 0.001) flags |= FLAG_DAMAGE_MULT_ACTIVE;
+    if (inf_ult) flags |= FLAG_INF_ULT;
+    if (inf_atb) flags |= FLAG_INF_ATB;
+    if (@abs(cam_sens - 1.0) >= 0.001) flags |= FLAG_CAM_SENS_ACTIVE;
 
     // 5. Write seqlock snapshot
     if (g_snap) |snap| {
@@ -1732,11 +1861,41 @@ fn hook_CostAtb(
     pause_recover: bool,
     mi: ?*anyopaque,
 ) callconv(.c) bool {
-    if (g_no_cost.load(.acquire)) {
+    if (g_no_cost.load(.acquire) or g_inf_atb.load(.acquire)) {
         if (non_returned_atb_cost) |out_ptr| out_ptr.* = 0.0;
         return true;
     }
     return orig_CostAtb(self, source, cost, non_returned_atb_cost, pause_recover, mi);
+}
+
+fn hook_UpdateAtb(self: *anyopaque, delta_time: f32, mi: ?*anyopaque) callconv(.c) void {
+    orig_UpdateAtb(self, delta_time, mi);
+    if (t_in_atb_hook or !g_inf_atb.load(.acquire)) return;
+    t_in_atb_hook = true;
+    defer t_in_atb_hook = false;
+
+    const get_max = fn_bm_get_atb_max orelse return;
+    const get_atb = fn_bm_get_atb orelse return;
+    const set_atb = fn_bm_set_atb orelse return;
+    const max_atb = get_max(self, null);
+    if (!std.math.isFinite(max_atb) or max_atb <= 0.0) return;
+    const cur_atb = get_atb(self, null);
+    if (!std.math.isFinite(cur_atb) or cur_atb < max_atb - 0.5) {
+        set_atb(self, max_atb, null);
+        const n = g_atb_refill_count.fetchAdd(1, .acq_rel) + 1;
+        if (shouldLogRateLimited(&g_atb_log_budget, &g_atb_last_log_ms, 3000)) {
+            log.info("[atb] refill #{d}: {d:.1} -> {d:.1}", .{ n, cur_atb, max_atb });
+        }
+    }
+}
+
+fn hook_CameraOnInput(self: *anyopaque, delta_x: f32, delta_y: f32, mi: ?*anyopaque) callconv(.c) void {
+    const sens = getAtomicF32(&g_cam_sens_bits);
+    if (std.math.isFinite(sens) and @abs(sens - 1.0) >= 0.001) {
+        orig_CameraOnInput(self, delta_x * sens, delta_y * sens, mi);
+        return;
+    }
+    orig_CameraOnInput(self, delta_x, delta_y, mi);
 }
 
 fn hook_GetFinalAttackValue(self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 {
@@ -1874,7 +2033,24 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
 
     // Resolve unhooked gameplay helpers
     fn_gi_is_in_gameplay = methodPtr(@TypeOf(fn_gi_is_in_gameplay.?), findMethod(gameplay_img, "Beyond.Gameplay", "GameInstance", "get_isInGameplay", 0));
+    fn_gi_get_player = methodPtr(@TypeOf(fn_gi_get_player.?), findMethod(gameplay_img, "Beyond.Gameplay", "GameInstance", "get_player", 0));
     fn_gi_get_player_ctrl = methodPtr(@TypeOf(fn_gi_get_player_ctrl.?), findMethod(gameplay_img, "Beyond.Gameplay", "GameInstance", "get_playerController", 0));
+    off_player_squad_mgr = findClassFieldOffset(gameplay_img, "Beyond.Gameplay", "GamePlayer", "squadManager");
+    fn_squad_get_slot_count = methodPtr(@TypeOf(fn_squad_get_slot_count.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "SquadManager", "get_slotCount", 0));
+    fn_squad_get_member = methodPtr(@TypeOf(fn_squad_get_member.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "SquadManager", "GetMemberBySlot", 1));
+    fn_entity_get_ability = methodPtr(@TypeOf(fn_entity_get_ability.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Entity", "get_abilityCom", 0));
+    fn_ability_get_ult_sp = methodPtr(@TypeOf(fn_ability_get_ult_sp.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "get_ultimateSp", 0));
+    fn_ability_set_ult_sp = methodPtr(@TypeOf(fn_ability_set_ult_sp.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "set_ultimateSp", 1));
+    fn_ability_get_max_ult_sp = methodPtr(@TypeOf(fn_ability_get_max_ult_sp.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "AbilitySystem", "get_maxUltimateSp", 0));
+    fn_bm_get_atb = methodPtr(@TypeOf(fn_bm_get_atb.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "get_atb", 0));
+    fn_bm_set_atb = methodPtr(@TypeOf(fn_bm_set_atb.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "set_atb", 1));
+    fn_bm_get_atb_max = methodPtr(@TypeOf(fn_bm_get_atb_max.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "get_atbMax", 0));
+    log.info("Squad/ATB helpers: off_squad={?} get_ult={} set_ult={} set_atb={}", .{
+        off_player_squad_mgr,
+        fn_ability_get_ult_sp != null,
+        fn_ability_set_ult_sp != null,
+        fn_bm_set_atb != null,
+    });
     fn_pc_get_main_char = methodPtr(@TypeOf(fn_pc_get_main_char.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "GetMainCharacter", 0));
     fn_pc_get_max_dash = methodPtr(@TypeOf(fn_pc_get_max_dash.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "get_maxDashCount", 0));
     fn_pc_set_curr_dash = methodPtr(@TypeOf(fn_pc_set_curr_dash.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "PlayerController", "set_currentDashCount", 1));
@@ -1917,6 +2093,8 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
     installHook(@TypeOf(orig_ApplyCost), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Skill", "_ApplyCost", 1), hook_ApplyCost, &orig_ApplyCost, HOOK_APPLY_COST, "Skill._ApplyCost(1)");
     installHook(@TypeOf(orig_CostAtb), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "CostAtb", 4), hook_CostAtb, &orig_CostAtb, HOOK_COST_ATB, "BattleManager.CostAtb(4)");
     installHook(@TypeOf(orig_GetFinalAttackValue), findMethod(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "GetFinalAttackValue", 0), hook_GetFinalAttackValue, &orig_GetFinalAttackValue, HOOK_DAMAGE_MULT, "DamagePackData.GetFinalAttackValue(0)");
+    installHook(@TypeOf(orig_UpdateAtb), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "_UpdateAtb", 1), hook_UpdateAtb, &orig_UpdateAtb, HOOK_UPDATE_ATB, "BattleManager._UpdateAtb(1)");
+    installHook(@TypeOf(orig_CameraOnInput), findMethod(gameplay_img, "Beyond.Gameplay.View", "LevelCameraController", "OnInput", 2), hook_CameraOnInput, &orig_CameraOnInput, HOOK_CAM_ON_INPUT, "LevelCameraController.OnInput(2)");
 
     const mask = g_hook_mask.load(.acquire);
     {

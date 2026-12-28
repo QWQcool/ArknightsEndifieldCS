@@ -47,10 +47,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private bool _infDash;
     private bool _noCd;
     private bool _noCost;
+    private bool _infUlt;
+    private bool _infAtb;
     private float _flySpeedEdit = 15f;
     private float _speedMultEdit = 1f;
     private float _timeScaleEdit = 1f;
     private float _fovEdit = 60f;
+    private float _camSensEdit = 1f;
     private long _bridgeUiSuppressSyncUntilTick;
 
     // Teleport & mission UI state
@@ -278,6 +281,8 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         _infDash = _lastSnap.HasFlag(BridgeFlags.InfDash);
         _noCd = _lastSnap.HasFlag(BridgeFlags.NoCd);
         _noCost = _lastSnap.HasFlag(BridgeFlags.NoCost);
+        _infUlt = _lastSnap.HasFlag(BridgeFlags.InfUlt);
+        _infAtb = _lastSnap.HasFlag(BridgeFlags.InfAtb);
 
         if (!ImGui.IsAnyItemActive())
         {
@@ -287,7 +292,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 _speedMultEdit = _lastSnap.SpeedMult;
             if (_lastSnap.TimeScale >= 0.1f && _lastSnap.TimeScale <= 20f)
                 _timeScaleEdit = _lastSnap.TimeScale;
-            if (_lastSnap.Fov >= 20f && _lastSnap.Fov <= 160f)
+            if (_lastSnap.Fov >= 40f && _lastSnap.Fov <= 120f)
                 _fovEdit = _lastSnap.Fov;
             if (_lastSnap.DamageMult >= 0.1f && _lastSnap.DamageMult <= 1000f)
                 _damageMultEdit = _lastSnap.DamageMult;
@@ -457,6 +462,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         var serverSnap = _server.StateSnapshot;
         var trainer = serverSnap.State?.Trainer ?? new TrainerStateDto();
         var online = serverSnap.State?.Online == true;
+        var bridgeConnected = _bridge.State.IsConnected;
 
         if (!_dropMultDragging)
             _dropMultEdit = Math.Clamp(trainer.DropMultiplier, 1, 20);
@@ -482,9 +488,21 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     _server.PatchStateFireAndForget(new TrainerStatePatch { CritRate100 = crit100 });
 
                 ImGui.TableNextColumn();
-                var infUlt = trainer.InfiniteUltimateSp;
+                var infUlt = bridgeConnected && _hasSnap ? _infUlt : trainer.InfiniteUltimateSp;
                 if (ImGui.Checkbox("无限大招", ref infUlt))
+                {
+                    _infUlt = infUlt;
+                    _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                    _bridge.SendCommandFireAndForget(infUlt ? "SET inf_ult 1" : "SET inf_ult 0");
                     _server.PatchStateFireAndForget(new TrainerStatePatch { InfiniteUltimateSp = infUlt });
+                }
+
+                ImGui.TableNextColumn();
+                if (ImGui.Checkbox("无限能量条 (满技力)", ref _infAtb))
+                {
+                    _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                    _bridge.SendCommandFireAndForget(_infAtb ? "SET inf_atb 1" : "SET inf_atb 0");
+                }
 
                 ImGui.TableNextColumn();
                 var infStamina = trainer.InfiniteStamina;
@@ -507,19 +525,23 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.TextColored(AccentGold, "伤害倍率 (客户端实时，日志见 lrc.log)");
-            var bridgeConnected = _bridge.State.IsConnected;
             var dmgHookReady = bridgeConnected && _hasSnap && (_lastSnap.HookMask & (1u << 10)) != 0;
             if (dmgHookReady)
             {
-                ImGui.TextColored(ColorOnline, "● 伤害 Hook 已就绪 (DamagePackData.GetFinalAttackValue)");
+                ImGui.TextColored(ColorOnline, "[OK] 伤害 Hook 已就绪 (DamagePackData.GetFinalAttackValue)");
             }
             else if (bridgeConnected)
             {
-                ImGui.TextColored(ColorWarn, "● 客户端桥接已连接，但未检测到伤害 Hook (bit 10)");
+                ImGui.TextColored(ColorWarn, "[!] 客户端桥接已连接，但未检测到伤害 Hook (bit 10)");
             }
             else
             {
-                ImGui.TextColored(ColorOffline, "● 客户端桥接离线（需部署最新 v3 gfsdk.dll 并重启游戏）");
+                ImGui.TextColored(ColorOffline, "[离线] 客户端桥接离线（需部署最新 v3 gfsdk.dll 并重启游戏）");
+            }
+            var atbHookReady = bridgeConnected && _hasSnap && (_lastSnap.HookMask & (1u << 11)) != 0;
+            if (bridgeConnected && !atbHookReady)
+            {
+                ImGui.TextColored(ColorWarn, "[!] 未检测到能量条 Hook (BattleManager._UpdateAtb, bit 11)");
             }
 
             ImGui.SetNextItemWidth(260f);
@@ -555,10 +577,16 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.Separator();
             ImGui.TextColored(AccentGold, "快捷指令");
             if (ImGui.Button("一键满大招 (当前队)"))
+            {
                 _server.FullUltimateFireAndForget(allChars: false);
+                _bridge.SendCommandFireAndForget("FILL_ULT");
+            }
             ImGui.SameLine();
             if (ImGui.Button("一键满大招 (全部)"))
+            {
                 _server.FullUltimateFireAndForget(allChars: true);
+                _bridge.SendCommandFireAndForget("FILL_ULT");
+            }
             ImGui.SameLine();
             if (ImGui.Button("全队回血/复活"))
                 _server.HealAllFireAndForget(restoreSp: true, allChars: true);
@@ -590,7 +618,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     {
                         ImGui.TableNextRow();
                         ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(m.IsLeader ? $"★ {m.TemplateId}" : m.TemplateId);
+                        ImGui.TextUnformatted(m.IsLeader ? $"[主] {m.TemplateId}" : m.TemplateId);
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted($"{m.Level}");
                         ImGui.TableNextColumn();
@@ -616,13 +644,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         {
             if (bridgeState.IsConnected)
             {
-                ImGui.TextColored(ColorOnline, $"● 客户端桥接已连接  (127.0.0.1:{_bridge.Port}, {bridgeState.LastLatencyMs:0.#} ms)");
+                ImGui.TextColored(ColorOnline, $"[OK] 客户端桥接已连接  (127.0.0.1:{_bridge.Port}, {bridgeState.LastLatencyMs:0.#} ms)");
                 if (!string.IsNullOrWhiteSpace(bridgeState.LastStatus))
                     ImGui.TextColored(ColorMuted, $"状态回复: {bridgeState.LastStatus}");
             }
             else
             {
-                ImGui.TextColored(ColorOffline, $"● 客户端桥接离线  (127.0.0.1:{_bridge.Port})");
+                ImGui.TextColored(ColorOffline, $"[离线] 客户端桥接离线  (127.0.0.1:{_bridge.Port})");
                 ImGui.TextWrapped("请部署含 trainer_bridge 的 gfsdk.dll 并重启游戏后，移动/飞行/倍速/3D 投影等功能才会生效。");
                 if (!string.IsNullOrWhiteSpace(bridgeState.LastError))
                     ImGui.TextColored(ColorMuted, $"详情: {bridgeState.LastError}");
@@ -701,6 +729,8 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             }
 
             ImGui.Spacing();
+            var fovStatus = !_hasSnap || _lastSnap.Fov < 1f ? "原版默认 (未覆盖)" : $"当前覆盖: {_lastSnap.Fov:0}°";
+            ImGui.TextColored(ColorMuted, $"FOV 状态: {fovStatus}");
             ImGui.SetNextItemWidth(260f);
             ImGui.SliderFloat("FOV 视野", ref _fovEdit, 40f, 120f, "%.0f°");
             if (ImGui.IsItemDeactivatedAfterEdit())
@@ -710,11 +740,35 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     FormattableString.Invariant($"SET fov {_fovEdit:0.##}"));
             }
             ImGui.SameLine();
-            if (ImGui.SmallButton("默认 60°"))
+            if (ImGui.SmallButton("恢复原版 FOV"))
             {
                 _fovEdit = 60f;
                 _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
-                _bridge.SendCommandFireAndForget("SET fov 60");
+                _bridge.SendCommandFireAndForget("SET fov 0");
+            }
+            ImGui.TextColored(ColorMuted, "提示: FOV 过高 (如 120°) 会使画面中心转向观感明显变慢，可恢复原版 FOV 或提高下方视角灵敏度。");
+
+            ImGui.Spacing();
+            ImGui.SetNextItemWidth(260f);
+            ImGui.SliderFloat("视角灵敏度倍率", ref _camSensEdit, 0.5f, 5f, "%.2fx");
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                _bridge.SendCommandFireAndForget(
+                    FormattableString.Invariant($"SET cam_sens {_camSensEdit:0.##}"));
+            }
+            foreach (var preset in new[] { 1f, 1.5f, 2f, 3f, 5f })
+            {
+                var label = preset == 1.5f ? "1.5x##cam" : $"{preset:0}x##cam";
+                if (ImGui.SmallButton(label))
+                {
+                    _camSensEdit = preset;
+                    _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                    _bridge.SendCommandFireAndForget(
+                        FormattableString.Invariant($"SET cam_sens {preset:0.##}"));
+                }
+                if (preset < 5f)
+                    ImGui.SameLine();
             }
 
             ImGui.Spacing();
@@ -725,10 +779,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 _infDash = false;
                 _noCd = false;
                 _noCost = false;
+                _infUlt = false;
+                _infAtb = false;
                 _flySpeedEdit = 15f;
                 _speedMultEdit = 1f;
                 _timeScaleEdit = 1f;
                 _fovEdit = 60f;
+                _camSensEdit = 1f;
                 _damageMultEdit = 1f;
                 _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 500;
                 _bridge.SendCommandFireAndForget("RESET");
@@ -1080,7 +1137,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     if (_lastSnap.LastErrorCode != 0)
                         ImGui.TextColored(ColorWarn, $"最后错误: {BridgeDiagnostics.FormatError(_lastSnap.LastErrorCode)} ({_lastSnap.LastErrorCode})");
                     ImGui.TextUnformatted($"帧数: {_lastSnap.FrameCounter}  |  Seq: {_lastSnap.Seq}  |  时间戳: {_lastSnap.TimestampMs}");
-                    ImGui.TextUnformatted($"标志: InGame={_lastSnap.HasFlag(BridgeFlags.InGameplay)} Cam={_lastSnap.HasFlag(BridgeFlags.CameraValid)} Player={_lastSnap.HasFlag(BridgeFlags.PlayerValid)}");
+                    ImGui.TextUnformatted($"标志: InGame={_lastSnap.HasFlag(BridgeFlags.InGameplay)} Cam={_lastSnap.HasFlag(BridgeFlags.CameraValid)} Player={_lastSnap.HasFlag(BridgeFlags.PlayerValid)} InfUlt={_lastSnap.HasFlag(BridgeFlags.InfUlt)} InfAtb={_lastSnap.HasFlag(BridgeFlags.InfAtb)} CamSensActive={_lastSnap.HasFlag(BridgeFlags.CameraSensActive)}");
                     ImGui.TextUnformatted($"相机坐标: ({cp[0]:F2}, {cp[1]:F2}, {cp[2]:F2})  |  FOV: {_lastSnap.Fov:F1}  |  伤害倍率: {_lastSnap.DamageMult:0.##}x");
                     ImGui.TextUnformatted($"角色坐标: ({pp[0]:F2}, {pp[1]:F2}, {pp[2]:F2})");
                     ImGui.TextUnformatted($"分辨率: {_lastSnap.ScreenWidth}x{_lastSnap.ScreenHeight}");

@@ -1221,10 +1221,13 @@ public static class DefaultPlayerFactory
                 {
                     KiteStationId = ksId,
                     CurLevel = 4,
-                    UnlockTms = nowMs
+                    UnlockTms = nowSec
                 };
             }
         }
+
+        foreach (var rec in player.WorldPois.KiteStations.Values)
+            rec.UnlockTms = Endfield.Server.Game.Systems.WorldPoiAndExplorationHandlers.NormalizeUnixSeconds(rec.UnlockTms);
 
         if (player.WorldPois.DomainDepots.Count == 0 && !isStory)
         {

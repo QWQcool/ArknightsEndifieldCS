@@ -81,6 +81,9 @@ public enum BridgeFlags : uint
     NoCost = 1u << 6,
     TimeScaleActive = 1u << 7,
     DamageMultActive = 1u << 8,
+    InfUlt = 1u << 9,
+    InfAtb = 1u << 10,
+    CameraSensActive = 1u << 11,
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -88,7 +91,7 @@ public unsafe struct BridgeSnapshot
 {
     public const uint ExpectedMagic = 0x45464253u; // "EFBS"
     public const uint ExpectedVersion = 3u;
-    public const uint DefaultExpectedHookMask = 0x7FFu;
+    public const uint DefaultExpectedHookMask = 0x1FFFu;
     public const int ExpectedSize = 256;
     public const string MapName = @"Local\EndfieldBridgeSnapV1";
 

@@ -64,6 +64,18 @@ public sealed class BridgeTcpClient : IDisposable
     public Task<string?> SetNoCostAsync(bool enabled) =>
         SendCommandAsync(enabled ? "SET no_cost 1" : "SET no_cost 0", allowRetry: true);
 
+    public Task<string?> SetInfUltAsync(bool enabled) =>
+        SendCommandAsync(enabled ? "SET inf_ult 1" : "SET inf_ult 0", allowRetry: true);
+
+    public Task<string?> SetInfAtbAsync(bool enabled) =>
+        SendCommandAsync(enabled ? "SET inf_atb 1" : "SET inf_atb 0", allowRetry: true);
+
+    public Task<string?> FillUltAsync() =>
+        SendCommandAsync("FILL_ULT", allowRetry: true);
+
+    public Task<string?> SetCamSensAsync(float sens) =>
+        SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET cam_sens {sens:0.##}"), allowRetry: true);
+
     public Task<string?> SetTimeScaleAsync(float scale) =>
         SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET timescale {scale:0.##}"), allowRetry: true);
 

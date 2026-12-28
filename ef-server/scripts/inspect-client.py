@@ -115,6 +115,8 @@ TRAINER_BRIDGE_HOOKS: tuple[tuple[str, str, str, str, int], ...] = (
     ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "Skill", "_ApplyCost", 1),
     ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "BattleManager", "CostAtb", 4),
     ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "DamagePackData", "GetFinalAttackValue", 0),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.Core", "BattleManager", "_UpdateAtb", 1),
+    ("Gameplay.Beyond.dll", "Beyond.Gameplay.View", "LevelCameraController", "OnInput", 2),
 )
 
 DEFAULT_CLIENT_VERSION_CONFIG: dict[str, Any] = {

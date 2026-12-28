@@ -115,7 +115,7 @@ public sealed class LiveClientFixesRegressionTests
             var kiteSync = sync.OfType<SC_KITE_STATION_SYNC_ALL>().Single();
             Assert.True(kiteSync.KiteStations.TryGetValue("kitestation_002_1", out var kite002));
             Assert.Equal(4, kite002.CurLevel);
-            Assert.True(kite002.UnlockTms > 0L);
+            Assert.InRange(kite002.UnlockTms, 1L, 253_402_300_799L);
             Assert.True(kiteSync.KiteStations.ContainsKey("kitestation_004_1"));
 
             var settlementSync = sync.OfType<SC_SETTLEMENT_SYNC_ALL>().Single();
@@ -549,6 +549,42 @@ public sealed class LiveClientFixesRegressionTests
         {
             DeleteTempDir(storeDir);
         }
+    }
+
+    [Fact]
+    public async Task KiteStation_LegacyMillisecondUnlockTms_NormalizesToUnixSeconds()
+    {
+        const long legacyMs = 1_798_477_206_020L;
+        const long expectedSec = 1_798_477_206L;
+
+        var opts = new ServerOptions
+        {
+            AssetsDir = TestPaths.AssetsDir,
+            EnableHotReload = false
+        };
+        using var assets = new AssetManager(opts, Microsoft.Extensions.Logging.Abstractions.NullLogger<AssetManager>.Instance);
+        await assets.LoadAllAsync(enableHotReload: false);
+
+        var player = DefaultPlayerFactory.CreateDefault("ks_legacy_uid", assets);
+        player.WorldPois.KiteStations["kitestation_002_1"] = new KiteStationRecord
+        {
+            KiteStationId = "kitestation_002_1",
+            CurLevel = 4,
+            UnlockTms = legacyMs
+        };
+
+        var protoBeforeEnsure = Endfield.Server.Game.Systems.WorldPoiAndExplorationHandlers.BuildKiteStationSyncMessage(player, assets);
+        var beforeVal = protoBeforeEnsure.KiteStations["kitestation_002_1"].UnlockTms;
+        Assert.Equal(expectedSec, beforeVal);
+        _ = DateTimeOffset.FromUnixTimeSeconds(beforeVal);
+
+        DefaultPlayerFactory.EnsureNewSystemDefaults(player, assets);
+        Assert.Equal(expectedSec, player.WorldPois.KiteStations["kitestation_002_1"].UnlockTms);
+
+        var protoAfterEnsure = Endfield.Server.Game.Systems.WorldPoiAndExplorationHandlers.BuildKiteStationSyncMessage(player, assets);
+        var afterVal = protoAfterEnsure.KiteStations["kitestation_002_1"].UnlockTms;
+        Assert.Equal(expectedSec, afterVal);
+        _ = DateTimeOffset.FromUnixTimeSeconds(afterVal);
     }
 
     private static bool IsBitSet(BITSET_DATA bitset, int bit)

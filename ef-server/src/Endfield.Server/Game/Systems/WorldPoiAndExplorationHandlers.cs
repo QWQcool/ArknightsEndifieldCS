@@ -15,6 +15,17 @@ public sealed class WorldPoiAndExplorationHandlers
     private const int MaxKiteStationLevel = 4;
     private const int MaxDomainDepotLevel = 4;
     private const int MaxRecycleBinLevel = 4;
+    internal const long MinValidUnixSeconds = -62_135_596_800L;
+    internal const long MaxValidUnixSeconds = 253_402_300_799L;
+
+    internal static long NormalizeUnixSeconds(long raw)
+    {
+        if (raw > MaxValidUnixSeconds)
+            return Math.Clamp(raw / 1000L, MinValidUnixSeconds, MaxValidUnixSeconds);
+        if (raw < MinValidUnixSeconds)
+            return 0L;
+        return raw;
+    }
 
     private const int DeliverStatePacked = 0;
     private const int DeliverStateDelegated = 1;
@@ -104,13 +115,13 @@ public sealed class WorldPoiAndExplorationHandlers
         }
         else if (!isStory)
         {
-            var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             foreach (var ksId in assets.Extracted.KiteStationLevels.Keys)
             {
                 msg.KiteStations[ksId] = new SCD_KITE_STATION_DATA
                 {
                     CurLevel = MaxKiteStationLevel,
-                    UnlockTms = nowMs
+                    UnlockTms = nowSec
                 };
             }
         }
@@ -1345,7 +1356,7 @@ public sealed class WorldPoiAndExplorationHandlers
         var proto = new SCD_KITE_STATION_DATA
         {
             CurLevel = rec.CurLevel,
-            UnlockTms = rec.UnlockTms,
+            UnlockTms = NormalizeUnixSeconds(rec.UnlockTms),
             CollectionRecords = rec.CollectionRecords,
             CollectionReward = rec.CollectionReward
         };
@@ -1491,7 +1502,7 @@ public sealed class WorldPoiAndExplorationHandlers
             {
                 KiteStationId = ksId,
                 CurLevel = 1,
-                UnlockTms = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+                UnlockTms = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
             pois.KiteStations[ksId] = rec;
         }
