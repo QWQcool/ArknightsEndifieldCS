@@ -179,6 +179,20 @@ public sealed record EnemyTableEntry(
     [property: JsonPropertyName("templateId")] string? TemplateId,
     [property: JsonPropertyName("attrTemplateId")] string? AttrTemplateId);
 
+public sealed class DungeonConstData
+{
+    [JsonPropertyName("emptyLunchBoxItemId")] public string EmptyLunchBoxItemId { get; init; } = "item_ap_feed_in";
+    [JsonPropertyName("fullLunchBoxItemId")] public string FullLunchBoxItemId { get; init; } = "item_ap_take_out";
+    [JsonPropertyName("restoreStaminaInAnEmptyLunchBox")] public int RestoreStaminaInAnEmptyLunchBox { get; init; } = 120;
+    [JsonPropertyName("maxFullLunchBoxCount")] public int MaxFullLunchBoxCount { get; init; } = 10;
+}
+
+public sealed class DungeonSeriesEntry
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("includeDungeonIds")] public List<string> IncludeDungeonIds { get; init; } = [];
+}
+
 // --- Factory / AIC ---
 public sealed record FactoryBuildingEntry(
     [property: JsonPropertyName("id")] string Id,
@@ -768,6 +782,8 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<int, AdventureWorldLevelEntry> AdventureWorldLevels { get; private set; } = FrozenDictionary<int, AdventureWorldLevelEntry>.Empty;
 
     public IReadOnlyDictionary<string, DungeonTableEntry> Dungeons { get; private set; } = FrozenDictionary<string, DungeonTableEntry>.Empty;
+    public DungeonConstData DungeonConst { get; private set; } = new();
+    public IReadOnlyDictionary<string, DungeonSeriesEntry> DungeonSeries { get; private set; } = FrozenDictionary<string, DungeonSeriesEntry>.Empty;
     public IReadOnlyDictionary<string, EnemyTableEntry> Enemies { get; private set; } = FrozenDictionary<string, EnemyTableEntry>.Empty;
 
     public IReadOnlyDictionary<string, FactoryBuildingEntry> FactoryBuildings { get; private set; } = FrozenDictionary<string, FactoryBuildingEntry>.Empty;
@@ -872,6 +888,8 @@ public sealed class ExtractedAssets
         var tAdvWlv = LoadOptionalIntDictAsync<AdventureWorldLevelEntry>(Path.Combine(extractedDir, "AdventureWorldLevelTable.json"), ct);
 
         var tDungeons = LoadOptionalDictAsync<DungeonTableEntry>(Path.Combine(extractedDir, "DungeonTable.json"), ct);
+        var tDungeonConst = LoadOptionalAsync<DungeonConstData>(Path.Combine(extractedDir, "DungeonConst.json"), ct);
+        var tDungeonSeries = LoadOptionalDictAsync<DungeonSeriesEntry>(Path.Combine(extractedDir, "DungeonSeriesTable.json"), ct);
         var tEnemies = LoadOptionalDictAsync<EnemyTableEntry>(Path.Combine(extractedDir, "EnemyTable.json"), ct);
 
         var tFacBld = LoadOptionalDictAsync<FactoryBuildingEntry>(Path.Combine(extractedDir, "FactoryBuildingTable.json"), ct);
@@ -948,7 +966,7 @@ public sealed class ExtractedAssets
             tCharLv, tCharBreak, tCharPot, tWpnUp, tWpnBrk,
             tShops, tShopGoods, tRewards, tDrops,
             tMissions, tQuests, tAdvLv, tAdvWlv,
-            tDungeons, tEnemies,
+            tDungeons, tDungeonConst, tDungeonSeries, tEnemies,
             tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tSttGrp, tSttLay, tSttCat, tSttNod,
             tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
@@ -987,6 +1005,8 @@ public sealed class ExtractedAssets
         AdventureWorldLevels = tAdvWlv.Result;
 
         Dungeons = tDungeons.Result;
+        DungeonConst = tDungeonConst.Result ?? new DungeonConstData();
+        DungeonSeries = tDungeonSeries.Result;
         Enemies = tEnemies.Result;
 
         FactoryBuildings = tFacBld.Result;

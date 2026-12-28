@@ -40,6 +40,9 @@ public static class DefaultPlayerFactory
     private const int BitsetInteractiveActive = 39;
     private const int BitsetReadLevel = 50;
     private const int BitsetUnlockSpaceshipRoomType = 54;
+    private const int BitsetUserAvatar = 55;
+    private const int BitsetUserAvatarFrame = 56;
+    private const int BitsetBusinessCardTopic = 57;
     private const int BitsetMistMapUnlocked = 62;
     private const int BitsetMistMapMvWatched = 67;
     private const int BitsetUnlockDomainDepot = 73;
@@ -568,6 +571,14 @@ public static class DefaultPlayerFactory
         player.Factory.Wonder ??= new FactoryWonderRecord();
         player.Factory.Wonder.Stage = 0;
 
+        player.GameplayModes ??= new PlayerGameplayModesData();
+        player.GameplayModes.ShootingRange ??= new ShootingRangeData();
+        player.GameplayModes.ShootingRange.Level = 0;
+        player.GameplayModes.GamblingBattle ??= new GamblingBattleData();
+        player.GameplayModes.GamblingBattle.Level = 0;
+        player.InnManagement ??= new PlayerInnManagementData();
+        player.InnManagement.Level = 1;
+
         EnsureWalletAndDepotsInitialized(player, assets);
         EnsureNewSystemDefaults(player, assets);
     }
@@ -682,6 +693,18 @@ public static class DefaultPlayerFactory
         player.Spaceship.GuestRoom.UnlockedMusicItems ??= [];
         player.Spaceship.Expedition ??= new SpaceshipExpeditionRecord();
         player.Spaceship.Expedition.Regions ??= [];
+        player.Bitset ??= [];
+        player.Dungeon ??= new PlayerDungeonData();
+        player.Dungeon.Records ??= [];
+        foreach (var rec in player.Dungeon.Records.Values)
+            rec.ParkourCollected ??= [];
+        player.Dungeon.ContingencySelectTags ??= [];
+        player.Dungeon.SeasonTowerAchieves ??= [];
+        player.Dungeon.ActiveFocusModeId ??= "";
+        player.Dungeon.TimeFreezeReasons ??= [];
+        player.Dungeon.RacingRecords ??= [];
+        foreach (var rec in player.Dungeon.RacingRecords.Values)
+            rec.ReceivedMilestones ??= [];
         player.WorldPois ??= new PlayerWorldPoisData();
         player.WorldPois.KiteStations ??= [];
         player.WorldPois.DomainDepots ??= [];
@@ -691,6 +714,13 @@ public static class DefaultPlayerFactory
         player.WorldPois.DomainDevExps ??= [];
         player.WorldPois.DomainDevRewardedLevels ??= [];
         player.WorldPois.DomainDevReadVersions ??= [];
+        player.WorldPois.LevelScriptStates ??= [];
+        player.WorldPois.InteractiveMetas ??= [];
+        player.WorldPois.LastSafeZonePos ??= [];
+        player.WorldPois.TriggerVolumeCounts ??= [];
+        player.WorldPois.SubmittedItems ??= [];
+        player.WorldPois.NpcMetas ??= [];
+        player.WorldPois.TouchedDungeonEntrances ??= [];
         player.Factory ??= new PlayerFactoryData();
         player.Factory.TransportRoutes ??= [];
         player.Factory.SoilMgrs ??= [];
@@ -737,8 +767,121 @@ public static class DefaultPlayerFactory
         player.ProfileExtras.CalendarCheckInCounts ??= [];
         player.ProfileExtras.CalendarCheckInLastDay ??= [];
         player.ProfileExtras.ActivityTakenMilestones ??= [];
+        if (player.ProfileExtras.UserAvatarId == 0)
+            player.ProfileExtras.UserAvatarId = 7;
+        if (player.ProfileExtras.UserAvatarFrameId == 0)
+            player.ProfileExtras.UserAvatarFrameId = 3;
+        if (player.ProfileExtras.BusinessCardTopicId == 0)
+            player.ProfileExtras.BusinessCardTopicId = 11;
+        player.ProfileExtras.Signature ??= "";
+        player.ProfileExtras.DisplayCharObjIds ??= [];
+        player.ProfileExtras.ClientSettingBase64 ??= "";
+        player.ProfileExtras.Stats ??= [];
+        player.ProfileExtras.CompletedMiniGames ??= [];
+        player.ProfileExtras.LatestUnlockWikis ??= [];
+        player.ProfileExtras.SnsChats ??= [];
+        foreach (var chat in player.ProfileExtras.SnsChats.Values)
+        {
+            chat.Dialogs ??= [];
+            foreach (var dlg in chat.Dialogs.Values)
+                dlg.SelectedOptions ??= [];
+        }
+        player.ProfileExtras.MonthlyCardRecords ??= [];
+        player.ProfileExtras.SkippedChapters ??= [];
+        player.ProfileExtras.NewMissionTagsDone ??= [];
+
+        player.Ranch ??= new PlayerRanchData();
+        player.Ranch.Stables ??= [];
+        player.Ranch.AutoFeedId ??= "";
+
+        player.GameplayModes ??= new PlayerGameplayModesData();
+        player.GameplayModes.ShootingRange ??= new ShootingRangeData();
+        player.GameplayModes.ShootingRange.ChipConfig ??= [];
+        player.GameplayModes.ShootingRange.PassedSimulateTrain ??= [];
+        player.GameplayModes.WeekRaid ??= new WeekRaidData();
+        player.GameplayModes.WeekRaid.GameId ??= "";
+        player.GameplayModes.WeekRaid.ReceivedBpNodeIds ??= [];
+        player.GameplayModes.WeekRaid.UnlockTechIds ??= [];
+        player.GameplayModes.WeekRaid.UnlockPictorialIds ??= [];
+        player.GameplayModes.WeekRaid.ClaimedPictorialIds ??= [];
+        player.GameplayModes.WeekRaid.ScheduledMissions ??= [];
+        player.GameplayModes.WeekRaid.RandomMissions ??= [];
+        player.GameplayModes.WeekRaid.PinMissionId ??= "";
+        player.GameplayModes.WeekRaid.ReadVersion ??= "";
+        player.GameplayModes.WeekRaid.TriggeredRegions ??= [];
+        player.GameplayModes.GamblingBattle ??= new GamblingBattleData();
+        player.GameplayModes.GamblingBattle.CardPoolId ??= "";
+        player.GameplayModes.GamblingBattle.HandCards ??= [];
+        player.GameplayModes.GamblingDungeon ??= new GamblingDungeonData();
+        player.GameplayModes.GamblingDungeon.HandCards ??= [];
+        player.GameplayModes.GamblingDungeon.CardPoolId ??= "";
+        player.GameplayModes.Activities ??= new PlayerActivitiesData();
+        player.GameplayModes.Activities.BaseMultiStageClaimed ??= [];
+        player.GameplayModes.Activities.ConditionalMultiStageClaimed ??= [];
+        player.GameplayModes.Activities.CharTrialClaimed ??= [];
+        player.GameplayModes.Activities.WeeklyTaskClaimed ??= [];
+        player.GameplayModes.Activities.WeeklyMilestoneClaimed ??= [];
+        player.GameplayModes.Activities.TaskGained ??= [];
+        player.GameplayModes.Activities.TaskMilestoneClaimed ??= [];
+        player.GameplayModes.Activities.LotteryDrawCounts ??= [];
+        player.GameplayModes.Activities.RacingMilestonesClaimed ??= [];
+        player.GameplayModes.Activities.ActivityTeams ??= [];
+        foreach (var team in player.GameplayModes.Activities.ActivityTeams.Values)
+        {
+            team.CharObjIds ??= [];
+            team.ComboSkillOrder ??= [];
+            team.PresetTeamId ??= "";
+        }
+        player.GameplayModes.Activities.ReflowOneTimeClaimed ??= [];
+        player.GameplayModes.Activities.CompletedQuestionnaires ??= [];
+        player.GameplayModes.Activities.ReadPushes ??= [];
+        player.GameplayModes.Activities.ReadNotifies ??= [];
+
+        player.InnManagement ??= new PlayerInnManagementData();
+        if (player.InnManagement.Level <= 0)
+            player.InnManagement.Level = 1;
+        if (player.InnManagement.CustomerVolume <= 0)
+            player.InnManagement.CustomerVolume = 100;
+        if (player.InnManagement.MilestoneLevel <= 0)
+            player.InnManagement.MilestoneLevel = 1;
+        player.InnManagement.StarRecords ??= [];
+        player.InnManagement.HistoryMaxScores ??= [];
+        player.InnManagement.ClaimedMilestoneLevels ??= [];
+        player.InnManagement.MilestoneTasks ??= [];
+        player.InnManagement.CurrentSettingBase64 ??= "";
+        player.InnManagement.TopicSettingsBase64 ??= [];
+        if (player.InnManagement.ActiveGame is not null)
+        {
+            player.InnManagement.ActiveGame.StageId ??= "";
+            if (player.InnManagement.ActiveGame.NextOrderId <= 0)
+                player.InnManagement.ActiveGame.NextOrderId = 1;
+            player.InnManagement.ActiveGame.Orders ??= [];
+            player.InnManagement.ActiveGame.TrayDishes ??= [];
+            player.InnManagement.ActiveGame.Desks ??= [];
+            foreach (var desk in player.InnManagement.ActiveGame.Desks)
+                desk.OrderIds ??= [];
+        }
 
         var isStory = string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase);
+        if (!isStory)
+        {
+            MergeBitset(player.Bitset, BitsetUserAvatar, GetStrIdNumValues(assets, "user_avatar_id"));
+            MergeBitset(player.Bitset, BitsetUserAvatarFrame, GetStrIdNumValues(assets, "user_avatar_frame_id"));
+            MergeBitset(player.Bitset, BitsetBusinessCardTopic, GetStrIdNumValues(assets, "business_card_topic_id"));
+
+            player.GameplayModes.ShootingRange.Level = Math.Max(player.GameplayModes.ShootingRange.Level, 4);
+            player.GameplayModes.GamblingBattle.Level = Math.Max(player.GameplayModes.GamblingBattle.Level, 4);
+            player.InnManagement.Level = Math.Max(player.InnManagement.Level, 4);
+
+            if (player.Ranch.Stables.Count == 0)
+            {
+                player.Ranch.Stables["stable_1"] = new RanchStableRecord
+                {
+                    StableId = "stable_1",
+                    Unlocked = true
+                };
+            }
+        }
         var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var spConst = assets.Extracted.SpaceshipConst;

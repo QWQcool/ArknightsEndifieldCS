@@ -31,6 +31,9 @@ public sealed class PlayerSaveData
     [JsonPropertyName("redDot")] public PlayerRedDotData RedDot { get; set; } = new();
     [JsonPropertyName("battlePass")] public PlayerBattlePassData BattlePass { get; set; } = new();
     [JsonPropertyName("profileExtras")] public PlayerProfileExtrasData ProfileExtras { get; set; } = new();
+    [JsonPropertyName("ranch")] public PlayerRanchData Ranch { get; set; } = new();
+    [JsonPropertyName("gameplayModes")] public PlayerGameplayModesData GameplayModes { get; set; } = new();
+    [JsonPropertyName("innManagement")] public PlayerInnManagementData InnManagement { get; set; } = new();
 }
 
 public sealed class PlayerBaseData
@@ -484,6 +487,19 @@ public sealed class DungeonClearRecord
     [JsonPropertyName("clearCount")] public int ClearCount { get; set; }
     [JsonPropertyName("bestPassTime")] public int BestPassTime { get; set; }
     [JsonPropertyName("lastEnterTs")] public long LastEnterTs { get; set; }
+    [JsonPropertyName("customRewardIndex")] public int CustomRewardIndex { get; set; }
+    [JsonPropertyName("onlyDirectPass")] public bool OnlyDirectPass { get; set; }
+    [JsonPropertyName("bestScore")] public long BestScore { get; set; }
+    [JsonPropertyName("parkourCollected")] public Dictionary<string, List<uint>> ParkourCollected { get; set; } = [];
+}
+
+public sealed class RacingDungeonRecord
+{
+    [JsonPropertyName("dungeonId")] public string DungeonId { get; set; } = "";
+    [JsonPropertyName("bestScore")] public long BestScore { get; set; }
+    [JsonPropertyName("bestTime")] public long BestTime { get; set; }
+    [JsonPropertyName("completed")] public bool Completed { get; set; }
+    [JsonPropertyName("receivedMilestones")] public List<string> ReceivedMilestones { get; set; } = [];
 }
 
 public sealed class PlayerDungeonData
@@ -493,6 +509,11 @@ public sealed class PlayerDungeonData
     [JsonPropertyName("returnPosition")] public float[] ReturnPosition { get; set; } = [0f, 0f, 0f];
     [JsonPropertyName("totalEnemyKills")] public int TotalEnemyKills { get; set; }
     [JsonPropertyName("records")] public Dictionary<string, DungeonClearRecord> Records { get; set; } = [];
+    [JsonPropertyName("contingencySelectTags")] public Dictionary<string, List<string>> ContingencySelectTags { get; set; } = [];
+    [JsonPropertyName("seasonTowerAchieves")] public Dictionary<string, List<string>> SeasonTowerAchieves { get; set; } = [];
+    [JsonPropertyName("activeFocusModeId")] public string ActiveFocusModeId { get; set; } = "";
+    [JsonPropertyName("timeFreezeReasons")] public List<int> TimeFreezeReasons { get; set; } = [];
+    [JsonPropertyName("racingRecords")] public Dictionary<string, RacingDungeonRecord> RacingRecords { get; set; } = [];
 }
 
 // --- M2 Factory / AIC ---
@@ -939,6 +960,14 @@ public sealed class PlayerWorldPoisData
     [JsonPropertyName("domainDevExps")] public Dictionary<string, ulong> DomainDevExps { get; set; } = [];
     [JsonPropertyName("domainDevRewardedLevels")] public Dictionary<string, ulong> DomainDevRewardedLevels { get; set; } = [];
     [JsonPropertyName("domainDevReadVersions")] public Dictionary<string, string> DomainDevReadVersions { get; set; } = [];
+    [JsonPropertyName("levelScriptStates")] public Dictionary<string, int> LevelScriptStates { get; set; } = [];
+    [JsonPropertyName("interactiveMetas")] public Dictionary<string, string> InteractiveMetas { get; set; } = [];
+    [JsonPropertyName("lastSafeZoneSceneId")] public int LastSafeZoneSceneId { get; set; }
+    [JsonPropertyName("lastSafeZonePos")] public float[] LastSafeZonePos { get; set; } = [];
+    [JsonPropertyName("triggerVolumeCounts")] public Dictionary<string, int> TriggerVolumeCounts { get; set; } = [];
+    [JsonPropertyName("submittedItems")] public List<string> SubmittedItems { get; set; } = [];
+    [JsonPropertyName("npcMetas")] public Dictionary<string, Dictionary<string, string>> NpcMetas { get; set; } = [];
+    [JsonPropertyName("touchedDungeonEntrances")] public List<string> TouchedDungeonEntrances { get; set; } = [];
 }
 
 // --- Mail ---
@@ -1005,6 +1034,28 @@ public sealed class PlayerBattlePassData
 }
 
 // --- Profile Extras ---
+public sealed class SnsDialogRecord
+{
+    [JsonPropertyName("dialogId")] public string DialogId { get; set; } = "";
+    [JsonPropertyName("curContentId")] public string CurContentId { get; set; } = "";
+    [JsonPropertyName("isEnd")] public bool IsEnd { get; set; }
+    [JsonPropertyName("isRead")] public bool IsRead { get; set; }
+    [JsonPropertyName("timestamp")] public long Timestamp { get; set; }
+    [JsonPropertyName("selectedOptions")] public List<int> SelectedOptions { get; set; } = [];
+}
+
+public sealed class SnsChatRecord
+{
+    [JsonPropertyName("chatId")] public string ChatId { get; set; } = "";
+    [JsonPropertyName("dialogs")] public Dictionary<string, SnsDialogRecord> Dialogs { get; set; } = [];
+}
+
+public sealed class MonthlyCardRecord
+{
+    [JsonPropertyName("rewardTs")] public int RewardTs { get; set; }
+    [JsonPropertyName("rewardId")] public string RewardId { get; set; } = "";
+}
+
 public sealed class PlayerProfileExtrasData
 {
     [JsonPropertyName("achieveDisplay")] public Dictionary<int, int> AchieveDisplay { get; set; } = [];
@@ -1016,4 +1067,206 @@ public sealed class PlayerProfileExtrasData
     [JsonPropertyName("calendarCheckInCounts")] public Dictionary<string, int> CalendarCheckInCounts { get; set; } = [];
     [JsonPropertyName("calendarCheckInLastDay")] public Dictionary<string, string> CalendarCheckInLastDay { get; set; } = [];
     [JsonPropertyName("activityTakenMilestones")] public Dictionary<string, List<string>> ActivityTakenMilestones { get; set; } = [];
+    [JsonPropertyName("userAvatarId")] public uint UserAvatarId { get; set; } = 7;
+    [JsonPropertyName("userAvatarFrameId")] public uint UserAvatarFrameId { get; set; } = 3;
+    [JsonPropertyName("businessCardTopicId")] public uint BusinessCardTopicId { get; set; } = 11;
+    [JsonPropertyName("signature")] public string Signature { get; set; } = "";
+    [JsonPropertyName("displayCharObjIds")] public List<ulong> DisplayCharObjIds { get; set; } = [];
+    [JsonPropertyName("businessCardExpandFlag")] public bool BusinessCardExpandFlag { get; set; }
+    [JsonPropertyName("hideSeasonTowerRecordFlag")] public bool HideSeasonTowerRecordFlag { get; set; }
+    [JsonPropertyName("clientSettingBase64")] public string ClientSettingBase64 { get; set; } = "";
+    [JsonPropertyName("clientLanguage")] public int ClientLanguage { get; set; }
+    [JsonPropertyName("stats")] public Dictionary<int, uint> Stats { get; set; } = [];
+    [JsonPropertyName("completedMiniGames")] public List<string> CompletedMiniGames { get; set; } = [];
+    [JsonPropertyName("latestUnlockWikis")] public List<string> LatestUnlockWikis { get; set; } = [];
+    [JsonPropertyName("snsChats")] public Dictionary<string, SnsChatRecord> SnsChats { get; set; } = [];
+    [JsonPropertyName("monthlyCardValidEndTs")] public int MonthlyCardValidEndTs { get; set; }
+    [JsonPropertyName("monthlyCardLastRewardTs")] public int MonthlyCardLastRewardTs { get; set; }
+    [JsonPropertyName("monthlyCardRecords")] public List<MonthlyCardRecord> MonthlyCardRecords { get; set; } = [];
+    [JsonPropertyName("skippedChapters")] public List<string> SkippedChapters { get; set; } = [];
+    [JsonPropertyName("newMissionTagsDone")] public List<string> NewMissionTagsDone { get; set; } = [];
+}
+
+// --- Ranch ---
+public sealed class RanchStableRecord
+{
+    [JsonPropertyName("stableId")] public string StableId { get; set; } = "";
+    [JsonPropertyName("unlocked")] public bool Unlocked { get; set; }
+    [JsonPropertyName("animalId")] public string AnimalId { get; set; } = "";
+    [JsonPropertyName("feedCount")] public int FeedCount { get; set; }
+    [JsonPropertyName("productCount")] public int ProductCount { get; set; }
+    [JsonPropertyName("lastFeedTs")] public long LastFeedTs { get; set; }
+    [JsonPropertyName("lastProduceTs")] public long LastProduceTs { get; set; }
+}
+
+public sealed class PlayerRanchData
+{
+    [JsonPropertyName("stables")] public Dictionary<string, RanchStableRecord> Stables { get; set; } = [];
+    [JsonPropertyName("isAutoFeed")] public bool IsAutoFeed { get; set; }
+    [JsonPropertyName("autoFeedId")] public string AutoFeedId { get; set; } = "";
+}
+
+// --- Gameplay Modes ---
+public sealed class ShootingRangeData
+{
+    [JsonPropertyName("level")] public int Level { get; set; }
+    [JsonPropertyName("chipConfig")] public Dictionary<string, List<string>> ChipConfig { get; set; } = [];
+    [JsonPropertyName("dailyStars")] public int DailyStars { get; set; }
+    [JsonPropertyName("passedSimulateTrain")] public List<string> PassedSimulateTrain { get; set; } = [];
+}
+
+public sealed class WeekRaidMissionRecord
+{
+    [JsonPropertyName("missionId")] public string MissionId { get; set; } = "";
+    [JsonPropertyName("state")] public int State { get; set; }
+    [JsonPropertyName("progress")] public int Progress { get; set; }
+    [JsonPropertyName("target")] public int Target { get; set; }
+    [JsonPropertyName("isPinned")] public bool IsPinned { get; set; }
+}
+
+public sealed class WeekRaidData
+{
+    [JsonPropertyName("gameId")] public string GameId { get; set; } = "";
+    [JsonPropertyName("bpScore")] public int BpScore { get; set; }
+    [JsonPropertyName("receivedBpNodeIds")] public List<int> ReceivedBpNodeIds { get; set; } = [];
+    [JsonPropertyName("unlockTechIds")] public List<string> UnlockTechIds { get; set; } = [];
+    [JsonPropertyName("unlockPictorialIds")] public List<string> UnlockPictorialIds { get; set; } = [];
+    [JsonPropertyName("claimedPictorialIds")] public List<string> ClaimedPictorialIds { get; set; } = [];
+    [JsonPropertyName("scheduledMissions")] public List<WeekRaidMissionRecord> ScheduledMissions { get; set; } = [];
+    [JsonPropertyName("randomMissions")] public List<WeekRaidMissionRecord> RandomMissions { get; set; } = [];
+    [JsonPropertyName("pinMissionId")] public string PinMissionId { get; set; } = "";
+    [JsonPropertyName("refreshCount")] public int RefreshCount { get; set; }
+    [JsonPropertyName("bombCount")] public int BombCount { get; set; }
+    [JsonPropertyName("readVersion")] public string ReadVersion { get; set; } = "";
+    [JsonPropertyName("dangerMeter")] public int DangerMeter { get; set; }
+    [JsonPropertyName("triggeredRegions")] public List<string> TriggeredRegions { get; set; } = [];
+}
+
+public sealed class GamblingBattleData
+{
+    [JsonPropertyName("level")] public int Level { get; set; }
+    [JsonPropertyName("dailyPlayCount")] public int DailyPlayCount { get; set; }
+    [JsonPropertyName("dailyDoubleCount")] public int DailyDoubleCount { get; set; }
+    [JsonPropertyName("dailyFoldCount")] public int DailyFoldCount { get; set; }
+    [JsonPropertyName("cardPoolId")] public string CardPoolId { get; set; } = "";
+    [JsonPropertyName("handCards")] public List<int> HandCards { get; set; } = [];
+    [JsonPropertyName("doublePrize")] public bool DoublePrize { get; set; }
+    [JsonPropertyName("unlimitedMode")] public bool UnlimitedMode { get; set; }
+    [JsonPropertyName("inGame")] public bool InGame { get; set; }
+    [JsonPropertyName("lastRefreshTs")] public long LastRefreshTs { get; set; }
+}
+
+public sealed class GamblingDungeonData
+{
+    [JsonPropertyName("isDouble")] public bool IsDouble { get; set; }
+    [JsonPropertyName("hasDouble")] public bool HasDouble { get; set; }
+    [JsonPropertyName("handCards")] public List<int> HandCards { get; set; } = [];
+    [JsonPropertyName("handType")] public int HandType { get; set; }
+    [JsonPropertyName("cardPoolId")] public string CardPoolId { get; set; } = "";
+    [JsonPropertyName("isMatchHandType")] public bool IsMatchHandType { get; set; }
+}
+
+public sealed class ActivityTeamRecord
+{
+    [JsonPropertyName("charObjIds")] public List<ulong> CharObjIds { get; set; } = [];
+    [JsonPropertyName("leaderObjId")] public ulong LeaderObjId { get; set; }
+    [JsonPropertyName("comboSkillOrder")] public List<ulong> ComboSkillOrder { get; set; } = [];
+    [JsonPropertyName("presetTeamId")] public string PresetTeamId { get; set; } = "";
+}
+
+public sealed class PlayerActivitiesData
+{
+    [JsonPropertyName("baseMultiStageClaimed")] public Dictionary<string, List<string>> BaseMultiStageClaimed { get; set; } = [];
+    [JsonPropertyName("conditionalMultiStageClaimed")] public Dictionary<string, List<string>> ConditionalMultiStageClaimed { get; set; } = [];
+    [JsonPropertyName("charTrialClaimed")] public Dictionary<string, List<string>> CharTrialClaimed { get; set; } = [];
+    [JsonPropertyName("weeklyTaskClaimed")] public Dictionary<string, List<string>> WeeklyTaskClaimed { get; set; } = [];
+    [JsonPropertyName("weeklyMilestoneClaimed")] public Dictionary<string, List<string>> WeeklyMilestoneClaimed { get; set; } = [];
+    [JsonPropertyName("taskGained")] public Dictionary<string, List<string>> TaskGained { get; set; } = [];
+    [JsonPropertyName("taskMilestoneClaimed")] public Dictionary<string, List<string>> TaskMilestoneClaimed { get; set; } = [];
+    [JsonPropertyName("lotteryDrawCounts")] public Dictionary<string, int> LotteryDrawCounts { get; set; } = [];
+    [JsonPropertyName("racingMilestonesClaimed")] public Dictionary<string, List<string>> RacingMilestonesClaimed { get; set; } = [];
+    [JsonPropertyName("activityTeams")] public Dictionary<string, ActivityTeamRecord> ActivityTeams { get; set; } = [];
+    [JsonPropertyName("reflowOneTimeClaimed")] public List<string> ReflowOneTimeClaimed { get; set; } = [];
+    [JsonPropertyName("completedQuestionnaires")] public List<string> CompletedQuestionnaires { get; set; } = [];
+    [JsonPropertyName("readPushes")] public List<string> ReadPushes { get; set; } = [];
+    [JsonPropertyName("readNotifies")] public List<string> ReadNotifies { get; set; } = [];
+}
+
+public sealed class PlayerGameplayModesData
+{
+    [JsonPropertyName("shootingRange")] public ShootingRangeData ShootingRange { get; set; } = new();
+    [JsonPropertyName("weekRaid")] public WeekRaidData WeekRaid { get; set; } = new();
+    [JsonPropertyName("gamblingBattle")] public GamblingBattleData GamblingBattle { get; set; } = new();
+    [JsonPropertyName("gamblingDungeon")] public GamblingDungeonData GamblingDungeon { get; set; } = new();
+    [JsonPropertyName("activities")] public PlayerActivitiesData Activities { get; set; } = new();
+}
+
+// --- Inn Management ---
+public sealed class InnMilestoneTaskRecord
+{
+    [JsonPropertyName("taskId")] public string TaskId { get; set; } = "";
+    [JsonPropertyName("progress")] public int Progress { get; set; }
+    [JsonPropertyName("claimed")] public bool Claimed { get; set; }
+}
+
+public sealed class InnOrderRecord
+{
+    [JsonPropertyName("orderId")] public int OrderId { get; set; }
+    [JsonPropertyName("deskId")] public int DeskId { get; set; }
+    [JsonPropertyName("dishId")] public string DishId { get; set; } = "";
+    [JsonPropertyName("isDrink")] public bool IsDrink { get; set; }
+    [JsonPropertyName("isRare")] public bool IsRare { get; set; }
+    [JsonPropertyName("state")] public int State { get; set; }
+}
+
+public sealed class InnDishRecord
+{
+    [JsonPropertyName("orderId")] public int OrderId { get; set; }
+    [JsonPropertyName("dishId")] public string DishId { get; set; } = "";
+    [JsonPropertyName("isDrink")] public bool IsDrink { get; set; }
+    [JsonPropertyName("isRare")] public bool IsRare { get; set; }
+}
+
+public sealed class InnDeskRecord
+{
+    [JsonPropertyName("deskId")] public int DeskId { get; set; }
+    [JsonPropertyName("status")] public int Status { get; set; }
+    [JsonPropertyName("pendingGold")] public int PendingGold { get; set; }
+    [JsonPropertyName("orderIds")] public List<int> OrderIds { get; set; } = [];
+}
+
+public sealed class InnActiveGameState
+{
+    [JsonPropertyName("inGame")] public bool InGame { get; set; }
+    [JsonPropertyName("stageId")] public string StageId { get; set; } = "";
+    [JsonPropertyName("startTs")] public long StartTs { get; set; }
+    [JsonPropertyName("paused")] public bool Paused { get; set; }
+    [JsonPropertyName("timeStopped")] public bool TimeStopped { get; set; }
+    [JsonPropertyName("rushActive")] public bool RushActive { get; set; }
+    [JsonPropertyName("guestGeneratePaused")] public bool GuestGeneratePaused { get; set; }
+    [JsonPropertyName("score")] public int Score { get; set; }
+    [JsonPropertyName("servedCount")] public int ServedCount { get; set; }
+    [JsonPropertyName("earnedGold")] public int EarnedGold { get; set; }
+    [JsonPropertyName("nextOrderId")] public int NextOrderId { get; set; } = 1;
+    [JsonPropertyName("orders")] public List<InnOrderRecord> Orders { get; set; } = [];
+    [JsonPropertyName("trayDishes")] public List<InnDishRecord> TrayDishes { get; set; } = [];
+    [JsonPropertyName("desks")] public List<InnDeskRecord> Desks { get; set; } = [];
+}
+
+public sealed class PlayerInnManagementData
+{
+    [JsonPropertyName("level")] public int Level { get; set; } = 1;
+    [JsonPropertyName("exp")] public int Exp { get; set; }
+    [JsonPropertyName("customerVolume")] public int CustomerVolume { get; set; } = 100;
+    [JsonPropertyName("nextTs")] public long NextTs { get; set; }
+    [JsonPropertyName("shopDepotFirst")] public bool ShopDepotFirst { get; set; }
+    [JsonPropertyName("starRecords")] public Dictionary<string, int> StarRecords { get; set; } = [];
+    [JsonPropertyName("historyMaxScores")] public Dictionary<string, int> HistoryMaxScores { get; set; } = [];
+    [JsonPropertyName("milestoneLevel")] public int MilestoneLevel { get; set; } = 1;
+    [JsonPropertyName("milestoneExp")] public int MilestoneExp { get; set; }
+    [JsonPropertyName("claimedMilestoneLevels")] public List<int> ClaimedMilestoneLevels { get; set; } = [];
+    [JsonPropertyName("milestoneTasks")] public Dictionary<string, InnMilestoneTaskRecord> MilestoneTasks { get; set; } = [];
+    [JsonPropertyName("currentSettingBase64")] public string CurrentSettingBase64 { get; set; } = "";
+    [JsonPropertyName("topicSettingsBase64")] public Dictionary<string, string> TopicSettingsBase64 { get; set; } = [];
+    [JsonPropertyName("activeGame")] public InnActiveGameState? ActiveGame { get; set; }
 }
