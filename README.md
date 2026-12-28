@@ -10,7 +10,7 @@ ArknightsEndifieldCS/
 │   │   ├── sync-assets.py          # 同步 endfield.proto 与静态配置（支持 --from-client 离线解包）
 │   │   ├── normalize_proto.py      # 构建期规范化 proto3 顶层枚举命名冲突（100% 线协议兼容）
 │   │   ├── inspect-client.py       # 客户端版本嗅探 + 5 项 LR/C 与 VFS 兼容性体检（含 trainer 10/10 符号）
-│   │   ├── extract-client-tables.py# 离线净室解包核心 24（15 表 + 9 配置）+ 扩展 141 份真实表与快照 diff
+│   │   ├── extract-client-tables.py# 离线净室解包核心 25（15 表 + 10 配置）+ 扩展 142 份真实表（含 TimeRangeTable）与快照 diff
 │   │   └── extract-il2cpp-diff.py  # 离线 IL2CPP Protobuf / 玩法枚举提取、diff 与 Day-0 proto 导出
 │   ├── docs/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
@@ -18,7 +18,7 @@ ArknightsEndifieldCS/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
 │   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，456/473 CS_*）
 │   │   └── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（含 UIPI/路径守卫/前台热键门控）
-│   └── tests/Endfield.Tests/       # 67 项无头 TCP Protobuf + HTTP + 多客户端并发与重启持久化测试
+│   └── tests/Endfield.Tests/       # 70 项无头 TCP Protobuf + HTTP + 多客户端并发与重启持久化测试
 ├── docs/images/                    # Web GM 控制台与实机预览截图
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
@@ -32,24 +32,25 @@ ArknightsEndifieldCS/
 
 ## 界面预览（Screenshots）
 
-以下为隔离演示存档（`demo01`）下的本地 Web GM 控制台 V2（终末地工业日间纸张风）实拍（`http://127.0.0.1:10080`）：
+### 实机游戏画面
 
-| **GM 控制台与实时协议终端** | **干员 / 武器列表管理** |
+| **实机大世界场景（本地私服直连 1ms）** | **游戏内活动签到界面（支持官服排期与按需开关）** |
 | :---: | :---: |
-| ![Endfield GM Console V2](docs/images/endfield-gm-console-v2.png) | ![Endfield GM Roster & Weapons V2](docs/images/endfield-gm-roster-v2.png) |
-| **离线 Box 导入与存档快照 I/O** | **1.7.2 卡池配置热重载** |
-| ![Endfield GM Box & Save I/O V2](docs/images/endfield-gm-box-v2.png) | ![Endfield GM Gacha Protocol V2](docs/images/endfield-gm-gacha-v2.png) |
+| ![实机大世界场景](docs/images/ingame-world.jpg) | ![游戏内活动签到界面](docs/images/ingame-checkin.jpg) |
 
-<details>
-<summary>点击展开：暗黑战术主题预览（Tactical Dark）</summary>
+### 本地 Web GM 控制台 V2（默认简体中文 / 一键中英切换 · 日间工程纸 / 暗黑战术双主题）
 
-<br/>
+以下为隔离演示存档（`demo01`）下的本地 Web GM 控制台 V2 实拍（`http://127.0.0.1:10080`）：
 
-![Endfield GM Console Tactical Dark V2](docs/images/endfield-gm-dark-v2.png)
+| **01 控制台与实时协议终端** | **05 活动排期与防卡死治理** |
+| :---: | :---: |
+| ![01 控制台与实时协议终端](docs/images/endfield-gm-console-v2.png) | ![05 活动排期与防卡死治理](docs/images/endfield-gm-activities-v2.png) |
+| **02 干员与武器档案管理** | **04 1.7.2 卡池协议热重载** |
+| ![02 干员与武器档案管理](docs/images/endfield-gm-roster-v2.png) | ![04 1.7.2 卡池协议热重载](docs/images/endfield-gm-gacha-v2.png) |
+| **03 离线 Box 与存档快照 I/O** | **暗黑战术主题预览（Tactical Dark）** |
+| ![03 离线 Box 与存档快照 I/O](docs/images/endfield-gm-box-v2.png) | ![暗黑战术主题预览](docs/images/endfield-gm-dark-v2.png) |
 
-</details>
-
-> *游戏内实机截图（大世界 + `Endfield.Overlay` 悬浮窗同框、抽卡、协议通行证 `bp_08` / 工厂 AIC / 帝江号）将在本轮实机复测后补入 `docs/images/`。*
+> *更多实机画面（`Endfield.Overlay` 悬浮窗同框、抽卡、协议通行证 `bp_08`、工厂 AIC、帝江号）将在下轮实机游玩后继续补入 `docs/images/`。*
 
 ## 核心特性（已覆盖 `456 / 473` 条 `CS_*` 协议，单人 + 多人可玩协议全覆盖）
 
@@ -58,11 +59,11 @@ ArknightsEndifieldCS/
   - 完整登录系统同步、进场景/移动/传送/遣返、7 编队管理（含中文 UTF-8 15 字节安全截断、连携技顺序、编队记录与培养计划）、`1.7.2` 21 干员池 + 25 武器池保底抽卡与 `GachaConfig.json` 热重载。
   - Schema v3 可读 JSON 持久化（`ef-server/store/players/<uid>.json`，原子替换写入，兼容 v1/v2 存档无损自动升级）。
 - **M1 可玩性工具化**：
-  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线终末地协议终端风单页应用（V2 架构：默认**日间工程纸**工业白主题并支持一键切换**暗黑战术**主题，配备顶部存档切换弹层与右侧滑出目录抽屉）；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出（`CopySaveDataIntoLive` 覆盖全部新系统字段）、**自定义邮件发送（在线实时推包）**、**未注册 `CS_*` 协议遥测面板**与 `GachaConfig.json` 在线编辑热重载。
+  - **本地 Web GM 控制台（`http://127.0.0.1:10080`）**：与 `:10001` 端口隔离、100% 离线终末地协议终端风单页应用（V2 架构：**默认简体中文并支持一键中英双语切换**，默认**日间工程纸**工业白主题并支持一键切换**暗黑战术**主题，配备顶部存档切换弹层与右侧滑出目录抽屉）；支持在线会话实时推包、GM 命令终端、道具/干员/武器目录检索、完整存档导入/导出（`CopySaveDataIntoLive` 覆盖全部新系统字段）、**自定义邮件发送（在线实时推包）**、**未注册 `CS_*` 协议遥测面板**、`GachaConfig.json` 在线编辑热重载，以及 **`05 活动排期` 可视化热重载管理**（按 `official` 官服排期 / `version_1_7` 1.7 冻龄 / `custom` 自定义白名单与单活动覆写实时推送 `SC_ACTIVITY_SYNC`）。
   - **离线 Box 导入/导出器**：基于 [box-import.example.json](ef-server/docs/box-import.example.json) 一键映射干员、等级、突破、潜能、技能、武器精炼与 7 支编队（纯离线 JSON，不接触官服账号凭据与目录）。
   - **干员/武器/装备/基质养成 + 背包/钱包/商店**：完整支持干员升级/突破/天赋/潜能/技能、武器经验/突破/精炼/换装/锁星/分解、装备制作/穿脱/套装/强化/预设方案/回收/战术药品（13 条 `CS_EQUIP_*`）、武器基质重铸/强化/拆解/镶嵌/心愿单（`CS_GEM_*` + `CS_WEAPON_*`）、背包仓库互转/销毁/倒瓶/失物招领与真实 1.7.2 商店（37 商店 / 1,133 商品 + 地区渠道升级与潜能兑换）。
 - **M2 核心玩法扩展与离线解包**：
-  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core` 从隔离副本离线提取 **核心 24（15 表 + 9 配置）+ 扩展 141 份真实 1.7.2 JSON 文件**（含 7 张真实 `BattlePass*` 表对齐 `bp_08`，内置路径守卫严禁读取 `Hypergryph Launcher` 官服目录）。
+  - **净室离线解包**：`python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndifieldClient_1.7.2" --include-core` 从隔离副本离线提取 **核心 25（15 表 + 10 配置，含热重载 `ActivityConfig.json`）+ 扩展 142 份真实 1.7.2 JSON 文件**（新增 `TimeRangeTable.json` 495 条官方活动排期，含 7 张真实 `BattlePass*` 表对齐 `bp_08`，内置路径守卫严禁读取 `Hypergryph Launcher` 官服目录）。
   - **战斗结算、副本与能量淤积点**：`CS_BATTLE_OP` 血量/技力同步、击杀怪物掉落与拾取、阵亡复活/营地休整、481 个真实副本生命周期与倍率领奖，以及能量淤积点词条定制与真实基质掉落（`CS_WORLD_ENERGY_POINT_*`）。
   - **任务/剧情/对话与探索交互**：基于真实 591 任务与 5,314 子目标的任务状态机、对话/引导/Bitset/`PRTS` 档案（`CS_PRTS_*`）、地图动静态标点与追踪、环境监测站（`CS_KITE_STATION_*`）、地区仓库货运委托（`CS_DOMAIN_DEPOT_*`）、回收站（`CS_RECYCLE_BIN_*`）、据点委任与物资出售（`CS_SETTLEMENT_*`）、地区建设领奖（`CS_DOMAIN_DEVELOPMENT_*`）。
   - **基建/工厂 AIC 全量模拟（含进阶 26 条）**：建筑放置/移动/拆解/开关/配方/连线/缓存互转、电力网络动态计算、手搓与枢纽工坊制造，以及**蓝图系统（保存/编辑/分享码/导入/删除，无损 Protobuf 持久化）、农田种植/浇水/施肥/收获与自动农植机、枢纽跨区物流路线、面板商店（含区域扩大与公交上限副作用）、污水处理厂升级、奇观领奖、装饰获得与作用域选项**。
@@ -72,7 +73,7 @@ ArknightsEndifieldCS/
 
 ### 稳定性与安全加固亮点（Batch 1–5 已落地）
 
-- **登录与协议对齐**：补发 `SC_SCENE_CLIENT_ID_INFO`（消除客户端 `Client ID is not initialized.` 刷屏）、管理员身份严格收敛为唯一 `chr_9000_endmin`、修正 `GameVarType.Client` 与 `map01_lv001_hasPower`（变量 `80`）、`SCD_ITEM_GRID.id` 模板填充、真实 `bp_08` 通行证与 `ReflowNew`/商店分组/仓库去重（Schema v3 保持不变）。
+- **登录、活动排期治理与协议对齐**：补发 `SC_SCENE_CLIENT_ID_INFO`（消除客户端 `Client ID is not initialized.` 刷屏）、管理员身份严格收敛为唯一 `chr_9000_endmin`、修正 `GameVarType.Client` 与 `map01_lv001_hasPower`（变量 `80`）、`SCD_ITEM_GRID.id` 模板填充、真实 `bp_08` 通行证与 `ReflowNew`/商店分组/仓库去重（Schema v3 保持不变）；引入 **`TimeRangeTable.json`（495 条官方活动排期）+ 热重载 `ActivityConfig.json`** 治理登录签到活动，默认按官服真实排期仅开启常驻 14 日 `activity_checkin_1`，并在服务端**硬拦截缺失客户端 Prefab 的 `activity_pristine_access_v1d2`**（根治进游戏弹窗加载崩溃导致无 HUD 卡死）。
 - **并发与帧安全**：超大仓库/蓝图按 `<= 58 KB` 分片下发防 65KB 断线锁号；斗地主/21点/Demo 真人掉线自动转 NPC 托管完局；`SessionRegistry.Unregister` 原子注销与大小写无关 UID 统一；坏档唯一时间戳备份并保护 `story` 预设；`MutateTwoPlayersAsync` 跨玩家双锁防丢消息；邮件原子落盘与多人结算并发防重发（`InFlightRewardRoleIds`）；快速匹配枚举与 `RoomGameId` 正确双向映射。
 - **经济与玩法一致性**：武器箱商店真实发武器、出售先扣后付、实例销毁按 `Depot`（`1/2/3`）严格分派、无副作用库存查询、签到防双发与日历每日门控、任务/活动状态枚举 `Completed=2 / Rewarded=3` 与手册阶段去重、装备公式/基质强化校验、跨玩家全局蓝图分享码索引（`store/share_codes.json`）、物流委托全局唯一 ID 与状态机、场景提交防白嫖、飞船建造/升级全额校验与拆房记录持久化、统一副本会话注册表（`SCENE_IMPL_DUNGEON`）、传送权威场景与 `NaN/Inf` 坐标拦截，以及商店周期限购、回收站日冷却、统计 `(Type, Param)`、旅店主题 ID/暂停扣时、赛季塔星级记录、工厂面板动作 `5114`、月卡确认校验与未实现 `CS_*` Warning 日志。
 - **启动脚本、补丁与控制端防护**：`setup-pc.ps1` / `restore-pc.ps1` / `start-pc.ps1` 内置官服与 Junction 逃逸硬拦截、源码变更自动检测重编 Release、锁进程 PID 提示、`.bak` 先验后原子恢复、区域+哈希刷新检测及通配监听地址探测映射（`ConvertTo-ProbeHost`）；`apply_patches.py` 补丁 #8 增加 QuickEdit 回读校验；多账号同时在线时写类 Trainer API 未指定 `uid` 返回 `409 Conflict`。
@@ -127,7 +128,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 67 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
+# 运行 70 项 xUnit E2E 与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
@@ -154,8 +155,8 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ```
 
 - **登录说明**：客户端登录界面输入**任意字母数字 UID**（如 `player1` 或已有存档 `73y352y`），默认 `endgame` 预设即可体验完整养成与满探索度；如需从头体验主线，可在游戏内/Web GM 执行 `preset story`。
-- **Web GM 控制台**：浏览器打开 `http://127.0.0.1:10080`，支持在线发道具/干员/武器/装备/基质、切换预设/冒险等级/世界等级、**发送自定义附件邮件**、查看/清空**未注册 `CS_*` 协议遥测**、导出/在线导入存档与热重载抽卡池。
-- **常用 GM 指令**（游戏内或 Web GM 终端）：`help`、`preset story|endgame`、`advlv <lv>`、`worldlv <lv>`、`equip <equipId>`、`gem <gemId>`、`mail <title> [itemId] [count]`、`unhandled`。
+- **Web GM 控制台**：浏览器打开 `http://127.0.0.1:10080`（默认简体中文，右上角支持一键中英切换与日间/暗黑双主题），支持在线发道具/干员/武器/装备/基质、切换预设/冒险等级/世界等级、**发送自定义附件邮件**、查看/清空**未注册 `CS_*` 协议遥测**、导出/在线导入存档、热重载抽卡池，以及在 **`05 活动排期`** 切换官服排期/1.7 冻龄/自定义白名单并实时推送在线玩家。
+- **常用 GM 指令**（游戏内或 Web GM 终端）：`help`、`preset story|endgame`、`advlv <lv>`、`worldlv <lv>`、`equip <equipId>`、`gem <gemId>`、`mail <title> [itemId] [count]`、`activity list|mode|on|off|popups|reload`、`unhandled`。
 
 ### 7. 常见排障与安全还原
 
@@ -210,7 +211,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 | 组件 | 作用 |
 | :--- | :--- |
 | `ef-server/scripts/inspect-client.py` | 只读嗅探客户端版本号、`resVersion`、区域/`appId`，执行 **5 项 LR/C 与 VFS 兼容性预检**（SDK PE 导出对齐、`OneChannelLC.dll` 序号 Hook、`GameAssembly.dll` 34 个 `il2cpp_*` 导出、`global-metadata.dat` 12 个托管 Hook、VFS ChaCha20 BLC 探测），并安全更新 `ClientVersion.json`。 |
-| `ef-server/scripts/extract-client-tables.py --include-core` | 从 VFS (`42A8FCA6` / `775A31D1`) 净室离线解包 **全部核心 24 份表/配置**（`assets/tables/` & `configs/`）与 **扩展 141 份玩法表**（`assets/extracted/`），同时生成确定性版本快照与跨版本 ID 增删 Diff。 |
+| `ef-server/scripts/extract-client-tables.py --include-core` | 从 VFS (`42A8FCA6` / `775A31D1`) 净室离线解包 **全部核心 25 份表/配置**（`assets/tables/` & `configs/`，含热重载 `ActivityConfig.json`）与 **扩展 142 份玩法表**（`assets/extracted/`，新增 `TimeRangeTable.json` 495 条官方活动排期），同时生成确定性版本快照与跨版本 ID 增删 Diff。 |
 | `ef-server/scripts/extract-il2cpp-diff.py` | 解析 `global-metadata.dat` + `GameAssembly.dll`，完整提取全部 2,277+ Protobuf 消息/枚举与关键玩法枚举（`UnlockSystemType`、`BitsetType`、工厂/任务枚举等），对比现有 `endfield.proto` 与历史快照，并支持 `--emit-proto` Day-0 导出。 |
 | `ef-server/assets/configs/ClientVersion.json` | ConfSv 统一客户端版本与资源版本配置，由 `inspect-client.py --write-config` 自动更新确定性版本字段（保留 `domain` / `canaryKeys` 等运行参数）。 |
 | `AssetContractTests`（`Endfield.Tests`） | 升级后自动执行的资产契约门禁测试，校验全部离线解包表、配置与服务加载逻辑的结构完整性，配合全量 xUnit E2E 测试在 `upgrade-version.ps1` 第 5 阶段自动把关。 |

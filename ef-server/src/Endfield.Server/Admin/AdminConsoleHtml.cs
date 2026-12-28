@@ -4,27 +4,37 @@ public static class AdminConsoleHtml
 {
     public const string PageHtml = """"
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="zh-CN" data-theme="light" data-lang="zh">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Endfield GM Console // Protocol Terminal</title>
+<title>Endfield GM Console · 终末地协议终端</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='5,1 27,1 31,5 31,27 27,31 5,31 1,27 1,5' fill='%23111215' stroke='%23FFE600' stroke-width='1.5'/%3E%3Cpath d='M7 10H23L19 15H11L7 10Z' fill='%23FFE600'/%3E%3Cpath d='M9 17H25L20.5 22H9V17Z' fill='%23FFE600'/%3E%3C/svg%3E" />
 <script>
 (() => {
+  const doc = document.documentElement;
+  let theme = 'light';
+  let lang = 'zh';
   try {
-    const q = new URLSearchParams(window.location.search).get('theme');
-    if (q === 'dark' || q === 'light') {
-      document.documentElement.setAttribute('data-theme', q);
-      return;
+    const sp = new URLSearchParams(window.location.search);
+    const qt = sp.get('theme');
+    if (qt === 'dark' || qt === 'light') {
+      theme = qt;
+    } else {
+      const st = localStorage.getItem('ef_gm_theme_v2');
+      if (st === 'dark' || st === 'light') theme = st;
     }
-    const saved = localStorage.getItem('ef_gm_theme_v2');
-    if (saved === 'dark' || saved === 'light') {
-      document.documentElement.setAttribute('data-theme', saved);
-      return;
+    const ql = sp.get('lang');
+    if (ql === 'zh' || ql === 'en') {
+      lang = ql;
+    } else {
+      const sl = localStorage.getItem('ef_gm_lang_v2');
+      if (sl === 'zh' || sl === 'en') lang = sl;
     }
   } catch {}
-  document.documentElement.setAttribute('data-theme', 'light');
+  doc.setAttribute('data-theme', theme);
+  doc.setAttribute('data-lang', lang);
+  doc.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
 })();
 </script>
 <style>
@@ -242,17 +252,17 @@ public static class AdminConsoleHtml
     max-width: 1360px;
     height: 100%;
     margin: 0 auto;
-    padding: 0 32px;
+    padding: 0 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 10px;
   }
 
   .brand {
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
     min-width: 0;
     flex-shrink: 0;
   }
@@ -275,11 +285,11 @@ public static class AdminConsoleHtml
   .brand-kicker {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font-family: var(--mono);
     font-size: 9px;
     font-weight: 700;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.09em;
     color: var(--muted);
     text-transform: uppercase;
     white-space: nowrap;
@@ -306,12 +316,17 @@ public static class AdminConsoleHtml
 
   .brand-title {
     font-family: var(--sans);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 800;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     color: var(--text);
     white-space: nowrap;
+  }
+
+  .brand-sub {
+    color: var(--text-2);
+    font-weight: 700;
   }
 
   .ver-chip {
@@ -373,7 +388,7 @@ public static class AdminConsoleHtml
     50% { opacity: 0.5; }
   }
 
-  /* Center 4-Tab Nav */
+  /* Center 5-Tab Nav */
   nav.tabs {
     display: flex;
     align-items: stretch;
@@ -386,17 +401,17 @@ public static class AdminConsoleHtml
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
     height: 100%;
-    padding: 0 14px;
+    padding: 0 9.5px;
     background: transparent;
     border: none;
     border-bottom: 3px solid transparent;
     color: var(--text-2);
     font-family: var(--sans);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.03em;
     text-transform: uppercase;
     cursor: pointer;
     white-space: nowrap;
@@ -446,7 +461,7 @@ public static class AdminConsoleHtml
   .hdr-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
   }
 
@@ -509,16 +524,16 @@ public static class AdminConsoleHtml
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     height: 34px;
-    padding: 0 11px;
+    padding: 0 9px;
     background: var(--surface-2);
     border: 1px solid var(--border-strong);
     color: var(--text);
     font-family: var(--mono);
     font-size: 10.5px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
     cursor: pointer;
     white-space: nowrap;
@@ -552,6 +567,60 @@ public static class AdminConsoleHtml
   .icon-moon { display: none; }
   [data-theme="dark"] .icon-sun { display: none; }
   [data-theme="dark"] .icon-moon { display: block; }
+
+  /* Bilingual Toggle Pill (中 / EN) */
+  .hdr-btn.lang-btn {
+    padding: 3px;
+    gap: 2px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+  }
+
+  .hdr-btn.lang-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--border-ink);
+    color: var(--text);
+  }
+
+  [data-theme="dark"] .hdr-btn.lang-btn:hover {
+    background: var(--surface-3);
+    border-color: #FFE600;
+    color: var(--text);
+  }
+
+  .lang-pill-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+  }
+
+  .lang-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    min-width: 24px;
+    padding: 0 6px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    transition: background 0.14s, color 0.14s;
+  }
+
+  [data-lang="zh"] .lang-opt-zh,
+  [data-lang="en"] .lang-opt-en {
+    background: #111215;
+    color: #FFE600;
+  }
+
+  [data-theme="dark"][data-lang="zh"] .lang-opt-zh,
+  [data-theme="dark"][data-lang="en"] .lang-opt-en {
+    background: #FFE600;
+    color: #0D0E11;
+  }
 
   /* Player Registry Popover */
   .player-popover {
@@ -2642,6 +2711,8 @@ public static class AdminConsoleHtml
   }
 
   .ef-switch input:checked ~ .ef-switch-state::after { content: "ON"; }
+  [data-lang="zh"] .ef-switch-state::after { content: "关闭"; }
+  [data-lang="zh"] .ef-switch input:checked ~ .ef-switch-state::after { content: "开启"; }
 
   .rates-grid {
     display: grid;
@@ -2870,6 +2941,407 @@ public static class AdminConsoleHtml
     gap: 6px;
   }
 
+  /* =========================================================
+     TAB 5: 05 ACTIVITIES — ACTIVITY SCHEDULE PROTOCOL
+     ========================================================= */
+  #pane-activities.active {
+    gap: 13px;
+  }
+
+  .act-control-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 12px 18px;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .act-ctrl-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    min-width: 0;
+  }
+
+  .act-mode-seg button {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+  }
+
+  .act-divider {
+    width: 1px;
+    height: 26px;
+    background: var(--border);
+    flex-shrink: 0;
+  }
+
+  .ef-switch.compact {
+    gap: 9px;
+  }
+
+  .ef-switch.compact .ef-switch-track {
+    width: 42px;
+    height: 22px;
+  }
+
+  .ef-switch.compact .ef-switch-thumb {
+    width: 14px;
+    height: 14px;
+    top: 2.5px;
+    left: 2.5px;
+  }
+
+  .ef-switch.compact input:checked + .ef-switch-track .ef-switch-thumb {
+    transform: translateX(20px);
+  }
+
+  .act-days-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .act-days-lbl {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .act-days-join {
+    display: inline-flex;
+    align-items: stretch;
+  }
+
+  .act-days-join input {
+    width: 68px;
+    height: 32px;
+    padding: 4px 8px;
+    font-size: 12.5px;
+    font-weight: 800;
+    text-align: center;
+    border-right: none;
+  }
+
+  .act-days-sfx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 8px;
+    background: var(--sfx-bg);
+    color: var(--sfx-ink);
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    white-space: nowrap;
+  }
+
+  /* Stark-Black Digital Telemetry Strip */
+  .act-telem-band {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(230px, 1.45fr);
+    background: var(--slab-bg);
+    color: var(--slab-ink);
+    border: 1px solid var(--border-ink);
+    border-left: 4px solid #FFE600;
+    box-shadow: var(--shadow-slab);
+  }
+
+  [data-theme="dark"] .act-telem-band {
+    border-color: var(--border-strong);
+    border-left: 4px solid #FFE600;
+  }
+
+  .act-kpi-tile {
+    padding: 12px 16px;
+    border-right: 1px solid #262932;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .act-kpi-k {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: #939AA8;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .act-kpi-v {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 24px;
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+  }
+
+  .act-kpi-v.ok { color: #22D38A; }
+  .act-kpi-v.acc { color: #FFE600; }
+  .act-kpi-v.muted-v { color: #B8BFC9; }
+  .act-kpi-v.err { color: #FB4766; }
+
+  .act-clock-tile {
+    padding: 10px 16px;
+    background: var(--term-foot);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .act-clock-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+  }
+
+  .act-clock-k {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #848B99;
+    white-space: nowrap;
+  }
+
+  .act-clock-v {
+    font-weight: 800;
+    color: #FFE600;
+    white-space: nowrap;
+  }
+
+  .act-clock-v.white {
+    color: #F5F5F2;
+  }
+
+  /* Activity Schedule Table Card */
+  #actTableCard .card-hd {
+    padding: 9px 16px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .act-table-wrap {
+    max-height: 454px;
+    overflow: auto;
+    background: var(--surface-1);
+  }
+
+  #actTableCard thead th {
+    padding: 8px 14px;
+  }
+
+  #actTableCard tbody td {
+    padding: 8px 14px;
+  }
+
+  .act-name-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .act-name-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .act-name-zh {
+    font-family: var(--sans);
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .act-id-sub {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+  }
+
+  .act-mini-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+
+  .act-mini-tag.v17 {
+    border-color: var(--info);
+    color: var(--info);
+    background: var(--info-dim);
+  }
+
+  .act-mini-tag.popup {
+    border-color: var(--r4);
+    color: var(--r4);
+    background: var(--r4-bg);
+  }
+
+  .act-mini-tag.pending {
+    border-color: #111215;
+    background: #FFE600;
+    color: #111215;
+  }
+
+  [data-theme="dark"] .act-mini-tag.pending {
+    border-color: #FFE600;
+    background: rgba(255, 230, 0, 0.16);
+    color: #FFE600;
+  }
+
+  .act-win-cell {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .act-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .act-status-pill::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+
+  .act-status-pill.is-active {
+    border-color: var(--ok);
+    background: var(--ok-dim);
+    color: var(--ok);
+  }
+
+  .act-status-pill.is-hidden {
+    border-color: var(--border-strong);
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+
+  .act-status-pill.is-blocked {
+    border-color: var(--err);
+    background: var(--err-dim);
+    color: var(--err);
+  }
+
+  tr.act-row-blocked td {
+    background: rgba(217, 30, 70, 0.035);
+  }
+
+  [data-theme="dark"] tr.act-row-blocked td {
+    background: rgba(251, 71, 102, 0.06);
+  }
+
+  tr.act-row-blocked:hover td:first-child {
+    box-shadow: inset 3px 0 0 var(--err);
+  }
+
+  .act-ovr-seg button {
+    padding: 4px 8px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    min-width: 46px;
+  }
+
+  .act-ovr-seg button.active[data-act-ovr="on"] {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #FFFFFF;
+  }
+
+  [data-theme="dark"] .act-ovr-seg button.active[data-act-ovr="on"] {
+    background: var(--ok);
+    border-color: var(--ok);
+    color: #0D0E11;
+  }
+
+  .act-ovr-seg button.active[data-act-ovr="off"] {
+    background: var(--err);
+    border-color: var(--err);
+    color: #FFFFFF;
+  }
+
+  .act-ovr-seg.is-locked {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .act-ovr-seg button:disabled {
+    cursor: not-allowed;
+    background: var(--surface-2);
+    color: var(--muted);
+    border-color: var(--border);
+  }
+
+  .act-ovr-seg button:disabled:hover {
+    background: var(--surface-2);
+    color: var(--muted);
+    border-color: var(--border);
+    transform: none;
+  }
+
+  .act-lock-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .act-lock-ico {
+    width: 13px;
+    height: 13px;
+    color: var(--err);
+    flex-shrink: 0;
+  }
+
   /* 4. Minimalist Blueprint Footer Strip */
   footer.blueprint-footer {
     margin-top: 14px;
@@ -2933,32 +3405,51 @@ public static class AdminConsoleHtml
   /* =========================================================
      RESPONSIVE INTEGRITY (1440x900, 1280x800, 1024x640)
      ========================================================= */
-  @media (max-width: 1320px) {
-    .hdr-inner { padding: 0 22px; gap: 10px; }
-    .canvas { padding: 20px 22px 28px; }
-    .tab { padding: 0 11px; font-size: 11.5px; }
+  @media (max-width: 1340px) {
+    .hdr-inner { padding: 0 14px; gap: 7px; }
+    .canvas { padding: 16px 16px 24px; }
+    .brand { gap: 8px; }
+    .brand-kicker { font-size: 8.5px; letter-spacing: 0.06em; }
+    .brand-title { font-size: 11.5px; letter-spacing: 0.03em; }
+    .live-pill .live-word { display: none; }
+    .tab { padding: 0 7px; font-size: 11px; gap: 4px; letter-spacing: 0.02em; }
+    .hdr-btn { padding: 0 7.5px; font-size: 10px; gap: 4px; }
+    .save-pill-btn { padding: 0 7.5px; gap: 5px; }
+    .save-pill-btn .uid-k { display: none; }
   }
 
   @media (max-width: 1160px) {
-    .hdr-inner { padding: 0 16px; gap: 8px; }
+    .hdr-inner { padding: 0 12px; gap: 6px; }
+    .brand { gap: 7px; }
+    .brand-mark { width: 28px; height: 28px; }
     .brand-kicker { display: none; }
-    .brand-title { font-size: 12px; }
+    .brand-sub { display: none; }
+    .brand-title { font-size: 11.5px; letter-spacing: 0.03em; }
+    .live-pill { padding: 0 5px; }
     .live-pill .live-word { display: none; }
-    .tab { padding: 0 9px; font-size: 11px; gap: 5px; }
-    .save-pill-btn { padding: 0 8px; }
+    .tab { padding: 0 6.5px; font-size: 10.5px; gap: 4px; letter-spacing: 0.02em; }
+    .tab-idx { padding: 1px 4px; font-size: 9.5px; }
+    .save-pill-btn { padding: 0 7px; gap: 5px; }
     .save-pill-btn .uid-k { display: none; }
-    .hdr-btn { padding: 0 8px; font-size: 10px; }
-    .canvas { padding: 18px 16px 24px; }
+    .save-pill-btn .uid-val { max-width: 72px; }
+    .hdr-btn { padding: 0 7px; font-size: 10px; gap: 4px; }
+    .hdr-btn .hdr-btn-collapse { display: none; }
+    .lang-opt { padding: 0 5px; min-width: 21px; }
+    .canvas { padding: 16px 14px 22px; }
     .hero-kpi-v { font-size: 20px; }
     .hero-role { font-size: 23px; }
     .ops-right { border-left: none; padding-left: 0; }
     .roster-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .gacha-foot-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .act-telem-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .act-kpi-tile { border-bottom: 1px solid #262932; }
+    .act-clock-tile { grid-column: span 2; }
+    .act-divider { display: none; }
   }
 
   @media (max-width: 960px) {
     header.proto-header { height: auto; }
-    .hdr-inner { flex-wrap: wrap; padding: 8px 16px; }
+    .hdr-inner { flex-wrap: wrap; padding: 8px 14px; }
     nav.tabs { order: 3; width: 100%; height: 42px; overflow-x: auto; border-top: 1px solid var(--border); }
     .hero-band,
     .gm-workspace,
@@ -2985,56 +3476,57 @@ public static class AdminConsoleHtml
       <div class="brand-stack">
         <div class="brand-kicker">
           <span class="micro-hazard"></span>
-          <span>ENDFIELD INDUSTRIES</span>
+          <span data-i18n="brand.kicker">终末地工业 // 塔卫二协议终端</span>
         </div>
         <div class="brand-title-row">
-          <span class="brand-title" id="hdrServerName">ENDFIELD // PROTOCOL TERMINAL</span>
+          <span class="brand-title" id="hdrServerName"><span class="brand-main">ENDFIELDCS</span><span class="brand-sub"> // 协议控制台</span></span>
           <span class="ver-chip" id="hdrVersion">v--</span>
-          <span class="live-pill"><span class="dot online"></span><span class="live-word">ONLINE</span> <strong id="statOnline">0</strong></span>
+          <span class="live-pill"><span class="dot online"></span><span class="live-word" data-i18n="hdr.online">在线</span> <strong id="statOnline">0</strong></span>
         </div>
       </div>
     </div>
 
-    <nav class="tabs" role="tablist" aria-label="Console Views">
-      <button type="button" class="tab active" data-tab="gm" role="tab"><span class="tab-idx">01</span>CONSOLE</button>
-      <button type="button" class="tab" data-tab="roster" role="tab"><span class="tab-idx">02</span>ROSTER</button>
-      <button type="button" class="tab" data-tab="box" role="tab"><span class="tab-idx">03</span>BOX &amp; SAVE</button>
-      <button type="button" class="tab" data-tab="gacha" role="tab"><span class="tab-idx">04</span>GACHA</button>
+    <nav class="tabs" role="tablist" data-i18n-aria="nav.aria" aria-label="控制台视图">
+      <button type="button" class="tab active" data-tab="gm" role="tab"><span class="tab-idx">01</span><span data-i18n="tab.gm">控制台</span></button>
+      <button type="button" class="tab" data-tab="roster" role="tab"><span class="tab-idx">02</span><span data-i18n="tab.roster">干员武器</span></button>
+      <button type="button" class="tab" data-tab="box" role="tab"><span class="tab-idx">03</span><span data-i18n="tab.box">存档导入</span></button>
+      <button type="button" class="tab" data-tab="gacha" role="tab"><span class="tab-idx">04</span><span data-i18n="tab.gacha">卡池配置</span></button>
+      <button type="button" class="tab" data-tab="activities" role="tab"><span class="tab-idx">05</span><span data-i18n="tab.activities">活动排期</span></button>
     </nav>
 
     <div class="hdr-right">
       <div class="save-anchor">
-        <button type="button" class="save-pill-btn" id="btnPlayerDrawer" title="Switch or create active player save">
+        <button type="button" class="save-pill-btn" id="btnPlayerDrawer" data-i18n-title="hdr.saveTitle" title="切换或新建当前玩家存档">
           <span class="dot online"></span>
-          <span class="uid-k">UID</span>
-          <span class="uid-val" id="activeUidBadge">NONE</span>
+          <span class="uid-k" data-i18n="hdr.saveLabel">存档</span>
+          <span class="uid-val" id="activeUidBadge">未选择</span>
           <span class="caret">&#9662;</span>
         </button>
 
-        <div class="player-popover" id="playerPopover" role="dialog" aria-label="Player Registry">
+        <div class="player-popover" id="playerPopover" role="dialog" data-i18n-aria="pop.aria" aria-label="玩家存档管理">
           <div class="pop-hd">
-            <span class="pop-hd-title"><span class="slab-slash">//</span> PLAYER REGISTRY</span>
-            <span class="pop-hd-meta" id="onlineUidBar">0 ONLINE</span>
+            <span class="pop-hd-title"><span class="slab-slash">//</span> <span data-i18n="pop.title">玩家存档管理</span></span>
+            <span class="pop-hd-meta" id="onlineUidBar">0 人在线</span>
           </div>
           <div class="pop-bd">
             <div class="row-nowrap">
-              <input id="newUidInput" class="grow" placeholder="UID (1–16 alnum)" maxlength="16" />
-              <button type="button" class="primary sm" id="btnCreateUid">LOAD / NEW</button>
+              <input id="newUidInput" class="grow" data-i18n-placeholder="pop.uidPh" placeholder="输入 UID（1–16 位字母数字）" maxlength="16" />
+              <button type="button" class="primary sm" id="btnCreateUid" data-i18n="pop.loadNew">加载 / 新建</button>
             </div>
             <div class="player-list" id="playerList"></div>
           </div>
         </div>
       </div>
 
-      <button type="button" class="hdr-btn" id="btnCatalogDrawer" title="Open Protocol Catalog drawer">
+      <button type="button" class="hdr-btn" id="btnCatalogDrawer" data-i18n-title="hdr.catalogTitle" title="打开协议资产目录侧边栏">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <circle cx="7" cy="7" r="4.5"/>
           <path d="M10.5 10.5L14 14"/>
         </svg>
-        <span>CATALOG</span>
+        <span class="hdr-btn-collapse" data-i18n="hdr.catalog">目录</span>
       </button>
 
-      <button type="button" class="hdr-btn" id="btnThemeToggle" title="Switch Industrial Daylight / Tactical Dark theme">
+      <button type="button" class="hdr-btn" id="btnThemeToggle" data-i18n-title="hdr.themeTitle" title="切换工业日间 / 战术暗黑主题">
         <svg class="icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <circle cx="8" cy="8" r="3.2"/>
           <path d="M8 1.5V3M8 13V14.5M1.5 8H3M13 8H14.5M3.4 3.4L4.5 4.5M11.5 11.5L12.6 12.6M12.6 3.4L11.5 4.5M4.5 11.5L3.4 12.6"/>
@@ -3042,10 +3534,17 @@ public static class AdminConsoleHtml
         <svg class="icon-moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
           <path d="M12.8 9.8A5.2 5.2 0 1 1 6.2 3.2a4.3 4.3 0 0 0 6.6 6.6Z"/>
         </svg>
-        <span id="themeToggleLabel">DAYLIGHT</span>
+        <span id="themeToggleLabel">日间</span>
       </button>
 
-      <button type="button" class="hdr-btn icon-only" id="btnRefreshAll" title="Refresh server status, saves, and telemetry" aria-label="Refresh">
+      <button type="button" class="hdr-btn lang-btn" id="btnLangToggle" data-i18n-title="hdr.langTitle" title="切换界面语言（中文 / English）">
+        <span id="langToggleLabel" class="lang-pill-wrap">
+          <span class="lang-opt lang-opt-zh">中</span>
+          <span class="lang-opt lang-opt-en">EN</span>
+        </span>
+      </button>
+
+      <button type="button" class="hdr-btn icon-only" id="btnRefreshAll" data-i18n-title="hdr.refreshTitle" title="刷新服务器状态、存档与活动排期" data-i18n-aria="hdr.refreshAria" aria-label="刷新">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
           <path d="M13.5 8A5.5 5.5 0 1 1 11.8 4.1"/>
           <path d="M12.5 1.8V4.8H9.5"/>
@@ -3057,31 +3556,31 @@ public static class AdminConsoleHtml
 
 <!-- Slide-Over Right Protocol Catalog Drawer -->
 <div class="drawer-backdrop" id="drawerBackdrop"></div>
-<aside class="catalog-drawer" id="catalogDrawer" aria-label="Protocol Catalog">
+<aside class="catalog-drawer" id="catalogDrawer" data-i18n-aria="cat.aria" aria-label="协议资产目录">
   <div class="drawer-hd">
     <div>
-      <div class="drawer-title"><span class="slab-slash">//</span> PROTOCOL CATALOG</div>
-      <div class="drawer-sub">CLICK ANY ENTRY TO INSERT COMMAND / ID</div>
+      <div class="drawer-title"><span class="slab-slash">//</span> <span data-i18n="cat.title">协议资产目录</span></div>
+      <div class="drawer-sub" data-i18n="cat.sub">点击任意条目快速填入指令或 ID</div>
     </div>
-    <button type="button" class="drawer-close" id="btnCloseCatalog" aria-label="Close catalog">&times;</button>
+    <button type="button" class="drawer-close" id="btnCloseCatalog" data-i18n-aria="cat.closeAria" aria-label="关闭目录">&times;</button>
   </div>
   <div class="drawer-controls">
     <div class="row-nowrap">
-      <input id="catalogQuery" class="grow" placeholder="Search char / wpn / item / msn / fac / tp..." />
-      <button type="button" class="btn-dark" id="btnSearchCatalog">FIND</button>
+      <input id="catalogQuery" class="grow" data-i18n-placeholder="cat.queryPh" placeholder="检索干员 / 武器 / 道具 / 任务 / 工业 / 传送点..." />
+      <button type="button" class="btn-dark" id="btnSearchCatalog" data-i18n="cat.find">检索</button>
     </div>
     <div class="cat-filters" id="catalogFilters">
-      <button type="button" class="cat-pill active" data-cat-filter="ALL">ALL</button>
-      <button type="button" class="cat-pill" data-cat-filter="CHAR">CHAR</button>
-      <button type="button" class="cat-pill" data-cat-filter="WPN">WPN</button>
-      <button type="button" class="cat-pill" data-cat-filter="ITEM">ITEM</button>
-      <button type="button" class="cat-pill" data-cat-filter="MSN">MSN</button>
-      <button type="button" class="cat-pill" data-cat-filter="FAC">FAC</button>
-      <button type="button" class="cat-pill" data-cat-filter="TP">TP</button>
+      <button type="button" class="cat-pill active" data-cat-filter="ALL" data-i18n="cat.all">全部</button>
+      <button type="button" class="cat-pill" data-cat-filter="CHAR" data-i18n="cat.char">干员</button>
+      <button type="button" class="cat-pill" data-cat-filter="WPN" data-i18n="cat.wpn">武器</button>
+      <button type="button" class="cat-pill" data-cat-filter="ITEM" data-i18n="cat.item">道具</button>
+      <button type="button" class="cat-pill" data-cat-filter="MSN" data-i18n="cat.msn">任务</button>
+      <button type="button" class="cat-pill" data-cat-filter="FAC" data-i18n="cat.fac">工业</button>
+      <button type="button" class="cat-pill" data-cat-filter="TP" data-i18n="cat.tp">传送点</button>
     </div>
   </div>
   <div class="catalog-list" id="catalogResults">
-    <div class="catalog-item"><span class="muted">Type a query or click FIND...</span></div>
+    <div class="catalog-item"><span class="muted" data-i18n="cat.hint">输入关键词或点击检索...</span></div>
   </div>
 </aside>
 
@@ -3094,21 +3593,21 @@ public static class AdminConsoleHtml
     <div class="hero-band">
       <div class="hero-slab">
         <div class="hero-top">
-          <span class="hero-kicker"><span class="hero-hazard"></span>ACTIVE DOSSIER // TALOS-II</span>
+          <span class="hero-kicker"><span class="hero-hazard"></span><span data-i18n="hero.kicker">当前档案 // 塔卫二</span></span>
           <span class="hero-preset" id="sumPresetBadge" style="display:none;">-</span>
         </div>
 
         <div class="hero-identity">
           <div class="hero-role" id="sumRole">-</div>
           <div class="hero-meta-row">
-            <span class="hero-uid-chip"><span>UID</span><strong id="heroUidLabel">NONE</strong></span>
+            <span class="hero-uid-chip"><span>UID</span><strong id="heroUidLabel">未选择</strong></span>
             <span class="hero-scene" id="sumScene">-</span>
           </div>
         </div>
 
         <div class="hero-stamina">
           <div class="stamina-top">
-            <span class="stamina-label">STAMINA // AP</span>
+            <span class="stamina-label" data-i18n="hero.stamina">理智 // AP</span>
             <span class="stamina-val" id="sumStamina">-</span>
           </div>
           <div class="stamina-track">
@@ -3120,26 +3619,26 @@ public static class AdminConsoleHtml
       <div class="hero-kpis" id="playerSummary">
         <div class="hero-kpi">
           <span class="hero-kpi-idx">01</span>
-          <div class="hero-kpi-k">ADV / WORLD LEVEL</div>
+          <div class="hero-kpi-k" data-i18n="hero.kpiLv">权限 / 探索等级</div>
           <div class="hero-kpi-v" id="sumLv">-</div>
         </div>
         <div class="hero-kpi">
           <span class="hero-kpi-idx">02</span>
-          <div class="hero-kpi-k">OPERATORS / WEAPONS</div>
+          <div class="hero-kpi-k" data-i18n="hero.kpiRoster">干员 / 武器</div>
           <div class="hero-kpi-v" id="sumRoster">-</div>
         </div>
         <div class="hero-kpi">
           <span class="hero-kpi-idx">03</span>
           <div class="hero-kpi-k">
             <svg viewBox="0 0 12 12" fill="none" aria-hidden="true"><polygon points="6,1 11,6 6,11 1,6" stroke="var(--info)" stroke-width="1.5"/></svg>
-            DIAMOND // WALLET
+            <span data-i18n="hero.kpiWallet">源石 / 折金票</span>
           </div>
           <div class="hero-kpi-v" id="sumDiamond">-</div>
-          <div class="hero-kpi-sub"><span class="sub-lbl">GOLD</span><span id="sumGold">-</span></div>
+          <div class="hero-kpi-sub"><span class="sub-lbl" data-i18n="hero.gold">折金票</span><span id="sumGold">-</span></div>
         </div>
         <div class="hero-kpi">
           <span class="hero-kpi-idx">04</span>
-          <div class="hero-kpi-k">FACTORY PROTOCOL</div>
+          <div class="hero-kpi-k" data-i18n="hero.kpiFac">工业协议</div>
           <div class="hero-kpi-v" id="sumFactory">-</div>
         </div>
       </div>
@@ -3148,18 +3647,18 @@ public static class AdminConsoleHtml
     <!-- 2. Single-Row Preset & Quick-Ops Strip -->
     <div class="ops-strip">
       <div class="ops-group">
-        <span class="ops-tag">DEPLOY</span>
-        <button type="button" class="primary" data-gm="preset endgame">PRESET: ENDGAME</button>
-        <button type="button" data-gm="preset story">Preset: Story</button>
-        <button type="button" data-gm="unlock all">Unlock All</button>
-        <button type="button" data-gm="char max all">Max Chars</button>
-        <button type="button" data-gm="weapon max all">Max Weapons</button>
-        <button type="button" data-gm="factory unlockall">Factory Tech</button>
+        <span class="ops-tag" data-i18n="ops.deploy">一键部署</span>
+        <button type="button" class="primary" data-gm="preset endgame" data-i18n="ops.endgame">终局满配预设</button>
+        <button type="button" data-gm="preset story" data-i18n="ops.story">主线开荒预设</button>
+        <button type="button" data-gm="unlock all" data-i18n="ops.unlockAll">解锁全图</button>
+        <button type="button" data-gm="char max all" data-i18n="ops.maxChars">全干员满级</button>
+        <button type="button" data-gm="weapon max all" data-i18n="ops.maxWpns">全武器满级</button>
+        <button type="button" data-gm="factory unlockall" data-i18n="ops.facTech">工业科技</button>
       </div>
       <div class="ops-right">
-        <button type="button" class="quiet" data-gm="money item_diamond +100000">+100k Diamond</button>
-        <button type="button" class="quiet" data-gm="stamina 200">Full AP</button>
-        <button type="button" class="quiet" data-gm="gacha reload">Reload Gacha</button>
+        <button type="button" class="quiet" data-gm="money item_diamond +100000" data-i18n="ops.diamond">+10万源石</button>
+        <button type="button" class="quiet" data-gm="stamina 200" data-i18n="ops.fullAp">满理智</button>
+        <button type="button" class="quiet" data-gm="gacha reload" data-i18n="ops.reloadGacha">重载卡池</button>
       </div>
     </div>
 
@@ -3168,17 +3667,17 @@ public static class AdminConsoleHtml
       <!-- Left 7fr: Stark-Black Protocol Terminal -->
       <div class="term-chassis">
         <div class="term-toolbar">
-          <span class="term-title"><span class="dot online"></span><span class="slab-slash">//</span>PROTOCOL TERMINAL</span>
+          <span class="term-title"><span class="dot online"></span><span class="slab-slash">//</span><span data-i18n="term.title">协议命令终端</span></span>
           <div class="row-nowrap" style="gap:6px;">
-            <button type="button" class="term-btn" data-gm="status">Status</button>
-            <button type="button" class="term-btn" data-gm="help">Help</button>
-            <button type="button" class="term-btn" id="btnCopyLog">Copy</button>
-            <button type="button" class="term-btn" id="btnClearLog">Clear</button>
+            <button type="button" class="term-btn" data-gm="status" data-i18n="term.status">状态</button>
+            <button type="button" class="term-btn" data-gm="help" data-i18n="term.help">帮助</button>
+            <button type="button" class="term-btn" id="btnCopyLog" data-i18n="term.copy">复制</button>
+            <button type="button" class="term-btn" id="btnClearLog" data-i18n="term.clear">清空</button>
           </div>
         </div>
         <div class="terminal" id="gmTerminal"></div>
         <div class="term-chips">
-          <span class="term-chips-k">QUICK //</span>
+          <span class="term-chips-k" data-i18n="term.quick">快捷指令 //</span>
           <button type="button" class="term-chip" data-gm="status">status</button>
           <button type="button" class="term-chip" data-gm="help">help</button>
           <button type="button" class="term-chip" data-gm="give item_diamond 100000">give item_diamond 100000</button>
@@ -3188,81 +3687,81 @@ public static class AdminConsoleHtml
         </div>
         <div class="term-input-bar">
           <span class="term-prompt">&gt;</span>
-          <input id="gmCommandInput" class="grow" placeholder="Enter GM command (e.g. give item_diamond 100000, char max all, tp map01_lv001)..." />
-          <button type="button" class="primary" id="btnRunGm">EXECUTE</button>
+          <input id="gmCommandInput" class="grow" data-i18n-placeholder="term.inputPh" placeholder="输入 GM 指令（如 give item_diamond 100000、char max all、tp map01_lv001）..." />
+          <button type="button" class="primary" id="btnRunGm" data-i18n="term.exec">执行</button>
         </div>
       </div>
 
       <!-- Right 5fr: Sub-Tabbed Control Module -->
       <div class="ctrl-module">
-        <div class="subtab-bar" role="tablist" aria-label="Control Modules">
-          <button type="button" class="gm-subtab active" data-subtab="prog" role="tab"><span class="st-idx">01</span>进度与战斗</button>
-          <button type="button" class="gm-subtab" data-subtab="world" role="tab"><span class="st-idx">02</span>世界与传送</button>
-          <button type="button" class="gm-subtab" data-subtab="mail" role="tab"><span class="st-idx">03</span>邮件与遥测</button>
+        <div class="subtab-bar" role="tablist" data-i18n-aria="ctrl.aria" aria-label="控制模块">
+          <button type="button" class="gm-subtab active" data-subtab="prog" role="tab"><span class="st-idx">01</span><span data-i18n="sub.prog">进度与战斗</span></button>
+          <button type="button" class="gm-subtab" data-subtab="world" role="tab"><span class="st-idx">02</span><span data-i18n="sub.world">世界与传送</span></button>
+          <button type="button" class="gm-subtab" data-subtab="mail" role="tab"><span class="st-idx">03</span><span data-i18n="sub.mail">邮件与遥测</span></button>
         </div>
 
         <!-- Sub-Pane 1: Progression & Combat -->
         <div class="subpane active" id="subpane-prog">
           <div class="ctrl-grid-2x2" id="sandboxBar">
             <div class="mini-field">
-              <label for="progAdvLv">权限等阶 · ADV LV (1–60)</label>
+              <label for="progAdvLv" data-i18n="prog.advLv">权限等阶 (1–60)</label>
               <div class="input-join">
                 <input id="progAdvLv" type="number" min="1" max="60" value="60" />
-                <button type="button" class="btn-dark" id="btnSetAdvLv">SET</button>
+                <button type="button" class="btn-dark" id="btnSetAdvLv" data-i18n="common.set">设置</button>
               </div>
             </div>
             <div class="mini-field">
-              <label for="progWorldLv">探索等级 · WORLD LV (1–7)</label>
+              <label for="progWorldLv" data-i18n="prog.worldLv">探索等级 (1–7)</label>
               <div class="input-join">
                 <input id="progWorldLv" type="number" min="1" max="7" value="7" />
-                <button type="button" class="btn-dark" id="btnSetWorldLv">SET</button>
+                <button type="button" class="btn-dark" id="btnSetWorldLv" data-i18n="common.set">设置</button>
               </div>
             </div>
             <div class="mini-field">
-              <label for="sandboxStatMult">属性倍率 · STAT MULT (0.1–100x)</label>
+              <label for="sandboxStatMult" data-i18n="prog.statMult">属性倍率 (0.1–100x)</label>
               <div class="input-join">
                 <input id="sandboxStatMult" type="number" min="0.1" max="100" step="0.1" value="1" />
-                <button type="button" class="btn-dark" id="btnApplyStatMult">APPLY</button>
+                <button type="button" class="btn-dark" id="btnApplyStatMult" data-i18n="common.apply">应用</button>
               </div>
             </div>
             <div class="mini-field">
-              <label for="sandboxMonsterLv">怪物等级 · MONSTER LV (0=AUTO)</label>
+              <label for="sandboxMonsterLv" data-i18n="prog.monsterLv">怪物等级 (0=自动)</label>
               <div class="input-join">
                 <input id="sandboxMonsterLv" type="number" min="0" max="200" step="1" value="0" />
-                <button type="button" class="btn-dark" id="btnApplyMonsterLv">APPLY</button>
+                <button type="button" class="btn-dark" id="btnApplyMonsterLv" data-i18n="common.apply">应用</button>
               </div>
             </div>
           </div>
 
           <div class="sub-section">
-            <span class="sec-kicker"><span class="slash">//</span>TACTICAL OVERRIDES</span>
+            <span class="sec-kicker"><span class="slash">//</span><span data-i18n="prog.tacTitle">战术覆写指令</span></span>
             <div class="tac-actions">
-              <button type="button" class="sm" data-gm="battle revive">Revive Team</button>
-              <button type="button" class="sm" data-gm="battle clearmonsters">Clear Monsters</button>
-              <button type="button" class="sm" data-gm="doodad refill" title="Refill all 358 mines">Refill Mines</button>
-              <button type="button" class="sm btn-volt-tint" data-gm="supply all" title="Supply all materials">Supply Mats</button>
-              <button type="button" class="sm" data-gm="mission completecurrent" title="Complete active missions">Complete Msn</button>
+              <button type="button" class="sm" data-gm="battle revive" data-i18n="prog.revive">全队复活</button>
+              <button type="button" class="sm" data-gm="battle clearmonsters" data-i18n="prog.clearMonsters">清理怪物</button>
+              <button type="button" class="sm" data-gm="doodad refill" data-i18n="prog.refillMines" data-i18n-title="prog.refillTitle" title="补满全部 358 个矿区采集点">矿区补满</button>
+              <button type="button" class="sm btn-volt-tint" data-gm="supply all" data-i18n="prog.supplyMats" data-i18n-title="prog.supplyTitle" title="补给全部养成与合成材料">补给材料</button>
+              <button type="button" class="sm" data-gm="mission completecurrent" data-i18n="prog.completeMsn" data-i18n-title="prog.completeMsnTitle" title="一键完成当前进行中任务">完成任务</button>
             </div>
           </div>
 
           <div class="sub-section missions-grow">
-            <span class="sec-kicker"><span class="slash">//</span>MISSION DISPATCH</span>
+            <span class="sec-kicker"><span class="slash">//</span><span data-i18n="prog.msnDispatch">任务派发与控制</span></span>
             <div class="row-nowrap" style="gap:6px;">
-              <input id="progMissionId" class="grow" placeholder="Mission ID (e.g. e1m1 / e12m6d7)" />
+              <input id="progMissionId" class="grow" data-i18n-placeholder="prog.msnPh" placeholder="任务 ID（例如 e1m1 / e12m6d7）" />
               <div class="seg-group">
-                <button type="button" class="sm" id="btnMissionAccept">接取</button>
-                <button type="button" class="sm" id="btnMissionComplete">完成</button>
-                <button type="button" class="sm" id="btnMissionTrack">追踪</button>
+                <button type="button" class="sm" id="btnMissionAccept" data-i18n="prog.accept">接取</button>
+                <button type="button" class="sm" id="btnMissionComplete" data-i18n="prog.complete">完成</button>
+                <button type="button" class="sm" id="btnMissionTrack" data-i18n="prog.track">追踪</button>
               </div>
             </div>
 
             <div class="active-missions-box" id="activeMissionsPanel">
               <div class="active-missions-hd">
-                <span class="sec-kicker"><span class="slash">//</span>ACTIVE MISSIONS <span class="badge warn" id="activeMissionCount">0</span></span>
-                <span class="muted" id="activeMissionTrackLabel">Track: -</span>
+                <span class="sec-kicker"><span class="slash">//</span><span data-i18n="prog.activeMsn">进行中任务</span> <span class="badge warn" id="activeMissionCount">0</span></span>
+                <span class="muted" id="activeMissionTrackLabel">当前追踪: -</span>
               </div>
               <div class="active-missions-list" id="activeMissionList">
-                <div class="mission-row"><span class="muted">Select a player to inspect active missions...</span></div>
+                <div class="mission-row"><span class="muted" data-i18n="prog.selectPlayerMsn">请选择玩家存档以查看进行中任务...</span></div>
               </div>
             </div>
           </div>
@@ -3272,51 +3771,51 @@ public static class AdminConsoleHtml
         <div class="subpane" id="subpane-world">
           <div class="stack-sm" id="worldExplorerCard">
             <div class="sub-block-hd">
-              <span class="sec-kicker"><span class="slash">//</span>WORLD EXPLORER &amp; WAYPOINTS</span>
-              <span class="badge" id="worldResultCount">Ready</span>
+              <span class="sec-kicker"><span class="slash">//</span><span data-i18n="world.title">世界探索与传送点</span></span>
+              <span class="badge" id="worldResultCount">就绪</span>
             </div>
 
-            <div class="pos-pill" id="curPosDisplay">POS: -</div>
+            <div class="pos-pill" id="curPosDisplay">坐标：-</div>
 
             <div class="row-nowrap">
-              <input id="bookmarkNameInput" class="grow" placeholder="Bookmark name (e.g. rare_mine_1)" maxlength="64" />
-              <button type="button" class="primary sm" id="btnSaveBookmark">SAVE POS</button>
+              <input id="bookmarkNameInput" class="grow" data-i18n-placeholder="world.bmPh" placeholder="坐标书签名称（如 稀有矿点1）" maxlength="64" />
+              <button type="button" class="primary sm" id="btnSaveBookmark" data-i18n="world.savePos">保存坐标</button>
             </div>
             <div class="muted" id="bookmarkStatusMsg" style="font-size:10.5px;"></div>
             <div class="bm-chips" id="bookmarkChips">
-              <span class="muted">No saved bookmarks yet.</span>
+              <span class="muted" data-i18n="world.noBm">暂无已保存的坐标书签。</span>
             </div>
 
             <div class="row-nowrap" style="gap:6px;">
-              <select id="worldEntityType" aria-label="Entity Category" style="width:142px;">
-                <option value="teleport">Teleports</option>
-                <option value="doodad">Rare Mines &amp; Plants</option>
-                <option value="level">Levels</option>
-                <option value="dungeon">Dungeons</option>
-                <option value="enemy">Enemies</option>
-                <option value="mark">Map Marks</option>
+              <select id="worldEntityType" data-i18n-aria="world.catAria" aria-label="世界实体类型" style="width:142px;">
+                <option value="teleport" data-i18n="world.optTp">传送点</option>
+                <option value="doodad" data-i18n="world.optDoodad">稀有矿点与采集物</option>
+                <option value="level" data-i18n="world.optLevel">场景地图</option>
+                <option value="dungeon" data-i18n="world.optDungeon">副本关卡</option>
+                <option value="enemy" data-i18n="world.optEnemy">敌对目标</option>
+                <option value="mark" data-i18n="world.optMark">地图标记</option>
               </select>
-              <input id="worldLevelFilter" class="grow" placeholder="Level filter (e.g. map01_lv001)" />
+              <input id="worldLevelFilter" class="grow" data-i18n-placeholder="world.lvPh" placeholder="按场景筛选（如 map01_lv001）" />
             </div>
 
             <div class="row-nowrap" style="gap:6px;">
-              <input id="worldSearchQuery" class="grow" placeholder="Search ID / scene / name / mark template..." />
-              <button type="button" class="btn-dark sm" id="btnSearchWorld">SEARCH</button>
+              <input id="worldSearchQuery" class="grow" data-i18n-placeholder="world.qPh" placeholder="检索 ID / 场景 / 名称 / 标记模板..." />
+              <button type="button" class="btn-dark sm" id="btnSearchWorld" data-i18n="world.search">检索</button>
             </div>
 
             <div class="world-table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th style="width:74px;">Type</th>
-                    <th>ID / Name</th>
-                    <th>Scene</th>
-                    <th>Coords / Info</th>
-                    <th style="width:94px;">Action</th>
+                    <th style="width:74px;" data-i18n="world.thType">类型</th>
+                    <th data-i18n="world.thName">ID / 名称</th>
+                    <th data-i18n="world.thScene">所属场景</th>
+                    <th data-i18n="world.thCoords">坐标 / 信息</th>
+                    <th style="width:94px;" data-i18n="world.thAction">操作</th>
                   </tr>
                 </thead>
                 <tbody id="worldResultsBody">
-                  <tr><td colspan="5" class="muted">Click SEARCH to browse teleports, mines, levels, dungeons, enemies, or marks...</td></tr>
+                  <tr><td colspan="5" class="muted" data-i18n="world.emptyHint">点击检索浏览传送点、矿点、场景、副本、敌人或地图标记...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -3328,59 +3827,59 @@ public static class AdminConsoleHtml
         <div class="subpane" id="subpane-mail">
           <div class="sub-block" id="mailSenderCard">
             <div class="sub-block-hd">
-              <span class="sec-kicker"><span class="slash">//</span>CUSTOM MAIL DISPATCH</span>
+              <span class="sec-kicker"><span class="slash">//</span><span data-i18n="mail.title">自定义邮件发送</span></span>
               <span class="badge inverted" id="mailTargetBadge">UID: -</span>
             </div>
             <div class="row-nowrap" style="align-items:flex-end;">
               <div class="mini-field grow">
-                <label for="mailTitle">TITLE</label>
-                <input id="mailTitle" placeholder="Mail title (e.g. Compensation)" maxlength="120" />
+                <label for="mailTitle" data-i18n="mail.lblTitle">邮件标题</label>
+                <input id="mailTitle" data-i18n-placeholder="mail.titlePh" placeholder="邮件标题（例如 系统维护补偿）" maxlength="120" />
               </div>
               <div class="mini-field" style="width:128px;">
-                <label for="mailSender">SENDER</label>
-                <input id="mailSender" value="Endfield CS" placeholder="Sender" maxlength="64" />
+                <label for="mailSender" data-i18n="mail.lblSender">发件人</label>
+                <input id="mailSender" value="Endfield CS" data-i18n-placeholder="mail.senderPh" placeholder="发件人" maxlength="64" />
               </div>
             </div>
             <div class="mini-field">
-              <label for="mailContent">MESSAGE</label>
-              <textarea id="mailContent" rows="2" placeholder="Mail content / message body..."></textarea>
+              <label for="mailContent" data-i18n="mail.lblMsg">邮件正文</label>
+              <textarea id="mailContent" rows="2" data-i18n-placeholder="mail.msgPh" placeholder="输入邮件正文内容..."></textarea>
             </div>
             <div class="row-nowrap" style="align-items:flex-end;">
               <div class="mini-field grow">
-                <label for="mailAttachItemId">ATTACH ITEM ID</label>
-                <input id="mailAttachItemId" placeholder="Optional (e.g. item_diamond)" />
+                <label for="mailAttachItemId" data-i18n="mail.lblAttach">附件道具 ID</label>
+                <input id="mailAttachItemId" data-i18n-placeholder="mail.attachPh" placeholder="选填（例如 item_diamond）" />
               </div>
               <div class="mini-field" style="width:82px;">
-                <label for="mailAttachCount">QTY</label>
-                <input id="mailAttachCount" type="number" min="1" value="1000" title="Attachment count" />
+                <label for="mailAttachCount" data-i18n="mail.lblQty">数量</label>
+                <input id="mailAttachCount" type="number" min="1" value="1000" data-i18n-title="mail.qtyTitle" title="附件数量" />
               </div>
-              <button type="button" class="primary sm" id="btnSendMail" style="height:32px;">SEND MAIL</button>
+              <button type="button" class="primary sm" id="btnSendMail" style="height:32px;" data-i18n="mail.sendBtn">发送邮件</button>
             </div>
             <div class="notice" id="mailNotice" style="display:none;"></div>
           </div>
 
           <div class="sub-block" id="unhandledPacketsCard">
             <div class="sub-block-hd">
-              <span class="sec-kicker"><span class="slash">//</span>UNHANDLED CS TELEMETRY</span>
+              <span class="sec-kicker"><span class="slash">//</span><span data-i18n="telem.title">未处理 CS 协议遥测</span></span>
               <div class="row-nowrap" style="gap:5px;">
                 <span class="badge warn" id="unhandledSummaryBadge">0 / 0</span>
-                <button type="button" class="sm" id="btnRefreshUnhandled">Refresh</button>
-                <button type="button" class="sm danger" id="btnClearUnhandled">Clear</button>
+                <button type="button" class="sm" id="btnRefreshUnhandled" data-i18n="common.refresh">刷新</button>
+                <button type="button" class="sm danger" id="btnClearUnhandled" data-i18n="common.clear">清空</button>
               </div>
             </div>
             <div class="table-wrap" style="max-height:148px;">
               <table>
                 <thead>
                   <tr>
-                    <th style="width:54px;">Cnt</th>
-                    <th>Msg Name</th>
-                    <th style="width:60px;">ID</th>
-                    <th style="width:58px;">Bytes</th>
+                    <th style="width:54px;" data-i18n="telem.thCnt">次数</th>
+                    <th data-i18n="telem.thName">协议名称</th>
+                    <th style="width:60px;" data-i18n="telem.thId">协议号</th>
+                    <th style="width:58px;" data-i18n="telem.thBytes">字节</th>
                     <th style="width:74px;">UID</th>
                   </tr>
                 </thead>
                 <tbody id="unhandledTableBody">
-                  <tr><td colspan="5" class="muted">No unhandled CS packets recorded.</td></tr>
+                  <tr><td colspan="5" class="muted" data-i18n="telem.empty">暂无未处理的 CS 协议包记录。</td></tr>
                 </tbody>
               </table>
             </div>
@@ -3398,21 +3897,21 @@ public static class AdminConsoleHtml
     <!-- 4-Tile Big KPI Header Strip -->
     <div class="roster-kpis">
       <div class="rkpi dark-anchor">
-        <div class="rkpi-k">01 // OPERATORS</div>
+        <div class="rkpi-k" data-i18n="roster.kpi1">01 // 干员总数</div>
         <div class="rkpi-main">
           <span class="rkpi-v" id="rosterKpiChars">0</span>
-          <span class="badge warn" id="charCountBadge">0 OPS</span>
+          <span class="badge warn" id="charCountBadge">0 位</span>
         </div>
       </div>
       <div class="rkpi">
-        <div class="rkpi-k">02 // ARSENAL WEAPONS</div>
+        <div class="rkpi-k" data-i18n="roster.kpi2">02 // 武器总数</div>
         <div class="rkpi-main">
           <span class="rkpi-v" id="rosterKpiWeapons">0</span>
-          <span class="badge" id="wpnCountBadge">0 WPNS</span>
+          <span class="badge" id="wpnCountBadge">0 把</span>
         </div>
       </div>
       <div class="rkpi">
-        <div class="rkpi-k">03 // RARITY DISTRIBUTION</div>
+        <div class="rkpi-k" data-i18n="roster.kpi3">03 // 稀有度分布</div>
         <div class="rkpi-rarity-row" id="rosterKpiRarity">
           <span class="rar-stat"><span class="r-pill r6">6★</span><strong>0</strong></span>
           <span class="rar-stat"><span class="r-pill r5">5★</span><strong>0</strong></span>
@@ -3425,13 +3924,13 @@ public static class AdminConsoleHtml
         </div>
       </div>
       <div class="rkpi">
-        <div class="rkpi-k">04 // MAXED OPERATORS</div>
+        <div class="rkpi-k" data-i18n="roster.kpi4">04 // 满级干员</div>
         <div class="rkpi-main">
           <div>
             <span class="rkpi-v" id="rosterKpiMaxed">0</span>
-            <span class="muted" id="rosterKpiMaxedSub" style="margin-left:5px;">/ 0 LV90</span>
+            <span class="muted" id="rosterKpiMaxedSub" style="margin-left:5px;">/ 0 满级</span>
           </div>
-          <button type="button" class="btn-dark sm" data-gm="char max all">MAX ALL</button>
+          <button type="button" class="btn-dark sm" data-gm="char max all" data-i18n="roster.maxAllShort">全员满级</button>
         </div>
       </div>
     </div>
@@ -3439,46 +3938,46 @@ public static class AdminConsoleHtml
     <!-- Card 1: Operator Roster -->
     <section class="card">
       <div class="card-hd">
-        <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span>OPERATOR ROSTER</span>
+        <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span><span data-i18n="roster.charTitle">干员列表</span></span>
         <div class="row" style="gap:8px;">
-          <div class="rarity-pills" aria-label="Filter operators by rarity">
-            <button type="button" class="rar-pill-btn active" data-char-rarity="ALL">ALL</button>
+          <div class="rarity-pills" data-i18n-aria="roster.filterCharAria" aria-label="按稀有度筛选干员">
+            <button type="button" class="rar-pill-btn active" data-char-rarity="ALL" data-i18n="common.all">全部</button>
             <button type="button" class="rar-pill-btn" data-char-rarity="6">6★</button>
             <button type="button" class="rar-pill-btn" data-char-rarity="5">5★</button>
             <button type="button" class="rar-pill-btn" data-char-rarity="4">4★</button>
           </div>
-          <input id="rosterCharFilter" class="roster-search" placeholder="Filter charId / objId..." />
-          <button type="button" class="btn-dark sm" data-gm="char max all">Max All Chars</button>
+          <input id="rosterCharFilter" class="roster-search" data-i18n-placeholder="roster.charFilterPh" placeholder="筛选干员 ID / 编号..." />
+          <button type="button" class="btn-dark sm" data-gm="char max all" data-i18n="roster.maxAllChars">全干员满级</button>
         </div>
       </div>
 
       <div class="roster-toolbar">
         <div class="mini-field grow" style="min-width:220px;">
-          <label for="addCharId">OPERATOR CHAR ID</label>
-          <input id="addCharId" placeholder="e.g. chr_0026_lastrite" />
+          <label for="addCharId" data-i18n="roster.addCharLbl">干员模板 ID</label>
+          <input id="addCharId" data-i18n-placeholder="roster.addCharPh" placeholder="例如 chr_0026_lastrite" />
         </div>
         <div class="mini-field" style="width:84px;">
-          <label for="addCharLv">LEVEL</label>
-          <input id="addCharLv" type="number" min="1" max="90" value="90" title="Level" />
+          <label for="addCharLv" data-i18n="roster.lv">等级</label>
+          <input id="addCharLv" type="number" min="1" max="90" value="90" data-i18n-title="roster.lv" title="等级" />
         </div>
         <div class="mini-field" style="width:84px;">
-          <label for="addCharPot">POTENTIAL</label>
-          <input id="addCharPot" type="number" min="0" max="5" value="5" title="Potential" />
+          <label for="addCharPot" data-i18n="roster.pot">潜能</label>
+          <input id="addCharPot" type="number" min="0" max="5" value="5" data-i18n-title="roster.pot" title="潜能" />
         </div>
-        <button type="button" class="primary" id="btnAddChar">ADD / UPDATE CHAR</button>
+        <button type="button" class="primary" id="btnAddChar" data-i18n="roster.addCharBtn">添加 / 更新干员</button>
       </div>
 
       <div class="table-wrap" style="border:none;">
         <table>
           <thead>
             <tr>
-              <th style="width:78px;">Obj</th>
-              <th>Operator</th>
-              <th style="width:86px;">Level</th>
-              <th style="width:74px;">Break</th>
-              <th style="width:148px;">Potential</th>
-              <th>Equipped Weapon</th>
-              <th style="width:236px;">Quick Actions</th>
+              <th style="width:78px;" data-i18n="roster.thObj">编号</th>
+              <th data-i18n="roster.thOp">干员</th>
+              <th style="width:86px;" data-i18n="roster.lv">等级</th>
+              <th style="width:74px;" data-i18n="roster.brk">突破</th>
+              <th style="width:148px;" data-i18n="roster.pot">潜能</th>
+              <th data-i18n="roster.thEqWpn">已装备武器</th>
+              <th style="width:236px;" data-i18n="roster.thActions">快捷操作</th>
             </tr>
           </thead>
           <tbody id="charTableBody"></tbody>
@@ -3489,50 +3988,50 @@ public static class AdminConsoleHtml
     <!-- Card 2: Arsenal & Weapons -->
     <section class="card">
       <div class="card-hd">
-        <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span>ARSENAL &amp; WEAPONS</span>
+        <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span><span data-i18n="roster.wpnTitle">武器库</span></span>
         <div class="row" style="gap:8px;">
-          <div class="rarity-pills" aria-label="Filter weapons by rarity">
-            <button type="button" class="rar-pill-btn active" data-wpn-rarity="ALL">ALL</button>
+          <div class="rarity-pills" data-i18n-aria="roster.filterWpnAria" aria-label="按稀有度筛选武器">
+            <button type="button" class="rar-pill-btn active" data-wpn-rarity="ALL" data-i18n="common.all">全部</button>
             <button type="button" class="rar-pill-btn" data-wpn-rarity="6">6★</button>
             <button type="button" class="rar-pill-btn" data-wpn-rarity="5">5★</button>
             <button type="button" class="rar-pill-btn" data-wpn-rarity="4">4★</button>
           </div>
-          <input id="rosterWpnFilter" class="roster-search" placeholder="Filter weaponId / name / owner..." />
-          <button type="button" class="btn-dark sm" data-gm="weapon max all">Max All Weapons</button>
+          <input id="rosterWpnFilter" class="roster-search" data-i18n-placeholder="roster.wpnFilterPh" placeholder="筛选武器 ID / 名称 / 持有者..." />
+          <button type="button" class="btn-dark sm" data-gm="weapon max all" data-i18n="roster.maxAllWpns">全武器满级</button>
         </div>
       </div>
 
       <div class="roster-toolbar">
         <div class="mini-field grow" style="min-width:220px;">
-          <label for="addWpnId">WEAPON ID</label>
-          <input id="addWpnId" placeholder="e.g. wpn_claym_0013" />
+          <label for="addWpnId" data-i18n="roster.addWpnLbl">武器模板 ID</label>
+          <input id="addWpnId" data-i18n-placeholder="roster.addWpnPh" placeholder="例如 wpn_claym_0013" />
         </div>
         <div class="mini-field" style="width:84px;">
-          <label for="addWpnLv">LEVEL</label>
-          <input id="addWpnLv" type="number" min="1" max="90" value="90" title="Level" />
+          <label for="addWpnLv" data-i18n="roster.lv">等级</label>
+          <input id="addWpnLv" type="number" min="1" max="90" value="90" data-i18n-title="roster.lv" title="等级" />
         </div>
         <div class="mini-field" style="width:80px;">
-          <label for="addWpnBrk">BREAK</label>
-          <input id="addWpnBrk" type="number" min="0" max="4" value="4" title="Break" />
+          <label for="addWpnBrk" data-i18n="roster.brk">突破</label>
+          <input id="addWpnBrk" type="number" min="0" max="4" value="4" data-i18n-title="roster.brk" title="突破" />
         </div>
         <div class="mini-field" style="width:80px;">
-          <label for="addWpnRef">REFINE</label>
-          <input id="addWpnRef" type="number" min="0" max="5" value="5" title="Refine" />
+          <label for="addWpnRef" data-i18n="roster.ref">精炼</label>
+          <input id="addWpnRef" type="number" min="0" max="5" value="5" data-i18n-title="roster.ref" title="精炼" />
         </div>
-        <button type="button" class="primary" id="btnAddWpn">ADD WEAPON</button>
+        <button type="button" class="primary" id="btnAddWpn" data-i18n="roster.addWpnBtn">添加武器</button>
       </div>
 
       <div class="table-wrap" style="border:none;">
         <table>
           <thead>
             <tr>
-              <th style="width:78px;">Inst</th>
-              <th>Weapon</th>
-              <th style="width:86px;">Level</th>
-              <th style="width:74px;">Break</th>
-              <th style="width:152px;">Refine</th>
-              <th>Equipped By</th>
-              <th style="width:96px;">Action</th>
+              <th style="width:78px;" data-i18n="roster.thInst">实例</th>
+              <th data-i18n="roster.thWpn">武器</th>
+              <th style="width:86px;" data-i18n="roster.lv">等级</th>
+              <th style="width:74px;" data-i18n="roster.brk">突破</th>
+              <th style="width:152px;" data-i18n="roster.ref">精炼</th>
+              <th data-i18n="roster.thOwner">装备者</th>
+              <th style="width:96px;" data-i18n="roster.thAction">操作</th>
             </tr>
           </thead>
           <tbody id="weaponTableBody"></tbody>
@@ -3550,29 +4049,29 @@ public static class AdminConsoleHtml
       <section class="card">
         <div class="card-hd">
           <div class="row-nowrap" style="gap:10px;">
-            <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span>OFFLINE BOX LOADOUT</span>
+            <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span><span data-i18n="box.title">离线 Box 阵容编辑</span></span>
             <span class="badge">BOX_LOADOUT.JSON</span>
           </div>
           <div class="row-nowrap" style="gap:8px;">
-            <span class="muted" id="boxJsonStats">0 lines</span>
-            <span class="badge" id="boxJsonState">EMPTY</span>
+            <span class="muted" id="boxJsonStats">0 行</span>
+            <span class="badge" id="boxJsonState">空</span>
           </div>
         </div>
 
         <div class="box-toolbar">
-          <div class="seg-group" aria-label="Import Mode">
-            <button type="button" class="sm active" id="btnBoxModeMerge" data-box-mode="merge">MERGE</button>
-            <button type="button" class="sm" id="btnBoxModeReplace" data-box-mode="replace">REPLACE</button>
+          <div class="seg-group" data-i18n-aria="box.modeAria" aria-label="导入模式">
+            <button type="button" class="sm active" id="btnBoxModeMerge" data-box-mode="merge" data-i18n="box.merge">合并导入</button>
+            <button type="button" class="sm" id="btnBoxModeReplace" data-box-mode="replace" data-i18n="box.replace">覆盖导入</button>
           </div>
-          <button type="button" class="sm" id="btnLoadBox">Export Current Box</button>
-          <button type="button" class="sm" id="btnLoadExampleBox">Load Example Box</button>
-          <button type="button" class="quiet sm" id="btnFormatBox">Format</button>
+          <button type="button" class="sm" id="btnLoadBox" data-i18n="box.loadCur">读取当前 Box</button>
+          <button type="button" class="sm" id="btnLoadExampleBox" data-i18n="box.loadEx">载入示例</button>
+          <button type="button" class="quiet sm" id="btnFormatBox" data-i18n="box.format">格式化</button>
           <span class="grow"></span>
-          <button type="button" class="primary" id="btnImportBox">IMPORT BOX JSON</button>
+          <button type="button" class="primary" id="btnImportBox" data-i18n="box.importBtn">导入 Box</button>
         </div>
 
         <div class="editor-viewport">
-          <textarea id="boxJsonEditor" rows="20" spellcheck="false" placeholder="Paste offline Box JSON here, or click Export Current Box / Load Example Box..."></textarea>
+          <textarea id="boxJsonEditor" rows="20" spellcheck="false" data-i18n-placeholder="box.editorPh" placeholder="在此粘贴离线 Box JSON，或点击上方「读取当前 Box」/「载入示例」..."></textarea>
         </div>
         <div class="notice" id="boxNotice" style="display:none;border-left:none;border-right:none;border-bottom:none;"></div>
       </section>
@@ -3580,19 +4079,19 @@ public static class AdminConsoleHtml
       <!-- Right 40%: Architectural Save I/O Card -->
       <aside class="save-io-card">
         <div class="row-nowrap" style="justify-content:space-between;">
-          <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span>FULL SAVE SNAPSHOT I/O</span>
-          <span class="badge inverted" id="boxTargetUid">NONE</span>
+          <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span><span data-i18n="save.title">完整存档快照 I/O</span></span>
+          <span class="badge inverted" id="boxTargetUid">未选择</span>
         </div>
 
-        <p style="margin:0;color:var(--text-2);font-size:12.5px;line-height:1.55;">
-          Export or restore a complete Schema v3 offline player save (<span class="mono">.json</span>) directly into the selected UID. Online client sessions synchronize automatically.
+        <p style="margin:0;color:var(--text-2);font-size:12.5px;line-height:1.55;" data-i18n-html="save.desc">
+          将当前选定 UID 的完整 Schema v3 离线存档（<span class="mono">.json</span>）导出备份或一键还原。若客户端在线，更改将自动实时同步。
         </p>
 
         <button type="button" class="btn-dark" id="btnDownloadSave" style="width:100%;padding:11px 14px;">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M8 2.5V10.5M4.5 7.5L8 11L11.5 7.5M2.5 13.5H13.5"/>
           </svg>
-          DOWNLOAD FULL SAVE (.JSON)
+          <span data-i18n="save.download">导出完整存档 (.JSON)</span>
         </button>
 
         <div class="save-dropzone" id="saveDropzone">
@@ -3600,14 +4099,14 @@ public static class AdminConsoleHtml
             <path d="M12 16V4M7.5 8.5L12 4L16.5 8.5"/>
             <path d="M4 15V19H20V15"/>
           </svg>
-          <div style="font-weight:800;font-size:13px;color:var(--text);">Drop Schema v3 .save.json here or browse</div>
-          <div class="muted" style="font-size:11px;">Replaces active UID save &amp; syncs live session</div>
+          <div style="font-weight:800;font-size:13px;color:var(--text);" data-i18n="save.dropTitle">拖拽 Schema v3 .save.json 到此处或点击浏览</div>
+          <div class="muted" style="font-size:11px;" data-i18n="save.dropSub">覆盖当前 UID 存档并实时同步在线会话</div>
           <input type="file" id="uploadSaveFile" accept=".json,application/json" style="display:none;" />
-          <button type="button" class="btn-volt-tint sm" id="btnUploadSave">IMPORT FULL SAVE (.JSON)</button>
+          <button type="button" class="btn-volt-tint sm" id="btnUploadSave" data-i18n="save.uploadBtn">导入完整存档</button>
         </div>
 
         <div class="schema-hints">
-          <span class="sec-kicker"><span class="slash">//</span>BOX LOADOUT SCHEMA</span>
+          <span class="sec-kicker"><span class="slash">//</span><span data-i18n="save.schemaTitle">BOX 阵容数据结构参考</span></span>
           <div class="schema-chips">
             <span class="badge">characters[]</span>
             <span class="badge">extraWeapons[]</span>
@@ -3616,7 +4115,7 @@ public static class AdminConsoleHtml
             <span class="badge">items</span>
             <span class="badge">replaceExistingRoster</span>
           </div>
-          <span class="muted" style="font-size:10.5px;line-height:1.5;">100% offline JSON import — never touches official client credentials or directories.</span>
+          <span class="muted" style="font-size:10.5px;line-height:1.5;" data-i18n="save.schemaNote">100% 纯本地离线 JSON 导入——绝不触碰官方客户端凭据或目录。</span>
         </div>
       </aside>
     </div>
@@ -3633,7 +4132,7 @@ public static class AdminConsoleHtml
           <input type="checkbox" id="gcEnabled" />
           <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
           <span class="ef-switch-meta">
-            <span class="ef-switch-title">HEADHUNTING SYSTEM</span>
+            <span class="ef-switch-title" data-i18n="gacha.sysSwitch">寻访系统总开关</span>
             <span class="ef-switch-key">enabled</span>
           </span>
           <span class="ef-switch-state"></span>
@@ -3643,7 +4142,7 @@ public static class AdminConsoleHtml
           <input type="checkbox" id="gcUnlockAll" />
           <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
           <span class="ef-switch-meta">
-            <span class="ef-switch-title">UNLOCK ALL OPERATORS</span>
+            <span class="ef-switch-title" data-i18n="gacha.unlockAll">全干员解锁</span>
             <span class="ef-switch-key">unlock_all_chars</span>
           </span>
           <span class="ef-switch-state"></span>
@@ -3651,8 +4150,8 @@ public static class AdminConsoleHtml
       </div>
 
       <div class="row-nowrap" style="gap:10px;">
-        <button type="button" class="btn-dark" id="btnReloadGachaDisk">RELOAD FROM DISK</button>
-        <button type="button" class="primary" id="btnSaveGacha">SAVE &amp; HOT-RELOAD</button>
+        <button type="button" class="btn-dark" id="btnReloadGachaDisk" data-i18n="gacha.reloadDisk">重载磁盘配置</button>
+        <button type="button" class="primary" id="btnSaveGacha" data-i18n="gacha.saveHot">保存并热重载</button>
       </div>
     </div>
 
@@ -3661,35 +4160,35 @@ public static class AdminConsoleHtml
       <!-- Character Rates Card -->
       <section class="card">
         <div class="card-hd">
-          <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span>CHARACTER HEADHUNTING RATES</span>
-          <span class="badge warn" id="charPoolsBadge">-- POOLS</span>
+          <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span><span data-i18n="gacha.charTitle">干员寻访概率矩阵</span></span>
+          <span class="badge warn" id="charPoolsBadge">-- 卡池</span>
         </div>
 
         <div class="instrument-strip">
           <div class="kpi-strip">
             <div class="kpi-tile">
-              <div class="kpi-k">6★ BASE</div>
+              <div class="kpi-k" data-i18n="gacha.kpi6Base">6★ 基础</div>
               <div class="kpi-v r6" id="kpiCr6Base">0.80%</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">SOFT PITY</div>
+              <div class="kpi-k" data-i18n="gacha.kpiSoft">软保底</div>
               <div class="kpi-v acc" id="kpiCrSoft">@65 +5.0%</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">HARD PITY</div>
+              <div class="kpi-k" data-i18n="gacha.kpiHard">硬保底</div>
               <div class="kpi-v" id="kpiCrHard">80</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">GUARANTEE</div>
+              <div class="kpi-k" data-i18n="gacha.kpiGuar">大保底</div>
               <div class="kpi-v ok" id="kpiCrGuar">120</div>
             </div>
           </div>
 
           <div class="pity-bar-wrap">
             <div class="pity-bar-labels">
-              <span>0 PULLS</span>
-              <span id="pityCrMidLabel">SOFT 65 → HARD 80</span>
-              <span id="pityCrEndLabel">GUAR 120</span>
+              <span data-i18n="gacha.pityZero">0 抽</span>
+              <span id="pityCrMidLabel">软保底 65 → 硬保底 80</span>
+              <span id="pityCrEndLabel">大保底 120</span>
             </div>
             <div class="pity-bar-track">
               <div class="pity-seg-base" id="pityCrSegBase" style="width:54%;"></div>
@@ -3697,37 +4196,37 @@ public static class AdminConsoleHtml
               <div class="pity-seg-guar" id="pityCrSegGuar" style="width:33%;"></div>
             </div>
             <div class="pity-legend">
-              <span class="legend-item"><span class="legend-dot base"></span>Base Rate</span>
-              <span class="legend-item"><span class="legend-dot soft"></span>Soft Pity Ramp</span>
-              <span class="legend-item"><span class="legend-dot guar"></span>Featured Guarantee</span>
+              <span class="legend-item"><span class="legend-dot base"></span><span data-i18n="gacha.legBase">基础概率</span></span>
+              <span class="legend-item"><span class="legend-dot soft"></span><span data-i18n="gacha.legSoft">软保底递增</span></span>
+              <span class="legend-item"><span class="legend-dot guar"></span><span data-i18n="gacha.legGuar">UP 保底</span></span>
             </div>
           </div>
         </div>
 
         <div class="param-grid">
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">6★ Base Rate</span><span class="param-key">star6_base_rate</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p6Base">6★ 基础概率</span><span class="param-key">star6_base_rate</span></div>
             <div class="param-input-wrap"><input type="number" id="cr6Base" /><span class="param-suffix" id="sfxCr6Base">0.80%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">5★ Base Rate</span><span class="param-key">star5_base_rate</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p5Base">5★ 基础概率</span><span class="param-key">star5_base_rate</span></div>
             <div class="param-input-wrap"><input type="number" id="cr5Base" /><span class="param-suffix" id="sfxCr5Base">8.00%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">6★ Hard Pity</span><span class="param-key">star6_hard_pity</span></div>
-            <div class="param-input-wrap"><input type="number" id="cr6Hard" /><span class="param-suffix muted-sfx">pulls</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p6Hard">6★ 硬保底</span><span class="param-key">star6_hard_pity</span></div>
+            <div class="param-input-wrap"><input type="number" id="cr6Hard" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPulls">抽</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Soft Pity Start</span><span class="param-key">star6_soft_pity_start</span></div>
-            <div class="param-input-wrap"><input type="number" id="cr6SoftStart" /><span class="param-suffix muted-sfx">pull</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pSoftStart">软保底起始</span><span class="param-key">star6_soft_pity_start</span></div>
+            <div class="param-input-wrap"><input type="number" id="cr6SoftStart" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPull">抽</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Soft Pity Step</span><span class="param-key">star6_soft_pity_step</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pSoftStep">软保底递增</span><span class="param-key">star6_soft_pity_step</span></div>
             <div class="param-input-wrap"><input type="number" id="cr6SoftStep" /><span class="param-suffix" id="sfxCr6SoftStep">+5.00%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Featured Guarantee</span><span class="param-key">featured_hard_guarantee</span></div>
-            <div class="param-input-wrap"><input type="number" id="crFeatHard" /><span class="param-suffix muted-sfx">pulls</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pGuar">UP 大保底</span><span class="param-key">featured_hard_guarantee</span></div>
+            <div class="param-input-wrap"><input type="number" id="crFeatHard" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPulls">抽</span></div>
           </div>
         </div>
       </section>
@@ -3735,35 +4234,35 @@ public static class AdminConsoleHtml
       <!-- Weapon Rates Card -->
       <section class="card">
         <div class="card-hd">
-          <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span>WEAPON ARSENAL RATES</span>
-          <span class="badge warn" id="wpnPoolsBadge">-- POOLS</span>
+          <span class="card-title"><span class="idx-prefix">02</span><span class="slash">//</span><span data-i18n="gacha.wpnTitle">武器申领概率矩阵</span></span>
+          <span class="badge warn" id="wpnPoolsBadge">-- 卡池</span>
         </div>
 
         <div class="instrument-strip">
           <div class="kpi-strip">
             <div class="kpi-tile">
-              <div class="kpi-k">6★ BASE</div>
+              <div class="kpi-k" data-i18n="gacha.kpi6Base">6★ 基础</div>
               <div class="kpi-v r6" id="kpiWr6Base">4.00%</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">5★ BASE</div>
+              <div class="kpi-k" data-i18n="gacha.kpi5Base">5★ 基础</div>
               <div class="kpi-v acc" id="kpiWr5Base">15.00%</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">HARD PITY</div>
+              <div class="kpi-k" data-i18n="gacha.kpiHard">硬保底</div>
               <div class="kpi-v" id="kpiWrHard">40</div>
             </div>
             <div class="kpi-tile">
-              <div class="kpi-k">GUARANTEE</div>
+              <div class="kpi-k" data-i18n="gacha.kpiGuar">大保底</div>
               <div class="kpi-v ok" id="kpiWrGuar">80</div>
             </div>
           </div>
 
           <div class="pity-bar-wrap">
             <div class="pity-bar-labels">
-              <span>0 PULLS</span>
-              <span id="pityWrMidLabel">HARD 40</span>
-              <span id="pityWrEndLabel">GUAR 80</span>
+              <span data-i18n="gacha.pityZero">0 抽</span>
+              <span id="pityWrMidLabel">硬保底 40</span>
+              <span id="pityWrEndLabel">大保底 80</span>
             </div>
             <div class="pity-bar-track">
               <div class="pity-seg-base" id="pityWrSegBase" style="width:50%;"></div>
@@ -3771,37 +4270,37 @@ public static class AdminConsoleHtml
               <div class="pity-seg-guar" id="pityWrSegGuar" style="width:50%;"></div>
             </div>
             <div class="pity-legend">
-              <span class="legend-item"><span class="legend-dot base"></span>Base Rate</span>
-              <span class="legend-item"><span class="legend-dot soft"></span>Soft Pity Ramp</span>
-              <span class="legend-item"><span class="legend-dot guar"></span>Featured Guarantee</span>
+              <span class="legend-item"><span class="legend-dot base"></span><span data-i18n="gacha.legBase">基础概率</span></span>
+              <span class="legend-item"><span class="legend-dot soft"></span><span data-i18n="gacha.legSoft">软保底递增</span></span>
+              <span class="legend-item"><span class="legend-dot guar"></span><span data-i18n="gacha.legGuar">UP 保底</span></span>
             </div>
           </div>
         </div>
 
         <div class="param-grid">
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">6★ Base Rate</span><span class="param-key">star6_base_rate</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p6Base">6★ 基础概率</span><span class="param-key">star6_base_rate</span></div>
             <div class="param-input-wrap"><input type="number" id="wr6Base" /><span class="param-suffix" id="sfxWr6Base">4.00%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">5★ Base Rate</span><span class="param-key">star5_base_rate</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p5Base">5★ 基础概率</span><span class="param-key">star5_base_rate</span></div>
             <div class="param-input-wrap"><input type="number" id="wr5Base" /><span class="param-suffix" id="sfxWr5Base">15.00%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">6★ Hard Pity</span><span class="param-key">star6_hard_pity</span></div>
-            <div class="param-input-wrap"><input type="number" id="wr6Hard" /><span class="param-suffix muted-sfx">pulls</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.p6Hard">6★ 硬保底</span><span class="param-key">star6_hard_pity</span></div>
+            <div class="param-input-wrap"><input type="number" id="wr6Hard" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPulls">抽</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Soft Pity Start</span><span class="param-key">star6_soft_pity_start</span></div>
-            <div class="param-input-wrap"><input type="number" id="wr6SoftStart" /><span class="param-suffix muted-sfx">pull</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pSoftStart">软保底起始</span><span class="param-key">star6_soft_pity_start</span></div>
+            <div class="param-input-wrap"><input type="number" id="wr6SoftStart" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPull">抽</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Soft Pity Step</span><span class="param-key">star6_soft_pity_step</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pSoftStep">软保底递增</span><span class="param-key">star6_soft_pity_step</span></div>
             <div class="param-input-wrap"><input type="number" id="wr6SoftStep" /><span class="param-suffix" id="sfxWr6SoftStep">+0.00%</span></div>
           </div>
           <div class="param-field">
-            <div class="param-label-row"><span class="param-human">Featured Guarantee</span><span class="param-key">featured_hard_guarantee</span></div>
-            <div class="param-input-wrap"><input type="number" id="wrFeatHard" /><span class="param-suffix muted-sfx">pulls</span></div>
+            <div class="param-label-row"><span class="param-human" data-i18n="gacha.pGuar">UP 大保底</span><span class="param-key">featured_hard_guarantee</span></div>
+            <div class="param-input-wrap"><input type="number" id="wrFeatHard" /><span class="param-suffix muted-sfx" data-i18n="gacha.unitPulls">抽</span></div>
           </div>
         </div>
       </section>
@@ -3810,55 +4309,927 @@ public static class AdminConsoleHtml
     <!-- Protocol Parameters Footer Card -->
     <section class="gacha-footer">
       <div class="row-nowrap" style="justify-content:space-between;">
-        <span class="sec-kicker"><span class="slash">//</span>PROTOCOL PARAMETERS &amp; STARTER ROSTER</span>
-        <span class="badge ok">HOT-RELOAD ACTIVE</span>
+        <span class="sec-kicker"><span class="slash">//</span><span data-i18n="gacha.footTitle">协议参数与初始干员</span></span>
+        <span class="badge ok" data-i18n="gacha.hotBadge">热重载已启用</span>
       </div>
       <div class="gacha-foot-metrics">
         <div class="gacha-foot-cell">
-          <div class="gacha-foot-k">RATE SCALE (BPS)</div>
+          <div class="gacha-foot-k" data-i18n="gacha.footScale">概率刻度 (万分比)</div>
           <div class="gacha-foot-v">10,000 = 100.00%</div>
         </div>
         <div class="gacha-foot-cell">
-          <div class="gacha-foot-k">ACTIVE POOLS</div>
-          <div class="gacha-foot-v" id="gachaTotalPools">-- (-- CHAR / -- WPN)</div>
+          <div class="gacha-foot-k" data-i18n="gacha.footPools">生效卡池数</div>
+          <div class="gacha-foot-v" id="gachaTotalPools">--（-- 干员 / -- 武器）</div>
         </div>
         <div class="gacha-foot-cell">
-          <div class="gacha-foot-k">CONFIG SOURCE</div>
+          <div class="gacha-foot-k" data-i18n="gacha.footSource">配置文件</div>
           <div class="gacha-foot-v">GachaConfig.json</div>
         </div>
         <div class="gacha-foot-cell">
-          <div class="gacha-foot-k">STARTER OPERATORS</div>
-          <div class="gacha-foot-v" id="gachaStarterCount">0 OPS</div>
+          <div class="gacha-foot-k" data-i18n="gacha.footStarters">初始干员</div>
+          <div class="gacha-foot-v" id="gachaStarterCount">0 位</div>
         </div>
       </div>
       <div class="starter-row" id="gachaStarterChips">
-        <span class="muted">No starter_char_ids configured.</span>
+        <span class="muted" data-i18n="gacha.noStarters">未配置初始干员 (starter_char_ids)。</span>
       </div>
     </section>
 
     <div class="notice" id="gachaNotice" style="display:none;"></div>
   </section>
 
+  <!-- =========================================================
+       TAB 5: 05 ACTIVITIES — ACTIVITY SCHEDULE PROTOCOL
+       ========================================================= -->
+  <section class="tab-pane" id="pane-activities">
+    <!-- 1. Top Control Strip (White Elevated Card) -->
+    <div class="act-control-strip">
+      <div class="act-ctrl-left">
+        <div class="seg-group act-mode-seg" role="group" data-i18n-aria="act.modeAria" aria-label="活动排期模式">
+          <button type="button" class="active" id="actModeOfficial" data-act-mode="official" data-i18n="act.modeOfficial">官服真实排期</button>
+          <button type="button" id="actModeV17" data-act-mode="version_1_7" data-i18n="act.modeV17">1.7 版本冻龄</button>
+          <button type="button" id="actModeCustom" data-act-mode="custom" data-i18n="act.modeCustom">自定义白名单</button>
+        </div>
+
+        <span class="act-divider" aria-hidden="true"></span>
+
+        <label class="ef-switch compact">
+          <input type="checkbox" id="actDisablePopups" />
+          <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+          <span class="ef-switch-meta">
+            <span class="ef-switch-title" data-i18n="act.disablePopups">屏蔽签到弹窗</span>
+            <span class="ef-switch-key">disable_checkin_popups</span>
+          </span>
+          <span class="ef-switch-state"></span>
+        </label>
+
+        <span class="act-divider" aria-hidden="true"></span>
+
+        <div class="act-days-field">
+          <label class="act-days-lbl" for="actMockDays" data-i18n="act.mockDays">模拟天数</label>
+          <div class="act-days-join">
+            <input type="number" id="actMockDays" min="1" max="3650" value="30" />
+            <span class="act-days-sfx" data-i18n="act.unitDays">天</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row-nowrap" style="gap:9px;">
+        <button type="button" class="btn-dark" id="btnReloadActivityDisk" data-i18n="act.reloadDisk">重载磁盘配置</button>
+        <button type="button" class="primary" id="btnSaveActivityConfig" data-i18n="act.saveHot">保存并热重载</button>
+      </div>
+    </div>
+
+    <!-- 2. Stark-Black Digital Telemetry Strip -->
+    <div class="act-telem-band">
+      <div class="act-kpi-tile">
+        <div class="act-kpi-k" data-i18n="act.kpiActive">当前生效 ACTIVE</div>
+        <div class="act-kpi-v ok" id="actKpiActive">0</div>
+      </div>
+      <div class="act-kpi-tile">
+        <div class="act-kpi-k" data-i18n="act.kpiPerm">常驻活动 PERMANENT</div>
+        <div class="act-kpi-v acc" id="actKpiPerm">0</div>
+      </div>
+      <div class="act-kpi-tile">
+        <div class="act-kpi-k" data-i18n="act.kpiExpired">已过期隐藏 EXPIRED</div>
+        <div class="act-kpi-v muted-v" id="actKpiExpired">0</div>
+      </div>
+      <div class="act-kpi-tile">
+        <div class="act-kpi-k" data-i18n="act.kpiBlocked">坏资源硬拦截 BLOCKED</div>
+        <div class="act-kpi-v err" id="actKpiBlocked">0</div>
+      </div>
+      <div class="act-clock-tile">
+        <div class="act-clock-row">
+          <span class="act-clock-k" data-i18n="act.clockLbl">服务器时钟 UTC+8</span>
+          <span class="act-clock-v" id="actServerClock">--</span>
+        </div>
+        <div class="act-clock-row">
+          <span class="act-clock-k" data-i18n="act.trLbl">时间表 TimeRangeTable</span>
+          <span class="act-clock-v white" id="actTimeRangeCount">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Activity Schedule Table Card -->
+    <section class="card" id="actTableCard">
+      <div class="card-hd">
+        <div class="row-nowrap" style="gap:8px;">
+          <span class="card-title"><span class="idx-prefix">01</span><span class="slash">//</span><span data-i18n="act.tableTitle">签到与弹窗活动排期</span></span>
+          <span class="badge" id="actFilteredBadge">0 / 0</span>
+          <span class="badge warn" id="actDirtyBadge" style="display:none;" data-i18n="act.unsaved">未保存修改</span>
+        </div>
+        <div class="row" style="gap:8px;">
+          <div class="rarity-pills" data-i18n-aria="act.filterAria" aria-label="按状态筛选活动">
+            <button type="button" class="rar-pill-btn active" data-act-filter="ALL" data-i18n="act.fltAll">全部</button>
+            <button type="button" class="rar-pill-btn" data-act-filter="ACTIVE" data-i18n="act.fltActive">生效中</button>
+            <button type="button" class="rar-pill-btn" data-act-filter="HIDDEN" data-i18n="act.fltHidden">已隐藏</button>
+            <button type="button" class="rar-pill-btn" data-act-filter="V17" data-i18n="act.fltV17">1.7 当期</button>
+            <button type="button" class="rar-pill-btn" data-act-filter="BLOCKED" data-i18n="act.fltBlocked">已拦截</button>
+          </div>
+          <input id="actSearchFilter" class="roster-search" data-i18n-placeholder="act.searchPh" placeholder="筛选活动名称 / ID / 弹窗..." />
+        </div>
+      </div>
+
+      <div class="act-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="act.thName">活动名称 / ID</th>
+              <th style="width:76px;" data-i18n="act.thStages">阶段</th>
+              <th style="width:228px;" data-i18n="act.thWindow">官服排期窗口</th>
+              <th style="width:186px;" data-i18n="act.thStatus">当前生效状态</th>
+              <th style="width:182px;" data-i18n="act.thOverride">单活动覆写</th>
+            </tr>
+          </thead>
+          <tbody id="actTableBody">
+            <tr><td colspan="5" class="muted" data-i18n="act.loading">正在加载活动排期配置...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="notice" id="activityNotice" style="display:none;"></div>
+  </section>
+
   <!-- Minimalist Blueprint Footer Strip (houses all 7 server telemetry IDs cleanly) -->
-  <footer class="blueprint-footer" aria-label="Server Telemetry">
+  <footer class="blueprint-footer" data-i18n-aria="foot.aria" aria-label="服务器遥测">
     <div class="bp-left">
       <span class="micro-hazard"></span>
-      <span>ENDFIELD INDUSTRIES // LOCAL PROTOCOL · 127.0.0.1</span>
+      <span data-i18n="foot.brand">终末地工业 // 本地协议终端 · 127.0.0.1</span>
     </div>
     <div class="telem-strip">
-      <span class="telem-cell"><span class="telem-k">SAVES</span><span class="telem-v" id="statSaves">0</span></span>
-      <span class="telem-cell"><span class="telem-k">CHARS</span><span class="telem-v" id="statChars">0</span></span>
-      <span class="telem-cell"><span class="telem-k">WPNS</span><span class="telem-v" id="statWeapons">0</span></span>
-      <span class="telem-cell"><span class="telem-k">ITEMS</span><span class="telem-v" id="statItems">0</span></span>
-      <span class="telem-cell"><span class="telem-k">MSN</span><span class="telem-v" id="statMissions">0</span></span>
-      <span class="telem-cell"><span class="telem-k">FAC</span><span class="telem-v" id="statFac">0</span></span>
-      <span class="telem-cell"><span class="telem-k">POOLS</span><span class="telem-v" id="statPools">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.saves">存档</span><span class="telem-v" id="statSaves">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.chars">干员</span><span class="telem-v" id="statChars">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.wpns">武器</span><span class="telem-v" id="statWeapons">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.items">道具</span><span class="telem-v" id="statItems">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.msn">任务</span><span class="telem-v" id="statMissions">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.fac">工业</span><span class="telem-v" id="statFac">0</span></span>
+      <span class="telem-cell"><span class="telem-k" data-i18n="foot.pools">卡池</span><span class="telem-v" id="statPools">0</span></span>
     </div>
   </footer>
 </main>
 
 <script>
 (() => {
+  const I18N = {
+    zh: {
+      docTitle: 'Endfield GM Console · 终末地协议终端',
+      'brand.kicker': '终末地工业 // 塔卫二协议终端',
+      'brand.sub': ' // 协议控制台',
+      'hdr.online': '在线',
+      'nav.aria': '控制台视图',
+      'tab.gm': '控制台',
+      'tab.roster': '干员武器',
+      'tab.box': '存档导入',
+      'tab.gacha': '卡池配置',
+      'tab.activities': '活动排期',
+      'hdr.saveTitle': '切换或新建当前玩家存档',
+      'hdr.saveLabel': '存档',
+      'hdr.catalogTitle': '打开协议资产目录侧边栏',
+      'hdr.catalog': '目录',
+      'hdr.themeTitle': '切换工业日间 / 战术暗黑主题',
+      'hdr.langTitle': '切换界面语言（中文 / English）',
+      'hdr.refreshTitle': '刷新服务器状态、存档与活动排期',
+      'hdr.refreshAria': '刷新',
+      'theme.light': '日间',
+      'theme.dark': '暗黑',
+      'common.none': '未选择',
+      'common.all': '全部',
+      'common.set': '设置',
+      'common.apply': '应用',
+      'common.refresh': '刷新',
+      'common.clear': '清空',
+      'pop.aria': '玩家存档管理',
+      'pop.title': '玩家存档管理',
+      'pop.uidPh': '输入 UID（1–16 位字母数字）',
+      'pop.loadNew': '加载 / 新建',
+      'pop.onlineCount': '{n} 人在线',
+      'pop.onlineList': '在线: {uids}',
+      'pop.empty': '暂无玩家存档，请在上方输入 UID 创建',
+      'pop.metaFmt': '{c} 干员 · {w} 武器',
+      'cat.aria': '协议资产目录',
+      'cat.title': '协议资产目录',
+      'cat.sub': '点击任意条目快速填入指令或 ID',
+      'cat.closeAria': '关闭目录',
+      'cat.queryPh': '检索干员 / 武器 / 道具 / 任务 / 工业 / 传送点...',
+      'cat.find': '检索',
+      'cat.all': '全部',
+      'cat.char': '干员',
+      'cat.wpn': '武器',
+      'cat.item': '道具',
+      'cat.msn': '任务',
+      'cat.fac': '工业',
+      'cat.tp': '传送点',
+      'cat.hint': '输入关键词或点击检索...',
+      'cat.noMatches': '未找到匹配条目',
+      'cat.kindCHAR': '干员',
+      'cat.kindWPN': '武器',
+      'cat.kindITEM': '道具',
+      'cat.kindMSN': '任务',
+      'cat.kindFAC': '工业',
+      'cat.kindTP': '传送',
+      'cat.kindLVL': '场景',
+      'cat.wpnType': '{rar}★ / 武器类 {wt}',
+      'cat.typeNum': '类型 {t}',
+      'hero.kicker': '当前档案 // 塔卫二',
+      'hero.stamina': '理智 // AP',
+      'hero.kpiLv': '权限 / 探索等级',
+      'hero.kpiRoster': '干员 / 武器',
+      'hero.kpiWallet': '源石 / 折金票',
+      'hero.gold': '折金票',
+      'hero.kpiFac': '工业协议',
+      'hero.presetEndgame': '终局满配',
+      'hero.presetStory': '主线开荒',
+      'hero.lvFmt': 'Lv.{lv} · 探索 {wl}',
+      'hero.facFmt': '{n} 科技 · {f} 配方',
+      'ops.deploy': '一键部署',
+      'ops.endgame': '终局满配预设',
+      'ops.story': '主线开荒预设',
+      'ops.unlockAll': '解锁全图',
+      'ops.maxChars': '全干员满级',
+      'ops.maxWpns': '全武器满级',
+      'ops.facTech': '工业科技',
+      'ops.diamond': '+10万源石',
+      'ops.fullAp': '满理智',
+      'ops.reloadGacha': '重载卡池',
+      'term.title': '协议命令终端',
+      'term.status': '状态',
+      'term.help': '帮助',
+      'term.copy': '复制',
+      'term.copied': '已复制',
+      'term.clear': '清空',
+      'term.quick': '快捷指令 //',
+      'term.inputPh': '输入 GM 指令（如 give item_diamond 100000、char max all、tp map01_lv001）...',
+      'term.exec': '执行',
+      'term.bootOk': '已连接本地终末地 GM 协议终端，输入 "help" 查看全部指令。',
+      'term.bootErr': '初始化失败：{msg}',
+      'ctrl.aria': '控制模块',
+      'sub.prog': '进度与战斗',
+      'sub.world': '世界与传送',
+      'sub.mail': '邮件与遥测',
+      'prog.advLv': '权限等阶 (1–60)',
+      'prog.worldLv': '探索等级 (1–7)',
+      'prog.statMult': '属性倍率 (0.1–100x)',
+      'prog.monsterLv': '怪物等级 (0=自动)',
+      'prog.tacTitle': '战术覆写指令',
+      'prog.revive': '全队复活',
+      'prog.clearMonsters': '清理怪物',
+      'prog.refillMines': '矿区补满',
+      'prog.refillTitle': '补满全部 358 个矿区采集点',
+      'prog.supplyMats': '补给材料',
+      'prog.supplyTitle': '补给全部养成与合成材料',
+      'prog.completeMsn': '完成任务',
+      'prog.completeMsnTitle': '一键完成当前进行中任务',
+      'prog.msnDispatch': '任务派发与控制',
+      'prog.msnPh': '任务 ID（例如 e1m1 / e12m6d7）',
+      'prog.accept': '接取',
+      'prog.complete': '完成',
+      'prog.track': '追踪',
+      'prog.activeMsn': '进行中任务',
+      'prog.selectPlayerMsn': '请选择玩家存档以查看进行中任务...',
+      'prog.trackFmt': '当前追踪: {id}',
+      'prog.noActive': '当前无进行中任务（state=2）。',
+      'prog.badgeTracked': '追踪中',
+      'prog.badgeMain': '主线',
+      'prog.badgePaused': '已暂停',
+      'prog.btnTrack': '追踪',
+      'prog.btnSkip': '跳过',
+      'world.title': '世界探索与传送点',
+      'world.ready': '就绪',
+      'world.posPrefix': '坐标：',
+      'world.bmPh': '坐标书签名称（如 稀有矿点1）',
+      'world.savePos': '保存坐标',
+      'world.noBm': '暂无已保存的坐标书签。',
+      'world.noBmHint': '暂无已保存的坐标书签，输入名称后点击「保存坐标」。',
+      'world.catAria': '世界实体类型',
+      'world.optTp': '传送点',
+      'world.optDoodad': '稀有矿点与采集物',
+      'world.optLevel': '场景地图',
+      'world.optDungeon': '副本关卡',
+      'world.optEnemy': '敌对目标',
+      'world.optMark': '地图标记',
+      'world.lvPh': '按场景筛选（如 map01_lv001）',
+      'world.qPh': '检索 ID / 场景 / 名称 / 标记模板...',
+      'world.search': '检索',
+      'world.thType': '类型',
+      'world.thName': 'ID / 名称',
+      'world.thScene': '所属场景',
+      'world.thCoords': '坐标 / 信息',
+      'world.thAction': '操作',
+      'world.emptyHint': '点击检索浏览传送点、矿点、场景、副本、敌人或地图标记...',
+      'world.noMatches': '未找到匹配的世界实体。',
+      'world.resultCount': '共 {n} 条（{type}）',
+      'world.badgeTp': '传送点',
+      'world.badgeRareMine': '稀有矿点',
+      'world.badgeRarePlant': '稀有植株',
+      'world.badgeMine': '采集点',
+      'world.badgeLevel': '场景',
+      'world.badgeDungeon': '副本',
+      'world.badgeEnemy': '敌对',
+      'world.badgeMark': '标记',
+      'world.noCoords': '无地图坐标',
+      'world.recLv': '推荐 Lv.{lv} · 理智 {ap}',
+      'world.btnTp': '传送',
+      'world.btnTpScene': '传至场景',
+      'world.btnClear': '通关',
+      'world.delBmTitle': '删除书签',
+      'world.errNoUid': '请先选择或新建玩家存档 UID。',
+      'world.errNoBmName': '请先输入坐标书签名称。',
+      'world.msgTpOk': '已传送至 {label}',
+      'world.msgTpFail': '传送失败：{msg}',
+      'world.msgBmSaved': '已保存书签「{name}」@ {scene} ({x}, {y}, {z})',
+      'world.msgBmSaveFail': '保存书签失败：{msg}',
+      'world.msgBmDel': '已删除书签「{name}」。',
+      'world.msgBmNotFound': '未找到书签「{name}」。',
+      'world.msgBmDelFail': '删除书签失败：{msg}',
+      'world.msgQueryFail': '世界数据查询失败：{msg}',
+      'mail.title': '自定义邮件发送',
+      'mail.lblTitle': '邮件标题',
+      'mail.titlePh': '邮件标题（例如 系统维护补偿）',
+      'mail.lblSender': '发件人',
+      'mail.senderPh': '发件人',
+      'mail.lblMsg': '邮件正文',
+      'mail.msgPh': '输入邮件正文内容...',
+      'mail.lblAttach': '附件道具 ID',
+      'mail.attachPh': '选填（例如 item_diamond）',
+      'mail.lblQty': '数量',
+      'mail.qtyTitle': '附件数量',
+      'mail.sendBtn': '发送邮件',
+      'mail.errNoTitle': '请先填写邮件标题。',
+      'mail.errQty': '附件数量必须为正整数。',
+      'mail.modeLive': '在线实时推送',
+      'mail.modeOffline': '离线入队保存',
+      'mail.msgSent': '已向 UID {uid} 发送邮件 #{id}（「{title}」{attach}，{mode}）。',
+      'mail.msgFail': '发送邮件失败：{msg}',
+      'telem.title': '未处理 CS 协议遥测',
+      'telem.thCnt': '次数',
+      'telem.thName': '协议名称',
+      'telem.thId': '协议号',
+      'telem.thBytes': '字节',
+      'telem.empty': '暂无未处理的 CS 协议包记录。',
+      'telem.unknown': '(未知协议)',
+      'telem.msgQueryFail': '遥测查询失败：{msg}',
+      'telem.msgCleared': '已清空未处理协议包遥测记录。',
+      'telem.msgClearFail': '清空失败：{msg}',
+      'roster.kpi1': '01 // 干员总数',
+      'roster.kpi2': '02 // 武器总数',
+      'roster.kpi3': '03 // 稀有度分布',
+      'roster.kpi4': '04 // 满级干员',
+      'roster.maxAllShort': '全员满级',
+      'roster.charTitle': '干员列表',
+      'roster.filterCharAria': '按稀有度筛选干员',
+      'roster.charFilterPh': '筛选干员 ID / 编号...',
+      'roster.maxAllChars': '全干员满级',
+      'roster.addCharLbl': '干员模板 ID',
+      'roster.addCharPh': '例如 chr_0026_lastrite',
+      'roster.lv': '等级',
+      'roster.brk': '突破',
+      'roster.pot': '潜能',
+      'roster.ref': '精炼',
+      'roster.addCharBtn': '添加 / 更新干员',
+      'roster.thObj': '编号',
+      'roster.thOp': '干员',
+      'roster.thEqWpn': '已装备武器',
+      'roster.thActions': '快捷操作',
+      'roster.wpnTitle': '武器库',
+      'roster.filterWpnAria': '按稀有度筛选武器',
+      'roster.wpnFilterPh': '筛选武器 ID / 名称 / 持有者...',
+      'roster.maxAllWpns': '全武器满级',
+      'roster.addWpnLbl': '武器模板 ID',
+      'roster.addWpnPh': '例如 wpn_claym_0013',
+      'roster.addWpnBtn': '添加武器',
+      'roster.thInst': '实例',
+      'roster.thWpn': '武器',
+      'roster.thOwner': '装备者',
+      'roster.thAction': '操作',
+      'roster.opsFmt': '{n} 位',
+      'roster.opsFilterFmt': '{f} / {n} 位',
+      'roster.wpnsFmt': '{n} 把',
+      'roster.wpnsFilterFmt': '{f} / {n} 把',
+      'roster.maxedSubFmt': '/ {n} 满级',
+      'roster.potTitle': '潜能 {n}/5',
+      'roster.refTitle': '精炼 {n}/5',
+      'roster.btnMax': '全满',
+      'roster.btnLv90': '满级',
+      'roster.btnPot5': '满潜',
+      'roster.btnSk12': '满技',
+      'roster.noChars': '无匹配的干员',
+      'roster.noWpns': '无匹配的武器',
+      'box.title': '离线 Box 阵容编辑',
+      'box.modeAria': '导入模式',
+      'box.merge': '合并导入',
+      'box.replace': '覆盖导入',
+      'box.loadCur': '读取当前 Box',
+      'box.loadEx': '载入示例',
+      'box.format': '格式化',
+      'box.importBtn': '导入 Box',
+      'box.editorPh': '在此粘贴离线 Box JSON，或点击上方「读取当前 Box」/「载入示例」...',
+      'box.linesFmt': '{n} 行',
+      'box.stateEmpty': '空',
+      'box.stateValid': 'JSON 有效',
+      'box.stateErr': '语法错误',
+      'box.msgFormatted': '已格式化 Box JSON。',
+      'box.msgInvalidJson': 'JSON 格式无效：{msg}',
+      'box.msgExported': '已读取 UID {uid} 当前 Box 阵容。',
+      'box.msgExampleLoaded': '已载入示例 Box JSON。',
+      'save.title': '完整存档快照 I/O',
+      'save.desc': '将当前选定 UID 的完整 Schema v3 离线存档（<span class="mono">.json</span>）导出备份或一键还原。若客户端在线，更改将自动实时同步。',
+      'save.download': '导出完整存档 (.JSON)',
+      'save.dropTitle': '拖拽 Schema v3 .save.json 到此处或点击浏览',
+      'save.dropSub': '覆盖当前 UID 存档并实时同步在线会话',
+      'save.uploadBtn': '导入完整存档',
+      'save.schemaTitle': 'BOX 阵容数据结构参考',
+      'save.schemaNote': '100% 纯本地离线 JSON 导入——绝不触碰官方客户端凭据或目录。',
+      'save.msgImported': '已导入完整存档：{res}',
+      'save.msgImportFail': '存档导入失败：{msg}',
+      'gacha.sysSwitch': '寻访系统总开关',
+      'gacha.unlockAll': '全干员解锁',
+      'gacha.reloadDisk': '重载磁盘配置',
+      'gacha.saveHot': '保存并热重载',
+      'gacha.charTitle': '干员寻访概率矩阵',
+      'gacha.wpnTitle': '武器申领概率矩阵',
+      'gacha.kpi6Base': '6★ 基础',
+      'gacha.kpi5Base': '5★ 基础',
+      'gacha.kpiSoft': '软保底',
+      'gacha.kpiHard': '硬保底',
+      'gacha.kpiGuar': '大保底',
+      'gacha.pityZero': '0 抽',
+      'gacha.legBase': '基础概率',
+      'gacha.legSoft': '软保底递增',
+      'gacha.legGuar': 'UP 保底',
+      'gacha.p6Base': '6★ 基础概率',
+      'gacha.p5Base': '5★ 基础概率',
+      'gacha.p6Hard': '6★ 硬保底',
+      'gacha.pSoftStart': '软保底起始',
+      'gacha.pSoftStep': '软保底递增',
+      'gacha.pGuar': 'UP 大保底',
+      'gacha.unitPulls': '抽',
+      'gacha.unitPull': '抽',
+      'gacha.footTitle': '协议参数与初始干员',
+      'gacha.hotBadge': '热重载已启用',
+      'gacha.footScale': '概率刻度 (万分比)',
+      'gacha.footPools': '生效卡池数',
+      'gacha.footSource': '配置文件',
+      'gacha.footStarters': '初始干员',
+      'gacha.noStarters': '未配置初始干员 (starter_char_ids)。',
+      'gacha.poolsFmt': '{n} 个卡池',
+      'gacha.totalPoolsFmt': '{total}（{c} 干员 / {w} 武器）',
+      'gacha.starterCountFmt': '{n} 位',
+      'gacha.startersTag': '初始干员',
+      'gacha.softNone': '无',
+      'gacha.pitySoftHard': '软保底 {s} → 硬保底 {h}',
+      'gacha.pityHardOnly': '硬保底 {h}',
+      'gacha.pityGuar': '大保底 {g}',
+      'gacha.msgSaved': '已保存并热重载 GachaConfig.json（enabled={en}，unlock_all_chars={ua}，卡池数={pools}）。',
+      'gacha.msgReloaded': '已从磁盘重载 GachaConfig.json（卡池数={pools}）。',
+      'act.modeAria': '活动排期模式',
+      'act.modeOfficial': '官服真实排期',
+      'act.modeV17': '1.7 版本冻龄',
+      'act.modeCustom': '自定义白名单',
+      'act.disablePopups': '屏蔽签到弹窗',
+      'act.mockDays': '模拟天数',
+      'act.unitDays': '天',
+      'act.reloadDisk': '重载磁盘配置',
+      'act.saveHot': '保存并热重载',
+      'act.kpiActive': '当前生效 ACTIVE',
+      'act.kpiPerm': '常驻活动 PERMANENT',
+      'act.kpiExpired': '已过期隐藏 EXPIRED',
+      'act.kpiBlocked': '坏资源硬拦截 BLOCKED',
+      'act.clockLbl': '服务器时钟 UTC+8',
+      'act.trLbl': '时间表 TimeRangeTable',
+      'act.trCountFmt': '{n} 条排期',
+      'act.tableTitle': '签到与弹窗活动排期',
+      'act.unsaved': '未保存修改',
+      'act.filterAria': '按状态筛选活动',
+      'act.fltAll': '全部',
+      'act.fltActive': '生效中',
+      'act.fltHidden': '已隐藏',
+      'act.fltV17': '1.7 当期',
+      'act.fltBlocked': '已拦截',
+      'act.searchPh': '筛选活动名称 / ID / 弹窗...',
+      'act.thName': '活动名称 / ID',
+      'act.thStages': '阶段',
+      'act.thWindow': '官服排期窗口',
+      'act.thStatus': '当前生效状态',
+      'act.thOverride': '单活动覆写',
+      'act.loading': '正在加载活动排期配置...',
+      'act.empty': '无匹配的活动记录。',
+      'act.stageFmt': '{n} 天',
+      'act.winPerm': '永久',
+      'act.tagV17': '1.7',
+      'act.tagPopup': '弹窗',
+      'act.tagStaged': '待保存',
+      'act.stActivePerm': '生效中 · 常驻',
+      'act.stActiveWindow': '生效中 · 当期',
+      'act.stActiveV17': '生效中 · 1.7 冻龄',
+      'act.stActiveForced': '生效中 · 手动开启',
+      'act.stActiveCustom': '生效中 · 白名单',
+      'act.stHiddenWindow': '已隐藏 · 非当期',
+      'act.stHiddenForced': '已隐藏 · 手动关闭',
+      'act.stHiddenCustom': '已隐藏 · 未在白名单',
+      'act.stHiddenPopup': '已隐藏 · 已屏蔽弹窗',
+      'act.stHiddenReflow': '已隐藏 · 回流活动',
+      'act.stBlocked': '已硬拦截 · 缺 Prefab',
+      'act.ovrAuto': '跟随',
+      'act.ovrOn': '开启',
+      'act.ovrOff': '隐藏',
+      'act.lockTip': '客户端缺失此活动 Prefab 资源，为防止弹窗白屏/卡死已由服务端硬拦截',
+      'act.msgSaved': '已保存并热重载 ActivityConfig.json（当前生效 {active} 项，已实时推包给 {pushed} 位在线玩家）。',
+      'act.msgReloaded': '已从磁盘重载 ActivityConfig.json（共 {total} 项活动，当前生效 {active} 项，已推包 {pushed} 位在线玩家）。',
+      'act.msgLoadFail': '无法加载活动排期配置：{msg}',
+      'act.msgSaveFail': '保存活动排期配置失败：{msg}',
+      'foot.aria': '服务器遥测',
+      'foot.brand': '终末地工业 // 本地协议终端 · 127.0.0.1',
+      'foot.saves': '存档',
+      'foot.chars': '干员',
+      'foot.wpns': '武器',
+      'foot.items': '道具',
+      'foot.msn': '任务',
+      'foot.fac': '工业',
+      'foot.pools': '卡池',
+      'err.uidInvalid': 'UID 必须为 1–16 位 ASCII 字母或数字。',
+      'msg.uidLoaded': '已加载 / 初始化玩家存档 UID {uid}。'
+    },
+    en: {
+      docTitle: 'Endfield GM Console // Protocol Terminal',
+      'brand.kicker': 'ENDFIELD INDUSTRIES // TALOS-II',
+      'brand.sub': ' // PROTOCOL',
+      'hdr.online': 'ONLINE',
+      'nav.aria': 'Console Views',
+      'tab.gm': 'CONSOLE',
+      'tab.roster': 'ROSTER',
+      'tab.box': 'BOX & SAVE',
+      'tab.gacha': 'GACHA',
+      'tab.activities': 'ACTIVITIES',
+      'hdr.saveTitle': 'Switch or create active player save',
+      'hdr.saveLabel': 'UID',
+      'hdr.catalogTitle': 'Open Protocol Catalog drawer',
+      'hdr.catalog': 'CATALOG',
+      'hdr.themeTitle': 'Switch Industrial Daylight / Tactical Dark theme',
+      'hdr.langTitle': 'Switch UI language (中文 / English)',
+      'hdr.refreshTitle': 'Refresh server status, saves, and activity schedule',
+      'hdr.refreshAria': 'Refresh',
+      'theme.light': 'DAYLIGHT',
+      'theme.dark': 'DARK',
+      'common.none': 'NONE',
+      'common.all': 'ALL',
+      'common.set': 'SET',
+      'common.apply': 'APPLY',
+      'common.refresh': 'Refresh',
+      'common.clear': 'Clear',
+      'pop.aria': 'Player Registry',
+      'pop.title': 'PLAYER REGISTRY',
+      'pop.uidPh': 'UID (1–16 alnum)',
+      'pop.loadNew': 'LOAD / NEW',
+      'pop.onlineCount': '{n} ONLINE',
+      'pop.onlineList': 'ON: {uids}',
+      'pop.empty': 'No players yet — create a UID above',
+      'pop.metaFmt': '{c}C · {w}W',
+      'cat.aria': 'Protocol Catalog',
+      'cat.title': 'PROTOCOL CATALOG',
+      'cat.sub': 'CLICK ANY ENTRY TO INSERT COMMAND / ID',
+      'cat.closeAria': 'Close catalog',
+      'cat.queryPh': 'Search char / wpn / item / msn / fac / tp...',
+      'cat.find': 'FIND',
+      'cat.all': 'ALL',
+      'cat.char': 'CHAR',
+      'cat.wpn': 'WPN',
+      'cat.item': 'ITEM',
+      'cat.msn': 'MSN',
+      'cat.fac': 'FAC',
+      'cat.tp': 'TP',
+      'cat.hint': 'Type a query or click FIND...',
+      'cat.noMatches': 'No matches',
+      'cat.kindCHAR': 'CHAR',
+      'cat.kindWPN': 'WPN',
+      'cat.kindITEM': 'ITEM',
+      'cat.kindMSN': 'MSN',
+      'cat.kindFAC': 'FAC',
+      'cat.kindTP': 'TP',
+      'cat.kindLVL': 'LVL',
+      'cat.wpnType': '{rar}★ / wpn {wt}',
+      'cat.typeNum': 'type {t}',
+      'hero.kicker': 'ACTIVE DOSSIER // TALOS-II',
+      'hero.stamina': 'STAMINA // AP',
+      'hero.kpiLv': 'ADV / WORLD LEVEL',
+      'hero.kpiRoster': 'OPERATORS / WEAPONS',
+      'hero.kpiWallet': 'DIAMOND // WALLET',
+      'hero.gold': 'GOLD',
+      'hero.kpiFac': 'FACTORY PROTOCOL',
+      'hero.presetEndgame': 'ENDGAME',
+      'hero.presetStory': 'STORY',
+      'hero.lvFmt': 'LV {lv} · W{wl}',
+      'hero.facFmt': '{n}N · {f}F',
+      'ops.deploy': 'DEPLOY',
+      'ops.endgame': 'PRESET: ENDGAME',
+      'ops.story': 'Preset: Story',
+      'ops.unlockAll': 'Unlock All',
+      'ops.maxChars': 'Max Chars',
+      'ops.maxWpns': 'Max Weapons',
+      'ops.facTech': 'Factory Tech',
+      'ops.diamond': '+100k Diamond',
+      'ops.fullAp': 'Full AP',
+      'ops.reloadGacha': 'Reload Gacha',
+      'term.title': 'PROTOCOL TERMINAL',
+      'term.status': 'Status',
+      'term.help': 'Help',
+      'term.copy': 'Copy',
+      'term.copied': 'Copied',
+      'term.clear': 'Clear',
+      'term.quick': 'QUICK //',
+      'term.inputPh': 'Enter GM command (e.g. give item_diamond 100000, char max all, tp map01_lv001)...',
+      'term.exec': 'EXECUTE',
+      'term.bootOk': 'Connected to local Endfield GM Console. Type "help" for commands.',
+      'term.bootErr': 'Initialization error: {msg}',
+      'ctrl.aria': 'Control Modules',
+      'sub.prog': 'Progress & Combat',
+      'sub.world': 'World & Teleport',
+      'sub.mail': 'Mail & Telemetry',
+      'prog.advLv': 'ADV LV (1–60)',
+      'prog.worldLv': 'WORLD LV (1–7)',
+      'prog.statMult': 'STAT MULT (0.1–100x)',
+      'prog.monsterLv': 'MONSTER LV (0=AUTO)',
+      'prog.tacTitle': 'TACTICAL OVERRIDES',
+      'prog.revive': 'Revive Team',
+      'prog.clearMonsters': 'Clear Monsters',
+      'prog.refillMines': 'Refill Mines',
+      'prog.refillTitle': 'Refill all 358 mines',
+      'prog.supplyMats': 'Supply Mats',
+      'prog.supplyTitle': 'Supply all materials',
+      'prog.completeMsn': 'Complete Msn',
+      'prog.completeMsnTitle': 'Complete active missions',
+      'prog.msnDispatch': 'MISSION DISPATCH',
+      'prog.msnPh': 'Mission ID (e.g. e1m1 / e12m6d7)',
+      'prog.accept': 'Accept',
+      'prog.complete': 'Done',
+      'prog.track': 'Track',
+      'prog.activeMsn': 'ACTIVE MISSIONS',
+      'prog.selectPlayerMsn': 'Select a player to inspect active missions...',
+      'prog.trackFmt': 'Track: {id}',
+      'prog.noActive': 'No active (state=2) missions.',
+      'prog.badgeTracked': 'TRACKED',
+      'prog.badgeMain': 'MAIN',
+      'prog.badgePaused': 'PAUSED',
+      'prog.btnTrack': 'Track',
+      'prog.btnSkip': 'Skip',
+      'world.title': 'WORLD EXPLORER & WAYPOINTS',
+      'world.ready': 'Ready',
+      'world.posPrefix': 'POS: ',
+      'world.bmPh': 'Bookmark name (e.g. rare_mine_1)',
+      'world.savePos': 'SAVE POS',
+      'world.noBm': 'No saved bookmarks yet.',
+      'world.noBmHint': 'No saved bookmarks yet — enter a name and click SAVE POS.',
+      'world.catAria': 'Entity Category',
+      'world.optTp': 'Teleports',
+      'world.optDoodad': 'Rare Mines & Plants',
+      'world.optLevel': 'Levels',
+      'world.optDungeon': 'Dungeons',
+      'world.optEnemy': 'Enemies',
+      'world.optMark': 'Map Marks',
+      'world.lvPh': 'Level filter (e.g. map01_lv001)',
+      'world.qPh': 'Search ID / scene / name / mark template...',
+      'world.search': 'SEARCH',
+      'world.thType': 'Type',
+      'world.thName': 'ID / Name',
+      'world.thScene': 'Scene',
+      'world.thCoords': 'Coords / Info',
+      'world.thAction': 'Action',
+      'world.emptyHint': 'Click SEARCH to browse teleports, mines, levels, dungeons, enemies, or marks...',
+      'world.noMatches': 'No matching world entities found.',
+      'world.resultCount': '{n} result(s) ({type})',
+      'world.badgeTp': 'TP',
+      'world.badgeRareMine': 'RARE MINE',
+      'world.badgeRarePlant': 'RARE PLANT',
+      'world.badgeMine': 'MINE',
+      'world.badgeLevel': 'LEVEL',
+      'world.badgeDungeon': 'DUNGEON',
+      'world.badgeEnemy': 'ENEMY',
+      'world.badgeMark': 'MARK',
+      'world.noCoords': 'no map coords',
+      'world.recLv': 'Rec Lv{lv} · AP {ap}',
+      'world.btnTp': 'TP',
+      'world.btnTpScene': 'TP Scene',
+      'world.btnClear': 'Clear',
+      'world.delBmTitle': 'Delete bookmark',
+      'world.errNoUid': 'Select or create a player UID first.',
+      'world.errNoBmName': 'Enter a bookmark name first.',
+      'world.msgTpOk': 'Teleported to {label}',
+      'world.msgTpFail': 'Teleport failed: {msg}',
+      'world.msgBmSaved': 'Saved bookmark "{name}" @ {scene} ({x}, {y}, {z})',
+      'world.msgBmSaveFail': 'Save bookmark failed: {msg}',
+      'world.msgBmDel': 'Deleted bookmark "{name}".',
+      'world.msgBmNotFound': 'Bookmark "{name}" not found.',
+      'world.msgBmDelFail': 'Delete bookmark failed: {msg}',
+      'world.msgQueryFail': 'World query failed: {msg}',
+      'mail.title': 'CUSTOM MAIL DISPATCH',
+      'mail.lblTitle': 'TITLE',
+      'mail.titlePh': 'Mail title (e.g. Compensation)',
+      'mail.lblSender': 'SENDER',
+      'mail.senderPh': 'Sender',
+      'mail.lblMsg': 'MESSAGE',
+      'mail.msgPh': 'Mail content / message body...',
+      'mail.lblAttach': 'ATTACH ITEM ID',
+      'mail.attachPh': 'Optional (e.g. item_diamond)',
+      'mail.lblQty': 'QTY',
+      'mail.qtyTitle': 'Attachment count',
+      'mail.sendBtn': 'SEND MAIL',
+      'mail.errNoTitle': 'Enter a mail title first.',
+      'mail.errQty': 'Attachment count must be a positive integer.',
+      'mail.modeLive': 'live push',
+      'mail.modeOffline': 'offline queued',
+      'mail.msgSent': 'Sent mail #{id} ("{title}"{attach}) to UID {uid} ({mode}).',
+      'mail.msgFail': 'Send mail failed: {msg}',
+      'telem.title': 'UNHANDLED CS TELEMETRY',
+      'telem.thCnt': 'Cnt',
+      'telem.thName': 'Msg Name',
+      'telem.thId': 'ID',
+      'telem.thBytes': 'Bytes',
+      'telem.empty': 'No unhandled CS packets recorded.',
+      'telem.unknown': '(unknown)',
+      'telem.msgQueryFail': 'Telemetry query failed: {msg}',
+      'telem.msgCleared': 'Cleared unhandled packet telemetry.',
+      'telem.msgClearFail': 'Clear failed: {msg}',
+      'roster.kpi1': '01 // OPERATORS',
+      'roster.kpi2': '02 // ARSENAL WEAPONS',
+      'roster.kpi3': '03 // RARITY DISTRIBUTION',
+      'roster.kpi4': '04 // MAXED OPERATORS',
+      'roster.maxAllShort': 'MAX ALL',
+      'roster.charTitle': 'OPERATOR ROSTER',
+      'roster.filterCharAria': 'Filter operators by rarity',
+      'roster.charFilterPh': 'Filter charId / objId...',
+      'roster.maxAllChars': 'Max All Chars',
+      'roster.addCharLbl': 'OPERATOR CHAR ID',
+      'roster.addCharPh': 'e.g. chr_0026_lastrite',
+      'roster.lv': 'LEVEL',
+      'roster.brk': 'BREAK',
+      'roster.pot': 'POTENTIAL',
+      'roster.ref': 'REFINE',
+      'roster.addCharBtn': 'ADD / UPDATE CHAR',
+      'roster.thObj': 'Obj',
+      'roster.thOp': 'Operator',
+      'roster.thEqWpn': 'Equipped Weapon',
+      'roster.thActions': 'Quick Actions',
+      'roster.wpnTitle': 'ARSENAL & WEAPONS',
+      'roster.filterWpnAria': 'Filter weapons by rarity',
+      'roster.wpnFilterPh': 'Filter weaponId / name / owner...',
+      'roster.maxAllWpns': 'Max All Weapons',
+      'roster.addWpnLbl': 'WEAPON ID',
+      'roster.addWpnPh': 'e.g. wpn_claym_0013',
+      'roster.addWpnBtn': 'ADD WEAPON',
+      'roster.thInst': 'Inst',
+      'roster.thWpn': 'Weapon',
+      'roster.thOwner': 'Equipped By',
+      'roster.thAction': 'Action',
+      'roster.opsFmt': '{n} OPS',
+      'roster.opsFilterFmt': '{f} / {n} OPS',
+      'roster.wpnsFmt': '{n} WPNS',
+      'roster.wpnsFilterFmt': '{f} / {n} WPNS',
+      'roster.maxedSubFmt': '/ {n} LV90',
+      'roster.potTitle': 'Potential {n}/5',
+      'roster.refTitle': 'Refine {n}/5',
+      'roster.btnMax': 'Max',
+      'roster.btnLv90': 'Lv90',
+      'roster.btnPot5': 'Pot5',
+      'roster.btnSk12': 'Sk12',
+      'roster.noChars': 'No matching operators',
+      'roster.noWpns': 'No matching weapons',
+      'box.title': 'OFFLINE BOX LOADOUT',
+      'box.modeAria': 'Import Mode',
+      'box.merge': 'MERGE',
+      'box.replace': 'REPLACE',
+      'box.loadCur': 'Export Current Box',
+      'box.loadEx': 'Load Example Box',
+      'box.format': 'Format',
+      'box.importBtn': 'IMPORT BOX JSON',
+      'box.editorPh': 'Paste offline Box JSON here, or click Export Current Box / Load Example Box...',
+      'box.linesFmt': '{n} lines',
+      'box.stateEmpty': 'EMPTY',
+      'box.stateValid': 'VALID JSON',
+      'box.stateErr': 'SYNTAX ERR',
+      'box.msgFormatted': 'Formatted Box JSON.',
+      'box.msgInvalidJson': 'Invalid JSON: {msg}',
+      'box.msgExported': 'Exported current box for UID {uid}.',
+      'box.msgExampleLoaded': 'Loaded example box JSON.',
+      'save.title': 'FULL SAVE SNAPSHOT I/O',
+      'save.desc': 'Export or restore a complete Schema v3 offline player save (<span class="mono">.json</span>) directly into the selected UID. Online client sessions synchronize automatically.',
+      'save.download': 'DOWNLOAD FULL SAVE (.JSON)',
+      'save.dropTitle': 'Drop Schema v3 .save.json here or browse',
+      'save.dropSub': 'Replaces active UID save & syncs live session',
+      'save.uploadBtn': 'IMPORT FULL SAVE (.JSON)',
+      'save.schemaTitle': 'BOX LOADOUT SCHEMA',
+      'save.schemaNote': '100% offline JSON import — never touches official client credentials or directories.',
+      'save.msgImported': 'Imported full save: {res}',
+      'save.msgImportFail': 'Save import failed: {msg}',
+      'gacha.sysSwitch': 'HEADHUNTING SYSTEM',
+      'gacha.unlockAll': 'UNLOCK ALL OPERATORS',
+      'gacha.reloadDisk': 'RELOAD FROM DISK',
+      'gacha.saveHot': 'SAVE & HOT-RELOAD',
+      'gacha.charTitle': 'CHARACTER HEADHUNTING RATES',
+      'gacha.wpnTitle': 'WEAPON ARSENAL RATES',
+      'gacha.kpi6Base': '6★ BASE',
+      'gacha.kpi5Base': '5★ BASE',
+      'gacha.kpiSoft': 'SOFT PITY',
+      'gacha.kpiHard': 'HARD PITY',
+      'gacha.kpiGuar': 'GUARANTEE',
+      'gacha.pityZero': '0 PULLS',
+      'gacha.legBase': 'Base Rate',
+      'gacha.legSoft': 'Soft Pity Ramp',
+      'gacha.legGuar': 'Featured Guarantee',
+      'gacha.p6Base': '6★ Base Rate',
+      'gacha.p5Base': '5★ Base Rate',
+      'gacha.p6Hard': '6★ Hard Pity',
+      'gacha.pSoftStart': 'Soft Pity Start',
+      'gacha.pSoftStep': 'Soft Pity Step',
+      'gacha.pGuar': 'Featured Guarantee',
+      'gacha.unitPulls': 'pulls',
+      'gacha.unitPull': 'pull',
+      'gacha.footTitle': 'PROTOCOL PARAMETERS & STARTER ROSTER',
+      'gacha.hotBadge': 'HOT-RELOAD ACTIVE',
+      'gacha.footScale': 'RATE SCALE (BPS)',
+      'gacha.footPools': 'ACTIVE POOLS',
+      'gacha.footSource': 'CONFIG SOURCE',
+      'gacha.footStarters': 'STARTER OPERATORS',
+      'gacha.noStarters': 'No starter_char_ids configured.',
+      'gacha.poolsFmt': '{n} POOLS',
+      'gacha.totalPoolsFmt': '{total} ({c} CHAR / {w} WPN)',
+      'gacha.starterCountFmt': '{n} OPS',
+      'gacha.startersTag': 'STARTERS',
+      'gacha.softNone': 'NONE',
+      'gacha.pitySoftHard': 'SOFT {s} → HARD {h}',
+      'gacha.pityHardOnly': 'HARD {h}',
+      'gacha.pityGuar': 'GUAR {g}',
+      'gacha.msgSaved': 'Saved & hot-reloaded GachaConfig.json (enabled={en}, unlock_all_chars={ua}, pools={pools}).',
+      'gacha.msgReloaded': 'Reloaded GachaConfig.json from disk (pools={pools}).',
+      'act.modeAria': 'Activity Schedule Mode',
+      'act.modeOfficial': 'Official Schedule',
+      'act.modeV17': 'v1.7 Freeze',
+      'act.modeCustom': 'Custom Whitelist',
+      'act.disablePopups': 'Suppress Check-in Popups',
+      'act.mockDays': 'Mock Days',
+      'act.unitDays': 'd',
+      'act.reloadDisk': 'RELOAD DISK',
+      'act.saveHot': 'SAVE & HOT-RELOAD',
+      'act.kpiActive': 'ACTIVE NOW',
+      'act.kpiPerm': 'PERMANENT',
+      'act.kpiExpired': 'EXPIRED / HIDDEN',
+      'act.kpiBlocked': 'BROKEN PREFAB BLOCKED',
+      'act.clockLbl': 'SERVER CLOCK UTC+8',
+      'act.trLbl': 'TimeRangeTable',
+      'act.trCountFmt': '{n} RANGES',
+      'act.tableTitle': 'CHECK-IN & POPUP SCHEDULE',
+      'act.unsaved': 'UNSAVED',
+      'act.filterAria': 'Filter activities by status',
+      'act.fltAll': 'ALL',
+      'act.fltActive': 'ACTIVE',
+      'act.fltHidden': 'HIDDEN',
+      'act.fltV17': 'v1.7',
+      'act.fltBlocked': 'BLOCKED',
+      'act.searchPh': 'Filter name / ID / popup...',
+      'act.thName': 'Activity / ID',
+      'act.thStages': 'Stages',
+      'act.thWindow': 'Official Window',
+      'act.thStatus': 'Effective Status',
+      'act.thOverride': 'Override',
+      'act.loading': 'Loading activity schedule config...',
+      'act.empty': 'No matching activities found.',
+      'act.stageFmt': '{n}d',
+      'act.winPerm': 'Permanent',
+      'act.tagV17': 'v1.7',
+      'act.tagPopup': 'POPUP',
+      'act.tagStaged': 'STAGED',
+      'act.stActivePerm': 'ACTIVE · Permanent',
+      'act.stActiveWindow': 'ACTIVE · In Window',
+      'act.stActiveV17': 'ACTIVE · v1.7 Freeze',
+      'act.stActiveForced': 'ACTIVE · Forced ON',
+      'act.stActiveCustom': 'ACTIVE · Whitelisted',
+      'act.stHiddenWindow': 'HIDDEN · Out of Window',
+      'act.stHiddenForced': 'HIDDEN · Forced OFF',
+      'act.stHiddenCustom': 'HIDDEN · Not Listed',
+      'act.stHiddenPopup': 'HIDDEN · Popups Off',
+      'act.stHiddenReflow': 'HIDDEN · Reflow',
+      'act.stBlocked': 'BLOCKED · Missing Prefab',
+      'act.ovrAuto': 'AUTO',
+      'act.ovrOn': 'ON',
+      'act.ovrOff': 'OFF',
+      'act.lockTip': 'Client lacks this activity prefab asset; hard-blocked by server to prevent popup freeze/softlock',
+      'act.msgSaved': 'Saved & hot-reloaded ActivityConfig.json ({active} active, live-pushed to {pushed} online player(s)).',
+      'act.msgReloaded': 'Reloaded ActivityConfig.json from disk ({total} total, {active} active, pushed to {pushed} online player(s)).',
+      'act.msgLoadFail': 'Failed to load activity config: {msg}',
+      'act.msgSaveFail': 'Failed to save activity config: {msg}',
+      'foot.aria': 'Server Telemetry',
+      'foot.brand': 'ENDFIELD INDUSTRIES // LOCAL PROTOCOL · 127.0.0.1',
+      'foot.saves': 'SAVES',
+      'foot.chars': 'CHARS',
+      'foot.wpns': 'WPNS',
+      'foot.items': 'ITEMS',
+      'foot.msn': 'MSN',
+      'foot.fac': 'FAC',
+      'foot.pools': 'POOLS',
+      'err.uidInvalid': 'UID must be 1..16 ASCII alphanumeric characters.',
+      'msg.uidLoaded': 'Loaded/initialized save for UID {uid}.'
+    }
+  };
+
   const state = {
     uid: '',
     players: [],
@@ -3877,6 +5248,17 @@ public static class AdminConsoleHtml
     boxReplaceMode: false,
     bookmarks: [],
     worldRows: [],
+    lastWorldQuery: null,
+    lastUnhandled: null,
+    activityConfig: null,
+    actFilter: 'ALL',
+    actDraft: {
+      mode: 'official',
+      disable_checkin_popups: false,
+      mock_duration_days: 30,
+      overrides: {}
+    },
+    actServerOverrides: {},
     cmdHistory: [],
     cmdHistIdx: -1
   };
@@ -3889,12 +5271,121 @@ public static class AdminConsoleHtml
     return Number.isFinite(n) ? (n / 100).toFixed(digits) + '%' : '0.00%';
   };
 
+  function getLang() {
+    return document.documentElement.getAttribute('data-lang') === 'en' ? 'en' : 'zh';
+  }
+
+  function t(key, vars) {
+    const dict = I18N[getLang()] || I18N.zh;
+    let str = (dict[key] !== undefined ? dict[key] : I18N.zh[key]);
+    if (str === undefined) str = key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replaceAll('{' + k + '}', String(v ?? ''));
+      }
+    }
+    return str;
+  }
+
   // Theme Toggle (Daylight Paper default, Tactical Dark secondary)
   function syncThemeLabel() {
     const theme = document.documentElement.getAttribute('data-theme') || 'light';
-    $('themeToggleLabel').textContent = theme === 'dark' ? 'DARK' : 'DAYLIGHT';
+    $('themeToggleLabel').textContent = theme === 'dark' ? t('theme.dark') : t('theme.light');
   }
-  syncThemeLabel();
+
+  function renderBrandHeader() {
+    const st = state.status;
+    const srv = (st && st.serverName) ? String(st.serverName).toUpperCase() : 'ENDFIELDCS';
+    $('hdrServerName').innerHTML =
+      '<span class="brand-main">' + esc(srv) + '</span>' +
+      '<span class="brand-sub">' + esc(t('brand.sub')) + '</span>';
+  }
+
+  function renderStatusDynamicLabels() {
+    const st = state.status;
+    if (!st) return;
+    const onlineText = (st.onlineUids && st.onlineUids.length)
+      ? t('pop.onlineList', { uids: st.onlineUids.join(', ') })
+      : t('pop.onlineCount', { n: 0 });
+    $('onlineUidBar').textContent = onlineText;
+    $('onlineUidBar').title = onlineText;
+
+    const charPools = st.tables?.gachaCharPools ?? 0;
+    const wpnPools = st.tables?.gachaWeaponPools ?? 0;
+    const totalPools = st.tables?.gachaPools ?? (charPools + wpnPools);
+    $('charPoolsBadge').textContent = t('gacha.poolsFmt', { n: charPools });
+    $('wpnPoolsBadge').textContent = t('gacha.poolsFmt', { n: wpnPools });
+    $('gachaTotalPools').textContent = t('gacha.totalPoolsFmt', { total: totalPools, c: charPools, w: wpnPools });
+
+    const gc = st.gachaConfig || {};
+    const starters = Array.isArray(gc.starter_char_ids) ? gc.starter_char_ids : [];
+    $('gachaStarterCount').textContent = t('gacha.starterCountFmt', { n: starters.length });
+    $('gachaStarterChips').innerHTML = starters.length
+      ? ('<span class="ops-tag">' + esc(t('gacha.startersTag')) + '</span>' + starters.map(id => '<span class="badge">' + esc(id) + '</span>').join(''))
+      : '<span class="muted">' + esc(t('gacha.noStarters')) + '</span>';
+  }
+
+  function applyI18n() {
+    const lang = getLang();
+    document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+    document.title = t('docTitle');
+
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      el.textContent = t(el.getAttribute('data-i18n'));
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => {
+      el.innerHTML = t(el.getAttribute('data-i18n-html'));
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+      el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+      el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria')));
+    });
+
+    $('langToggleLabel').setAttribute('data-active-lang', lang);
+    syncThemeLabel();
+    renderBrandHeader();
+    renderStatusDynamicLabels();
+    syncGachaVisuals();
+    syncBoxEditorState();
+
+    if (!state.uid) {
+      $('activeUidBadge').textContent = t('common.none');
+      $('heroUidLabel').textContent = t('common.none');
+      $('boxTargetUid').textContent = t('common.none');
+      $('curPosDisplay').textContent = t('world.posPrefix') + '-';
+      $('activeMissionTrackLabel').textContent = t('prog.trackFmt', { id: '-' });
+    }
+    if (!state.lastWorldQuery) {
+      $('worldResultCount').textContent = t('world.ready');
+    }
+    if (state.players.length || state.status) renderPlayers();
+    if (state.currentSave) {
+      renderPlayerSummary(state.currentSave);
+      renderActiveMissions(state.currentSave);
+      renderBookmarks();
+      renderRosterTables(state.currentSave);
+    }
+    if (state.lastCatalog) renderCatalogList(state.lastCatalog);
+    if (state.lastWorldQuery) renderWorldEntities(state.lastWorldQuery.type, state.lastWorldQuery.data);
+    if (state.lastUnhandled) renderUnhandledTable(state.lastUnhandled);
+    if (state.activityConfig) renderActivityConfig();
+  }
+
+  function setLang(next) {
+    const normalized = next === 'en' ? 'en' : 'zh';
+    document.documentElement.setAttribute('data-lang', normalized);
+    try { localStorage.setItem('ef_gm_lang_v2', normalized); } catch {}
+    applyI18n();
+  }
+
+  $('btnLangToggle').addEventListener('click', () => {
+    setLang(getLang() === 'zh' ? 'en' : 'zh');
+  });
 
   $('btnThemeToggle').addEventListener('click', () => {
     const cur = document.documentElement.getAttribute('data-theme') || 'light';
@@ -3969,6 +5460,7 @@ public static class AdminConsoleHtml
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tabKey));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + tabKey));
     if (tabKey === 'box') autoLoadBoxIfEmpty(false);
+    if (tabKey === 'activities') refreshActivityConfig(false);
   }
 
   async function api(url, opts) {
@@ -4014,7 +5506,7 @@ public static class AdminConsoleHtml
     $('sfxCr5Base').textContent = fmtPct(cr5);
     $('sfxCr6SoftStep').textContent = '+' + fmtPct(crStep);
     $('kpiCr6Base').textContent = fmtPct(cr6);
-    $('kpiCrSoft').textContent = crStep > 0 ? ('@' + crSoft + ' +' + fmtPct(crStep, 1)) : 'NONE';
+    $('kpiCrSoft').textContent = crStep > 0 ? ('@' + crSoft + ' +' + fmtPct(crStep, 1)) : t('gacha.softNone');
     $('kpiCrHard').textContent = String(crHard);
     $('kpiCrGuar').textContent = String(crGuar);
 
@@ -4024,8 +5516,8 @@ public static class AdminConsoleHtml
     $('pityCrSegBase').style.width = crBasePct.toFixed(1) + '%';
     $('pityCrSegSoft').style.width = crSoftPct.toFixed(1) + '%';
     $('pityCrSegGuar').style.width = crGuarPct.toFixed(1) + '%';
-    $('pityCrMidLabel').textContent = crStep > 0 ? ('SOFT ' + crSoft + ' → HARD ' + crHard) : ('HARD ' + crHard);
-    $('pityCrEndLabel').textContent = 'GUAR ' + crGuar;
+    $('pityCrMidLabel').textContent = crStep > 0 ? t('gacha.pitySoftHard', { s: crSoft, h: crHard }) : t('gacha.pityHardOnly', { h: crHard });
+    $('pityCrEndLabel').textContent = t('gacha.pityGuar', { g: crGuar });
 
     const wr6 = Number($('wr6Base').value) || 0;
     const wr5 = Number($('wr5Base').value) || 0;
@@ -4048,31 +5540,31 @@ public static class AdminConsoleHtml
     $('pityWrSegBase').style.width = wrBasePct.toFixed(1) + '%';
     $('pityWrSegSoft').style.width = wrSoftPct.toFixed(1) + '%';
     $('pityWrSegGuar').style.width = wrGuarPct.toFixed(1) + '%';
-    $('pityWrMidLabel').textContent = wrStep > 0 ? ('SOFT ' + wrSoft + ' → HARD ' + wrHard) : ('HARD ' + wrHard);
-    $('pityWrEndLabel').textContent = 'GUAR ' + wrGuar;
+    $('pityWrMidLabel').textContent = wrStep > 0 ? t('gacha.pitySoftHard', { s: wrSoft, h: wrHard }) : t('gacha.pityHardOnly', { h: wrHard });
+    $('pityWrEndLabel').textContent = t('gacha.pityGuar', { g: wrGuar });
   }
 
   function syncBoxEditorState() {
     const raw = $('boxJsonEditor').value;
     const lines = raw ? raw.split(/\r?\n/).length : 0;
-    $('boxJsonStats').textContent = lines + ' line' + (lines === 1 ? '' : 's');
+    $('boxJsonStats').textContent = t('box.linesFmt', { n: lines });
     const stEl = $('boxJsonState');
     if (!raw.trim()) {
       stEl.className = 'badge';
-      stEl.textContent = 'EMPTY';
+      stEl.textContent = t('box.stateEmpty');
       return;
     }
     try {
       const parsed = JSON.parse(raw);
       stEl.className = 'badge ok';
-      stEl.textContent = 'VALID JSON';
+      stEl.textContent = t('box.stateValid');
       if (parsed && typeof parsed === 'object' && typeof parsed.replaceExistingRoster === 'boolean') {
         state.boxReplaceMode = parsed.replaceExistingRoster;
         updateBoxModeButtons();
       }
     } catch {
       stEl.className = 'badge err';
-      stEl.textContent = 'SYNTAX ERR';
+      stEl.textContent = t('box.stateErr');
     }
   }
 
@@ -4099,7 +5591,7 @@ public static class AdminConsoleHtml
   async function refreshStatus() {
     const st = await api('/api/admin/status');
     state.status = st;
-    $('hdrServerName').textContent = (st.serverName ? String(st.serverName).toUpperCase() : 'ENDFIELD') + ' // PROTOCOL';
+    renderBrandHeader();
     $('hdrVersion').textContent = st.version ? ('v' + st.version) : 'v--';
     if (st.resVersion || st.region) {
       $('hdrVersion').title = [st.region, st.resVersion].filter(Boolean).join(' // ');
@@ -4112,23 +5604,10 @@ public static class AdminConsoleHtml
     $('statMissions').textContent = st.tables?.missions ?? 0;
     $('statFac').textContent = st.tables?.factoryBuildings ?? 0;
     $('statPools').textContent = st.tables?.gachaPools ?? 0;
-    const onlineText = (st.onlineUids && st.onlineUids.length) ? ('ON: ' + st.onlineUids.join(', ')) : '0 ONLINE';
-    $('onlineUidBar').textContent = onlineText;
-    $('onlineUidBar').title = onlineText;
 
-    const charPools = st.tables?.gachaCharPools ?? 0;
-    const wpnPools = st.tables?.gachaWeaponPools ?? 0;
-    const totalPools = st.tables?.gachaPools ?? (charPools + wpnPools);
-    $('charPoolsBadge').textContent = charPools + ' POOLS';
-    $('wpnPoolsBadge').textContent = wpnPools + ' POOLS';
-    $('gachaTotalPools').textContent = totalPools + ' (' + charPools + ' CHAR / ' + wpnPools + ' WPN)';
+    renderStatusDynamicLabels();
 
     const gc = st.gachaConfig || {};
-    const starters = Array.isArray(gc.starter_char_ids) ? gc.starter_char_ids : [];
-    $('gachaStarterCount').textContent = starters.length + ' OPS';
-    $('gachaStarterChips').innerHTML = starters.length
-      ? ('<span class="ops-tag">STARTERS</span>' + starters.map(id => '<span class="badge">' + esc(id) + '</span>').join(''))
-      : '<span class="muted">No starter_char_ids configured.</span>';
     $('gcEnabled').checked = !!gc.enabled;
     $('gcUnlockAll').checked = !!gc.unlock_all_chars;
     const cr = gc.char_rates || {};
@@ -4184,7 +5663,7 @@ public static class AdminConsoleHtml
     const rows = [];
     if (f === 'ALL' || f === 'CHAR') {
       for (const c of (cat.characters || []).slice(0, f === 'ALL' ? 20 : 60)) {
-        rows.push({ kind: 'CHAR', id: c.id, info: c.rarity + '★ / wpn ' + c.weaponType });
+        rows.push({ kind: 'CHAR', id: c.id, info: t('cat.wpnType', { rar: c.rarity, wt: c.weaponType }) });
       }
     }
     if (f === 'ALL' || f === 'WPN') {
@@ -4194,7 +5673,7 @@ public static class AdminConsoleHtml
     }
     if (f === 'ALL' || f === 'ITEM') {
       for (const it of (cat.items || []).slice(0, f === 'ALL' ? 20 : 60)) {
-        rows.push({ kind: 'ITEM', id: it.id, info: it.name || ('type ' + it.type) });
+        rows.push({ kind: 'ITEM', id: it.id, info: it.name || t('cat.typeNum', { t: it.type }) });
       }
     }
     if (f === 'ALL' || f === 'MSN') {
@@ -4204,7 +5683,7 @@ public static class AdminConsoleHtml
     }
     if (f === 'ALL' || f === 'FAC') {
       for (const fb of (cat.factoryBuildings || []).slice(0, f === 'ALL' ? 14 : 50)) {
-        rows.push({ kind: 'FAC', id: fb.id, info: fb.name || ('type ' + fb.type) });
+        rows.push({ kind: 'FAC', id: fb.id, info: fb.name || t('cat.typeNum', { t: fb.type }) });
       }
     }
     if (f === 'ALL' || f === 'TP') {
@@ -4217,15 +5696,16 @@ public static class AdminConsoleHtml
     }
 
     if (!rows.length) {
-      box.innerHTML = '<div class="catalog-item"><span class="muted">No matches</span></div>';
+      box.innerHTML = '<div class="catalog-item"><span class="muted">' + esc(t('cat.noMatches')) + '</span></div>';
       return;
     }
-    box.innerHTML = rows.map(r =>
-      '<div class="catalog-item" data-id="' + esc(r.id) + '" data-kind="' + esc(r.kind) + '" title="' + esc(r.id + ' — ' + r.info) + '">' +
-        '<span class="cat-main"><span class="kind-tag ' + esc(r.kind) + '">' + esc(r.kind) + '</span><span class="cat-id">' + esc(r.id) + '</span></span>' +
+    box.innerHTML = rows.map(r => {
+      const kindLbl = t('cat.kind' + r.kind);
+      return '<div class="catalog-item" data-id="' + esc(r.id) + '" data-kind="' + esc(r.kind) + '" title="' + esc(r.id + ' — ' + r.info) + '">' +
+        '<span class="cat-main"><span class="kind-tag ' + esc(r.kind) + '">' + esc(kindLbl) + '</span><span class="cat-id">' + esc(r.id) + '</span></span>' +
         '<span class="cat-info">' + esc(r.info) + '</span>' +
-      '</div>'
-    ).join('');
+      '</div>';
+    }).join('');
   }
 
   async function refreshPlayers() {
@@ -4242,7 +5722,7 @@ public static class AdminConsoleHtml
   function renderPlayers() {
     const list = $('playerList');
     if (!state.players.length) {
-      list.innerHTML = '<div class="player-item"><span class="muted">No players yet — create a UID above</span></div>';
+      list.innerHTML = '<div class="player-item"><span class="muted">' + esc(t('pop.empty')) + '</span></div>';
       return;
     }
     list.innerHTML = state.players.map(p => {
@@ -4254,7 +5734,7 @@ public static class AdminConsoleHtml
         '</div>' +
         '<div class="player-row-sub">' +
           '<span class="player-role">' + esc(p.roleName) + '</span>' +
-          '<span class="player-meta">' + esc(p.charCount) + 'C · ' + esc(p.weaponCount) + 'W</span>' +
+          '<span class="player-meta">' + esc(t('pop.metaFmt', { c: p.charCount, w: p.weaponCount })) + '</span>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -4262,10 +5742,11 @@ public static class AdminConsoleHtml
 
   async function selectPlayer(uid) {
     state.uid = uid;
-    $('activeUidBadge').textContent = uid || 'NONE';
-    $('heroUidLabel').textContent = uid || 'NONE';
+    const noneTxt = t('common.none');
+    $('activeUidBadge').textContent = uid || noneTxt;
+    $('heroUidLabel').textContent = uid || noneTxt;
     $('mailTargetBadge').textContent = 'UID: ' + (uid || '-');
-    $('boxTargetUid').textContent = uid || 'NONE';
+    $('boxTargetUid').textContent = uid || noneTxt;
     renderPlayers();
     await loadPlayerSave(uid);
   }
@@ -4294,14 +5775,17 @@ public static class AdminConsoleHtml
     $('sumRole').textContent = s.base?.roleName ?? '-';
     const presetBadge = $('sumPresetBadge');
     if (s.preset) {
+      const pLow = String(s.preset).toLowerCase();
       presetBadge.style.display = 'inline-flex';
-      presetBadge.textContent = String(s.preset).toUpperCase();
-      presetBadge.className = 'hero-preset' + (String(s.preset).toLowerCase() === 'story' ? ' story' : '');
+      presetBadge.textContent = pLow === 'endgame'
+        ? t('hero.presetEndgame')
+        : (pLow === 'story' ? t('hero.presetStory') : String(s.preset).toUpperCase());
+      presetBadge.className = 'hero-preset' + (pLow === 'story' ? ' story' : '');
     } else {
       presetBadge.style.display = 'none';
     }
 
-    $('sumLv').textContent = 'LV ' + (s.adventure?.level ?? 1) + ' · W' + (s.adventure?.worldLevel ?? 1);
+    $('sumLv').textContent = t('hero.lvFmt', { lv: s.adventure?.level ?? 1, wl: s.adventure?.worldLevel ?? 1 });
     const curAp = s.adventure?.curStamina ?? 0;
     const maxAp = Math.max(1, s.adventure?.maxStamina ?? 200);
     $('sumStamina').textContent = curAp + ' / ' + maxAp;
@@ -4317,7 +5801,10 @@ public static class AdminConsoleHtml
     $('sumDiamond').textContent = (s.wallet?.item_diamond ?? 0).toLocaleString();
     $('sumGold').textContent = (s.wallet?.item_gold ?? 0).toLocaleString();
     $('sumRoster').textContent = (s.charBag?.chars?.length ?? 0) + ' / ' + (s.itemBag?.weapons?.length ?? 0);
-    $('sumFactory').textContent = (s.factory?.unlockedTechNodes?.length ?? 0) + 'N · ' + (s.factory?.unlockedFormulas?.length ?? 0) + 'F';
+    $('sumFactory').textContent = t('hero.facFmt', {
+      n: s.factory?.unlockedTechNodes?.length ?? 0,
+      f: s.factory?.unlockedFormulas?.length ?? 0
+    });
     if (s.adventure?.level) $('progAdvLv').value = s.adventure.level;
     if (s.adventure?.worldLevel) $('progWorldLv').value = s.adventure.worldLevel;
 
@@ -4328,7 +5815,7 @@ public static class AdminConsoleHtml
     $('sandboxMonsterLv').value = Number.isFinite(mlv) ? Math.max(0, Math.round(mlv)) : 0;
 
     const pos = Array.isArray(s.scene?.position) ? s.scene.position : [0, 0, 0];
-    $('curPosDisplay').textContent = 'POS: ' + sceneLabel + ' @ (' + fmtNum(pos[0]) + ', ' + fmtNum(pos[1]) + ', ' + fmtNum(pos[2]) + ')';
+    $('curPosDisplay').textContent = t('world.posPrefix') + sceneLabel + ' @ (' + fmtNum(pos[0]) + ', ' + fmtNum(pos[1]) + ', ' + fmtNum(pos[2]) + ')';
   }
 
   function renderActiveMissions(s) {
@@ -4355,23 +5842,23 @@ public static class AdminConsoleHtml
     });
 
     $('activeMissionCount').textContent = String(active.length);
-    $('activeMissionTrackLabel').textContent = 'Track: ' + (trackId || '-');
+    $('activeMissionTrackLabel').textContent = t('prog.trackFmt', { id: trackId || '-' });
 
     if (!active.length) {
-      listEl.innerHTML = '<div class="mission-row"><span class="muted">No active (state=2) missions.</span></div>';
+      listEl.innerHTML = '<div class="mission-row"><span class="muted">' + esc(t('prog.noActive')) + '</span></div>';
       return;
     }
 
     listEl.innerHTML = active.map(m => {
       const badges = [];
-      if (m.id === trackId) badges.push('<span class="badge warn">TRACKED</span>');
-      if (m.id === curMainId) badges.push('<span class="badge ok">MAIN</span>');
-      if (m.isPaused) badges.push('<span class="badge">PAUSED</span>');
+      if (m.id === trackId) badges.push('<span class="badge warn">' + esc(t('prog.badgeTracked')) + '</span>');
+      if (m.id === curMainId) badges.push('<span class="badge ok">' + esc(t('prog.badgeMain')) + '</span>');
+      if (m.isPaused) badges.push('<span class="badge">' + esc(t('prog.badgePaused')) + '</span>');
       return '<div class="mission-row">' +
         '<span><strong>' + esc(m.id) + '</strong> ' + badges.join(' ') + '</span>' +
         '<span class="row-nowrap" style="gap:4px;">' +
-          '<button type="button" class="sm" data-gm="mission track ' + esc(m.id) + '">Track</button>' +
-          '<button type="button" class="sm" data-gm="mission skip ' + esc(m.id) + '">Skip</button>' +
+          '<button type="button" class="sm" data-gm="mission track ' + esc(m.id) + '">' + esc(t('prog.btnTrack')) + '</button>' +
+          '<button type="button" class="sm" data-gm="mission skip ' + esc(m.id) + '">' + esc(t('prog.btnSkip')) + '</button>' +
         '</span>' +
       '</div>';
     }).join('');
@@ -4381,7 +5868,7 @@ public static class AdminConsoleHtml
     const box = $('bookmarkChips');
     const list = state.bookmarks || [];
     if (!list.length) {
-      box.innerHTML = '<span class="muted">No saved bookmarks yet — enter a name and click SAVE POS.</span>';
+      box.innerHTML = '<span class="muted">' + esc(t('world.noBmHint')) + '</span>';
       return;
     }
     box.innerHTML = list.map((bm, idx) => {
@@ -4395,16 +5882,17 @@ public static class AdminConsoleHtml
       return '<span class="bm-chip" title="' + esc(coordText) + '">' +
         '<span class="bm-name">' + esc(name) + '</span>' +
         '<span class="bm-coords">' + esc(coordText) + '</span>' +
-        '<button type="button" class="sm" data-bm-tp="' + idx + '">TP</button>' +
-        '<button type="button" class="sm danger" data-bm-del="' + idx + '" title="Delete bookmark">&times;</button>' +
+        '<button type="button" class="sm" data-bm-tp="' + idx + '">' + esc(t('world.btnTp')) + '</button>' +
+        '<button type="button" class="sm danger" data-bm-del="' + idx + '" title="' + esc(t('world.delBmTitle')) + '">&times;</button>' +
       '</span>';
     }).join('');
   }
 
   async function teleportPlayer(payload, label) {
     if (!state.uid) {
-      showNotice('worldNotice', false, 'Select or create a player UID first.');
-      appendLog('teleport', false, 'Select or create a player UID first.');
+      const msg = t('world.errNoUid');
+      showNotice('worldNotice', false, msg);
+      appendLog('teleport', false, msg);
       return;
     }
     try {
@@ -4413,24 +5901,24 @@ public static class AdminConsoleHtml
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-      const msg = res.message || ('Teleported to ' + (label || 'target'));
+      const msg = res.message || t('world.msgTpOk', { label: label || 'target' });
       showNotice('worldNotice', true, msg);
       appendLog('tp ' + (label || JSON.stringify(payload)), true, msg);
       await Promise.all([refreshStatus(), refreshPlayers()]);
     } catch (e) {
-      showNotice('worldNotice', false, 'Teleport failed: ' + e.message);
+      showNotice('worldNotice', false, t('world.msgTpFail', { msg: e.message }));
       appendLog('tp ' + (label || ''), false, e.message);
     }
   }
 
   async function saveCurrentBookmark() {
     if (!state.uid) {
-      showNotice('worldNotice', false, 'Select or create a player UID first.');
+      showNotice('worldNotice', false, t('world.errNoUid'));
       return;
     }
     const name = $('bookmarkNameInput').value.trim();
     if (!name) {
-      showNotice('worldNotice', false, 'Enter a bookmark name first.');
+      showNotice('worldNotice', false, t('world.errNoBmName'));
       $('bookmarkNameInput').focus();
       return;
     }
@@ -4444,12 +5932,18 @@ public static class AdminConsoleHtml
       $('bookmarkNameInput').value = '';
       renderBookmarks();
       const bm = res.bookmark || {};
-      const msg = 'Saved bookmark "' + name + '" @ ' + (bm.sceneId || ('#' + (bm.levelId ?? 0))) + ' (' + fmtNum(bm.x) + ', ' + fmtNum(bm.y) + ', ' + fmtNum(bm.z) + ')';
+      const msg = t('world.msgBmSaved', {
+        name,
+        scene: bm.sceneId || ('#' + (bm.levelId ?? 0)),
+        x: fmtNum(bm.x),
+        y: fmtNum(bm.y),
+        z: fmtNum(bm.z)
+      });
       $('bookmarkStatusMsg').textContent = msg;
       showNotice('worldNotice', true, msg);
       appendLog('bookmark save ' + name, true, msg);
     } catch (e) {
-      showNotice('worldNotice', false, 'Save bookmark failed: ' + e.message);
+      showNotice('worldNotice', false, t('world.msgBmSaveFail', { msg: e.message }));
       appendLog('bookmark save ' + name, false, e.message);
     }
   }
@@ -4466,12 +5960,12 @@ public static class AdminConsoleHtml
       });
       state.bookmarks = res.bookmarks || [];
       renderBookmarks();
-      const msg = res.removed ? ('Deleted bookmark "' + name + '".') : ('Bookmark "' + name + '" not found.');
+      const msg = res.removed ? t('world.msgBmDel', { name }) : t('world.msgBmNotFound', { name });
       $('bookmarkStatusMsg').textContent = msg;
       showNotice('worldNotice', true, msg);
       appendLog('bookmark del ' + name, true, msg);
     } catch (e) {
-      showNotice('worldNotice', false, 'Delete bookmark failed: ' + e.message);
+      showNotice('worldNotice', false, t('world.msgBmDelFail', { msg: e.message }));
       appendLog('bookmark del ' + name, false, e.message);
     }
   }
@@ -4488,9 +5982,10 @@ public static class AdminConsoleHtml
 
     try {
       const data = await api('/api/admin/world/entities?' + qs.toString());
+      state.lastWorldQuery = { type, data };
       renderWorldEntities(type, data);
     } catch (e) {
-      showNotice('worldNotice', false, 'World query failed: ' + e.message);
+      showNotice('worldNotice', false, t('world.msgQueryFail', { msg: e.message }));
     }
   }
 
@@ -4499,22 +5994,22 @@ public static class AdminConsoleHtml
     const rows = [];
 
     if (type === 'teleport') {
-      for (const t of (data.teleports || [])) {
+      for (const tp of (data.teleports || [])) {
         rows.push({
-          badge: 'TP',
+          badge: t('world.badgeTp'),
           badgeClass: 'info',
-          title: t.id,
-          scene: (t.sceneId || '-') + (t.levelNumId ? ' (#' + t.levelNumId + ')' : ''),
-          info: '(' + fmtNum(t.x) + ', ' + fmtNum(t.y) + ', ' + fmtNum(t.z) + ')',
-          tpPayload: { tpPosId: t.id },
-          tpLabel: t.id
+          title: tp.id,
+          scene: (tp.sceneId || '-') + (tp.levelNumId ? ' (#' + tp.levelNumId + ')' : ''),
+          info: '(' + fmtNum(tp.x) + ', ' + fmtNum(tp.y) + ', ' + fmtNum(tp.z) + ')',
+          tpPayload: { tpPosId: tp.id },
+          tpLabel: tp.id
         });
       }
     } else if (type === 'doodad') {
       for (const d of (data.doodads || [])) {
         const isRareMine = d.doodadGroupType === 3;
         const isRarePlant = d.doodadGroupType === 2;
-        const badge = isRareMine ? 'RARE MINE' : (isRarePlant ? 'RARE PLANT' : 'MINE');
+        const badge = isRareMine ? t('world.badgeRareMine') : (isRarePlant ? t('world.badgeRarePlant') : t('world.badgeMine'));
         const badgeClass = isRareMine ? 'warn' : (isRarePlant ? 'ok' : '');
         const title = d.mapMarkInstId ? (d.mapMarkInstId + ' [#' + d.groupId + ']') : ('#' + d.groupId);
         const tpPayload = d.hasPos
@@ -4525,16 +6020,16 @@ public static class AdminConsoleHtml
           badgeClass,
           title,
           scene: (d.sceneId || '-') + (d.sceneNumId ? ' (#' + d.sceneNumId + ')' : ''),
-          info: d.hasPos ? ('(' + fmtNum(d.x) + ', ' + fmtNum(d.y) + ', ' + fmtNum(d.z) + ')') : 'no map coords',
+          info: d.hasPos ? ('(' + fmtNum(d.x) + ', ' + fmtNum(d.y) + ', ' + fmtNum(d.z) + ')') : t('world.noCoords'),
           tpPayload,
           tpLabel: d.mapMarkInstId || String(d.groupId),
-          tpBtnText: d.hasPos ? 'TP' : 'TP Scene'
+          tpBtnText: d.hasPos ? t('world.btnTp') : t('world.btnTpScene')
         });
       }
     } else if (type === 'level') {
       for (const l of (data.levels || [])) {
         rows.push({
-          badge: 'LEVEL',
+          badge: t('world.badgeLevel'),
           badgeClass: 'info',
           title: l.id,
           scene: '#' + l.numId + (l.domain ? ' · ' + l.domain : ''),
@@ -4547,11 +6042,11 @@ public static class AdminConsoleHtml
       for (const dg of (data.dungeons || [])) {
         const canTp = !!(dg.levelId && state.levelStrSet[dg.levelId]);
         rows.push({
-          badge: 'DUNGEON',
+          badge: t('world.badgeDungeon'),
           badgeClass: 'warn',
           title: dg.id + (dg.name ? (' — ' + dg.name) : ''),
           scene: (dg.levelId || '-') + (dg.category ? (' · ' + dg.category) : ''),
-          info: 'Rec Lv' + (dg.recommendLv ?? 0) + ' · AP ' + (dg.costStamina ?? 0),
+          info: t('world.recLv', { lv: dg.recommendLv ?? 0, ap: dg.costStamina ?? 0 }),
           clearDungeonId: dg.id,
           tpPayload: canTp ? { levelId: dg.levelId } : null,
           tpLabel: dg.levelId || dg.id
@@ -4560,7 +6055,7 @@ public static class AdminConsoleHtml
     } else if (type === 'enemy') {
       for (const e of (data.enemies || [])) {
         rows.push({
-          badge: 'ENEMY',
+          badge: t('world.badgeEnemy'),
           badgeClass: 'err',
           title: (e.detailId || '-') + ' [#' + e.entityId + ']',
           scene: (e.sceneId || '-') + (e.sceneNumId ? ' (#' + e.sceneNumId + ')' : ''),
@@ -4573,7 +6068,7 @@ public static class AdminConsoleHtml
       for (const m of (data.marks || [])) {
         const fallbackLv = state.currentSave?.scene?.levelId || undefined;
         rows.push({
-          badge: 'MARK',
+          badge: t('world.badgeMark'),
           badgeClass: m.defaultVisible ? 'ok' : '',
           title: (m.templateId || '-') + ' (' + (m.markInstId || '-') + ')',
           scene: m.sceneId ? (m.sceneId + ' (#' + m.sceneNumId + ')') : ('mist ' + (m.mistMap ?? 0)),
@@ -4585,20 +6080,28 @@ public static class AdminConsoleHtml
     }
 
     state.worldRows = rows;
-    $('worldResultCount').textContent = rows.length + ' result' + (rows.length === 1 ? '' : 's') + ' (' + type + ')';
+    const typeOptKey = {
+      teleport: 'world.optTp',
+      doodad: 'world.optDoodad',
+      level: 'world.optLevel',
+      dungeon: 'world.optDungeon',
+      enemy: 'world.optEnemy',
+      mark: 'world.optMark'
+    }[type] || type;
+    $('worldResultCount').textContent = t('world.resultCount', { n: rows.length, type: t(typeOptKey) });
 
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="muted">No matching world entities found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(t('world.noMatches')) + '</td></tr>';
       return;
     }
 
     tbody.innerHTML = rows.map((r, idx) => {
       const actions = [];
       if (r.clearDungeonId) {
-        actions.push('<button type="button" class="sm primary" data-gm="dungeon clear ' + esc(r.clearDungeonId) + '">Clear</button>');
+        actions.push('<button type="button" class="sm primary" data-gm="dungeon clear ' + esc(r.clearDungeonId) + '">' + esc(t('world.btnClear')) + '</button>');
       }
       if (r.tpPayload) {
-        actions.push('<button type="button" class="sm" data-world-tp="' + idx + '">' + esc(r.tpBtnText || 'TP') + '</button>');
+        actions.push('<button type="button" class="sm" data-world-tp="' + idx + '">' + esc(r.tpBtnText || t('world.btnTp')) + '</button>');
       }
       return '<tr>' +
         '<td><span class="badge ' + esc(r.badgeClass || '') + '">' + esc(r.badge) + '</span></td>' +
@@ -4612,7 +6115,7 @@ public static class AdminConsoleHtml
 
   function renderPotentialPips(pot) {
     const n = Math.max(0, Math.min(5, Number(pot) || 0));
-    let html = '<span class="pot-pips" title="Potential ' + n + '/5">';
+    let html = '<span class="pot-pips" title="' + esc(t('roster.potTitle', { n })) + '">';
     for (let i = 0; i < 5; i++) {
       html += '<span class="pot-diamond' + (i < n ? ' on' : '') + '"></span>';
     }
@@ -4622,7 +6125,7 @@ public static class AdminConsoleHtml
 
   function renderRefinePips(ref) {
     const n = Math.max(0, Math.min(5, Number(ref) || 0));
-    let html = '<span class="ref-pips" title="Refine ' + n + '/5">';
+    let html = '<span class="ref-pips" title="' + esc(t('roster.refTitle', { n })) + '">';
     for (let i = 0; i < 5; i++) {
       html += '<span class="ref-seg' + (i < n ? ' on' : '') + '"></span>';
     }
@@ -4656,7 +6159,7 @@ public static class AdminConsoleHtml
     $('rosterKpiChars').textContent = String(chars.length);
     $('rosterKpiWeapons').textContent = String(weapons.length);
     $('rosterKpiMaxed').textContent = String(maxedCount);
-    $('rosterKpiMaxedSub').textContent = '/ ' + chars.length + ' LV90';
+    $('rosterKpiMaxedSub').textContent = t('roster.maxedSubFmt', { n: chars.length });
     $('rosterKpiRarity').innerHTML =
       '<span class="rar-stat"><span class="r-pill r6">6★</span><strong>' + r6 + '</strong></span>' +
       '<span class="rar-stat"><span class="r-pill r5">5★</span><strong>' + r5 + '</strong></span>' +
@@ -4681,8 +6184,8 @@ public static class AdminConsoleHtml
     });
 
     $('charCountBadge').textContent = (cFilter || cRar !== 'ALL')
-      ? (filteredChars.length + ' / ' + chars.length + ' OPS')
-      : (chars.length + ' OPS');
+      ? t('roster.opsFilterFmt', { f: filteredChars.length, n: chars.length })
+      : t('roster.opsFmt', { n: chars.length });
 
     $('charTableBody').innerHTML = filteredChars.map(c => {
       const cid = state.charNumToStr[c.templateId] || String(c.templateId);
@@ -4702,13 +6205,13 @@ public static class AdminConsoleHtml
         '<td>' + renderPotentialPips(c.potentialLevel) + '</td>' +
         '<td>' + wpnStr + '</td>' +
         '<td class="row-nowrap" style="gap:5px;">' +
-          '<button type="button" class="sm btn-max-op" data-gm="char max ' + esc(cid) + '">Max</button>' +
-          '<button type="button" class="sm" data-gm="char lv ' + esc(cid) + ' 90">Lv90</button>' +
-          '<button type="button" class="sm" data-gm="char pot ' + esc(cid) + ' 5">Pot5</button>' +
-          '<button type="button" class="sm" data-gm="char skill ' + esc(cid) + ' 12">Sk12</button>' +
+          '<button type="button" class="sm btn-max-op" data-gm="char max ' + esc(cid) + '">' + esc(t('roster.btnMax')) + '</button>' +
+          '<button type="button" class="sm" data-gm="char lv ' + esc(cid) + ' 90">' + esc(t('roster.btnLv90')) + '</button>' +
+          '<button type="button" class="sm" data-gm="char pot ' + esc(cid) + ' 5">' + esc(t('roster.btnPot5')) + '</button>' +
+          '<button type="button" class="sm" data-gm="char skill ' + esc(cid) + ' 12">' + esc(t('roster.btnSk12')) + '</button>' +
         '</td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="7" class="muted">No matching operators</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="muted">' + esc(t('roster.noChars')) + '</td></tr>';
 
     const wFilter = ($('rosterWpnFilter').value || '').trim().toLowerCase();
     const wRar = state.wpnRarityFilter;
@@ -4726,8 +6229,8 @@ public static class AdminConsoleHtml
     });
 
     $('wpnCountBadge').textContent = (wFilter || wRar !== 'ALL')
-      ? (filteredWpns.length + ' / ' + weapons.length + ' WPNS')
-      : (weapons.length + ' WPNS');
+      ? t('roster.wpnsFilterFmt', { f: filteredWpns.length, n: weapons.length })
+      : t('roster.wpnsFmt', { n: weapons.length });
 
     $('weaponTableBody').innerHTML = filteredWpns.map(w => {
       const wid = state.itemNumToStr[w.templateId] || String(w.templateId);
@@ -4746,19 +6249,19 @@ public static class AdminConsoleHtml
         '<td><span class="brk-badge">B' + esc(w.breakthroughLv) + '</span></td>' +
         '<td>' + renderRefinePips(w.refineLv) + '</td>' +
         '<td>' + ownerHtml + '</td>' +
-        '<td><button type="button" class="sm btn-max-op" data-gm="weapon max ' + esc(w.instId) + '">Max</button></td>' +
+        '<td><button type="button" class="sm btn-max-op" data-gm="weapon max ' + esc(w.instId) + '">' + esc(t('roster.btnMax')) + '</button></td>' +
       '</tr>';
-    }).join('') || '<tr><td colspan="7" class="muted">No matching weapons</td></tr>';
+    }).join('') || '<tr><td colspan="7" class="muted">' + esc(t('roster.noWpns')) + '</td></tr>';
   }
 
   async function sendCustomMail() {
     if (!state.uid) {
-      showNotice('mailNotice', false, 'Select or create a player UID first.');
+      showNotice('mailNotice', false, t('world.errNoUid'));
       return;
     }
     const title = $('mailTitle').value.trim();
     if (!title) {
-      showNotice('mailNotice', false, 'Enter a mail title first.');
+      showNotice('mailNotice', false, t('mail.errNoTitle'));
       $('mailTitle').focus();
       return;
     }
@@ -4769,7 +6272,7 @@ public static class AdminConsoleHtml
     const attachments = [];
     if (itemId) {
       if (!Number.isFinite(count) || count <= 0) {
-        showNotice('mailNotice', false, 'Attachment count must be a positive integer.');
+        showNotice('mailNotice', false, t('mail.errQty'));
         return;
       }
       attachments.push({ itemId, count });
@@ -4780,50 +6283,350 @@ public static class AdminConsoleHtml
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, content, senderName, attachments })
       });
-      const mode = res.online ? 'live push' : 'offline queued';
+      const mode = res.online ? t('mail.modeLive') : t('mail.modeOffline');
       const attachMsg = attachments.length ? (' + ' + attachments[0].count + 'x ' + attachments[0].itemId) : '';
-      const msg = 'Sent mail #' + res.mailId + ' ("' + title + '"' + attachMsg + ') to UID ' + state.uid + ' (' + mode + ').';
+      const msg = t('mail.msgSent', { id: res.mailId, title, attach: attachMsg, uid: state.uid, mode });
       showNotice('mailNotice', true, msg);
       appendLog('mail "' + title + '"' + (itemId ? (' ' + itemId + ' ' + count) : ''), true, msg);
     } catch (e) {
-      showNotice('mailNotice', false, 'Send mail failed: ' + e.message);
+      showNotice('mailNotice', false, t('mail.msgFail', { msg: e.message }));
       appendLog('mail', false, e.message);
     }
+  }
+
+  function renderUnhandledTable(snap) {
+    if (!snap) return;
+    const total = snap.totalUnhandledCount ?? 0;
+    const unique = snap.uniqueMsgTypes ?? 0;
+    const list = snap.byMessage || [];
+    $('unhandledSummaryBadge').textContent = total + ' / ' + unique;
+    const tbody = $('unhandledTableBody');
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(t('telem.empty')) + '</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map(row =>
+      '<tr>' +
+        '<td><strong>' + esc(row.count) + '</strong></td>' +
+        '<td>' + esc(row.msgName || t('telem.unknown')) + '</td>' +
+        '<td>' + esc(row.msgId) + '</td>' +
+        '<td>' + esc(row.lastPayloadBytes) + '</td>' +
+        '<td>' + esc(row.lastUid || '-') + '</td>' +
+      '</tr>'
+    ).join('');
   }
 
   async function refreshUnhandledPackets() {
     try {
       const snap = await api('/api/admin/diagnostics/unhandled-packets');
-      const total = snap.totalUnhandledCount ?? 0;
-      const unique = snap.uniqueMsgTypes ?? 0;
-      const list = snap.byMessage || [];
-      $('unhandledSummaryBadge').textContent = total + ' / ' + unique;
-      const tbody = $('unhandledTableBody');
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="muted">No unhandled CS packets recorded.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = list.map(row =>
-        '<tr>' +
-          '<td><strong>' + esc(row.count) + '</strong></td>' +
-          '<td>' + esc(row.msgName || '(unknown)') + '</td>' +
-          '<td>' + esc(row.msgId) + '</td>' +
-          '<td>' + esc(row.lastPayloadBytes) + '</td>' +
-          '<td>' + esc(row.lastUid || '-') + '</td>' +
-        '</tr>'
-      ).join('');
+      state.lastUnhandled = snap;
+      renderUnhandledTable(snap);
     } catch (e) {
-      showNotice('unhandledNotice', false, 'Telemetry query failed: ' + e.message);
+      showNotice('unhandledNotice', false, t('telem.msgQueryFail', { msg: e.message }));
     }
   }
 
   async function clearUnhandledPackets() {
     try {
       await api('/api/admin/diagnostics/unhandled-packets/clear', { method: 'POST' });
-      showNotice('unhandledNotice', true, 'Cleared unhandled packet telemetry.');
+      showNotice('unhandledNotice', true, t('telem.msgCleared'));
       await refreshUnhandledPackets();
     } catch (e) {
-      showNotice('unhandledNotice', false, 'Clear failed: ' + e.message);
+      showNotice('unhandledNotice', false, t('telem.msgClearFail', { msg: e.message }));
+    }
+  }
+
+  // =========================================================
+  // TAB 5: ACTIVITY SCHEDULE MANAGEMENT (/api/admin/activity-config)
+  // =========================================================
+  function normalizeActMode(raw) {
+    const m = String(raw || 'official').toLowerCase();
+    if (m === 'version_1_7' || m === 'v17') return 'version_1_7';
+    if (m === 'custom') return 'custom';
+    return 'official';
+  }
+
+  function normalizeActOverride(act, forceEnSet, forceDisSet) {
+    if (forceEnSet.has(act.id)) return 'on';
+    if (forceDisSet.has(act.id)) return 'off';
+    const raw = String(act.override || 'auto').toLowerCase();
+    if (raw === 'on' || raw === 'enable' || raw === 'enabled' || raw === 'force_enabled') return 'on';
+    if (raw === 'off' || raw === 'disable' || raw === 'disabled' || raw === 'force_disabled') return 'off';
+    return 'auto';
+  }
+
+  function syncActivityDraftFromServer(cfg) {
+    const forceEnSet = new Set(Array.isArray(cfg.force_enabled_ids) ? cfg.force_enabled_ids : []);
+    const forceDisSet = new Set(Array.isArray(cfg.force_disabled_ids) ? cfg.force_disabled_ids : []);
+    const overrides = {};
+    const serverOverrides = {};
+    for (const act of (cfg.activities || [])) {
+      const ov = normalizeActOverride(act, forceEnSet, forceDisSet);
+      overrides[act.id] = ov;
+      serverOverrides[act.id] = ov;
+    }
+    state.actDraft = {
+      mode: normalizeActMode(cfg.mode),
+      disable_checkin_popups: !!cfg.disable_checkin_popups,
+      mock_duration_days: Math.max(1, Number(cfg.mock_duration_days) || 30),
+      overrides
+    };
+    state.actServerOverrides = serverOverrides;
+  }
+
+  function isActivityDraftDirty() {
+    const cfg = state.activityConfig;
+    if (!cfg) return false;
+    if (state.actDraft.mode !== normalizeActMode(cfg.mode)) return true;
+    if (!!state.actDraft.disable_checkin_popups !== !!cfg.disable_checkin_popups) return true;
+    if ((Number(state.actDraft.mock_duration_days) || 30) !== (Number(cfg.mock_duration_days) || 30)) return true;
+    for (const [id, ov] of Object.entries(state.actDraft.overrides || {})) {
+      if ((state.actServerOverrides[id] || 'auto') !== ov) return true;
+    }
+    return false;
+  }
+
+  function fmtActDateShort(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    return s.split(/\s+/)[0];
+  }
+
+  function fmtActWindow(act) {
+    const open = fmtActDateShort(act.open_time);
+    const close = fmtActDateShort(act.close_time);
+    if (act.is_permanent || (open && !close)) {
+      return {
+        text: (open || '—') + ' ~ ' + t('act.winPerm'),
+        title: (act.open_time || '—') + ' ~ ' + t('act.winPerm')
+      };
+    }
+    if (open && close) {
+      return {
+        text: open + ' ~ ' + close,
+        title: act.open_time + ' ~ ' + act.close_time
+      };
+    }
+    if (close) {
+      return { text: '~ ' + close, title: '~ ' + act.close_time };
+    }
+    return { text: '—', title: '' };
+  }
+
+  function getActStatusMeta(act, isBlocked) {
+    const reason = String(act.effective_reason || '').toLowerCase();
+    if (isBlocked || reason === 'blocked' || reason === 'blocked_broken_prefab' || reason === 'broken_prefab') {
+      return { cls: 'is-blocked', text: t('act.stBlocked') };
+    }
+    if (act.effective_active) {
+      if (reason === 'permanent') return { cls: 'is-active', text: t('act.stActivePerm') };
+      if (reason === 'force_enabled' || reason === 'forced_on' || reason === 'manual_on') return { cls: 'is-active', text: t('act.stActiveForced') };
+      if (reason === 'version_1_7' || reason === 'v17' || reason === 'v17_freeze' || reason === 'v17_active') return { cls: 'is-active', text: t('act.stActiveV17') };
+      if (reason === 'custom' || reason === 'custom_whitelist') return { cls: 'is-active', text: t('act.stActiveCustom') };
+      return { cls: 'is-active', text: t('act.stActiveWindow') };
+    }
+    if (reason === 'force_disabled' || reason === 'forced_off' || reason === 'manual_off') {
+      return { cls: 'is-hidden', text: t('act.stHiddenForced') };
+    }
+    if (reason === 'custom_not_whitelisted' || reason === 'not_whitelisted' || reason === 'custom_excluded') {
+      return { cls: 'is-hidden', text: t('act.stHiddenCustom') };
+    }
+    if (reason === 'popups_disabled' || reason === 'popup_disabled') {
+      return { cls: 'is-hidden', text: t('act.stHiddenPopup') };
+    }
+    if (reason === 'reflow_inactive' || reason === 'reflow') {
+      return { cls: 'is-hidden', text: t('act.stHiddenReflow') };
+    }
+    return { cls: 'is-hidden', text: t('act.stHiddenWindow') };
+  }
+
+  function syncActivityControlsFromDraft() {
+    const m = state.actDraft.mode;
+    $('actModeOfficial').classList.toggle('active', m === 'official');
+    $('actModeV17').classList.toggle('active', m === 'version_1_7');
+    $('actModeCustom').classList.toggle('active', m === 'custom');
+    $('actDisablePopups').checked = !!state.actDraft.disable_checkin_popups;
+    $('actMockDays').value = String(state.actDraft.mock_duration_days || 30);
+    $('actDirtyBadge').style.display = isActivityDraftDirty() ? 'inline-flex' : 'none';
+  }
+
+  function renderActivityConfig() {
+    syncActivityControlsFromDraft();
+    const cfg = state.activityConfig;
+    const tbody = $('actTableBody');
+    if (!cfg) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(t('act.loading')) + '</td></tr>';
+      return;
+    }
+
+    const sum = cfg.summary || {};
+    const list = Array.isArray(cfg.activities) ? cfg.activities : [];
+    const blockedSet = new Set(Array.isArray(cfg.blocked_broken_prefab_ids) ? cfg.blocked_broken_prefab_ids : []);
+
+    $('actKpiActive').textContent = String(sum.active ?? list.filter(a => a.effective_active).length);
+    $('actKpiPerm').textContent = String(sum.permanent ?? list.filter(a => a.is_permanent).length);
+    $('actKpiExpired').textContent = String(sum.expired ?? list.filter(a => !a.effective_active && !(a.is_broken_prefab || blockedSet.has(a.id))).length);
+    $('actKpiBlocked').textContent = String(sum.blocked ?? list.filter(a => a.is_broken_prefab || blockedSet.has(a.id)).length);
+    $('actServerClock').textContent = cfg.server_time_utc8 || '--';
+    $('actTimeRangeCount').textContent = cfg.time_range_count !== undefined
+      ? t('act.trCountFmt', { n: cfg.time_range_count })
+      : '--';
+
+    const flt = state.actFilter || 'ALL';
+    const q = ($('actSearchFilter').value || '').trim().toLowerCase();
+    const filtered = list
+      .map((act, idx) => ({ act, idx }))
+      .filter(({ act }) => {
+        const isBlocked = !!act.is_broken_prefab || blockedSet.has(act.id);
+        if (flt === 'ACTIVE' && !act.effective_active) return false;
+        if (flt === 'HIDDEN' && (act.effective_active || isBlocked)) return false;
+        if (flt === 'V17' && !act.is_v17) return false;
+        if (flt === 'BLOCKED' && !isBlocked) return false;
+        if (!q) return true;
+        return (
+          String(act.name || '').toLowerCase().includes(q) ||
+          String(act.id || '').toLowerCase().includes(q) ||
+          String(act.popup_panel_id || '').toLowerCase().includes(q) ||
+          String(act.time_id || '').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const rank = item => {
+          const isBlocked = !!item.is_broken_prefab || blockedSet.has(item.id);
+          if (item.effective_active) return 0;
+          if (item.is_v17) return 1;
+          if (isBlocked) return 2;
+          return 3;
+        };
+        const dr = rank(a.act) - rank(b.act);
+        return dr !== 0 ? dr : (a.idx - b.idx);
+      })
+      .map(x => x.act);
+
+    $('actFilteredBadge').textContent = filtered.length + ' / ' + list.length;
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted">' + esc(t('act.empty')) + '</td></tr>';
+      return;
+    }
+
+    const lockTip = t('act.lockTip');
+    const lockSvg = '<svg class="act-lock-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7.2" width="10" height="7" rx="0.5"/><path d="M5.2 7.2V5.2a2.8 2.8 0 0 1 5.6 0v2"/></svg>';
+
+    tbody.innerHTML = filtered.map(act => {
+      const isBlocked = !!act.is_broken_prefab || blockedSet.has(act.id);
+      const ov = state.actDraft.overrides[act.id] || 'auto';
+      const serverOv = state.actServerOverrides[act.id] || 'auto';
+      const rowDirty = !isBlocked && ov !== serverOv;
+      const win = fmtActWindow(act);
+      const stMeta = getActStatusMeta(act, isBlocked);
+      const tags = [];
+      if (act.is_v17) tags.push('<span class="act-mini-tag v17">' + esc(t('act.tagV17')) + '</span>');
+      if (act.popup_panel_id) tags.push('<span class="act-mini-tag popup" title="' + esc(act.popup_panel_id) + '">' + esc(t('act.tagPopup')) + '</span>');
+      if (rowDirty) tags.push('<span class="act-mini-tag pending">' + esc(t('act.tagStaged')) + '</span>');
+
+      const stagesTxt = (Number(act.stages) > 0) ? t('act.stageFmt', { n: act.stages }) : '—';
+
+      const ovrHtml = isBlocked
+        ? ('<div class="act-lock-wrap" title="' + esc(lockTip) + '">' +
+            lockSvg +
+            '<div class="seg-group act-ovr-seg is-locked" title="' + esc(lockTip) + '">' +
+              '<button type="button" disabled>' + esc(t('act.ovrAuto')) + '</button>' +
+              '<button type="button" disabled>' + esc(t('act.ovrOn')) + '</button>' +
+              '<button type="button" disabled>' + esc(t('act.ovrOff')) + '</button>' +
+            '</div>' +
+          '</div>')
+        : ('<div class="seg-group act-ovr-seg" data-act-id="' + esc(act.id) + '">' +
+            '<button type="button" class="' + (ov === 'auto' ? 'active' : '') + '" data-act-ovr="auto">' + esc(t('act.ovrAuto')) + '</button>' +
+            '<button type="button" class="' + (ov === 'on' ? 'active' : '') + '" data-act-ovr="on">' + esc(t('act.ovrOn')) + '</button>' +
+            '<button type="button" class="' + (ov === 'off' ? 'active' : '') + '" data-act-ovr="off">' + esc(t('act.ovrOff')) + '</button>' +
+          '</div>');
+
+      return '<tr class="' + (isBlocked ? 'act-row-blocked' : '') + '">' +
+        '<td>' +
+          '<div class="act-name-cell">' +
+            '<div class="act-name-top"><span class="act-name-zh">' + esc(act.name || act.id) + '</span>' + tags.join('') + '</div>' +
+            '<span class="act-id-sub">' + esc(act.id) + '</span>' +
+          '</div>' +
+        '</td>' +
+        '<td><span class="badge">' + esc(stagesTxt) + '</span></td>' +
+        '<td class="act-win-cell" title="' + esc(win.title) + '">' + esc(win.text) + '</td>' +
+        '<td><span class="act-status-pill ' + stMeta.cls + '">' + esc(stMeta.text) + '</span></td>' +
+        '<td>' + ovrHtml + '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  async function refreshActivityConfig(silentError = true) {
+    try {
+      const cfg = await api('/api/admin/activity-config');
+      state.activityConfig = cfg;
+      syncActivityDraftFromServer(cfg);
+      renderActivityConfig();
+    } catch (e) {
+      if (!silentError) {
+        showNotice('activityNotice', false, t('act.msgLoadFail', { msg: e.message }));
+      }
+    }
+  }
+
+  async function saveActivityConfig() {
+    const cfg = state.activityConfig;
+    const blockedSet = new Set(Array.isArray(cfg?.blocked_broken_prefab_ids) ? cfg.blocked_broken_prefab_ids : []);
+    const brokenMap = {};
+    for (const act of (cfg?.activities || [])) {
+      if (act.is_broken_prefab || blockedSet.has(act.id)) brokenMap[act.id] = true;
+    }
+
+    const forceEnabled = [];
+    const forceDisabled = [];
+    for (const [id, ov] of Object.entries(state.actDraft.overrides || {})) {
+      if (brokenMap[id]) continue;
+      if (ov === 'on') forceEnabled.push(id);
+      else if (ov === 'off') forceDisabled.push(id);
+    }
+    const days = Math.max(1, Math.min(3650, parseInt($('actMockDays').value, 10) || 30));
+    state.actDraft.mock_duration_days = days;
+
+    try {
+      const res = await api('/api/admin/activity-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: state.actDraft.mode,
+          disable_checkin_popups: !!state.actDraft.disable_checkin_popups,
+          mock_duration_days: days,
+          force_enabled_ids: forceEnabled,
+          force_disabled_ids: forceDisabled
+        })
+      });
+      state.activityConfig = res;
+      syncActivityDraftFromServer(res);
+      renderActivityConfig();
+      const activeCount = res.summary?.active ?? (res.activities || []).filter(a => a.effective_active).length;
+      const pushed = res.pushed_online_count ?? 0;
+      showNotice('activityNotice', true, t('act.msgSaved', { active: activeCount, pushed }));
+    } catch (e) {
+      showNotice('activityNotice', false, t('act.msgSaveFail', { msg: e.message }));
+    }
+  }
+
+  async function reloadActivityConfigFromDisk() {
+    try {
+      const res = await api('/api/admin/activity-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      state.activityConfig = res;
+      syncActivityDraftFromServer(res);
+      renderActivityConfig();
+      const total = res.summary?.total ?? (res.activities || []).length;
+      const activeCount = res.summary?.active ?? (res.activities || []).filter(a => a.effective_active).length;
+      const pushed = res.pushed_online_count ?? 0;
+      showNotice('activityNotice', true, t('act.msgReloaded', { total, active: activeCount, pushed }));
+    } catch (e) {
+      showNotice('activityNotice', false, t('act.msgLoadFail', { msg: e.message }));
     }
   }
 
@@ -4831,7 +6634,7 @@ public static class AdminConsoleHtml
     const cmd = (command || '').trim();
     if (!cmd) return;
     if (!state.uid) {
-      appendLog(cmd, false, 'Select or create a player UID first.');
+      appendLog(cmd, false, t('world.errNoUid'));
       return;
     }
     try {
@@ -4849,7 +6652,7 @@ public static class AdminConsoleHtml
 
   async function importSaveFile(file) {
     if (!file || !state.uid) {
-      if (!state.uid) showNotice('boxNotice', false, 'Select a player UID first.');
+      if (!state.uid) showNotice('boxNotice', false, t('world.errNoUid'));
       return;
     }
     try {
@@ -4860,10 +6663,10 @@ public static class AdminConsoleHtml
         headers: { 'Content-Type': 'application/json' },
         body: text
       });
-      showNotice('boxNotice', true, 'Imported full save: ' + JSON.stringify(res));
+      showNotice('boxNotice', true, t('save.msgImported', { res: JSON.stringify(res) }));
       await refreshPlayers();
     } catch (e) {
-      showNotice('boxNotice', false, 'Save import failed: ' + e.message);
+      showNotice('boxNotice', false, t('save.msgImportFail', { msg: e.message }));
     }
   }
 
@@ -4887,6 +6690,29 @@ public static class AdminConsoleHtml
     const gmBtn = ev.target.closest('[data-gm]');
     if (gmBtn) {
       runGm(gmBtn.getAttribute('data-gm'));
+      return;
+    }
+    const actModeBtn = ev.target.closest('[data-act-mode]');
+    if (actModeBtn) {
+      state.actDraft.mode = normalizeActMode(actModeBtn.getAttribute('data-act-mode'));
+      syncActivityControlsFromDraft();
+      return;
+    }
+    const actFltBtn = ev.target.closest('[data-act-filter]');
+    if (actFltBtn) {
+      state.actFilter = actFltBtn.getAttribute('data-act-filter') || 'ALL';
+      document.querySelectorAll('[data-act-filter]').forEach(b => b.classList.toggle('active', b === actFltBtn));
+      renderActivityConfig();
+      return;
+    }
+    const actOvrBtn = ev.target.closest('[data-act-ovr]');
+    if (actOvrBtn && !actOvrBtn.disabled) {
+      const seg = actOvrBtn.closest('[data-act-id]');
+      const id = seg && seg.getAttribute('data-act-id');
+      if (id) {
+        state.actDraft.overrides[id] = actOvrBtn.getAttribute('data-act-ovr') || 'auto';
+        renderActivityConfig();
+      }
       return;
     }
     const catFilterBtn = ev.target.closest('[data-cat-filter]');
@@ -4978,7 +6804,7 @@ public static class AdminConsoleHtml
 
   $('btnRefreshAll').addEventListener('click', async () => {
     try {
-      await Promise.all([refreshStatus(), refreshPlayers(), refreshUnhandledPackets()]);
+      await Promise.all([refreshStatus(), refreshPlayers(), refreshUnhandledPackets(), refreshActivityConfig(true)]);
     } catch (e) {
       appendLog('refresh', false, e.message);
     }
@@ -4987,7 +6813,7 @@ public static class AdminConsoleHtml
   $('btnCreateUid').addEventListener('click', async () => {
     const uid = $('newUidInput').value.trim();
     if (!/^[A-Za-z0-9]{1,16}$/.test(uid)) {
-      appendLog('load ' + uid, false, 'UID must be 1..16 ASCII alphanumeric characters.');
+      appendLog('load ' + uid, false, t('err.uidInvalid'));
       return;
     }
     try {
@@ -4995,7 +6821,7 @@ public static class AdminConsoleHtml
       await refreshPlayers();
       $('newUidInput').value = '';
       setPlayerPopover(false);
-      appendLog('load ' + uid, true, 'Loaded/initialized save for UID ' + uid + '.');
+      appendLog('load ' + uid, true, t('msg.uidLoaded', { uid }));
     } catch (e) {
       appendLog('load ' + uid, false, e.message);
     }
@@ -5037,10 +6863,10 @@ public static class AdminConsoleHtml
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
       }
-      btn.textContent = 'Copied';
-      setTimeout(() => { btn.textContent = 'Copy'; }, 1200);
+      btn.textContent = t('term.copied');
+      setTimeout(() => { btn.textContent = t('term.copy'); }, 1200);
     } catch {
-      btn.textContent = 'Copy';
+      btn.textContent = t('term.copy');
     }
   });
 
@@ -5141,19 +6967,19 @@ public static class AdminConsoleHtml
       const obj = JSON.parse(raw);
       $('boxJsonEditor').value = JSON.stringify(obj, null, 2);
       syncBoxEditorState();
-      showNotice('boxNotice', true, 'Formatted Box JSON.');
+      showNotice('boxNotice', true, t('box.msgFormatted'));
     } catch (e) {
-      showNotice('boxNotice', false, 'Invalid JSON: ' + e.message);
+      showNotice('boxNotice', false, t('box.msgInvalidJson', { msg: e.message }));
     }
   });
 
   $('btnLoadBox').addEventListener('click', async () => {
-    if (!state.uid) return showNotice('boxNotice', false, 'Select a player UID first.');
+    if (!state.uid) return showNotice('boxNotice', false, t('world.errNoUid'));
     try {
       const box = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/box');
       $('boxJsonEditor').value = JSON.stringify(box, null, 2);
       syncBoxEditorState();
-      showNotice('boxNotice', true, 'Exported current box for UID ' + state.uid + '.');
+      showNotice('boxNotice', true, t('box.msgExported', { uid: state.uid }));
     } catch (e) {
       showNotice('boxNotice', false, e.message);
     }
@@ -5184,16 +7010,16 @@ public static class AdminConsoleHtml
     };
     $('boxJsonEditor').value = JSON.stringify(example, null, 2);
     syncBoxEditorState();
-    showNotice('boxNotice', true, 'Loaded example box JSON.');
+    showNotice('boxNotice', true, t('box.msgExampleLoaded'));
   });
 
   $('btnImportBox').addEventListener('click', async () => {
-    if (!state.uid) return showNotice('boxNotice', false, 'Select a player UID first.');
+    if (!state.uid) return showNotice('boxNotice', false, t('world.errNoUid'));
     let payload;
     try {
       payload = JSON.parse($('boxJsonEditor').value);
     } catch (e) {
-      return showNotice('boxNotice', false, 'Invalid JSON: ' + e.message);
+      return showNotice('boxNotice', false, t('box.msgInvalidJson', { msg: e.message }));
     }
     try {
       const report = await api('/api/admin/players/' + encodeURIComponent(state.uid) + '/import-box', {
@@ -5209,19 +7035,19 @@ public static class AdminConsoleHtml
   });
 
   $('btnDownloadSave').addEventListener('click', () => {
-    if (!state.uid) return showNotice('boxNotice', false, 'Select a player UID first.');
+    if (!state.uid) return showNotice('boxNotice', false, t('world.errNoUid'));
     window.location.href = '/api/admin/players/' + encodeURIComponent(state.uid) + '/export';
   });
 
   $('btnUploadSave').addEventListener('click', ev => {
     ev.stopPropagation();
-    if (!state.uid) return showNotice('boxNotice', false, 'Select a player UID first.');
+    if (!state.uid) return showNotice('boxNotice', false, t('world.errNoUid'));
     $('uploadSaveFile').click();
   });
 
   const dropzone = $('saveDropzone');
   dropzone.addEventListener('click', () => {
-    if (!state.uid) return showNotice('boxNotice', false, 'Select a player UID first.');
+    if (!state.uid) return showNotice('boxNotice', false, t('world.errNoUid'));
     $('uploadSaveFile').click();
   });
   dropzone.addEventListener('dragover', ev => {
@@ -5275,7 +7101,7 @@ public static class AdminConsoleHtml
           weapon_rates: wr
         })
       });
-      showNotice('gachaNotice', true, 'Saved & hot-reloaded GachaConfig.json (enabled=' + res.enabled + ', unlock_all_chars=' + res.unlock_all_chars + ', pools=' + res.pool_count + ').');
+      showNotice('gachaNotice', true, t('gacha.msgSaved', { en: res.enabled, ua: res.unlock_all_chars, pools: res.pool_count }));
       await refreshStatus();
     } catch (e) {
       showNotice('gachaNotice', false, e.message);
@@ -5285,25 +7111,41 @@ public static class AdminConsoleHtml
   $('btnReloadGachaDisk').addEventListener('click', async () => {
     try {
       const res = await api('/api/admin/gacha-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      showNotice('gachaNotice', true, 'Reloaded GachaConfig.json from disk (pools=' + res.pool_count + ').');
+      showNotice('gachaNotice', true, t('gacha.msgReloaded', { pools: res.pool_count }));
       await refreshStatus();
     } catch (e) {
       showNotice('gachaNotice', false, e.message);
     }
   });
 
+  // Tab 5 Activity Schedule Controls
+  $('actDisablePopups').addEventListener('change', () => {
+    state.actDraft.disable_checkin_popups = $('actDisablePopups').checked;
+    syncActivityControlsFromDraft();
+  });
+  $('actMockDays').addEventListener('input', () => {
+    state.actDraft.mock_duration_days = Math.max(1, parseInt($('actMockDays').value, 10) || 30);
+    syncActivityControlsFromDraft();
+  });
+  $('actSearchFilter').addEventListener('input', () => renderActivityConfig());
+  $('btnSaveActivityConfig').addEventListener('click', saveActivityConfig);
+  $('btnReloadActivityDisk').addEventListener('click', reloadActivityConfigFromDisk);
+
   $('btnSendMail').addEventListener('click', sendCustomMail);
   $('btnRefreshUnhandled').addEventListener('click', refreshUnhandledPackets);
   $('btnClearUnhandled').addEventListener('click', clearUnhandledPackets);
 
+  // Synchronous initial language & theme sync (zero paint flash)
+  applyI18n();
+
   // Boot
   (async () => {
     try {
-      await Promise.all([refreshStatus(), loadBaseCatalog()]);
+      await Promise.all([refreshStatus(), loadBaseCatalog(), refreshActivityConfig(true)]);
       await Promise.all([refreshPlayers(), searchWorldEntities(), refreshUnhandledPackets()]);
-      appendLog('init', true, 'Connected to local Endfield GM Console. Type "help" for commands.');
+      appendLog('init', true, t('term.bootOk'));
     } catch (e) {
-      appendLog('init', false, 'Initialization error: ' + e.message);
+      appendLog('init', false, t('term.bootErr', { msg: e.message }));
     }
   })();
 })();
