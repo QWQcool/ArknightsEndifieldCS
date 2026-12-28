@@ -1,0 +1,10 @@
+{
+  "mode": "official",
+  "disable_checkin_popups": false,
+  "mock_duration_days": 30,
+  "force_enabled_ids": [],
+  "force_disabled_ids": [],
+  "blocked_broken_prefab_ids": [
+    "activity_pristine_access_v1d2"
+  ]
+}

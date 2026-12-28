@@ -229,8 +229,16 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             }
         }
 
+        var config = assets?.ActivityConfig;
+
         foreach (var activityId in activityIds)
         {
+            if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(activityId, assets, config) ||
+                ActivityScheduleEvaluator.IsForceDisabled(activityId, config))
+            {
+                continue;
+            }
+
             var tableType = assets?.Extracted.Activities.TryGetValue(activityId, out var actCfg) == true && actCfg.Type > 0
                 ? actCfg.Type
                 : 0;
@@ -256,12 +264,14 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             existingById[activityId] = created;
         }
 
-        // Enforce invariant: never emit Typ=42 (ReflowNew) without matching ReflowNew payload.
+        // Enforce invariants: never emit blocked/disabled activities or Typ=42 (ReflowNew) without ReflowNew payload.
         for (var i = msg.Info.Count - 1; i >= 0; i--)
         {
             var entry = msg.Info[i];
-            if (entry.Typ == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew &&
-                entry.Data?.DataCase != ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew)
+            if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(entry.Id, assets, config) ||
+                ActivityScheduleEvaluator.IsForceDisabled(entry.Id, config) ||
+                (entry.Typ == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew &&
+                 entry.Data?.DataCase != ACTIVITY_INFO_SPECIFIED.DataOneofCase.ReflowNew))
             {
                 msg.Info.RemoveAt(i);
             }
@@ -1044,8 +1054,12 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         }
 
         var modify = new SC_ACTIVITY_MODIFY();
-        if (!string.IsNullOrWhiteSpace(activityId))
+        if (!string.IsNullOrWhiteSpace(activityId) &&
+            !ActivityScheduleEvaluator.IsBlockedBrokenPrefab(activityId, ctx.Assets, ctx.Assets.ActivityConfig) &&
+            !ActivityScheduleEvaluator.IsForceDisabled(activityId, ctx.Assets.ActivityConfig))
+        {
             modify.Info.Add(BuildActivityInfo(ctx.Player, activityId, PlayerSessionContext.ServerTimeSec(), ctx.Assets));
+        }
 
         await ctx.SendAsync(modify, ct);
         await ctx.SaveAsync(ct);
@@ -1610,19 +1624,21 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         long nowSec,
         AssetManager? assets = null)
     {
+        var nowUtc = DateTimeOffset.FromUnixTimeSeconds(nowSec);
+        var (startTs, endTs) = ActivityScheduleEvaluator.ResolveActivityWindow(activityId, assets, nowUtc);
         var tableType = assets?.Extracted.Activities.TryGetValue(activityId, out var cfg) == true && cfg.Type > 0
             ? cfg.Type
             : 0;
         var specified = tableType == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew
-            ? BuildReflowSpecified(player, activityId, nowSec)
-            : BuildActivitySpecified(player, activityId, nowSec);
+            ? BuildReflowSpecified(player, activityId, nowSec, assets)
+            : BuildActivitySpecified(player, activityId, nowSec, assets);
         var typ = tableType > 0 ? tableType : InferActivityType(specified);
         var info = new ACTIVITY_INFO
         {
             IsEnable = true,
             Id = activityId,
-            StartTime = nowSec - 86_400L * 30,
-            EndTime = nowSec + 86_400L * 3_650,
+            StartTime = startTs,
+            EndTime = endTs,
             Typ = typ,
             Status = WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress
         };
@@ -1644,8 +1660,8 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             ? cfg.Type
             : existing.Typ;
         var specified = tableType == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew
-            ? BuildReflowSpecified(player, activityId, nowSec)
-            : BuildActivitySpecified(player, activityId, nowSec);
+            ? BuildReflowSpecified(player, activityId, nowSec, assets)
+            : BuildActivitySpecified(player, activityId, nowSec, assets);
         if (existing.Data is null || existing.Data.DataCase == ACTIVITY_INFO_SPECIFIED.DataOneofCase.None)
         {
             if (specified is not null)
@@ -1665,11 +1681,15 @@ public sealed class RanchRaidGamblingAndActivityHandlers
         }
     }
 
-    private static ACTIVITY_INFO_SPECIFIED? BuildReflowSpecified(PlayerSaveData player, string activityId, long nowSec)
+    private static ACTIVITY_INFO_SPECIFIED? BuildReflowSpecified(PlayerSaveData player, string activityId, long nowSec, AssetManager? assets = null)
     {
         if (!WorldEnergySettlementAndProfileHandlers.HasActiveReflowState(player, activityId))
             return null;
 
+        var (startTs, endTs) = ActivityScheduleEvaluator.ResolveActivityWindow(
+            activityId,
+            assets,
+            DateTimeOffset.FromUnixTimeSeconds(nowSec));
         var act = player.GameplayModes.Activities;
         var hasReflowOneTime = act.ReflowOneTimeClaimed.Contains(activityId, StringComparer.Ordinal);
         var questionnaires = BuildQuestionnaireProgressList(act, activityId);
@@ -1687,8 +1707,8 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
         var reflow = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
         {
-            StartTime = nowSec - 86_400L * 30,
-            EndTime = nowSec + 86_400L * 3_650,
+            StartTime = startTs,
+            EndTime = endTs,
             Checkin = checkin,
             OneTimeRewardReceived = hasReflowOneTime
         };
@@ -1741,7 +1761,7 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             _ => WorldEnergySettlementAndProfileHandlers.ActivityTypeBasic
         };
 
-    private static ACTIVITY_INFO_SPECIFIED? BuildActivitySpecified(PlayerSaveData player, string activityId, long nowSec)
+    private static ACTIVITY_INFO_SPECIFIED? BuildActivitySpecified(PlayerSaveData player, string activityId, long nowSec, AssetManager? assets = null)
     {
         var act = player.GameplayModes.Activities;
 
@@ -1849,10 +1869,14 @@ public sealed class RanchRaidGamblingAndActivityHandlers
                     checkin.RewardDays.Add(day);
             }
 
+            var (refStartTs, refEndTs) = ActivityScheduleEvaluator.ResolveActivityWindow(
+                activityId,
+                assets,
+                DateTimeOffset.FromUnixTimeSeconds(nowSec));
             var reflow = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
             {
-                StartTime = nowSec - 86_400L * 30,
-                EndTime = nowSec + 86_400L * 3_650,
+                StartTime = refStartTs,
+                EndTime = refEndTs,
                 Checkin = checkin,
                 OneTimeRewardReceived = hasReflowOneTime
             };

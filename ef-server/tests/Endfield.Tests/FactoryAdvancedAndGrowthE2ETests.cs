@@ -1377,25 +1377,19 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
             Assert.Contains(shopSync.ShopGroupData.DomainChannels, dc => dc.DomainId == "domainshop_map01");
             Assert.Contains(shopSync.ShopGroupData.DomainChannels, dc => dc.DomainId == "domainshop_map02");
 
-            // 4. SC_ACTIVITY_SYNC matches ActivityTable types/statuses and suppresses unused ReflowNew campaigns.
+            // 4. SC_ACTIVITY_SYNC enforces official schedule governance: permanent activity_checkin_1 is emitted,
+            //    expired historical check-ins are suppressed, broken-prefab activity_pristine_access_v1d2 is hard-blocked,
+            //    and unused ReflowNew campaigns remain suppressed.
             var actSync = sync.OfType<SC_ACTIVITY_SYNC>().Single();
-            var checkInInfos = actSync.Info.Where(i => i.Id.StartsWith("activity_checkin_", StringComparison.Ordinal)).ToList();
-            Assert.NotEmpty(checkInInfos);
-            foreach (var info in checkInInfos)
-            {
-                Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin, info.Typ);
-                Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, info.Status);
-                Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.Checkin, info.Data.DataCase);
-                var stageCount = assets.Extracted.CheckInRewards[info.Id].StageList?.Count ?? 0;
-                if (stageCount > 0)
-                    Assert.InRange(info.Data.Checkin.LoginDays, 1, stageCount);
-            }
+            var checkIn1 = actSync.Info.Single(i => i.Id == "activity_checkin_1");
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin, checkIn1.Typ);
+            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, checkIn1.Status);
+            Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.Checkin, checkIn1.Data.DataCase);
+            var stageCount1 = assets.Extracted.CheckInRewards[checkIn1.Id].StageList?.Count ?? 0;
+            Assert.InRange(checkIn1.Data.Checkin.LoginDays, 1, stageCount1);
 
-            var calInfo = actSync.Info.Single(i => i.Id == "activity_pristine_access_v1d2");
-            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityTypeCalendarCheckin, calInfo.Typ);
-            Assert.Equal(WorldEnergySettlementAndProfileHandlers.ActivityStatusInProgress, calInfo.Status);
-            Assert.Equal(ACTIVITY_INFO_SPECIFIED.DataOneofCase.CalendarCheckin, calInfo.Data.DataCase);
-
+            Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_pristine_access_v1d2");
+            Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_checkin_lizhiyan");
             Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_v1d4_01_returnback_new_1");
             Assert.DoesNotContain(actSync.Info, i => i.Id == "activity_v1d4_01_returnback_new_2");
 

@@ -753,7 +753,16 @@ public sealed record ActivityTableEntry(
     [property: JsonPropertyName("type")] int Type,
     [property: JsonPropertyName("panelId")] string? PanelId,
     [property: JsonPropertyName("popUpPanelId")] string? PopUpPanelId,
-    [property: JsonPropertyName("sortId")] int SortId);
+    [property: JsonPropertyName("sortId")] int SortId,
+    [property: JsonPropertyName("timeId")] string? TimeId = null,
+    [property: JsonPropertyName("name")] I18nText? Name = null);
+
+public sealed record TimeRangeWindow(
+    [property: JsonPropertyName("openTime")] string? OpenTime,
+    [property: JsonPropertyName("closeTime")] string? CloseTime);
+
+public sealed record TimeRangeTableEntry(
+    [property: JsonPropertyName("timeRangeList")] List<TimeRangeWindow>? TimeRangeList);
 
 public sealed record ItemTypeEntry(
     [property: JsonPropertyName("itemType")] int ItemType,
@@ -902,6 +911,7 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<int, AdventureBookStageRewardEntry> AdventureBookStageRewards { get; private set; } = FrozenDictionary<int, AdventureBookStageRewardEntry>.Empty;
     public IReadOnlyDictionary<string, CheckInRewardTableEntry> CheckInRewards { get; private set; } = FrozenDictionary<string, CheckInRewardTableEntry>.Empty;
     public IReadOnlyDictionary<string, ActivityTableEntry> Activities { get; private set; } = FrozenDictionary<string, ActivityTableEntry>.Empty;
+    public IReadOnlyDictionary<string, TimeRangeTableEntry> TimeRanges { get; private set; } = FrozenDictionary<string, TimeRangeTableEntry>.Empty;
     public IReadOnlyDictionary<int, ItemTypeEntry> ItemTypes { get; private set; } = FrozenDictionary<int, ItemTypeEntry>.Empty;
     public IReadOnlyDictionary<int, ValuableDepotEntry> ValuableDepots { get; private set; } = FrozenDictionary<int, ValuableDepotEntry>.Empty;
     public IReadOnlyDictionary<int, int> ItemTypeToDepot { get; private set; } = FrozenDictionary<int, int>.Empty;
@@ -1038,6 +1048,7 @@ public sealed class ExtractedAssets
         var tAdvBookRewards = LoadOptionalIntDictAsync<AdventureBookStageRewardEntry>(Path.Combine(extractedDir, "AdventureBookStageRewardTable.json"), ct);
         var tCheckInRewards = LoadOptionalDictAsync<CheckInRewardTableEntry>(Path.Combine(extractedDir, "CheckInRewardTable.json"), ct);
         var tActivities = LoadOptionalDictAsync<ActivityTableEntry>(Path.Combine(extractedDir, "ActivityTable.json"), ct);
+        var tTimeRanges = LoadOptionalDictAsync<TimeRangeTableEntry>(Path.Combine(extractedDir, "TimeRangeTable.json"), ct);
         var tItemTypes = LoadOptionalIntDictAsync<ItemTypeEntry>(Path.Combine(extractedDir, "ItemTypeTable.json"), ct);
         var tValuableDepots = LoadOptionalIntDictAsync<ValuableDepotEntry>(Path.Combine(extractedDir, "ValuableDepot.json"), ct);
         var tBpSeasons = LoadOptionalDictAsync<BattlePassSeasonEntry>(Path.Combine(extractedDir, "BattlePassSeasonTable.json"), ct);
@@ -1061,7 +1072,7 @@ public sealed class ExtractedAssets
             tSpConst, tSpRoomTypes, tSpRoomLvs, tSpMfg, tSpGrow,
             tKsConst, tKsRewards, tDdConst, tDdLevels, tLv2Rb, tMailSenders, tMailTemplates,
             tSoilMgrs, tWepConst, tWepGroups, tWepPoints, tShopGroupDomains,
-            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards, tActivities,
+            tDailyActRewards, tAdvTasks, tAdvBookRewards, tCheckInRewards, tActivities, tTimeRanges,
             tItemTypes, tValuableDepots, tBpSeasons, tBpTracks, tBpLabels, tBpGroups, tBpTasks);
 
         Items = tItems.Result;
@@ -1176,6 +1187,7 @@ public sealed class ExtractedAssets
         AdventureBookStageRewards = tAdvBookRewards.Result;
         CheckInRewards = tCheckInRewards.Result;
         Activities = tActivities.Result;
+        TimeRanges = tTimeRanges.Result;
         ItemTypes = tItemTypes.Result;
         ValuableDepots = tValuableDepots.Result;
         var itemTypeToDepot = new Dictionary<int, int>();

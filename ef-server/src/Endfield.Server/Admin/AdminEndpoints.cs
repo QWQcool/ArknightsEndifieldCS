@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -49,6 +50,51 @@ public sealed class SendMailRequest
     [JsonPropertyName("senderName")] public string SenderName { get; set; } = "Endfield CS";
     [JsonPropertyName("durationSec")] public int? DurationSec { get; set; }
     [JsonPropertyName("attachments")] public List<MailAttachmentRequest>? Attachments { get; set; }
+}
+
+public sealed class ActivityConfigSummaryDto
+{
+    [JsonPropertyName("total")] public int Total { get; init; }
+    [JsonPropertyName("active")] public int Active { get; init; }
+    [JsonPropertyName("permanent")] public int Permanent { get; init; }
+    [JsonPropertyName("expired")] public int Expired { get; init; }
+    [JsonPropertyName("blocked")] public int Blocked { get; init; }
+    [JsonPropertyName("reflow")] public int Reflow { get; init; }
+}
+
+public sealed class ActivityScheduleEntryDto
+{
+    [JsonPropertyName("id")] public string Id { get; init; } = "";
+    [JsonPropertyName("name")] public string Name { get; init; } = "";
+    [JsonPropertyName("type")] public int Type { get; init; }
+    [JsonPropertyName("stages")] public int Stages { get; init; }
+    [JsonPropertyName("time_id")] public string TimeId { get; init; } = "";
+    [JsonPropertyName("open_time")] public string OpenTime { get; init; } = "";
+    [JsonPropertyName("close_time")] public string CloseTime { get; init; } = "";
+    [JsonPropertyName("popup_panel_id")] public string PopUpPanelId { get; init; } = "";
+    [JsonPropertyName("is_permanent")] public bool IsPermanent { get; init; }
+    [JsonPropertyName("is_v17")] public bool IsV17 { get; init; }
+    [JsonPropertyName("is_broken_prefab")] public bool IsBrokenPrefab { get; init; }
+    [JsonPropertyName("effective_active")] public bool EffectiveActive { get; init; }
+    [JsonPropertyName("effective_reason")] public string EffectiveReason { get; init; } = "";
+    [JsonPropertyName("override")] public string Override { get; init; } = "auto";
+}
+
+public sealed class ActivityConfigResponseDto
+{
+    [JsonPropertyName("mode")] public string Mode { get; init; } = ActivityConfigData.ModeOfficial;
+    [JsonPropertyName("disable_checkin_popups")] public bool DisableCheckinPopups { get; init; }
+    [JsonPropertyName("mock_duration_days")] public int MockDurationDays { get; init; } = 30;
+    [JsonPropertyName("force_enabled_ids")] public IReadOnlyList<string> ForceEnabledIds { get; init; } = [];
+    [JsonPropertyName("force_disabled_ids")] public IReadOnlyList<string> ForceDisabledIds { get; init; } = [];
+    [JsonPropertyName("blocked_broken_prefab_ids")] public IReadOnlyList<string> BlockedBrokenPrefabIds { get; init; } = [];
+    [JsonPropertyName("server_time_utc8")] public string ServerTimeUtc8 { get; init; } = "";
+    [JsonPropertyName("time_range_count")] public int TimeRangeCount { get; init; }
+    [JsonPropertyName("summary")] public ActivityConfigSummaryDto Summary { get; init; } = new();
+    [JsonPropertyName("activities")] public IReadOnlyList<ActivityScheduleEntryDto> Activities { get; init; } = [];
+    [JsonPropertyName("pushed_online_count")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PushedOnlineCount { get; init; }
 }
 
 public static class AdminEndpoints
@@ -1114,6 +1160,68 @@ public static class AdminEndpoints
             }, PrettyJsonOpts);
         });
 
+        admin.MapGet("/api/admin/activity-config", (AssetManager assets) =>
+        {
+            var payload = BuildActivityConfigResponse(assets, assets.ActivityConfig, DateTimeOffset.UtcNow, pushedOnlineCount: null);
+            return Results.Json(payload, PrettyJsonOpts);
+        });
+
+        admin.MapPost("/api/admin/activity-config", async (
+            HttpContext http,
+            AssetManager assets,
+            SessionRegistry sessions,
+            CancellationToken ct) =>
+        {
+            ActivityConfigPatch? patch = null;
+            if (http.Request.ContentLength is null or > 0)
+            {
+                try
+                {
+                    using var reader = new StreamReader(http.Request.Body, Encoding.UTF8, leaveOpen: true);
+                    var rawBody = await reader.ReadToEndAsync(ct);
+                    if (!string.IsNullOrWhiteSpace(rawBody))
+                        patch = JsonSerializer.Deserialize<ActivityConfigPatch>(rawBody, ReadJsonOpts);
+                }
+                catch (JsonException ex)
+                {
+                    return Results.BadRequest(new { error = $"Invalid ActivityConfig patch JSON: {ex.Message}" });
+                }
+            }
+
+            if (patch is not null && patch.Mode is not null && !ActivityConfigData.IsValidMode(patch.Mode))
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"Invalid activity mode '{patch.Mode}'. Expected: official, version_1_7, custom."
+                });
+            }
+
+            if (patch is not null && patch.MockDurationDays.HasValue &&
+                (patch.MockDurationDays.Value < 1 || patch.MockDurationDays.Value > 3650))
+            {
+                return Results.BadRequest(new
+                {
+                    error = "mock_duration_days must be between 1 and 3650."
+                });
+            }
+
+            ActivityConfigData updated;
+            int pushedOnlineCount;
+            if (patch is not null && patch.HasAnyField)
+            {
+                (updated, pushedOnlineCount) = await GmCommandService.UpdateActivityConfigAsync(assets, sessions, patch, ct);
+            }
+            else
+            {
+                assets.ReloadActivityConfig();
+                updated = assets.ActivityConfig;
+                pushedOnlineCount = await GmCommandService.PushActivitySyncToOnlineSessionsAsync(assets, sessions, ct);
+            }
+
+            var payload = BuildActivityConfigResponse(assets, updated, DateTimeOffset.UtcNow, pushedOnlineCount);
+            return Results.Json(payload, PrettyJsonOpts);
+        });
+
         admin.MapGet("/api/admin/diagnostics/unhandled-packets", (UnhandledPacketTracker tracker) =>
             Results.Json(tracker.GetSnapshot(), PrettyJsonOpts));
 
@@ -1204,6 +1312,57 @@ public static class AdminEndpoints
         });
 
         admin.MapTrainerEndpoints();
+    }
+
+    public static ActivityConfigResponseDto BuildActivityConfigResponse(
+        AssetManager assets,
+        ActivityConfigData config,
+        DateTimeOffset nowUtc,
+        int? pushedOnlineCount)
+    {
+        var decisions = ActivityScheduleEvaluator.EvaluateAllCheckIns(assets, config, nowUtc);
+        var items = decisions.Select(d => new ActivityScheduleEntryDto
+        {
+            Id = d.Id,
+            Name = d.Name,
+            Type = d.Type,
+            Stages = d.Stages,
+            TimeId = d.TimeId,
+            OpenTime = d.OpenTime,
+            CloseTime = d.CloseTime,
+            PopUpPanelId = d.PopUpPanelId,
+            IsPermanent = d.IsPermanent,
+            IsV17 = d.IsV17,
+            IsBrokenPrefab = d.IsBrokenPrefab,
+            EffectiveActive = d.EffectiveActive,
+            EffectiveReason = d.EffectiveReason,
+            Override = d.Override
+        }).ToList();
+
+        var summary = new ActivityConfigSummaryDto
+        {
+            Total = items.Count,
+            Active = items.Count(a => a.EffectiveActive),
+            Permanent = items.Count(a => a.IsPermanent),
+            Expired = items.Count(a => string.Equals(a.EffectiveReason, "expired", StringComparison.Ordinal)),
+            Blocked = items.Count(a => a.IsBrokenPrefab),
+            Reflow = items.Count(a => a.Type == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew)
+        };
+
+        return new ActivityConfigResponseDto
+        {
+            Mode = ActivityConfigData.NormalizeMode(config.Mode),
+            DisableCheckinPopups = config.DisableCheckinPopups,
+            MockDurationDays = Math.Clamp(config.MockDurationDays <= 0 ? 30 : config.MockDurationDays, 1, 3650),
+            ForceEnabledIds = config.ForceEnabledIds,
+            ForceDisabledIds = config.ForceDisabledIds,
+            BlockedBrokenPrefabIds = config.BlockedBrokenPrefabIds,
+            ServerTimeUtc8 = nowUtc.ToOffset(ActivityScheduleEvaluator.CnUtcOffset).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            TimeRangeCount = assets.Extracted.TimeRanges.Count,
+            Summary = summary,
+            Activities = items,
+            PushedOnlineCount = pushedOnlineCount
+        };
     }
 
     private static void CopySaveDataIntoLive(PlayerSaveData target, PlayerSaveData source)

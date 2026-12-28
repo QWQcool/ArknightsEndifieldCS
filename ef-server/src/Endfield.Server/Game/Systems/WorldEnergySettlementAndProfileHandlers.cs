@@ -5,6 +5,381 @@ using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
 
+public sealed record ActivityScheduleDecision(
+    string Id,
+    string Name,
+    int Type,
+    int Stages,
+    string TimeId,
+    string OpenTime,
+    string CloseTime,
+    string PopUpPanelId,
+    bool IsPermanent,
+    bool IsV17,
+    bool IsBrokenPrefab,
+    bool EffectiveActive,
+    string EffectiveReason,
+    string Override,
+    long StartTimeSec,
+    long EndTimeSec);
+
+public static class ActivityScheduleEvaluator
+{
+    public const string BrokenPrefabPanelId = "ActivityFreeMonthlyPassPopUp";
+    public static readonly TimeSpan CnUtcOffset = TimeSpan.FromHours(8);
+
+    // Endfield v1.7 CN schedule window: launched 2026/11/25 07:00 +08:00 (v1.6 closed at 06:00 +08:00) through 2027/01/07 +08:00.
+    private static readonly DateTimeOffset V17LaunchCutoffUtc8 = new(2026, 11, 25, 6, 0, 0, CnUtcOffset);
+    private static readonly DateTimeOffset V17EndCutoffUtc8 = new(2027, 1, 10, 0, 0, 0, CnUtcOffset);
+
+    private static readonly string[] CnTimestampFormats =
+    [
+        "yyyy/M/d H:mm:ss",
+        "yyyy/MM/dd HH:mm:ss",
+        "yyyy-M-d H:mm:ss",
+        "yyyy-MM-dd HH:mm:ss"
+    ];
+
+    public static bool TryParseCnTimestamp(string? raw, out DateTimeOffset result)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            result = default;
+            return false;
+        }
+
+        if (DateTime.TryParseExact(
+                raw.Trim(),
+                CnTimestampFormats,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var dt))
+        {
+            result = new DateTimeOffset(dt, CnUtcOffset);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    public static bool IsBlockedBrokenPrefab(
+        string activityId,
+        AssetManager? assets,
+        ActivityConfigData? config)
+    {
+        if (string.IsNullOrWhiteSpace(activityId))
+            return false;
+
+        foreach (var blockedId in ActivityConfigData.DefaultBlockedBrokenPrefabIds)
+        {
+            if (string.Equals(activityId, blockedId, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        if (config?.BlockedBrokenPrefabIds is { Count: > 0 })
+        {
+            foreach (var blockedId in config.BlockedBrokenPrefabIds)
+            {
+                if (!string.IsNullOrWhiteSpace(blockedId) &&
+                    string.Equals(activityId, blockedId.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (assets is not null &&
+            assets.Extracted.Activities.TryGetValue(activityId, out var actCfg) &&
+            string.Equals(actCfg.PopUpPanelId, BrokenPrefabPanelId, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool IsForceDisabled(string activityId, ActivityConfigData? config) =>
+        !string.IsNullOrWhiteSpace(activityId) &&
+        config?.ForceDisabledIds is { Count: > 0 } &&
+        config.ForceDisabledIds.Contains(activityId, StringComparer.Ordinal);
+
+    public static bool IsForceEnabled(string activityId, ActivityConfigData? config) =>
+        !string.IsNullOrWhiteSpace(activityId) &&
+        config?.ForceEnabledIds is { Count: > 0 } &&
+        config.ForceEnabledIds.Contains(activityId, StringComparer.Ordinal);
+
+    public static (long StartTimeSec, long EndTimeSec) ResolveActivityWindow(
+        string activityId,
+        AssetManager? assets,
+        DateTimeOffset nowUtc,
+        ActivityConfigData? configOverride = null)
+    {
+        var cfg = configOverride ?? assets?.ActivityConfig ?? new ActivityConfigData();
+        var mockDays = Math.Clamp(cfg.MockDurationDays <= 0 ? 30 : cfg.MockDurationDays, 1, 3650);
+        var nowSec = nowUtc.ToUnixTimeSeconds();
+
+        if (assets is not null &&
+            assets.Extracted.Activities.TryGetValue(activityId, out var actCfg) &&
+            !string.IsNullOrWhiteSpace(actCfg.TimeId) &&
+            assets.Extracted.TimeRanges.TryGetValue(actCfg.TimeId, out var tr) &&
+            tr.TimeRangeList is { Count: > 0 })
+        {
+            var cn = tr.TimeRangeList[0];
+            var openStr = cn.OpenTime?.Trim() ?? "";
+            var closeStr = cn.CloseTime?.Trim() ?? "";
+            var hasOpen = TryParseCnTimestamp(openStr, out var openDt);
+            var hasClose = TryParseCnTimestamp(closeStr, out var closeDt);
+
+            if (string.IsNullOrEmpty(closeStr))
+            {
+                var startSec = hasOpen ? openDt.ToUnixTimeSeconds() : nowSec - 86_400L * 30;
+                return (startSec, nowSec + 86_400L * 365);
+            }
+
+            if (hasClose && closeDt > nowUtc)
+            {
+                var startSec = hasOpen && openDt <= nowUtc ? openDt.ToUnixTimeSeconds() : nowSec - 86_400L;
+                return (startSec, closeDt.ToUnixTimeSeconds());
+            }
+        }
+
+        return (nowSec - 86_400L, nowSec + 86_400L * mockDays);
+    }
+
+    public static ActivityScheduleDecision EvaluateCheckIn(
+        string activityId,
+        AssetManager assets,
+        ActivityConfigData config,
+        DateTimeOffset nowUtc)
+    {
+        assets.Extracted.Activities.TryGetValue(activityId, out var actCfg);
+        assets.Extracted.CheckInRewards.TryGetValue(activityId, out var checkInTable);
+
+        var type = actCfg is { Type: > 0 } ? actCfg.Type : WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin;
+        var name = actCfg?.Name?.Text ?? "";
+        var stages = checkInTable?.StageList?.Count ?? 0;
+        var timeId = actCfg?.TimeId ?? "";
+        var popUpPanelId = actCfg?.PopUpPanelId ?? "";
+
+        TimeRangeWindow? cnWindow = null;
+        if (!string.IsNullOrWhiteSpace(timeId) &&
+            assets.Extracted.TimeRanges.TryGetValue(timeId, out var tr) &&
+            tr.TimeRangeList is { Count: > 0 })
+        {
+            cnWindow = tr.TimeRangeList[0];
+        }
+
+        var openStr = cnWindow?.OpenTime?.Trim() ?? "";
+        var closeStr = cnWindow?.CloseTime?.Trim() ?? "";
+        var hasOpen = TryParseCnTimestamp(openStr, out var openDt);
+        var hasClose = TryParseCnTimestamp(closeStr, out var closeDt);
+
+        var nowUtc8 = nowUtc.ToOffset(CnUtcOffset);
+        var nowSec = nowUtc.ToUnixTimeSeconds();
+        var mockDays = Math.Clamp(config.MockDurationDays <= 0 ? 30 : config.MockDurationDays, 1, 3650);
+        var mockStart = nowSec - 86_400L;
+        var mockEnd = nowSec + 86_400L * mockDays;
+
+        var isBrokenPrefab = IsBlockedBrokenPrefab(activityId, assets, config);
+        var isForceDisabled = IsForceDisabled(activityId, config);
+        var isForceEnabled = IsForceEnabled(activityId, config);
+        var overrideState = isForceDisabled
+            ? "force_disabled"
+            : (isForceEnabled ? "force_enabled" : "auto");
+
+        if (isBrokenPrefab)
+        {
+            return new ActivityScheduleDecision(
+                Id: activityId,
+                Name: name,
+                Type: type,
+                Stages: stages,
+                TimeId: timeId,
+                OpenTime: openStr,
+                CloseTime: closeStr,
+                PopUpPanelId: popUpPanelId,
+                IsPermanent: false,
+                IsV17: false,
+                IsBrokenPrefab: true,
+                EffectiveActive: false,
+                EffectiveReason: "broken_prefab",
+                Override: overrideState,
+                StartTimeSec: mockStart,
+                EndTimeSec: mockEnd);
+        }
+
+        if (type == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew)
+        {
+            var (refStart, refEnd) = ResolveActivityWindow(activityId, assets, nowUtc, config);
+            return new ActivityScheduleDecision(
+                Id: activityId,
+                Name: name,
+                Type: type,
+                Stages: stages,
+                TimeId: timeId,
+                OpenTime: openStr,
+                CloseTime: closeStr,
+                PopUpPanelId: popUpPanelId,
+                IsPermanent: false,
+                IsV17: false,
+                IsBrokenPrefab: false,
+                EffectiveActive: false,
+                EffectiveReason: "reflow_inactive",
+                Override: overrideState,
+                StartTimeSec: refStart,
+                EndTimeSec: refEnd);
+        }
+
+        var isPermanent = cnWindow is not null &&
+                          string.IsNullOrEmpty(closeStr) &&
+                          (string.IsNullOrEmpty(openStr) || (hasOpen && openDt <= nowUtc8));
+
+        var isV17 = !isPermanent &&
+                    (timeId.Contains("1_7", StringComparison.OrdinalIgnoreCase) ||
+                     activityId.Contains("v1d7", StringComparison.OrdinalIgnoreCase) ||
+                     activityId.Contains("sweetpie", StringComparison.OrdinalIgnoreCase) ||
+                     (hasClose && closeDt > V17LaunchCutoffUtc8 && (!hasOpen || openDt <= V17EndCutoffUtc8)));
+
+        var realTimedActive = !isPermanent &&
+                              hasClose &&
+                              nowUtc <= closeDt &&
+                              (!hasOpen || openDt <= nowUtc);
+        var realTimedStrictlyOpen = !isPermanent &&
+                                    hasClose &&
+                                    nowUtc < closeDt &&
+                                    (!hasOpen || openDt <= nowUtc);
+
+        var permStart = hasOpen ? openDt.ToUnixTimeSeconds() : nowSec - 86_400L * 30;
+        var permEnd = nowSec + 86_400L * 365;
+
+        if (isForceDisabled)
+        {
+            return new ActivityScheduleDecision(
+                activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                isPermanent, isV17, false,
+                EffectiveActive: false, EffectiveReason: "force_disabled", Override: overrideState,
+                StartTimeSec: mockStart, EndTimeSec: mockEnd);
+        }
+
+        if (isForceEnabled)
+        {
+            long startSec;
+            long endSec;
+            if (realTimedStrictlyOpen)
+            {
+                startSec = hasOpen ? openDt.ToUnixTimeSeconds() : mockStart;
+                endSec = closeDt.ToUnixTimeSeconds();
+            }
+            else if (isPermanent)
+            {
+                startSec = permStart;
+                endSec = permEnd;
+            }
+            else
+            {
+                startSec = mockStart;
+                endSec = mockEnd;
+            }
+
+            return new ActivityScheduleDecision(
+                activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                isPermanent, isV17, false,
+                EffectiveActive: true, EffectiveReason: "force_enabled", Override: overrideState,
+                StartTimeSec: startSec, EndTimeSec: endSec);
+        }
+
+        if (config.DisableCheckinPopups && type == WorldEnergySettlementAndProfileHandlers.ActivityTypeCheckin)
+        {
+            return new ActivityScheduleDecision(
+                activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                isPermanent, isV17, false,
+                EffectiveActive: false, EffectiveReason: "popups_disabled", Override: overrideState,
+                StartTimeSec: mockStart, EndTimeSec: mockEnd);
+        }
+
+        var mode = ActivityConfigData.NormalizeMode(config.Mode);
+        switch (mode)
+        {
+            case ActivityConfigData.ModeVersion17:
+                if (isPermanent)
+                {
+                    return new ActivityScheduleDecision(
+                        activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                        isPermanent, isV17, false,
+                        EffectiveActive: true, EffectiveReason: "permanent", Override: overrideState,
+                        StartTimeSec: permStart, EndTimeSec: permEnd);
+                }
+
+                if (isV17)
+                {
+                    var startSec = realTimedStrictlyOpen && hasOpen ? openDt.ToUnixTimeSeconds() : mockStart;
+                    var endSec = realTimedStrictlyOpen ? closeDt.ToUnixTimeSeconds() : mockEnd;
+                    return new ActivityScheduleDecision(
+                        activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                        isPermanent, isV17, false,
+                        EffectiveActive: true, EffectiveReason: "version_1_7", Override: overrideState,
+                        StartTimeSec: startSec, EndTimeSec: endSec);
+                }
+
+                return new ActivityScheduleDecision(
+                    activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                    isPermanent, isV17, false,
+                    EffectiveActive: false, EffectiveReason: "expired", Override: overrideState,
+                    StartTimeSec: mockStart, EndTimeSec: mockEnd);
+
+            case ActivityConfigData.ModeCustom:
+                return new ActivityScheduleDecision(
+                    activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                    isPermanent, isV17, false,
+                    EffectiveActive: false, EffectiveReason: "custom_excluded", Override: overrideState,
+                    StartTimeSec: mockStart, EndTimeSec: mockEnd);
+
+            case ActivityConfigData.ModeOfficial:
+            default:
+                if (isPermanent)
+                {
+                    return new ActivityScheduleDecision(
+                        activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                        isPermanent, isV17, false,
+                        EffectiveActive: true, EffectiveReason: "permanent", Override: overrideState,
+                        StartTimeSec: permStart, EndTimeSec: permEnd);
+                }
+
+                if (realTimedActive)
+                {
+                    return new ActivityScheduleDecision(
+                        activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                        isPermanent, isV17, false,
+                        EffectiveActive: true, EffectiveReason: "official_active", Override: overrideState,
+                        StartTimeSec: hasOpen ? openDt.ToUnixTimeSeconds() : mockStart,
+                        EndTimeSec: closeDt.ToUnixTimeSeconds());
+                }
+
+                return new ActivityScheduleDecision(
+                    activityId, name, type, stages, timeId, openStr, closeStr, popUpPanelId,
+                    isPermanent, isV17, false,
+                    EffectiveActive: false, EffectiveReason: "expired", Override: overrideState,
+                    StartTimeSec: mockStart, EndTimeSec: mockEnd);
+        }
+    }
+
+    public static IReadOnlyList<ActivityScheduleDecision> EvaluateAllCheckIns(
+        AssetManager assets,
+        ActivityConfigData config,
+        DateTimeOffset nowUtc)
+    {
+        return assets.Extracted.CheckInRewards.Keys
+            .Select(id => EvaluateCheckIn(id, assets, config, nowUtc))
+            .OrderBy(a => a.EffectiveActive ? 0 : 1)
+            .ThenBy(a => a.IsPermanent ? 0 : 1)
+            .ThenBy(a => a.IsV17 ? 0 : 1)
+            .ThenBy(a => a.IsBrokenPrefab ? 2 : (a.Type == WorldEnergySettlementAndProfileHandlers.ActivityTypeReflowNew ? 1 : 0))
+            .ThenBy(a => a.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+}
+
 /// <summary>
 /// Block 2B: World Energy Points (3), Settlement (2), Domain Development (2), PRTS (4),
 /// Achieve (1), CheckIn/Calendar (2), CS_TAKE_* (5), and Birthday (2) — 21 handlers total.
@@ -175,21 +550,67 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
     public static SC_ACTIVITY_SYNC BuildActivitySyncMessage(
         PlayerSaveData player,
-        AssetManager assets)
+        AssetManager assets) =>
+        BuildActivitySyncMessage(player, assets, DateTimeOffset.UtcNow);
+
+    public static SC_ACTIVITY_SYNC BuildActivitySyncMessage(
+        PlayerSaveData player,
+        AssetManager assets,
+        DateTimeOffset nowUtc)
     {
-        var nowSec = PlayerSessionContext.ServerTimeSec();
-        var startTs = nowSec - 86_400L * 30;
-        var endTs = nowSec + 86_400L * 3_650;
-        var todayUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var config = assets.ActivityConfig;
+        var todayUtc = nowUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var extras = player.ProfileExtras;
         var msg = new SC_ACTIVITY_SYNC();
         var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var evaluatedCheckInIds = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (activityId, table) in assets.Extracted.CheckInRewards.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
+            evaluatedCheckInIds.Add(activityId);
+
+            if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(activityId, assets, config))
+                continue;
+
             var activityType = assets.Extracted.Activities.TryGetValue(activityId, out var actCfg) && actCfg.Type > 0
                 ? actCfg.Type
                 : ActivityTypeCheckin;
+
+            if (activityType == ActivityTypeReflowNew)
+            {
+                if (ActivityScheduleEvaluator.IsForceDisabled(activityId, config))
+                    continue;
+                if (!HasActiveReflowState(player, activityId))
+                    continue;
+
+                var (refStartTs, refEndTs) = ActivityScheduleEvaluator.ResolveActivityWindow(activityId, assets, nowUtc, config);
+                emitted.Add(activityId);
+                var info = new ACTIVITY_INFO
+                {
+                    IsEnable = true,
+                    Id = activityId,
+                    StartTime = refStartTs,
+                    EndTime = refEndTs,
+                    Typ = ActivityTypeReflowNew,
+                    Status = ActivityStatusInProgress,
+                    Data = new ACTIVITY_INFO_SPECIFIED
+                    {
+                        ReflowNew = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
+                        {
+                            StartTime = refStartTs,
+                            EndTime = refEndTs,
+                            Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0, todayUtc)
+                        }
+                    }
+                };
+                AttachMilestonesIfAny(info, extras, activityId);
+                msg.Info.Add(info);
+                continue;
+            }
+
+            var decision = ActivityScheduleEvaluator.EvaluateCheckIn(activityId, assets, config, nowUtc);
+            if (!decision.EffectiveActive)
+                continue;
 
             if (activityType == ActivityTypeCalendarCheckin)
             {
@@ -199,8 +620,8 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                 {
                     IsEnable = true,
                     Id = activityId,
-                    StartTime = startTs,
-                    EndTime = endTs,
+                    StartTime = decision.StartTimeSec,
+                    EndTime = decision.EndTimeSec,
                     Typ = ActivityTypeCalendarCheckin,
                     Status = ActivityStatusInProgress,
                     Data = new ACTIVITY_INFO_SPECIFIED
@@ -217,42 +638,13 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                 continue;
             }
 
-            if (activityType == ActivityTypeReflowNew)
-            {
-                if (!HasActiveReflowState(player, activityId))
-                    continue;
-
-                emitted.Add(activityId);
-                var info = new ACTIVITY_INFO
-                {
-                    IsEnable = true,
-                    Id = activityId,
-                    StartTime = startTs,
-                    EndTime = endTs,
-                    Typ = ActivityTypeReflowNew,
-                    Status = ActivityStatusInProgress,
-                    Data = new ACTIVITY_INFO_SPECIFIED
-                    {
-                        ReflowNew = new ACTIVITY_INFO_SPECIFIED_REFLOW_NEW
-                        {
-                            StartTime = startTs,
-                            EndTime = endTs,
-                            Checkin = BuildCheckinPayload(extras, activityId, table.StageList?.Count ?? 0, todayUtc)
-                        }
-                    }
-                };
-                AttachMilestonesIfAny(info, extras, activityId);
-                msg.Info.Add(info);
-                continue;
-            }
-
             emitted.Add(activityId);
             var checkinInfo = new ACTIVITY_INFO
             {
                 IsEnable = true,
                 Id = activityId,
-                StartTime = startTs,
-                EndTime = endTs,
+                StartTime = decision.StartTimeSec,
+                EndTime = decision.EndTimeSec,
                 Typ = activityType,
                 Status = ActivityStatusInProgress,
                 Data = new ACTIVITY_INFO_SPECIFIED
@@ -266,7 +658,13 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
         foreach (var (activityId, count) in extras.CalendarCheckInCounts.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            if (!emitted.Add(activityId))
+            if (emitted.Contains(activityId))
+                continue;
+            if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(activityId, assets, config))
+                continue;
+            if (ActivityScheduleEvaluator.IsForceDisabled(activityId, config))
+                continue;
+            if (evaluatedCheckInIds.Contains(activityId))
                 continue;
 
             var calType = assets.Extracted.Activities.TryGetValue(activityId, out var calCfg) && calCfg.Type > 0
@@ -274,13 +672,16 @@ public sealed class WorldEnergySettlementAndProfileHandlers
                 : ActivityTypeCalendarCheckin;
             if (calType == ActivityTypeReflowNew)
                 continue;
+
+            emitted.Add(activityId);
+            var (calStartTs, calEndTs) = ActivityScheduleEvaluator.ResolveActivityWindow(activityId, assets, nowUtc, config);
             var lastDay = extras.CalendarCheckInLastDay.GetValueOrDefault(activityId, "");
             var info = new ACTIVITY_INFO
             {
                 IsEnable = true,
                 Id = activityId,
-                StartTime = startTs,
-                EndTime = endTs,
+                StartTime = calStartTs,
+                EndTime = calEndTs,
                 Typ = calType,
                 Status = ActivityStatusInProgress,
                 Data = new ACTIVITY_INFO_SPECIFIED
@@ -298,7 +699,13 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
         foreach (var (activityId, taken) in extras.ActivityTakenMilestones.OrderBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            if (!emitted.Add(activityId))
+            if (emitted.Contains(activityId))
+                continue;
+            if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(activityId, assets, config))
+                continue;
+            if (ActivityScheduleEvaluator.IsForceDisabled(activityId, config))
+                continue;
+            if (evaluatedCheckInIds.Contains(activityId))
                 continue;
 
             var msType = assets.Extracted.Activities.TryGetValue(activityId, out var msCfg) && msCfg.Type > 0
@@ -307,12 +714,15 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             // Never emit a ReflowNew activity (Typ=42) without an explicit active reflow payload.
             if (msType == ActivityTypeReflowNew)
                 continue;
+
+            emitted.Add(activityId);
+            var (msStartTs, msEndTs) = ActivityScheduleEvaluator.ResolveActivityWindow(activityId, assets, nowUtc, config);
             var info = new ACTIVITY_INFO
             {
                 IsEnable = true,
                 Id = activityId,
-                StartTime = startTs,
-                EndTime = endTs,
+                StartTime = msStartTs,
+                EndTime = msEndTs,
                 Typ = msType,
                 Status = ActivityStatusInProgress,
                 Milestone = new ACTIVITY_INFO_MILESTONE()

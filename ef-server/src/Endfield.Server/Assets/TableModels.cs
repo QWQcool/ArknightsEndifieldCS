@@ -268,6 +268,80 @@ public sealed class GachaConfigData
     public GachaPoolConfig? FindPool(string poolId) => Pools.FirstOrDefault(p => p.Id == poolId);
 }
 
+// ActivityConfig.json
+public sealed class ActivityConfigData
+{
+    public const string ModeOfficial = "official";
+    public const string ModeVersion17 = "version_1_7";
+    public const string ModeCustom = "custom";
+
+    public static readonly IReadOnlyList<string> DefaultBlockedBrokenPrefabIds =
+    [
+        "activity_pristine_access_v1d2"
+    ];
+
+    [JsonPropertyName("mode")] public string Mode { get; set; } = ModeOfficial;
+    [JsonPropertyName("disable_checkin_popups")] public bool DisableCheckinPopups { get; set; }
+    [JsonPropertyName("mock_duration_days")] public int MockDurationDays { get; set; } = 30;
+    [JsonPropertyName("force_enabled_ids")] public List<string> ForceEnabledIds { get; set; } = [];
+    [JsonPropertyName("force_disabled_ids")] public List<string> ForceDisabledIds { get; set; } = [];
+    [JsonPropertyName("blocked_broken_prefab_ids")] public List<string> BlockedBrokenPrefabIds { get; set; } = [.. DefaultBlockedBrokenPrefabIds];
+
+    public static bool IsValidMode(string? mode) =>
+        (mode ?? "").Trim().ToLowerInvariant() is ModeOfficial or ModeVersion17 or ModeCustom;
+
+    public static string NormalizeMode(string? mode) =>
+        (mode ?? "").Trim().ToLowerInvariant() switch
+        {
+            ModeOfficial => ModeOfficial,
+            ModeVersion17 => ModeVersion17,
+            ModeCustom => ModeCustom,
+            _ => ModeOfficial
+        };
+
+    public ActivityConfigData NormalizeInPlace()
+    {
+        Mode = NormalizeMode(Mode);
+        MockDurationDays = Math.Clamp(MockDurationDays <= 0 ? 30 : MockDurationDays, 1, 3650);
+        ForceEnabledIds = NormalizeIdList(ForceEnabledIds);
+        ForceDisabledIds = NormalizeIdList(ForceDisabledIds);
+
+        var blocked = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var id in DefaultBlockedBrokenPrefabIds)
+        {
+            if (seen.Add(id))
+                blocked.Add(id);
+        }
+        if (BlockedBrokenPrefabIds is not null)
+        {
+            foreach (var raw in BlockedBrokenPrefabIds)
+            {
+                var id = (raw ?? "").Trim();
+                if (!string.IsNullOrEmpty(id) && seen.Add(id))
+                    blocked.Add(id);
+            }
+        }
+        BlockedBrokenPrefabIds = blocked;
+        return this;
+    }
+
+    public static List<string> NormalizeIdList(IEnumerable<string>? ids)
+    {
+        var result = new List<string>();
+        if (ids is null)
+            return result;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in ids)
+        {
+            var id = (raw ?? "").Trim();
+            if (!string.IsNullOrEmpty(id) && seen.Add(id))
+                result.Add(id);
+        }
+        return result;
+    }
+}
+
 // ClientVersion.json
 public sealed record ResourceKeyEntry(
     [property: JsonPropertyName("key")] string Key,

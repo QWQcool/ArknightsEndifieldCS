@@ -19,7 +19,9 @@ public sealed class AssetManager : IDisposable
     private readonly string _assetsDir;
     private FileSystemWatcher? _configWatcher;
     private CancellationTokenSource? _reloadDebounceCts;
+    private CancellationTokenSource? _activityReloadDebounceCts;
     private volatile GachaConfigData _gachaConfig = new();
+    private volatile ActivityConfigData _activityConfig = new ActivityConfigData().NormalizeInPlace();
     private readonly object _reloadLock = new();
 
     public IReadOnlyDictionary<string, CharacterData> Characters { get; private set; } = FrozenDictionary<string, CharacterData>.Empty;
@@ -58,6 +60,7 @@ public sealed class AssetManager : IDisposable
     public SC_SYNC_ALL_MISSION SyncAllMissionMessage { get; private set; } = new();
 
     public GachaConfigData GachaConfig => _gachaConfig;
+    public ActivityConfigData ActivityConfig => _activityConfig;
     public ClientVersionConfig ClientVersion { get; private set; } = new();
     public ExtractedAssets Extracted { get; } = new();
     public string AssetsDir => _assetsDir;
@@ -162,6 +165,7 @@ public sealed class AssetManager : IDisposable
             .ToList();
 
         ReloadGachaConfig();
+        ReloadActivityConfig();
 
         var clientVersionPath = Path.Combine(configsDir, "ClientVersion.json");
         if (File.Exists(clientVersionPath))
@@ -182,7 +186,7 @@ public sealed class AssetManager : IDisposable
         }
 
         if (enableHotReload)
-            StartGachaConfigWatcher(configsDir);
+            StartConfigWatcher(configsDir);
 
         sw.Stop();
         var effectiveClientVersion = _options.ResolveClientVersion(ClientVersion);
@@ -245,6 +249,28 @@ public sealed class AssetManager : IDisposable
             var cfg = JsonSerializer.Deserialize<GachaConfigData>(rawJson, JsonOpts) ?? new GachaConfigData();
             PopulateGachaPools(cfg);
             _gachaConfig = cfg;
+            return true;
+        }
+    }
+
+    public bool ReloadActivityConfig()
+    {
+        lock (_reloadLock)
+        {
+            var activityPath = Path.Combine(_assetsDir, "configs", "ActivityConfig.json");
+            ActivityConfigData cfg;
+            if (File.Exists(activityPath))
+            {
+                var rawJson = File.ReadAllText(activityPath);
+                cfg = JsonSerializer.Deserialize<ActivityConfigData>(rawJson, JsonOpts) ?? new ActivityConfigData();
+            }
+            else
+            {
+                cfg = new ActivityConfigData();
+            }
+
+            cfg.NormalizeInPlace();
+            _activityConfig = cfg;
             return true;
         }
     }
@@ -738,16 +764,16 @@ public sealed class AssetManager : IDisposable
         }
     }
 
-    private void StartGachaConfigWatcher(string configsDir)
+    private void StartConfigWatcher(string configsDir)
     {
         _configWatcher?.Dispose();
-        _configWatcher = new FileSystemWatcher(configsDir, "GachaConfig.json")
+        _configWatcher = new FileSystemWatcher(configsDir, "*.json")
         {
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime | NotifyFilters.FileName,
             EnableRaisingEvents = true
         };
 
-        void OnChanged(object _, FileSystemEventArgs __)
+        void ScheduleGachaReload()
         {
             CancellationToken token;
             lock (_reloadLock)
@@ -788,6 +814,64 @@ public sealed class AssetManager : IDisposable
                     }
                 }
             }, CancellationToken.None);
+        }
+
+        void ScheduleActivityReload()
+        {
+            CancellationToken token;
+            lock (_reloadLock)
+            {
+                _activityReloadDebounceCts?.Cancel();
+                _activityReloadDebounceCts?.Dispose();
+                _activityReloadDebounceCts = new CancellationTokenSource();
+                token = _activityReloadDebounceCts.Token;
+            }
+
+            Task.Run(async () =>
+            {
+                for (var attempt = 0; attempt < 5; attempt++)
+                {
+                    try
+                    {
+                        await Task.Delay(120, token);
+                        ReloadActivityConfig();
+                        _logger.LogInformation(
+                            "Hot-reloaded ActivityConfig.json (mode={Mode}, disable_checkin_popups={DisablePopups}, mock_duration_days={MockDays}, force_enabled={ForceEnabled}, force_disabled={ForceDisabled}).",
+                            _activityConfig.Mode,
+                            _activityConfig.DisableCheckinPopups,
+                            _activityConfig.MockDurationDays,
+                            _activityConfig.ForceEnabledIds.Count,
+                            _activityConfig.ForceDisabledIds.Count);
+                        return;
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return;
+                    }
+                    catch (IOException)
+                    {
+                        // Editor still holding file lock; retry briefly.
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to hot-reload ActivityConfig.json; keeping previous config.");
+                        return;
+                    }
+                }
+            }, CancellationToken.None);
+        }
+
+        void OnChanged(object _, FileSystemEventArgs e)
+        {
+            var fileName = Path.GetFileName(e.FullPath);
+            if (string.Equals(fileName, "GachaConfig.json", StringComparison.OrdinalIgnoreCase))
+            {
+                ScheduleGachaReload();
+            }
+            else if (string.Equals(fileName, "ActivityConfig.json", StringComparison.OrdinalIgnoreCase))
+            {
+                ScheduleActivityReload();
+            }
         }
 
         _configWatcher.Changed += OnChanged;
@@ -976,6 +1060,9 @@ public sealed class AssetManager : IDisposable
             _reloadDebounceCts?.Cancel();
             _reloadDebounceCts?.Dispose();
             _reloadDebounceCts = null;
+            _activityReloadDebounceCts?.Cancel();
+            _activityReloadDebounceCts?.Dispose();
+            _activityReloadDebounceCts = null;
         }
     }
 }

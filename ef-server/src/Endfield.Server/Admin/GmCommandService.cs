@@ -21,6 +21,24 @@ public sealed class GachaConfigPatch
     [JsonPropertyName("weapon_rates")] public GachaRatesConfig? WeaponRates { get; set; }
 }
 
+public sealed class ActivityConfigPatch
+{
+    [JsonPropertyName("mode")] public string? Mode { get; set; }
+    [JsonPropertyName("disable_checkin_popups")] public bool? DisableCheckinPopups { get; set; }
+    [JsonPropertyName("mock_duration_days")] public int? MockDurationDays { get; set; }
+    [JsonPropertyName("force_enabled_ids")] public List<string>? ForceEnabledIds { get; set; }
+    [JsonPropertyName("force_disabled_ids")] public List<string>? ForceDisabledIds { get; set; }
+    [JsonPropertyName("blocked_broken_prefab_ids")] public List<string>? BlockedBrokenPrefabIds { get; set; }
+
+    public bool HasAnyField =>
+        Mode is not null ||
+        DisableCheckinPopups.HasValue ||
+        MockDurationDays.HasValue ||
+        ForceEnabledIds is not null ||
+        ForceDisabledIds is not null ||
+        BlockedBrokenPrefabIds is not null;
+}
+
 /// <summary>
 /// Unified GM command engine serving both in-game CS_GM_COMMAND packets and the local Web GM Console.
 /// Works seamlessly for both online sessions (pushing live SC_* notifications) and offline saves.
@@ -39,6 +57,7 @@ public sealed class GmCommandService
     ];
 
     private static readonly SemaphoreSlim GachaConfigLock = new(1, 1);
+    private static readonly SemaphoreSlim ActivityConfigLock = new(1, 1);
 
     private static readonly JsonSerializerOptions GachaReadOpts = new()
     {
@@ -173,6 +192,118 @@ public sealed class GmCommandService
         {
             GachaConfigLock.Release();
         }
+    }
+
+    public static async Task<int> PushActivitySyncToOnlineSessionsAsync(
+        AssetManager assets,
+        SessionRegistry? sessions,
+        CancellationToken ct = default)
+    {
+        if (sessions is null)
+            return 0;
+
+        var pushed = 0;
+        foreach (var session in sessions.OnlineSessions)
+        {
+            try
+            {
+                var sync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(session.Player, assets);
+                RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(sync, session.Player, assets);
+                await session.SendAsync(sync, ct);
+                pushed++;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Best-effort push; session may have closed concurrently.
+            }
+        }
+
+        return pushed;
+    }
+
+    public static async Task<(ActivityConfigData Config, int PushedOnlineCount)> UpdateActivityConfigAsync(
+        AssetManager assets,
+        SessionRegistry? sessions,
+        ActivityConfigPatch patch,
+        CancellationToken ct = default)
+    {
+        var activityPath = Path.Combine(assets.AssetsDir, "configs", "ActivityConfig.json");
+        await ActivityConfigLock.WaitAsync(ct);
+        try
+        {
+            ActivityConfigData diskConfig;
+            if (File.Exists(activityPath))
+            {
+                var raw = await File.ReadAllTextAsync(activityPath, ct);
+                diskConfig = JsonSerializer.Deserialize<ActivityConfigData>(raw, GachaReadOpts) ?? new ActivityConfigData();
+            }
+            else
+            {
+                diskConfig = new ActivityConfigData();
+            }
+
+            diskConfig.NormalizeInPlace();
+
+            if (patch.Mode is not null)
+                diskConfig.Mode = ActivityConfigData.NormalizeMode(patch.Mode);
+            if (patch.DisableCheckinPopups.HasValue)
+                diskConfig.DisableCheckinPopups = patch.DisableCheckinPopups.Value;
+            if (patch.MockDurationDays.HasValue)
+                diskConfig.MockDurationDays = Math.Clamp(patch.MockDurationDays.Value, 1, 3650);
+            if (patch.ForceEnabledIds is not null)
+                diskConfig.ForceEnabledIds = ActivityConfigData.NormalizeIdList(patch.ForceEnabledIds);
+            if (patch.ForceDisabledIds is not null)
+                diskConfig.ForceDisabledIds = ActivityConfigData.NormalizeIdList(patch.ForceDisabledIds);
+            if (patch.ForceEnabledIds is not null && patch.ForceDisabledIds is null)
+            {
+                var enabledSet = new HashSet<string>(diskConfig.ForceEnabledIds, StringComparer.Ordinal);
+                diskConfig.ForceDisabledIds.RemoveAll(id => enabledSet.Contains(id));
+            }
+            else if (patch.ForceDisabledIds is not null && patch.ForceEnabledIds is null)
+            {
+                var disabledSet = new HashSet<string>(diskConfig.ForceDisabledIds, StringComparer.Ordinal);
+                diskConfig.ForceEnabledIds.RemoveAll(id => disabledSet.Contains(id));
+            }
+            if (patch.BlockedBrokenPrefabIds is not null)
+                diskConfig.BlockedBrokenPrefabIds = ActivityConfigData.NormalizeIdList(patch.BlockedBrokenPrefabIds);
+
+            diskConfig.NormalizeInPlace();
+
+            var dir = Path.GetDirectoryName(activityPath)!;
+            Directory.CreateDirectory(dir);
+
+            var tempPath = $"{activityPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await using (var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+                {
+                    await JsonSerializer.SerializeAsync(fs, diskConfig, GachaWriteOpts, ct);
+                    await fs.FlushAsync(ct);
+                }
+
+                File.Move(tempPath, activityPath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch { /* best-effort cleanup */ }
+                }
+            }
+
+            assets.ReloadActivityConfig();
+        }
+        finally
+        {
+            ActivityConfigLock.Release();
+        }
+
+        var pushed = await PushActivitySyncToOnlineSessionsAsync(assets, sessions, ct);
+        return (assets.ActivityConfig, pushed);
     }
 
     public async Task OnGmCommandAsync(PlayerSessionContext ctx, CS_GM_COMMAND req, CancellationToken ct)
@@ -414,6 +545,10 @@ public sealed class GmCommandService
 
                 case "gacha":
                     result = await HandleGachaAsync(tokens, ct);
+                    break;
+
+                case "activity":
+                    result = await HandleActivityAsync(tokens, ct);
                     break;
 
                 case "bookmark":
@@ -1758,6 +1893,100 @@ public sealed class GmCommandService
         }
     }
 
+    private async Task<GmCommandResult> HandleActivityAsync(List<string> tokens, CancellationToken ct)
+    {
+        if (tokens.Count < 2)
+            return new GmCommandResult(false, "Usage: activity <mode <official|version_1_7|custom> | reload | enable <id> | disable <id> | auto <id>>");
+
+        var sub = tokens[1].ToLowerInvariant();
+        switch (sub)
+        {
+            case "mode":
+            {
+                if (tokens.Count < 3 || !ActivityConfigData.IsValidMode(tokens[2]))
+                    return new GmCommandResult(false, "Usage: activity mode <official|version_1_7|custom>");
+
+                var normalizedMode = ActivityConfigData.NormalizeMode(tokens[2]);
+                var (updated, pushed) = await UpdateActivityConfigAsync(
+                    _assets,
+                    _sessions,
+                    new ActivityConfigPatch { Mode = normalizedMode },
+                    ct);
+                return new GmCommandResult(true,
+                    $"Updated ActivityConfig.json: mode={updated.Mode}, disable_checkin_popups={updated.DisableCheckinPopups}, pushed_online={pushed}.");
+            }
+
+            case "reload":
+            {
+                _assets.ReloadActivityConfig();
+                var pushed = await PushActivitySyncToOnlineSessionsAsync(_assets, _sessions, ct);
+                var cfg = _assets.ActivityConfig;
+                return new GmCommandResult(true,
+                    $"Reloaded ActivityConfig.json: mode={cfg.Mode}, disable_checkin_popups={cfg.DisableCheckinPopups}, force_enabled={cfg.ForceEnabledIds.Count}, force_disabled={cfg.ForceDisabledIds.Count}, pushed_online={pushed}.");
+            }
+
+            case "enable":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return new GmCommandResult(false, "Usage: activity enable <id>");
+
+                var id = tokens[2].Trim();
+                if (ActivityScheduleEvaluator.IsBlockedBrokenPrefab(id, _assets, _assets.ActivityConfig))
+                    return new GmCommandResult(false, $"Cannot enable '{id}': hard-blocked due to missing client prefab (broken_prefab).");
+
+                var cur = _assets.ActivityConfig;
+                var forceEnabled = ActivityConfigData.NormalizeIdList(cur.ForceEnabledIds.Append(id));
+                var forceDisabled = cur.ForceDisabledIds.Where(x => !string.Equals(x, id, StringComparison.Ordinal)).ToList();
+                var (updated, pushed) = await UpdateActivityConfigAsync(
+                    _assets,
+                    _sessions,
+                    new ActivityConfigPatch { ForceEnabledIds = forceEnabled, ForceDisabledIds = forceDisabled },
+                    ct);
+                return new GmCommandResult(true,
+                    $"Force-enabled activity '{id}' (mode={updated.Mode}, force_enabled={updated.ForceEnabledIds.Count}, pushed_online={pushed}).");
+            }
+
+            case "disable":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return new GmCommandResult(false, "Usage: activity disable <id>");
+
+                var id = tokens[2].Trim();
+                var cur = _assets.ActivityConfig;
+                var forceDisabled = ActivityConfigData.NormalizeIdList(cur.ForceDisabledIds.Append(id));
+                var forceEnabled = cur.ForceEnabledIds.Where(x => !string.Equals(x, id, StringComparison.Ordinal)).ToList();
+                var (updated, pushed) = await UpdateActivityConfigAsync(
+                    _assets,
+                    _sessions,
+                    new ActivityConfigPatch { ForceEnabledIds = forceEnabled, ForceDisabledIds = forceDisabled },
+                    ct);
+                return new GmCommandResult(true,
+                    $"Force-disabled activity '{id}' (mode={updated.Mode}, force_disabled={updated.ForceDisabledIds.Count}, pushed_online={pushed}).");
+            }
+
+            case "auto":
+            {
+                if (tokens.Count < 3 || string.IsNullOrWhiteSpace(tokens[2]))
+                    return new GmCommandResult(false, "Usage: activity auto <id>");
+
+                var id = tokens[2].Trim();
+                var cur = _assets.ActivityConfig;
+                var forceEnabled = cur.ForceEnabledIds.Where(x => !string.Equals(x, id, StringComparison.Ordinal)).ToList();
+                var forceDisabled = cur.ForceDisabledIds.Where(x => !string.Equals(x, id, StringComparison.Ordinal)).ToList();
+                var (updated, pushed) = await UpdateActivityConfigAsync(
+                    _assets,
+                    _sessions,
+                    new ActivityConfigPatch { ForceEnabledIds = forceEnabled, ForceDisabledIds = forceDisabled },
+                    ct);
+                return new GmCommandResult(true,
+                    $"Reset activity '{id}' override to auto (mode={updated.Mode}, pushed_online={pushed}).");
+            }
+
+            default:
+                return new GmCommandResult(false, $"Unknown activity subcommand '{tokens[1]}'. Expected: mode, reload, enable, disable, auto.");
+        }
+    }
+
     private async Task<(GmCommandResult Result, bool Mutated, bool AlreadySaved)> HandleBookmarkAsync(
         PlayerSaveData player,
         PlayerSessionContext? liveCtx,
@@ -2456,6 +2685,11 @@ public sealed class GmCommandService
           factory item <itemId> <count> [chapterId]  Add/remove item in factory depot
           gacha reload                               Hot-reload GachaConfig.json
           gacha unlockall <true|false>               Toggle unlock_all_chars in GachaConfig.json
+          activity mode <official|version_1_7|custom> Set activity schedule mode & sync online players
+          activity reload                            Hot-reload ActivityConfig.json & sync online players
+          activity enable <id>                       Force-enable an activity ID (except broken prefabs)
+          activity disable <id>                      Force-disable an activity ID
+          activity auto <id>                         Clear force enable/disable override for an activity ID
         """;
 
     private static List<string> Tokenize(string input)
