@@ -28,22 +28,11 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
     private static readonly string SeasonTowerDefaultSeasonKey =
         SeasonTowerDefaultSeasonId.ToString(CultureInfo.InvariantCulture);
 
-    private sealed class ActiveTrainDungeonSession
-    {
-        public string GameId { get; set; } = "";
-        public string GameInstId { get; set; } = "";
-        public long GameUniqueId { get; set; }
-        public long EnterTs { get; set; }
-        public long ChallengeStartTs { get; set; }
-    }
-
     private readonly SceneService _sceneService;
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
+    private readonly ActiveDungeonRegistry _activeDungeons;
     private readonly ILogger<SceneScriptsAndDungeonExtrasHandlers> _logger;
-
-    private readonly ConcurrentDictionary<string, ActiveTrainDungeonSession> _activeTrainSessions =
-        new(StringComparer.Ordinal);
 
     private long _nextSummonEntityId = 800_000_000_000L;
     private long _nextGameUniqueId = 500_000L;
@@ -52,11 +41,13 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         SceneService sceneService,
         InventoryService inventory,
         TrainerStateStore trainers,
+        ActiveDungeonRegistry activeDungeons,
         ILogger<SceneScriptsAndDungeonExtrasHandlers> logger)
     {
         _sceneService = sceneService;
         _inventory = inventory;
         _trainers = trainers;
+        _activeDungeons = activeDungeons;
         _logger = logger;
     }
 
@@ -513,15 +504,15 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         var chapterId = ctx.Player.Factory.CurrentChapterId;
         var noConsume = _trainers.GetOrDefault(ctx.Uid).NoItemConsume;
 
-        // Pick the first fully affordable alternative term; otherwise fall back to deducting present items in the first non-empty term.
+        // Pick the first fully affordable alternative term; reject without mutating if none can be afforded.
         SUBMIT_TERM? selectedTerm = null;
-        SUBMIT_TERM? firstNonEmptyTerm = null;
+        var hasAnyNonEmptyTerm = false;
         foreach (var term in req.SubmitItemTermList)
         {
             if (term is null || term.SubmitItemList.Count == 0)
                 continue;
 
-            firstNonEmptyTerm ??= term;
+            hasAnyNonEmptyTerm = true;
             if (noConsume || CanAffordSubmitTerm(ctx, term, chapterId))
             {
                 selectedTerm = term;
@@ -529,29 +520,27 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             }
         }
 
-        selectedTerm ??= firstNonEmptyTerm;
-        if (selectedTerm is not null)
+        if (hasAnyNonEmptyTerm && selectedTerm is null)
         {
-            foreach (var item in selectedTerm.SubmitItemList)
+            await ctx.SendAsync(new SC_SCENE_SUBMIT_ITEM
             {
-                if (item is null || item.IsInst || string.IsNullOrWhiteSpace(item.ItemId) || item.Count == 0)
-                    continue;
+                SubmitId = submitId,
+                Ret = false
+            }, ct);
+            return;
+        }
 
-                var count = (int)Math.Min(item.Count, int.MaxValue);
-                if (InventoryService.IsWalletCurrency(item.ItemId, ctx.Assets))
-                {
-                    if (noConsume || _inventory.GetMoney(ctx.Player, item.ItemId) >= count)
-                        await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, item.ItemId, count, ct);
-                }
-                else if (noConsume || _inventory.GetItemCount(ctx.Player, item.ItemId) >= count)
-                {
-                    await _inventory.TryConsumeStackableItemAsync(
-                        ctx.Player, ctx, item.ItemId, count, InventoryService.DefaultStackableDepotType, ct);
-                }
-                else if (_inventory.GetFactoryDepotCount(ctx.Player, chapterId, item.ItemId) >= count)
-                {
-                    await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, item.ItemId, -count, ct);
-                }
+        if (selectedTerm is not null && !noConsume)
+        {
+            var aggregated = AggregateSubmitTermCosts(selectedTerm);
+            foreach (var (itemId, count) in aggregated)
+            {
+                if (InventoryService.IsWalletCurrency(itemId, ctx.Assets))
+                    await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, itemId, count, ct);
+                else if (_inventory.GetItemCount(ctx.Player, itemId) >= count)
+                    await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, itemId, count, InventoryService.DefaultStackableDepotType, ct);
+                else
+                    await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, -count, ct);
             }
         }
 
@@ -643,7 +632,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             return;
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        if (_activeTrainSessions.TryGetValue(ctx.Uid, out var session))
+        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
             session.ChallengeStartTs = nowSec;
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_START
@@ -700,7 +689,9 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         CancellationToken ct)
     {
         var gameId = ResolveGameId(ctx, req.GameId);
-        _activeTrainSessions.TryRemove(ctx.Uid, out var session);
+        _activeDungeons.TryRemove(ctx.Uid, out var session);
+        if (string.IsNullOrWhiteSpace(gameId) && session is not null)
+            gameId = session.GameId;
 
         if (!string.IsNullOrWhiteSpace(gameId) &&
             string.Equals(ctx.Player.Dungeon.ActiveDungeonId, gameId, StringComparison.Ordinal))
@@ -911,13 +902,14 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
 
         var uniqueId = Interlocked.Increment(ref _nextGameUniqueId);
         var instId = $"train_{req.DungeonId}_{uniqueId}";
-        _activeTrainSessions[ctx.Uid] = new ActiveTrainDungeonSession
+        _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
         {
             GameId = req.DungeonId,
             GameInstId = instId,
             GameUniqueId = uniqueId,
+            IsTrain = true,
             EnterTs = nowSec
-        };
+        });
 
         await ctx.SendAsync(new SC_ENTER_DUNGEON
         {
@@ -1076,18 +1068,29 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
     // Internal Helpers
     // -------------------------------------------------------------------------
 
-    private bool CanAffordSubmitTerm(PlayerSessionContext ctx, SUBMIT_TERM term, string chapterId)
+    private static Dictionary<string, int> AggregateSubmitTermCosts(SUBMIT_TERM term)
     {
+        var totals = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in term.SubmitItemList)
         {
             if (item is null || item.IsInst || string.IsNullOrWhiteSpace(item.ItemId) || item.Count == 0)
                 continue;
+            var add = (int)Math.Min(item.Count, int.MaxValue);
+            var prev = totals.GetValueOrDefault(item.ItemId);
+            totals[item.ItemId] = (int)Math.Min((long)prev + add, int.MaxValue);
+        }
+        return totals;
+    }
 
-            var count = (int)Math.Min(item.Count, int.MaxValue);
-            var ok = InventoryService.IsWalletCurrency(item.ItemId, ctx.Assets)
-                ? _inventory.GetMoney(ctx.Player, item.ItemId) >= count
-                : _inventory.GetItemCount(ctx.Player, item.ItemId) >= count ||
-                  _inventory.GetFactoryDepotCount(ctx.Player, chapterId, item.ItemId) >= count;
+    private bool CanAffordSubmitTerm(PlayerSessionContext ctx, SUBMIT_TERM term, string chapterId)
+    {
+        var totals = AggregateSubmitTermCosts(term);
+        foreach (var (itemId, count) in totals)
+        {
+            var ok = InventoryService.IsWalletCurrency(itemId, ctx.Assets)
+                ? _inventory.GetMoney(ctx.Player, itemId) >= count
+                : _inventory.GetItemCount(ctx.Player, itemId) >= count ||
+                  _inventory.GetFactoryDepotCount(ctx.Player, chapterId, itemId) >= count;
             if (!ok)
                 return false;
         }
@@ -1097,7 +1100,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
 
     private int ComputeSessionPassTime(string uid, long nowSec)
     {
-        if (_activeTrainSessions.TryGetValue(uid, out var session))
+        if (_activeDungeons.TryGet(uid, out var session) && session is not null)
         {
             var startTs = session.ChallengeStartTs > 0 ? session.ChallengeStartTs : session.EnterTs;
             if (startTs > 0)

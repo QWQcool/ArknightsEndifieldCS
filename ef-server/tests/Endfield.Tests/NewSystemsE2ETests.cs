@@ -383,8 +383,11 @@ public sealed class NewSystemsE2ETests
                 Assert.All(shipSync.Chars, c => Assert.True(c.PhysicalStrength > 0f));
                 shipCharId = shipSync.Chars[0].CharId;
 
-                // Grant gift item for real gift consumption path.
+                // Grant gift and room construction materials for real consumption path.
                 await ExecAdminGmAsync(adminHttp, uid, "give item_gift_tundra_1 5");
+                await ExecAdminGmAsync(adminHttp, uid, "give item_spaceship_cmpt_1 20");
+                await ExecAdminGmAsync(adminHttp, uid, "give item_spaceship_key_1 5");
+                await ExecAdminGmAsync(adminHttp, uid, "give item_gold 20000");
                 await DrainWithPingBarrierAsync(client);
 
                 // Build & level up room_a_2 (flex manufacturing station 999998 -> type 1).

@@ -851,6 +851,7 @@ public static class DefaultPlayerFactory
     {
         player.Spaceship ??= new PlayerSpaceshipData();
         player.Spaceship.Rooms ??= [];
+        player.Spaceship.DemolishedRoomIds ??= new HashSet<string>(StringComparer.Ordinal);
         player.Spaceship.Chars ??= [];
         player.Spaceship.BlackboardKvs ??= [];
         player.Spaceship.ShowcaseInfo ??= [];
@@ -919,6 +920,7 @@ public static class DefaultPlayerFactory
         player.Shop.DomainPositions ??= [];
         player.Adventure ??= new PlayerAdventureData();
         player.Adventure.DailyActivationGatheredRewardIds ??= [];
+        player.Adventure.ClaimedBookStageRewards ??= [];
         player.Adventure.Tasks ??= [];
         player.Mail ??= new PlayerMailData();
         player.Mail.Mails ??= [];
@@ -1096,32 +1098,38 @@ public static class DefaultPlayerFactory
 
         if (!isStory)
         {
-            player.Spaceship.Rooms.TryAdd("room_a_1", new SpaceshipRoomRecord
+            if (!player.Spaceship.DemolishedRoomIds.Contains("room_a_1"))
             {
-                RoomId = "room_a_1",
-                RoomType = 1,
-                Level = 3,
-                SerialNum = 1
-            });
-
-            if (!player.Spaceship.Rooms.TryGetValue("room_b_1", out var growCabin))
-            {
-                growCabin = new SpaceshipRoomRecord
+                player.Spaceship.Rooms.TryAdd("room_a_1", new SpaceshipRoomRecord
                 {
-                    RoomId = "room_b_1",
-                    RoomType = 2,
+                    RoomId = "room_a_1",
+                    RoomType = 1,
                     Level = 3,
                     SerialNum = 1
-                };
-                player.Spaceship.Rooms["room_b_1"] = growCabin;
+                });
             }
 
-            if (growCabin.GrowBoxes.Count == 0)
+            if (!player.Spaceship.DemolishedRoomIds.Contains("room_b_1"))
             {
-                var boxCount = Math.Max(1, spConst.GrowCabinBoxCount);
-                for (var boxId = 1; boxId <= boxCount; boxId++)
+                if (!player.Spaceship.Rooms.TryGetValue("room_b_1", out var growCabin))
                 {
-                    growCabin.GrowBoxes.Add(new SpaceshipGrowBoxRecord { BoxId = boxId });
+                    growCabin = new SpaceshipRoomRecord
+                    {
+                        RoomId = "room_b_1",
+                        RoomType = 2,
+                        Level = 3,
+                        SerialNum = 1
+                    };
+                    player.Spaceship.Rooms["room_b_1"] = growCabin;
+                }
+
+                if (growCabin.GrowBoxes.Count == 0)
+                {
+                    var boxCount = Math.Max(1, spConst.GrowCabinBoxCount);
+                    for (var boxId = 1; boxId <= boxCount; boxId++)
+                    {
+                        growCabin.GrowBoxes.Add(new SpaceshipGrowBoxRecord { BoxId = boxId });
+                    }
                 }
             }
 

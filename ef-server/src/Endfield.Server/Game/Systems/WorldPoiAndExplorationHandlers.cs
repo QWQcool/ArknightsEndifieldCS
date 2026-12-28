@@ -710,7 +710,7 @@ public sealed class WorldPoiAndExplorationHandlers
         var pois = ctx.Player.WorldPois;
         var depotId = req.DomainDepotId ?? "";
         var depotRec = GetOrAddDomainDepot(pois, depotId);
-        var instId = AllocateDeliverInstId(pois);
+        var instId = AllocateDeliverInstId(pois, ctx.Player.Base.RoleId);
         var nowSec = PlayerSessionContext.ServerTimeSec();
 
         long totalQty = 0;
@@ -853,7 +853,7 @@ public sealed class WorldPoiAndExplorationHandlers
                 ?? ctx.Assets.Extracted.DomainDepots.Keys.FirstOrDefault()
                 ?? "domain_1_lv005_depot_1";
 
-            var instId = AllocateDeliverInstId(pois);
+            var instId = AllocateDeliverInstId(pois, ctx.Player.Base.RoleId);
             var deliverNumId = ResolveDeliverTargetNumId(ctx.Assets, depotId);
             var buyers = BuildBuyerCandidates(ctx.Assets, depotId, deliverNumId, basePrice: 1200L, count: 2);
             var fallback = new DomainDepotDeliverRecord
@@ -955,72 +955,85 @@ public sealed class WorldPoiAndExplorationHandlers
     {
         var pois = ctx.Player.WorldPois;
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var deliver = pois.DomainDepotDelivers.FirstOrDefault(d => d.InstId == req.DeliverInstId);
-
-        pois.DailyTakeDelegateCount++;
-        pois.CurDeliverInstId = req.DeliverInstId;
-
+        var dailyLimit = Math.Max(1, ctx.Assets.Extracted.DomainDepotConst.DailyTakeDelegateCount);
         var expireTs = nowSec + 86400L;
-        if (deliver is not null)
+        var taken = false;
+
+        if (pois.DailyTakeDelegateCount < dailyLimit)
         {
-            deliver.State = DeliverStateAccepted;
-            deliver.DelegateRoleId = ctx.Player.Base.RoleId;
-            if (deliver.ExpireTs <= nowSec)
-                deliver.ExpireTs = expireTs;
-            else
-                expireTs = deliver.ExpireTs;
+            var deliver = pois.DomainDepotDelivers.FirstOrDefault(d =>
+                d.InstId == req.DeliverInstId &&
+                d.State == DeliverStateDelegated);
 
-            if (deliver.OriginalRoleId != 0 && deliver.OriginalRoleId != ctx.Player.Base.RoleId)
+            if (deliver is not null)
             {
-                var owner = await ResolveOtherPlayerAsync(ctx, deliver.OriginalRoleId, ct);
-                var ownerDeliver = owner?.WorldPois.DomainDepotDelivers
-                    .FirstOrDefault(d => d.InstId == req.DeliverInstId);
-                if (owner is not null && ownerDeliver is not null)
-                {
-                    ownerDeliver.State = DeliverStateAccepted;
-                    ownerDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
-                    ownerDeliver.ExpireTs = expireTs;
-                    await _store.SaveAsync(owner, ct);
-                }
-            }
-        }
-        else
-        {
-            foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
-            {
-                if (friendRoleId == 0 || friendRoleId == ctx.Player.Base.RoleId)
-                    continue;
-
-                var friend = await ResolveOtherPlayerAsync(ctx, friendRoleId, ct);
-                var friendDeliver = friend?.WorldPois.DomainDepotDelivers.FirstOrDefault(d =>
-                    d.InstId == req.DeliverInstId &&
-                    d.State == DeliverStateDelegated &&
-                    d.OriginalRoleId != 0 &&
-                    d.OriginalRoleId != ctx.Player.Base.RoleId &&
-                    (d.DelegateRoleId == 0 || d.DelegateRoleId == d.OriginalRoleId));
-                if (friend is null || friendDeliver is null)
-                    continue;
-
-                friendDeliver.State = DeliverStateAccepted;
-                friendDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
-                if (friendDeliver.ExpireTs <= nowSec)
-                    friendDeliver.ExpireTs = expireTs;
+                deliver.State = DeliverStateAccepted;
+                deliver.DelegateRoleId = ctx.Player.Base.RoleId;
+                if (deliver.ExpireTs <= nowSec)
+                    deliver.ExpireTs = expireTs;
                 else
-                    expireTs = friendDeliver.ExpireTs;
+                    expireTs = deliver.ExpireTs;
 
-                await _store.SaveAsync(friend, ct);
-                pois.DomainDepotDelivers.Add(CloneDeliverRecord(friendDeliver));
-                break;
+                if (deliver.OriginalRoleId != 0 && deliver.OriginalRoleId != ctx.Player.Base.RoleId)
+                {
+                    var owner = await ResolveOtherPlayerAsync(ctx, deliver.OriginalRoleId, ct);
+                    var ownerDeliver = owner?.WorldPois.DomainDepotDelivers
+                        .FirstOrDefault(d => d.InstId == req.DeliverInstId && d.State == DeliverStateDelegated);
+                    if (owner is not null && ownerDeliver is not null)
+                    {
+                        ownerDeliver.State = DeliverStateAccepted;
+                        ownerDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
+                        ownerDeliver.ExpireTs = expireTs;
+                        await _store.SaveAsync(owner, ct);
+                    }
+                }
+
+                pois.DailyTakeDelegateCount++;
+                pois.CurDeliverInstId = req.DeliverInstId;
+                taken = true;
+            }
+            else
+            {
+                foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
+                {
+                    if (friendRoleId == 0 || friendRoleId == ctx.Player.Base.RoleId)
+                        continue;
+
+                    var friend = await ResolveOtherPlayerAsync(ctx, friendRoleId, ct);
+                    var friendDeliver = friend?.WorldPois.DomainDepotDelivers.FirstOrDefault(d =>
+                        d.InstId == req.DeliverInstId &&
+                        d.State == DeliverStateDelegated &&
+                        d.OriginalRoleId != 0 &&
+                        d.OriginalRoleId != ctx.Player.Base.RoleId &&
+                        (d.DelegateRoleId == 0 || d.DelegateRoleId == d.OriginalRoleId));
+                    if (friend is null || friendDeliver is null)
+                        continue;
+
+                    friendDeliver.State = DeliverStateAccepted;
+                    friendDeliver.DelegateRoleId = ctx.Player.Base.RoleId;
+                    if (friendDeliver.ExpireTs <= nowSec)
+                        friendDeliver.ExpireTs = expireTs;
+                    else
+                        expireTs = friendDeliver.ExpireTs;
+
+                    await _store.SaveAsync(friend, ct);
+                    pois.DomainDepotDelivers.Add(CloneDeliverRecord(friendDeliver));
+                    pois.DailyTakeDelegateCount++;
+                    pois.CurDeliverInstId = req.DeliverInstId;
+                    taken = true;
+                    break;
+                }
             }
         }
 
         await ctx.SendAsync(new SC_DOMAIN_DEPOT_TAKE_DELEGATE_RSP
         {
-            DeliverInstId = req.DeliverInstId,
+            DeliverInstId = taken ? req.DeliverInstId : 0UL,
             DailyTakeDelegateCount = pois.DailyTakeDelegateCount,
-            ExpireTs = expireTs
+            ExpireTs = taken ? expireTs : 0L
         }, ct);
-        await ctx.SaveAsync(ct);
+        if (taken)
+            await ctx.SaveAsync(ct);
     }
 
     public async Task OnDomainDepotRecvPackageForDeliverAsync(
@@ -1031,7 +1044,9 @@ public sealed class WorldPoiAndExplorationHandlers
         var deliver = ctx.Player.WorldPois.DomainDepotDelivers
             .FirstOrDefault(d => d.InstId == req.DeliverInstId);
 
-        if (deliver is not null)
+        if (deliver is not null &&
+            deliver.State == DeliverStateAccepted &&
+            (deliver.DelegateRoleId == 0 || deliver.DelegateRoleId == ctx.Player.Base.RoleId))
         {
             deliver.State = DeliverStateInTransit;
             deliver.PackageProgress = 1;
@@ -1057,7 +1072,9 @@ public sealed class WorldPoiAndExplorationHandlers
             : (deliver is not null && deliver.OriginalPrice > 0 ? deliver.OriginalPrice : 1000L);
 
         var dirty = false;
-        if (deliver is not null && deliver.State < DeliverStateCompleted)
+        if (deliver is not null &&
+            deliver.State is DeliverStateAccepted or DeliverStateInTransit &&
+            (deliver.DelegateRoleId == 0 || deliver.DelegateRoleId == ctx.Player.Base.RoleId))
         {
             var couponId = ResolveDomainCouponForDepot(ctx.Assets, deliver.DomainDepotId);
             await _inventory.AddMoneyAsync(ctx.Player, ctx, couponId, rewardValue, ct);
@@ -1096,8 +1113,13 @@ public sealed class WorldPoiAndExplorationHandlers
         {
             var deliver = ctx.Player.WorldPois.DomainDepotDelivers
                 .FirstOrDefault(d => d.InstId == instId);
-            if (deliver is null || deliver.RewardCollected)
+            if (deliver is null ||
+                deliver.RewardCollected ||
+                deliver.State != DeliverStateCompleted ||
+                (deliver.OriginalRoleId != 0 && deliver.OriginalRoleId != ctx.Player.Base.RoleId))
+            {
                 continue;
+            }
 
             var reward = deliver.FinalPaymentValue > 0
                 ? deliver.FinalPaymentValue
@@ -1478,15 +1500,16 @@ public sealed class WorldPoiAndExplorationHandlers
         return rec;
     }
 
-    private static ulong AllocateDeliverInstId(PlayerWorldPoisData pois)
+    private static ulong AllocateDeliverInstId(PlayerWorldPoisData pois, ulong roleId)
     {
-        var id = pois.NextDeliverInstId;
-        if (id == 0)
-            id = 1;
-        while (pois.DomainDepotDelivers.Any(d => d.InstId == id))
-            id++;
-        pois.NextDeliverInstId = id + 1;
-        return id;
+        var seq = pois.NextDeliverInstId;
+        if (seq == 0)
+            seq = 1;
+        ulong MakeId(ulong s) => ((roleId & 0xFFFF_FFFFUL) << 24) | (s & 0x00FF_FFFFUL);
+        while (pois.DomainDepotDelivers.Any(d => d.InstId == MakeId(seq)))
+            seq++;
+        pois.NextDeliverInstId = seq + 1;
+        return MakeId(seq);
     }
 
     private static string ResolveDomainCouponItemId(string? domainId) => domainId switch

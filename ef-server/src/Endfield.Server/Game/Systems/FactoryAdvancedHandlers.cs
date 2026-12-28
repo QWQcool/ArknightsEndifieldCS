@@ -880,10 +880,20 @@ public sealed class FactoryAdvancedHandlers
         if (rec is not null)
         {
             shareCode = string.IsNullOrEmpty(rec.ShareCode)
-                ? $"EFBP-{rec.BpUid}"
+                ? $"EFBP-{ctx.Player.Base.RoleId}-{rec.BpUid}"
                 : rec.ShareCode;
             rec.ShareCode = shareCode;
             fac.ShareCodeToBpUid[shareCode] = rec.BpUid;
+            await ctx.Store.RegisterShareCodeAsync(
+                shareCode,
+                new SharedBlueprintIndexEntry(
+                    ctx.Uid,
+                    ctx.Player.Base.RoleId,
+                    rec.BpUid,
+                    rec.Name ?? "",
+                    rec.Desc ?? "",
+                    rec.RawProtoBase64 ?? ""),
+                ct);
             await ctx.SaveAsync(ct);
         }
 
@@ -902,12 +912,28 @@ public sealed class FactoryAdvancedHandlers
         var fac = ctx.Player.Factory;
         CSD_FACTORY_BLUE_PRINT_DATA? data = null;
 
-        if (!string.IsNullOrWhiteSpace(req.ShareCode) &&
-            fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var bpUid))
+        if (!string.IsNullOrWhiteSpace(req.ShareCode))
         {
-            var rec = fac.Blueprints.FirstOrDefault(b => b.BpUid == bpUid);
-            if (rec is not null)
-                data = DeserializeBlueprint(rec, ctx.Player);
+            var shared = await ctx.Store.ResolveShareCodeAsync(req.ShareCode, ct);
+            if (shared is not null)
+            {
+                var synthetic = new FactoryBlueprintRecord
+                {
+                    BpUid = shared.BpUid,
+                    SourceType = (int)FACTORY_BP_SOURCE_TYPE.FbstMine,
+                    Name = shared.Name,
+                    Desc = shared.Desc,
+                    ReviewStatus = (int)FACTORY_BP_REVIEW_STATUS.Approved,
+                    RawProtoBase64 = shared.RawProtoBase64
+                };
+                data = DeserializeBlueprint(synthetic, ctx.Player);
+            }
+            else if (fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var bpUid))
+            {
+                var rec = fac.Blueprints.FirstOrDefault(b => b.BpUid == bpUid);
+                if (rec is not null)
+                    data = DeserializeBlueprint(rec, ctx.Player);
+            }
         }
 
         await ctx.SendAsync(new SC_FACTORY_QUERY_SHARED_BLUE_PRINT
@@ -924,10 +950,27 @@ public sealed class FactoryAdvancedHandlers
     {
         var fac = ctx.Player.Factory;
 
-        if (!string.IsNullOrWhiteSpace(req.ShareCode) &&
-            fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var srcUid))
+        if (!string.IsNullOrWhiteSpace(req.ShareCode))
         {
-            var src = fac.Blueprints.FirstOrDefault(b => b.BpUid == srcUid);
+            FactoryBlueprintRecord? src = null;
+            var shared = await ctx.Store.ResolveShareCodeAsync(req.ShareCode, ct);
+            if (shared is not null)
+            {
+                src = new FactoryBlueprintRecord
+                {
+                    BpUid = shared.BpUid,
+                    SourceType = (int)FACTORY_BP_SOURCE_TYPE.FbstMine,
+                    Name = shared.Name,
+                    Desc = shared.Desc,
+                    ReviewStatus = (int)FACTORY_BP_REVIEW_STATUS.Approved,
+                    RawProtoBase64 = shared.RawProtoBase64
+                };
+            }
+            else if (fac.ShareCodeToBpUid.TryGetValue(req.ShareCode, out var srcUid))
+            {
+                src = fac.Blueprints.FirstOrDefault(b => b.BpUid == srcUid);
+            }
+
             if (src is not null)
             {
                 var uid = AllocateBlueprintUid(fac);

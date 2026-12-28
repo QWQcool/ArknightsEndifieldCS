@@ -865,9 +865,22 @@ public sealed class EquipAndGemHandlers
         }
 
         var termType = ResolveGemTermType(req.TermId, ctx.Assets);
-        var (maxCost, enhanceCostByNextLv) = ResolveGemEnhanceRule(termType, ctx.Assets);
+        if (termType is null)
+        {
+            await SendErrorAsync(ctx, CODE.ErrCommonParamInvalid,
+                $"Gem term {req.TermId} is not configured.", ct);
+            return;
+        }
+
+        var (maxCost, enhanceCostByNextLv) = ResolveGemEnhanceRule(termType.Value, ctx.Assets);
         var term = gem.Terms.FirstOrDefault(t => t.TermNumId == req.TermId);
-        var currentCost = term?.Cost ?? 0;
+        if (term is null)
+        {
+            await SendErrorAsync(ctx, CODE.ErrCommonResCanNotFound,
+                $"Gem {gem.InstId} does not have term {req.TermId}.", ct);
+            return;
+        }
+        var currentCost = term.Cost;
 
         if (currentCost >= maxCost)
         {
@@ -902,9 +915,17 @@ public sealed class EquipAndGemHandlers
             ? ctx.Assets.Extracted.GemConst.GemEnhancementItemId
             : "item_wpngem_enhance_dust";
         var enhanceItemCost = req.UseEnhancementItem ? enhanceCostByNextLv(currentCost + 1) : 0;
+        var noConsume = _trainers.GetOrDefault(ctx.Uid).NoItemConsume;
+
+        if (!noConsume && costGem is null && !(req.UseEnhancementItem && enhanceItemCost > 0))
+        {
+            await SendErrorAsync(ctx, CODE.ErrCommonParamInvalid,
+                $"Gem {gem.InstId} enhancement requires a fodder gem or enhancement item.", ct);
+            return;
+        }
 
         if (req.UseEnhancementItem && enhanceItemCost > 0 &&
-            !_trainers.GetOrDefault(ctx.Uid).NoItemConsume &&
+            !noConsume &&
             _inventory.GetItemCount(ctx.Player, enhanceItemId) < enhanceItemCost)
         {
             await SendErrorAsync(ctx, CODE.ErrItemBagItemNotEnough,
@@ -922,19 +943,7 @@ public sealed class EquipAndGemHandlers
             depotMod.DelInstList.Add(costGem.InstId);
         }
 
-        if (term is null)
-        {
-            term = new GemTermRecord
-            {
-                TermNumId = req.TermId,
-                Cost = Math.Min(maxCost, 1)
-            };
-            gem.Terms.Add(term);
-        }
-        else
-        {
-            term.Cost = Math.Min(maxCost, term.Cost + 1);
-        }
+        term.Cost = Math.Min(maxCost, term.Cost + 1);
 
         var attachWeapon = ctx.Player.ItemBag.FindWeaponWithGem(gem.InstId);
         depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeapon?.InstId ?? 0UL, ctx.Assets));
@@ -1200,11 +1209,12 @@ public sealed class EquipAndGemHandlers
     private static string ResolveEquipFormulaOutcome(string formulaId, AssetManager assets)
     {
         if (assets.Extracted.EquipFormulas.TryGetValue(formulaId, out var formula) &&
-            !string.IsNullOrWhiteSpace(formula.OutcomeEquipId))
+            !string.IsNullOrWhiteSpace(formula.OutcomeEquipId) &&
+            assets.Extracted.Equips.ContainsKey(formula.OutcomeEquipId))
         {
             return formula.OutcomeEquipId;
         }
-        return formulaId;
+        return "";
     }
 
     private static (string CouponId, int Count) ResolveEquipRecycleCoupon(EquipRecord equip, AssetManager assets)
@@ -1301,10 +1311,10 @@ public sealed class EquipAndGemHandlers
         return result;
     }
 
-    private static int ResolveGemTermType(int termNumId, AssetManager assets)
+    private static int? ResolveGemTermType(int termNumId, AssetManager assets)
     {
         if (!assets.StrIdNumCategories.TryGetValue("weapon_gem_term_id", out var termDict))
-            return 0;
+            return null;
 
         foreach (var (termStrId, numId) in termDict)
         {
@@ -1312,11 +1322,11 @@ public sealed class EquipAndGemHandlers
             {
                 return assets.Extracted.GemTerms.TryGetValue(termStrId, out var cfg)
                     ? cfg.TermType
-                    : 0;
+                    : null;
             }
         }
 
-        return 0;
+        return null;
     }
 
     private static (int MaxCost, Func<int, int> CostForTargetLv) ResolveGemEnhanceRule(int termType, AssetManager assets)

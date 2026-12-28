@@ -248,7 +248,14 @@ public sealed class SpaceshipHandlers
         if (!ship.Rooms.TryGetValue(req.RoomId, out var room))
         {
             var levelKey = ResolveRoomLevelKey(resolvedType, 1);
-            await TryConsumeRoomLevelCostsAsync(ctx, levelKey, ct);
+            if (!await TryConsumeRoomLevelCostsAsync(ctx, levelKey, ct))
+            {
+                _logger.LogWarning("UID {Uid}: insufficient materials to build room {RoomId} ({LevelKey}).", ctx.Uid, req.RoomId, levelKey);
+                return;
+            }
+
+            ship.DemolishedRoomIds ??= new HashSet<string>(StringComparer.Ordinal);
+            ship.DemolishedRoomIds.Remove(req.RoomId);
 
             var nextSerial = ship.Rooms.Values
                 .Where(r => r.RoomType == resolvedType)
@@ -298,7 +305,11 @@ public sealed class SpaceshipHandlers
 
         var nextLevel = room.Level + 1;
         var levelKey = ResolveRoomLevelKey(room.RoomType, nextLevel);
-        await TryConsumeRoomLevelCostsAsync(ctx, levelKey, ct);
+        if (!await TryConsumeRoomLevelCostsAsync(ctx, levelKey, ct))
+        {
+            _logger.LogWarning("UID {Uid}: insufficient materials to level up room {RoomId} ({LevelKey}).", ctx.Uid, req.RoomId, levelKey);
+            return;
+        }
 
         room.Level = nextLevel;
         if (room.RoomType == RoomTypeGrowCabin)
@@ -336,6 +347,8 @@ public sealed class SpaceshipHandlers
         }
 
         ship.Rooms.Remove(room.RoomId);
+        ship.DemolishedRoomIds ??= new HashSet<string>(StringComparer.Ordinal);
+        ship.DemolishedRoomIds.Add(room.RoomId);
 
         if (modifiedChars.Count > 0)
             await SendModifyCharsAsync(ctx, modifiedChars, ct);
@@ -1912,37 +1925,49 @@ public sealed class SpaceshipHandlers
     // Internal Helpers
     // -------------------------------------------------------------------------
 
-    private async Task TryConsumeRoomLevelCostsAsync(
+    private async Task<bool> TryConsumeRoomLevelCostsAsync(
         PlayerSessionContext ctx,
         string? levelKey,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(levelKey))
-            return;
+            return true;
         if (!ctx.Assets.Extracted.SpaceshipRoomLevels.TryGetValue(levelKey, out var entry) ||
             entry.CostItems is null || entry.CostItems.Count == 0)
         {
-            return;
+            return true;
         }
 
         if (_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
-            return;
+            return true;
 
+        var totals = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var cost in entry.CostItems)
         {
             if (string.IsNullOrWhiteSpace(cost.Id) || cost.Count <= 0)
                 continue;
-
-            if (InventoryService.IsWalletCurrency(cost.Id, ctx.Assets))
-            {
-                if (_inventory.GetMoney(ctx.Player, cost.Id) >= cost.Count)
-                    await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, cost.Id, cost.Count, ct);
-            }
-            else if (_inventory.GetItemCount(ctx.Player, cost.Id) >= cost.Count)
-            {
-                await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, cost.Id, cost.Count, ct: ct);
-            }
+            totals[cost.Id] = totals.GetValueOrDefault(cost.Id) + cost.Count;
         }
+
+        // First verify EVERY required cost is affordable before deducting anything.
+        foreach (var (itemId, count) in totals)
+        {
+            var affordable = InventoryService.IsWalletCurrency(itemId, ctx.Assets)
+                ? _inventory.GetMoney(ctx.Player, itemId) >= count
+                : _inventory.GetItemCount(ctx.Player, itemId) >= count;
+            if (!affordable)
+                return false;
+        }
+
+        foreach (var (itemId, count) in totals)
+        {
+            if (InventoryService.IsWalletCurrency(itemId, ctx.Assets))
+                await _inventory.TryConsumeMoneyAsync(ctx.Player, ctx, itemId, count, ct);
+            else
+                await _inventory.TryConsumeStackableItemAsync(ctx.Player, ctx, itemId, (int)Math.Min(count, int.MaxValue), ct: ct);
+        }
+
+        return true;
     }
 
     private async Task<bool> CollectManufacturingProductsAsync(

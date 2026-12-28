@@ -18,9 +18,13 @@ public sealed class JsonPlayerStore : IPlayerStore
     };
 
     private readonly string _playersDir;
+    private readonly string _shareCodesPath;
     private readonly ILogger<JsonPlayerStore> _logger;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _uidLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _roleIndexLock = new(1, 1);
+    private readonly SemaphoreSlim _shareCodeLock = new(1, 1);
+    private bool _shareCodesLoaded;
+    private Dictionary<string, SharedBlueprintIndexEntry> _shareCodes = new(StringComparer.Ordinal);
     private bool _roleIndexLoaded;
     private readonly Dictionary<ulong, string> _roleIdToUid = [];
     private readonly Dictionary<string, ulong> _uidToRoleId = new(StringComparer.OrdinalIgnoreCase);
@@ -29,7 +33,9 @@ public sealed class JsonPlayerStore : IPlayerStore
     public JsonPlayerStore(ServerOptions options, ILogger<JsonPlayerStore> logger)
     {
         _logger = logger;
-        _playersDir = Path.Combine(options.ResolveStoreDir(), "players");
+        var storeDir = options.ResolveStoreDir();
+        _playersDir = Path.Combine(storeDir, "players");
+        _shareCodesPath = Path.Combine(storeDir, "share_codes.json");
         Directory.CreateDirectory(_playersDir);
     }
 
@@ -612,6 +618,67 @@ public sealed class JsonPlayerStore : IPlayerStore
 
         value = default;
         return false;
+    }
+
+    public async Task RegisterShareCodeAsync(string shareCode, SharedBlueprintIndexEntry entry, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(shareCode))
+            return;
+
+        await _shareCodeLock.WaitAsync(ct);
+        try
+        {
+            await EnsureShareCodesLoadedLockedAsync(ct);
+            _shareCodes[shareCode] = entry;
+            Directory.CreateDirectory(Path.GetDirectoryName(_shareCodesPath)!);
+            var tmp = $"{_shareCodesPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            var json = JsonSerializer.Serialize(_shareCodes, JsonOpts);
+            await File.WriteAllTextAsync(tmp, json, ct);
+            File.Move(tmp, _shareCodesPath, overwrite: true);
+        }
+        finally
+        {
+            _shareCodeLock.Release();
+        }
+    }
+
+    public async Task<SharedBlueprintIndexEntry?> ResolveShareCodeAsync(string shareCode, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(shareCode))
+            return null;
+
+        await _shareCodeLock.WaitAsync(ct);
+        try
+        {
+            await EnsureShareCodesLoadedLockedAsync(ct);
+            return _shareCodes.TryGetValue(shareCode, out var entry) ? entry : null;
+        }
+        finally
+        {
+            _shareCodeLock.Release();
+        }
+    }
+
+    private async Task EnsureShareCodesLoadedLockedAsync(CancellationToken ct)
+    {
+        if (_shareCodesLoaded)
+            return;
+
+        _shareCodesLoaded = true;
+        if (!File.Exists(_shareCodesPath))
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(_shareCodesPath, ct);
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, SharedBlueprintIndexEntry>>(json, JsonOpts);
+            if (loaded is not null)
+                _shareCodes = new Dictionary<string, SharedBlueprintIndexEntry>(loaded, StringComparer.Ordinal);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load share_codes.json; starting empty in memory.");
+        }
     }
 
     private static bool IsValidUid(string? uid) =>

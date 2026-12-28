@@ -40,6 +40,7 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<IPlayerStore, JsonPlayerStore>();
         builder.Services.AddSingleton<SessionRegistry>();
         builder.Services.AddSingleton<TrainerStateStore>();
+        builder.Services.AddSingleton<ActiveDungeonRegistry>();
         builder.Services.AddSingleton<InventoryService>();
         builder.Services.AddSingleton<SceneService>();
         builder.Services.AddSingleton<LoginSyncService>();

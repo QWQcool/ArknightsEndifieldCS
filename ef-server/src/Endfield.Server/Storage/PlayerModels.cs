@@ -74,6 +74,7 @@ public sealed class PlayerAdventureData
     [JsonPropertyName("adventureBookStage")] public int AdventureBookStage { get; set; } = 12;
     [JsonPropertyName("dailyActivation")] public int DailyActivation { get; set; }
     [JsonPropertyName("dailyActivationGatheredRewardIds")] public List<int> DailyActivationGatheredRewardIds { get; set; } = [];
+    [JsonPropertyName("claimedBookStageRewards")] public HashSet<int> ClaimedBookStageRewards { get; set; } = [];
     [JsonPropertyName("tasks")] public Dictionary<string, AdventureTaskRecord> Tasks { get; set; } = [];
 }
 
@@ -843,6 +844,7 @@ public sealed class PlayerSpaceshipData
     [JsonPropertyName("assist")] public SpaceshipAssistRecord Assist { get; set; } = new();
     [JsonPropertyName("guestRoom")] public SpaceshipGuestRoomRecord GuestRoom { get; set; } = new();
     [JsonPropertyName("expedition")] public SpaceshipExpeditionRecord Expedition { get; set; } = new();
+    [JsonPropertyName("demolishedRoomIds")] public HashSet<string> DemolishedRoomIds { get; set; } = new(StringComparer.Ordinal);
 }
 
 // --- World POIs (Map Marks, KiteStation, DomainDepot, RecycleBin) ---

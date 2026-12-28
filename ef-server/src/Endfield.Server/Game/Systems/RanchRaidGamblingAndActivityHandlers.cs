@@ -1765,12 +1765,12 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             if (condStages is not null)
             {
                 foreach (var stageId in condStages)
-                    cms.StageList.Add(new ACTIVITY_CONDITIONAL_STAGE_INFO { Id = stageId, Status = 2 });
+                    cms.StageList.Add(new ACTIVITY_CONDITIONAL_STAGE_INFO { Id = stageId, Status = 3 });
             }
             if (gainedTasks is not null)
             {
                 foreach (var taskId in gainedTasks)
-                    cms.TaskList.Add(new ACTIVITY_CONDITIONAL_TASK_INFO { Id = taskId, Status = 2 });
+                    cms.TaskList.Add(new ACTIVITY_CONDITIONAL_TASK_INFO { Id = taskId, Status = 3 });
             }
 
             if (hasRacingMilestones && racingMilestones is not null)
@@ -1814,7 +1814,7 @@ public sealed class RanchRaidGamblingAndActivityHandlers
             if (weeklyTasks is not null)
             {
                 foreach (var taskId in weeklyTasks)
-                    weekly.TaskInfo.Add(new ACTIVITY_CONDITIONAL_STAGE_INFO { Id = taskId, Status = 2 });
+                    weekly.TaskInfo.Add(new ACTIVITY_CONDITIONAL_STAGE_INFO { Id = taskId, Status = 3 });
             }
             if (weeklyMilestones is not null)
             {
@@ -1937,7 +1937,7 @@ public sealed class RanchRaidGamblingAndActivityHandlers
 
             list.Add(new ACTIVITY_QUESTIONNAIRE_PROGRESS
             {
-                TaskInfo = new ACTIVITY_CONDITIONAL_TASK_INFO { Id = qId, Status = 2 },
+                TaskInfo = new ACTIVITY_CONDITIONAL_TASK_INFO { Id = qId, Status = 3 },
                 QuestionnaireTriggerId = triggerId,
                 QuestionnaireId = qId,
                 QuestionnaireSent = true,

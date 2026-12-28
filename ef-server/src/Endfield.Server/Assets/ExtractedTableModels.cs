@@ -106,7 +106,8 @@ public sealed record ShopGoodsEntry(
     [property: JsonPropertyName("rewardId")] string RewardId,
     [property: JsonPropertyName("limitCount")] int LimitCount,
     [property: JsonPropertyName("limitCountRefreshType")] int LimitCountRefreshType,
-    [property: JsonPropertyName("sortId")] int SortId);
+    [property: JsonPropertyName("sortId")] int SortId,
+    [property: JsonPropertyName("weaponGachaPoolId")] string? WeaponGachaPoolId = "");
 
 public sealed record RewardTableEntry(
     [property: JsonPropertyName("rewardId")] string RewardId,

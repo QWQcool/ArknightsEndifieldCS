@@ -356,31 +356,88 @@ public sealed class ItemBagAndShopHandlers
         var scope = ResolveScope(req.ScopeName);
         var depotType = req.Depot > 0 ? req.Depot : InventoryService.DefaultStackableDepotType;
 
-        // Validate instance deletions (weapons)
+        // Validate instance deletions strictly by req.Depot (1=Weapons, 2=Gems, 3=Equips)
         var weaponsToRemove = new List<WeaponRecord>();
+        var gemsToRemove = new List<GemRecord>();
+        var equipsToRemove = new List<EquipRecord>();
         var seenInstIds = new HashSet<ulong>();
+        if (req.InstIdList.Count > 0 && req.Depot is < 1 or > 3)
+        {
+            await SendErrorAsync(ctx, CODE.ErrCommonParamInvalid, $"Invalid instance depot {req.Depot}.", ct);
+            return;
+        }
+
         foreach (var instId in req.InstIdList)
         {
             if (!seenInstIds.Add(instId))
                 continue;
 
-            var weapon = ctx.Player.ItemBag.FindWeapon(instId);
-            if (weapon is null)
+            switch (req.Depot)
             {
-                await SendErrorAsync(ctx, CODE.ErrItemBagItemInstNotFound, $"Instance {instId} not found.", ct);
-                return;
+                case 1:
+                {
+                    var weapon = ctx.Player.ItemBag.FindWeapon(instId);
+                    if (weapon is null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemInstNotFound, $"Weapon {instId} not found.", ct);
+                        return;
+                    }
+                    if (weapon.IsLocked)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemLocked, $"Weapon {instId} is locked.", ct);
+                        return;
+                    }
+                    if (ctx.Player.CharBag.FindWithWeapon(instId) is not null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemCannotDiscard, $"Weapon {instId} is equipped.", ct);
+                        return;
+                    }
+                    weaponsToRemove.Add(weapon);
+                    break;
+                }
+                case 2:
+                {
+                    var gem = ctx.Player.ItemBag.FindGem(instId);
+                    if (gem is null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemInstNotFound, $"Gem {instId} not found.", ct);
+                        return;
+                    }
+                    if (gem.IsLocked)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemLocked, $"Gem {instId} is locked.", ct);
+                        return;
+                    }
+                    if (ctx.Player.ItemBag.FindWeaponWithGem(instId) is not null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemCannotDiscard, $"Gem {instId} is attached.", ct);
+                        return;
+                    }
+                    gemsToRemove.Add(gem);
+                    break;
+                }
+                case 3:
+                {
+                    var equip = ctx.Player.ItemBag.FindEquip(instId);
+                    if (equip is null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemInstNotFound, $"Equip {instId} not found.", ct);
+                        return;
+                    }
+                    if (equip.IsLocked)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemLocked, $"Equip {instId} is locked.", ct);
+                        return;
+                    }
+                    if (ctx.Player.CharBag.FindWithEquip(instId) is not null)
+                    {
+                        await SendErrorAsync(ctx, CODE.ErrItemBagItemCannotDiscard, $"Equip {instId} is equipped.", ct);
+                        return;
+                    }
+                    equipsToRemove.Add(equip);
+                    break;
+                }
             }
-            if (weapon.IsLocked)
-            {
-                await SendErrorAsync(ctx, CODE.ErrItemBagItemLocked, $"Instance {instId} is locked.", ct);
-                return;
-            }
-            if (ctx.Player.CharBag.FindWithWeapon(instId) is not null)
-            {
-                await SendErrorAsync(ctx, CODE.ErrItemBagItemCannotDiscard, $"Instance {instId} is equipped.", ct);
-                return;
-            }
-            weaponsToRemove.Add(weapon);
         }
 
         // Validate stackable deletions
@@ -398,21 +455,30 @@ public sealed class ItemBagAndShopHandlers
             stackToRemove.Add((itemId, count));
         }
 
-        if (weaponsToRemove.Count == 0 && stackToRemove.Count == 0)
+        if (weaponsToRemove.Count == 0 && gemsToRemove.Count == 0 && equipsToRemove.Count == 0 && stackToRemove.Count == 0)
             return;
 
         var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = scope };
 
-        if (weaponsToRemove.Count > 0)
+        if (weaponsToRemove.Count > 0 || gemsToRemove.Count > 0 || equipsToRemove.Count > 0)
         {
-            var instDepotType = req.Depot > 0 ? req.Depot : 1;
             var instMod = new SCD_ITEM_DEPOT_MODIFY();
             foreach (var wpn in weaponsToRemove)
             {
                 ctx.Player.ItemBag.Weapons.Remove(wpn);
                 instMod.DelInstList.Add(wpn.InstId);
             }
-            scopeMod.Depot[instDepotType] = instMod;
+            foreach (var gem in gemsToRemove)
+            {
+                ctx.Player.ItemBag.Gems.Remove(gem);
+                instMod.DelInstList.Add(gem.InstId);
+            }
+            foreach (var eq in equipsToRemove)
+            {
+                ctx.Player.ItemBag.Equips.Remove(eq);
+                instMod.DelInstList.Add(eq.InstId);
+            }
+            scopeMod.Depot[req.Depot] = instMod;
         }
 
         if (stackToRemove.Count > 0)
@@ -992,6 +1058,21 @@ public sealed class ItemBagAndShopHandlers
             return;
         }
 
+        var hasReward = !string.IsNullOrWhiteSpace(goods.RewardId) &&
+                        ctx.Assets.Extracted.Rewards.ContainsKey(goods.RewardId);
+        var weaponPoolId = goods.WeaponGachaPoolId?.Trim() ?? "";
+        var hasWeaponPool = !string.IsNullOrWhiteSpace(weaponPoolId) &&
+                            ctx.Assets.GachaWeaponPools.ContainsKey(weaponPoolId);
+        if (!hasReward && !hasWeaponPool)
+        {
+            await SendErrorAsync(
+                ctx,
+                CODE.ErrBizGoodsNotFound,
+                $"Shop goods '{goods.GoodsId}' has no deliverable reward or weapon pool.",
+                ct);
+            return;
+        }
+
         var totalPrice = (long)Math.Round(goods.Price * (goods.CnDiscount > 0 ? goods.CnDiscount : 1.0)) * req.Count;
         if (!string.IsNullOrEmpty(goods.MoneyId) && totalPrice > 0)
         {
@@ -1021,14 +1102,43 @@ public sealed class ItemBagAndShopHandlers
             }
         }
 
-        await _inventoryService.GrantRewardByIdAsync(
-            ctx.Player,
-            ctx,
-            ctx.Assets,
-            goods.RewardId,
-            multiplier: req.Count,
-            sendToast: true,
-            ct: ct);
+        if (hasReward)
+        {
+            await _inventoryService.GrantRewardByIdAsync(
+                ctx.Player,
+                ctx,
+                ctx.Assets,
+                goods.RewardId,
+                multiplier: req.Count,
+                sendToast: true,
+                ct: ct);
+        }
+        else if (hasWeaponPool)
+        {
+            var candidates = new List<string>();
+            if (ctx.Assets.GachaWeaponPoolContents.TryGetValue(weaponPoolId, out var content) &&
+                content.List is { Count: > 0 })
+            {
+                candidates.AddRange(content.List.Select(e => e.ItemId).Where(id => !string.IsNullOrWhiteSpace(id)));
+            }
+            if (candidates.Count == 0 &&
+                ctx.Assets.GachaWeaponPools.TryGetValue(weaponPoolId, out var pool) &&
+                pool.UpWeaponIds is { Count: > 0 })
+            {
+                candidates.AddRange(pool.UpWeaponIds.Where(id => !string.IsNullOrWhiteSpace(id)));
+            }
+            if (candidates.Count == 0)
+                candidates.AddRange(ctx.Assets.Weapons.Keys);
+
+            if (candidates.Count > 0)
+            {
+                for (var i = 0; i < req.Count; i++)
+                {
+                    var picked = candidates[Random.Shared.Next(candidates.Count)];
+                    await _inventoryService.GrantWeaponAsync(ctx.Player, ctx, ctx.Assets, picked, ct: ct);
+                }
+            }
+        }
 
         var newBought = alreadyBought + req.Count;
         ctx.Player.Shop.PurchasedCounts[goods.GoodsId] = newBought;
@@ -1137,6 +1247,7 @@ public sealed class ItemBagAndShopHandlers
             return;
         }
 
+        var soldEntries = new List<CSD_SHOP_SELL_GOODS>();
         foreach (var entry in req.SellGoods)
         {
             if (string.IsNullOrWhiteSpace(entry.GoodsId) || entry.Count <= 0)
@@ -1144,6 +1255,7 @@ public sealed class ItemBagAndShopHandlers
 
             string payoutMoneyId = "item_gold";
             long unitPayout = 10L;
+            var consumed = false;
 
             if (ctx.Assets.Extracted.ShopGoods.TryGetValue(entry.GoodsId, out var goods))
             {
@@ -1152,32 +1264,41 @@ public sealed class ItemBagAndShopHandlers
                 if (goods.Price > 0)
                     unitPayout = goods.Price;
 
-                // Consume corresponding item if held in depot
                 if (ctx.Assets.Extracted.Rewards.TryGetValue(goods.RewardId, out var reward) &&
                     reward.ItemBundles is { Count: > 0 })
                 {
                     var itemId = reward.ItemBundles[0].Id;
                     var qty = Math.Max(1, reward.ItemBundles[0].Count) * entry.Count;
                     if (TryFindDepotWithItem(ctx.Player, itemId, qty, out var dType))
-                        await _inventoryService.TryConsumeStackableItemAsync(ctx.Player, ctx, itemId, qty, dType, ct);
+                        consumed = await _inventoryService.TryConsumeStackableItemAsync(ctx.Player, ctx, itemId, qty, dType, ct);
                 }
             }
             else if (TryFindDepotWithItem(ctx.Player, entry.GoodsId, entry.Count, out var dType))
             {
-                await _inventoryService.TryConsumeStackableItemAsync(ctx.Player, ctx, entry.GoodsId, entry.Count, dType, ct);
+                consumed = await _inventoryService.TryConsumeStackableItemAsync(ctx.Player, ctx, entry.GoodsId, entry.Count, dType, ct);
             }
 
+            if (!consumed)
+                continue;
+
             await _inventoryService.AddMoneyAsync(ctx.Player, ctx, payoutMoneyId, unitPayout * entry.Count, ct);
+            soldEntries.Add(entry);
+        }
+
+        if (soldEntries.Count == 0)
+        {
+            await SendErrorAsync(ctx, CODE.ErrItemBagItemNotEnough, "No sellable items held in inventory.", ct);
+            return;
         }
 
         var resp = new SC_SHOP_SELL_RESP
         {
             ShopId = req.ShopId ?? "",
             RoleId = req.RoleId,
-            GoodsId = req.SellGoods[0].GoodsId ?? "",
-            Count = req.SellGoods[0].Count
+            GoodsId = soldEntries[0].GoodsId ?? "",
+            Count = soldEntries[0].Count
         };
-        resp.SellGoods.AddRange(req.SellGoods);
+        resp.SellGoods.AddRange(soldEntries);
 
         await ctx.SendAsync(resp, ct);
         await ctx.SaveAsync(ct);

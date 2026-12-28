@@ -872,20 +872,40 @@ public sealed class WorldEnergySettlementAndProfileHandlers
         {
             if (day == 0 || day > (uint)loginDays)
                 continue;
-            if (!claimedSet.Add(day))
+            if (claimedSet.Contains(day))
                 continue;
 
-            claimedDays.Add(day);
             var stage = table?.StageList?.FirstOrDefault(s => s.Day == (int)day);
             if (stage is null)
                 continue;
 
+            claimedSet.Add(day);
+            claimedDays.Add(day);
+
+            HashSet<string>? rewardBundleIds = null;
             if (!string.IsNullOrWhiteSpace(stage.RewardId))
+            {
+                if (ctx.Assets.Extracted.Rewards.TryGetValue(stage.RewardId, out var rewardCfg) &&
+                    rewardCfg.ItemBundles is { Count: > 0 })
+                {
+                    rewardBundleIds = rewardCfg.ItemBundles
+                        .Select(b => b.Id)
+                        .Where(id => !string.IsNullOrWhiteSpace(id))
+                        .ToHashSet(StringComparer.Ordinal);
+                }
                 await GrantRewardByIdAsync(ctx, stage.RewardId, 1, ct);
-            if (!string.IsNullOrWhiteSpace(stage.CharId))
+            }
+
+            if (!string.IsNullOrWhiteSpace(stage.CharId) &&
+                (rewardBundleIds is null || !rewardBundleIds.Contains(stage.CharId)))
+            {
                 await _inventory.GrantCharacterAsync(ctx.Player, ctx, ctx.Assets, stage.CharId, ct: ct);
-            if (!string.IsNullOrWhiteSpace(stage.WeaponId))
+            }
+            if (!string.IsNullOrWhiteSpace(stage.WeaponId) &&
+                (rewardBundleIds is null || !rewardBundleIds.Contains(stage.WeaponId)))
+            {
                 await _inventory.GrantWeaponAsync(ctx.Player, ctx, ctx.Assets, stage.WeaponId, ct: ct);
+            }
         }
 
         claimedDays.Sort();
@@ -904,11 +924,35 @@ public sealed class WorldEnergySettlementAndProfileHandlers
             return;
 
         var extras = ctx.Player.ProfileExtras;
-        extras.CalendarCheckInCounts[req.Id] = extras.CalendarCheckInCounts.GetValueOrDefault(req.Id, 0) + 1;
-        extras.CalendarCheckInLastDay[req.Id] = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var todayUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        if (extras.CalendarCheckInLastDay.TryGetValue(req.Id, out var lastDay) &&
+            string.Equals(lastDay, todayUtc, StringComparison.Ordinal))
+        {
+            await ctx.SendAsync(new SC_CALENDAR_CHECKIN { Id = req.Id }, ct);
+            return;
+        }
 
-        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", 5000, ct);
-        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_diamond", 50, ct);
+        var nextCount = extras.CalendarCheckInCounts.GetValueOrDefault(req.Id, 0) + 1;
+        extras.CalendarCheckInCounts[req.Id] = nextCount;
+        extras.CalendarCheckInLastDay[req.Id] = todayUtc;
+
+        var grantedFromTable = false;
+        if (ctx.Assets.Extracted.CheckInRewards.TryGetValue(req.Id, out var calTable) &&
+            calTable.StageList is { Count: > 0 })
+        {
+            var stage = calTable.StageList.FirstOrDefault(s => s.Day == nextCount)
+                        ?? calTable.StageList.FirstOrDefault(s => s.Day == DateTimeOffset.UtcNow.Day);
+            if (stage is not null && !string.IsNullOrWhiteSpace(stage.RewardId))
+            {
+                (grantedFromTable, _) = await GrantRewardByIdAsync(ctx, stage.RewardId, 1, ct);
+            }
+        }
+
+        if (!grantedFromTable)
+        {
+            await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", 5000, ct);
+            await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_diamond", 50, ct);
+        }
 
         await ctx.SendAsync(new SC_CALENDAR_CHECKIN { Id = req.Id }, ct);
         await ctx.SaveAsync(ct);
@@ -963,9 +1007,9 @@ public sealed class WorldEnergySettlementAndProfileHandlers
         }
 
         var activationDelta = 0;
-        if (rec.State != 2)
+        if (rec.State != 3)
         {
-            rec.State = 2;
+            rec.State = 3;
             rec.Progress = Math.Max(1, rec.Progress);
             if (ctx.Assets.Extracted.AdventureTasks.TryGetValue(req.TaskId, out var taskCfg) &&
                 !string.IsNullOrWhiteSpace(taskCfg.RewardId))
@@ -994,14 +1038,14 @@ public sealed class WorldEnergySettlementAndProfileHandlers
 
         foreach (var rec in ctx.Player.Adventure.Tasks.Values.OrderBy(t => t.TaskId, StringComparer.Ordinal))
         {
-            if (rec.State == 2)
+            if (rec.State == 3)
                 continue;
 
             ctx.Assets.Extracted.AdventureTasks.TryGetValue(rec.TaskId, out var taskCfg);
             if (req.TaskType != 0 && (taskCfg is null || taskCfg.TaskType != req.TaskType))
                 continue;
 
-            rec.State = 2;
+            rec.State = 3;
             rec.Progress = Math.Max(1, rec.Progress);
             if (taskCfg is not null && !string.IsNullOrWhiteSpace(taskCfg.RewardId))
             {
@@ -1048,7 +1092,9 @@ public sealed class WorldEnergySettlementAndProfileHandlers
         CS_TAKE_ADVENTURE_BOOK_STAGE_REWARD req,
         CancellationToken ct)
     {
-        if (ctx.Assets.Extracted.AdventureBookStageRewards.TryGetValue(req.AdventureBookStage, out var stageCfg) &&
+        ctx.Player.Adventure.ClaimedBookStageRewards ??= [];
+        if (ctx.Player.Adventure.ClaimedBookStageRewards.Add(req.AdventureBookStage) &&
+            ctx.Assets.Extracted.AdventureBookStageRewards.TryGetValue(req.AdventureBookStage, out var stageCfg) &&
             !string.IsNullOrWhiteSpace(stageCfg.RewardId))
         {
             await GrantRewardByIdAsync(ctx, stageCfg.RewardId, 1, ct);

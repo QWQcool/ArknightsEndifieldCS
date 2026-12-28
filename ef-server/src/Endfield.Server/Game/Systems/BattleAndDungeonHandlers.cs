@@ -20,26 +20,13 @@ public sealed class BattleAndDungeonHandlers
     private const long BaseEnemyKillGold = 50;
     private const long BaseDropGold = 100;
 
-    private sealed class ActiveDungeonSession
-    {
-        public string GameId { get; set; } = "";
-        public string GameInstId { get; set; } = "";
-        public long GameUniqueId { get; set; }
-        public long EnterTs { get; set; }
-        public long ChallengeStartTs { get; set; }
-        public long ChallengeExpireTs { get; set; }
-        public bool IsCompleted { get; set; }
-        public bool IsPass { get; set; }
-        public int PassTime { get; set; }
-    }
-
     private readonly SceneService _sceneService;
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
+    private readonly ActiveDungeonRegistry _activeDungeons;
     private readonly ILogger<BattleAndDungeonHandlers> _logger;
 
     private readonly ConcurrentDictionary<ulong, Dictionary<string, long>> _pendingDrops = new();
-    private readonly ConcurrentDictionary<string, ActiveDungeonSession> _activeDungeons = new(StringComparer.Ordinal);
 
     private long _nextDropId = 900_000_000_000L;
     private long _nextGameUniqueId = 1_000L;
@@ -48,11 +35,13 @@ public sealed class BattleAndDungeonHandlers
         SceneService sceneService,
         InventoryService inventory,
         TrainerStateStore trainers,
+        ActiveDungeonRegistry activeDungeons,
         ILogger<BattleAndDungeonHandlers> logger)
     {
         _sceneService = sceneService;
         _inventory = inventory;
         _trainers = trainers;
+        _activeDungeons = activeDungeons;
         _logger = logger;
     }
 
@@ -459,13 +448,14 @@ public sealed class BattleAndDungeonHandlers
 
         var uniqueId = Interlocked.Increment(ref _nextGameUniqueId);
         var instId = $"inst_{req.DungeonId}_{uniqueId}";
-        _activeDungeons[ctx.Uid] = new ActiveDungeonSession
+        _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
         {
             GameId = req.DungeonId,
             GameInstId = instId,
             GameUniqueId = uniqueId,
+            IsTrain = false,
             EnterTs = nowSec
-        };
+        });
 
         _logger.LogInformation(
             "UID {Uid}: entering dungeon '{DungeonId}' (scene='{SceneId}', instId='{InstId}').",
@@ -510,11 +500,12 @@ public sealed class BattleAndDungeonHandlers
         var session = _activeDungeons.GetOrAdd(ctx.Uid, _ =>
         {
             var uid = Interlocked.Increment(ref _nextGameUniqueId);
-            return new ActiveDungeonSession
+            return new ActiveDungeonInstance
             {
                 GameId = gameId,
                 GameInstId = $"inst_{gameId}_{uid}",
                 GameUniqueId = uid,
+                IsTrain = false,
                 EnterTs = nowSec
             };
         });
@@ -548,7 +539,7 @@ public sealed class BattleAndDungeonHandlers
         var nowSec = PlayerSessionContext.ServerTimeSec();
         var passTime = 1;
 
-        if (_activeDungeons.TryGetValue(ctx.Uid, out var session))
+        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
         {
             if (session.ChallengeStartTs > 0)
                 passTime = (int)Math.Clamp(nowSec - session.ChallengeStartTs, 1, 3600);
@@ -701,7 +692,7 @@ public sealed class BattleAndDungeonHandlers
         var healedChars = HealActiveTeam(ctx, restoreSp: true, alsoHealDeadRoster: true);
         _sceneService.RespawnCharTeam(ctx);
 
-        if (_activeDungeons.TryGetValue(ctx.Uid, out var session))
+        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
         {
             session.ChallengeStartTs = 0;
             session.IsCompleted = false;

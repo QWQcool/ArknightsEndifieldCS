@@ -82,8 +82,13 @@ public sealed class LevelState
         return obj;
     }
 
+    public static bool IsFinite(Vec3 v) =>
+        float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+
     public bool TryMoveObject(ulong netId, Vec3 position, Vec3 rotation)
     {
+        if (!IsFinite(position) || !IsFinite(rotation))
+            return false;
         if (!_objectsByNetId.TryGetValue(netId, out var obj))
             return false;
 

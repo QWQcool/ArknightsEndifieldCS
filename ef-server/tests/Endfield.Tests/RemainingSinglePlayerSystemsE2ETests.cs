@@ -994,8 +994,8 @@ public sealed class RemainingSinglePlayerSystemsE2ETests
                 Assert.Equal(new[] { 1, 2 }, reBase.ReceiveStageList.ToArray());
 
                 var reCond = reActivity.Info.Single(i => i.Id == actCondId).Data.ConditionalMultiStage;
-                Assert.Contains(reCond.StageList, s => s.Id == "cond_s1" && s.Status == 2);
-                Assert.Contains(reCond.TaskList, t => t.Id == "task_s1" && t.Status == 2);
+                Assert.Contains(reCond.StageList, s => s.Id == "cond_s1" && s.Status == 3);
+                Assert.Contains(reCond.TaskList, t => t.Id == "task_s1" && t.Status == 3);
                 Assert.Equal(2500, reCond.RacingDungeon.MilestoneScore);
                 Assert.Equal(new[] { 1, 2 }, reCond.RacingDungeon.ReceivedMilestoneNodes.ToArray());
 
@@ -1007,7 +1007,7 @@ public sealed class RemainingSinglePlayerSystemsE2ETests
                 Assert.True(reTrial.DungeonStatus["trial_d1"]);
 
                 var reWeekly = reActivity.Info.Single(i => i.Id == actWeeklyId).Data.WeeklyTask;
-                Assert.Contains(reWeekly.TaskInfo, t => t.Id == "wt_1" && t.Status == 2);
+                Assert.Contains(reWeekly.TaskInfo, t => t.Id == "wt_1" && t.Status == 3);
                 Assert.Contains(reWeekly.MilestoneInfo, m => m.Id == "wm_1" && m.Rewarded);
 
                 var reLottery = reActivity.Info.Single(i => i.Id == actLotteryId).Data.Lottery;

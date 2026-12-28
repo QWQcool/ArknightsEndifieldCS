@@ -977,14 +977,14 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 await client.SendAsync(new CS_TAKE_ADVENTURE_TASK_REWARD { TaskId = "daily_001" });
                 var task1Msgs = await CollectUntilAsync<SC_DAILY_ACTIVATION_MODIFY>(client);
                 Assert.Contains(task1Msgs.OfType<SC_ADVENTURE_TASK_MODIFY>().Single().Tasks,
-                    t => t.TaskId == "daily_001" && t.State == 2);
+                    t => t.TaskId == "daily_001" && t.State == 3);
                 Assert.True(task1Msgs.OfType<SC_DAILY_ACTIVATION_MODIFY>().Single().DailyActivation >= 20);
 
                 await client.SendAsync(new CS_TAKE_ALL_ADVENTURE_TASK_REWARD { TaskType = 0 });
                 var taskAllMsgs = await CollectUntilAsync<SC_DAILY_ACTIVATION_MODIFY>(client);
                 var modifiedAllTasks = taskAllMsgs.OfType<SC_ADVENTURE_TASK_MODIFY>().Single().Tasks;
-                Assert.Contains(modifiedAllTasks, t => t.TaskId == "daily_002" && t.State == 2);
-                Assert.Contains(modifiedAllTasks, t => t.TaskId == "ab_01_01" && t.State == 2);
+                Assert.Contains(modifiedAllTasks, t => t.TaskId == "daily_002" && t.State == 3);
+                Assert.Contains(modifiedAllTasks, t => t.TaskId == "ab_01_01" && t.State == 3);
 
                 await client.SendAsync(new CS_TAKE_ALL_ACTIVATION_REWARD());
                 var actMsgs = await CollectUntilAsync<SC_DAILY_ACTIVATION_MODIFY>(client);
@@ -1057,8 +1057,8 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 var reBook = resync.OfType<SC_ADVENTURE_BOOK_SYNC>().Single();
                 Assert.Equal(2, reBook.AdventureBookStage);
                 Assert.Contains(1, reBook.DailyActivationGatheredRewardIds);
-                Assert.Contains(reBook.Tasks, t => t.TaskId == "daily_001" && t.State == 2);
-                Assert.Contains(reBook.Tasks, t => t.TaskId == "ab_01_01" && t.State == 2);
+                Assert.Contains(reBook.Tasks, t => t.TaskId == "daily_001" && t.State == 3);
+                Assert.Contains(reBook.Tasks, t => t.TaskId == "ab_01_01" && t.State == 3);
 
                 await restartedApp.StopAsync();
             }

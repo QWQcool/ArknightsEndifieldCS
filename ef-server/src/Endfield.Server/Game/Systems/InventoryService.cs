@@ -82,14 +82,22 @@ public sealed class InventoryService
 
     public int GetItemCount(PlayerSaveData player, string itemId, int depotType = DefaultStackableDepotType)
     {
-        var depot = player.ItemBag.GetOrAddDepot(depotType);
-        return depot.TryGetValue(itemId, out var count) ? count : 0;
+        if (depotType is >= 1 and <= 3)
+            return 0;
+        return player.ItemBag.StackableDepot.TryGetValue(depotType, out var depot) &&
+               depot.TryGetValue(itemId, out var count)
+            ? count
+            : 0;
     }
 
     public int GetFactoryDepotCount(PlayerSaveData player, string chapterId, string itemId)
     {
-        var depot = player.ItemBag.GetOrAddFactoryDepot(chapterId);
-        return depot.TryGetValue(itemId, out var count) ? count : 0;
+        if (string.IsNullOrWhiteSpace(chapterId))
+            chapterId = player.Factory.CurrentChapterId;
+        return player.ItemBag.FactoryDepot.TryGetValue(chapterId, out var depot) &&
+               depot.TryGetValue(itemId, out var count)
+            ? count
+            : 0;
     }
 
     public async Task<int> AddStackableItemAsync(
@@ -100,6 +108,8 @@ public sealed class InventoryService
         int depotType = DefaultStackableDepotType,
         CancellationToken ct = default)
     {
+        if (depotType is >= 1 and <= 3)
+            return 0;
         var depot = player.ItemBag.GetOrAddDepot(depotType);
         var current = depot.TryGetValue(itemId, out var c) ? c : 0;
         var next = Math.Max(0, current + delta);
@@ -164,6 +174,7 @@ public sealed class InventoryService
         CancellationToken ct = default)
     {
         if (count <= 0) return true;
+        if (depotType is >= 1 and <= 3) return false;
         if (_trainers.GetOrDefault(player.Uid).NoItemConsume) return true;
         if (GetItemCount(player, itemId, depotType) < count) return false;
         await AddStackableItemAsync(player, liveCtx, itemId, -count, depotType, ct);

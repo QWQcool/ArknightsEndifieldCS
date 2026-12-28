@@ -9,11 +9,16 @@ public sealed class SceneService
     private const int ObjectsPerEnterViewMessage = 128;
     private readonly ILogger<SceneService> _logger;
     private readonly TrainerStateStore _trainers;
+    private readonly ActiveDungeonRegistry _activeDungeons;
 
-    public SceneService(ILogger<SceneService> logger, TrainerStateStore trainers)
+    public SceneService(
+        ILogger<SceneService> logger,
+        TrainerStateStore trainers,
+        ActiveDungeonRegistry activeDungeons)
     {
         _logger = logger;
         _trainers = trainers;
+        _activeDungeons = activeDungeons;
     }
 
     public static Vec3 GetLiveLeaderPosition(PlayerSessionContext ctx)
@@ -260,9 +265,30 @@ public sealed class SceneService
                 CurLeaderId = leaderObjId,
                 TeamChangeToken = 0
             },
-            Empty = new SCENE_IMPL_EMPTY(),
             Detail = detail
         };
+
+        if (_activeDungeons.TryGet(ctx.Uid, out var activeDungeon) && activeDungeon is not null)
+        {
+            selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+            {
+                DungeonId = activeDungeon.GameId,
+                ChallengeExpireTs = activeDungeon.ChallengeExpireTs,
+                IsCalc = activeDungeon.IsCompleted,
+                IsPass = activeDungeon.IsPass
+            };
+        }
+        else if (!string.IsNullOrEmpty(ctx.Player.Dungeon.ActiveDungeonId))
+        {
+            selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+            {
+                DungeonId = ctx.Player.Dungeon.ActiveDungeonId
+            };
+        }
+        else
+        {
+            selfSceneMsg.Empty = new SCENE_IMPL_EMPTY();
+        }
 
         if (ctx.Assets.LevelsByNumId.TryGetValue(ctx.Player.Scene.LevelId, out var lvlCfg))
         {
@@ -403,6 +429,11 @@ public sealed class SceneService
 
             var pos = new Vec3(motion.Position.X, motion.Position.Y, motion.Position.Z);
             var rot = new Vec3(motion.Rotation.X, motion.Rotation.Y, motion.Rotation.Z);
+            if (!LevelState.IsFinite(pos) || !LevelState.IsFinite(rot))
+            {
+                _logger.LogWarning("UID {Uid}: rejecting non-finite move coordinates for obj {ObjId}.", ctx.Uid, moveInfo.Objid);
+                continue;
+            }
 
             if (!ctx.Level.TryMoveObject(moveInfo.Objid, pos, rot))
                 continue;
@@ -442,6 +473,12 @@ public sealed class SceneService
         float z,
         CancellationToken ct = default)
     {
+        if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
+        {
+            _logger.LogWarning("UID {Uid}: rejecting teleport to non-finite coordinates ({X}, {Y}, {Z}).", ctx.Uid, x, y, z);
+            return;
+        }
+
         ctx.Player.Scene.LevelId = levelId;
         ctx.Player.Scene.Position = [x, y, z];
 
@@ -495,22 +532,47 @@ public sealed class SceneService
             return;
         }
 
+        int targetSceneNumId;
+        if (!string.IsNullOrWhiteSpace(tpData.SceneId) &&
+            ctx.Assets.LevelsByStrId.TryGetValue(tpData.SceneId, out var authLevel))
+        {
+            targetSceneNumId = authLevel.IdNum;
+            if (req.SceneNumId != 0 && req.SceneNumId != targetSceneNumId)
+            {
+                _logger.LogWarning(
+                    "UID {Uid}: teleport '{TpPosId}' requested scene {ReqScene}, overriding with authoritative scene '{SceneId}' ({AuthScene}).",
+                    ctx.Uid, req.TpPosId, req.SceneNumId, tpData.SceneId, targetSceneNumId);
+            }
+        }
+        else if (ctx.Assets.LevelsByNumId.ContainsKey(req.SceneNumId))
+        {
+            targetSceneNumId = req.SceneNumId;
+        }
+        else
+        {
+            _logger.LogWarning(
+                "UID {Uid}: teleport '{TpPosId}' resolved unknown scene '{SceneId}' (req={ReqScene}).",
+                ctx.Uid, req.TpPosId, tpData.SceneId ?? "", req.SceneNumId);
+            return;
+        }
+
+        var pos = tpData.Position;
+        if (!LevelState.IsFinite(pos))
+        {
+            _logger.LogWarning("UID {Uid}: teleport '{TpPosId}' has non-finite coordinates.", ctx.Uid, req.TpPosId);
+            return;
+        }
+
         _logger.LogInformation(
             "UID {Uid}: teleporting to scene '{SceneId}' (numId={NumId}) pos=({X}, {Y}, {Z}).",
             ctx.Uid,
             tpData.SceneId ?? "unknown",
-            req.SceneNumId,
-            tpData.Position.X,
-            tpData.Position.Y,
-            tpData.Position.Z);
+            targetSceneNumId,
+            pos.X,
+            pos.Y,
+            pos.Z);
 
-        await TeleportToPositionAsync(
-            ctx,
-            req.SceneNumId,
-            tpData.Position.X,
-            tpData.Position.Y,
-            tpData.Position.Z,
-            ct);
+        await TeleportToPositionAsync(ctx, targetSceneNumId, pos.X, pos.Y, pos.Z, ct);
     }
 
     private static void PackCharacterSkills(
