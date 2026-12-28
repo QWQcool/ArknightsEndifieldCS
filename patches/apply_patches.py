@@ -2488,6 +2488,116 @@ def _apply_lrc_custom_server_url() -> str:
     return "added lrc_server.txt custom server URL loader"
 
 
+CUSTOM_CONSOLE_BANNER_MARKER = b"configureEndfieldConsole"
+
+
+def _check_lrc_custom_console_banner() -> bool:
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    return CUSTOM_CONSOLE_BANNER_MARKER in raw
+
+
+def _apply_lrc_custom_console_banner() -> str:
+    raw = CLIENT_ROOT_FILE.read_bytes()
+    nl = _detect_nl(raw)
+
+    def j(lines: list[bytes]) -> bytes:
+        return nl.join(lines)
+
+    # 1. Add Win32 console externs + configureEndfieldConsole() helper right after FreeConsole.
+    old_extern = b'extern "kernel32" fn FreeConsole() callconv(.winapi) void;'
+    new_extern = j(
+        [
+            b'extern "kernel32" fn FreeConsole() callconv(.winapi) void;',
+            b'extern "kernel32" fn GetStdHandle(nStdHandle: windows.DWORD) callconv(.winapi) windows.HANDLE;',
+            b'extern "kernel32" fn GetConsoleMode(hConsoleHandle: windows.HANDLE, lpMode: *windows.DWORD) callconv(.winapi) windows.BOOL;',
+            b'extern "kernel32" fn SetConsoleMode(hConsoleHandle: windows.HANDLE, dwMode: windows.DWORD) callconv(.winapi) windows.BOOL;',
+            b'extern "kernel32" fn SetConsoleOutputCP(wCodePageID: windows.UINT) callconv(.winapi) windows.BOOL;',
+            b'extern "kernel32" fn SetConsoleTitleA(lpConsoleTitle: [*:0]const u8) callconv(.winapi) windows.BOOL;',
+            b"",
+            b"fn configureEndfieldConsole() void {",
+            b"    const STD_INPUT_HANDLE: windows.DWORD = @bitCast(@as(i32, -10));",
+            b"    const STD_OUTPUT_HANDLE: windows.DWORD = @bitCast(@as(i32, -11));",
+            b"    const STD_ERROR_HANDLE: windows.DWORD = @bitCast(@as(i32, -12));",
+            b"    const ENABLE_QUICK_EDIT_MODE: windows.DWORD = 0x0040;",
+            b"    const ENABLE_EXTENDED_FLAGS: windows.DWORD = 0x0080;",
+            b"    const ENABLE_VIRTUAL_TERMINAL_PROCESSING: windows.DWORD = 0x0004;",
+            b"",
+            b"    _ = SetConsoleOutputCP(65001);",
+            b'    _ = SetConsoleTitleA("ArknightsEndifieldCS // Client Console (v1.7.2)");',
+            b"",
+            b"    // Disable QuickEdit mode so clicking the console never freezes the game main thread.",
+            b"    const h_in = GetStdHandle(STD_INPUT_HANDLE);",
+            b"    if (h_in != windows.INVALID_HANDLE_VALUE) {",
+            b"        var in_mode: windows.DWORD = 0;",
+            b"        if (GetConsoleMode(h_in, &in_mode) != .FALSE) {",
+            b"            const next_in_mode = (in_mode & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS;",
+            b"            _ = SetConsoleMode(h_in, next_in_mode);",
+            b"        }",
+            b"    }",
+            b"",
+            b"    // Enable VT100 ANSI colors on both stdout and stderr (std.debug.print writes to stderr).",
+            b"    inline for (.{ STD_OUTPUT_HANDLE, STD_ERROR_HANDLE }) |std_id| {",
+            b"        const h_out = GetStdHandle(std_id);",
+            b"        if (h_out != windows.INVALID_HANDLE_VALUE) {",
+            b"            var out_mode: windows.DWORD = 0;",
+            b"            if (GetConsoleMode(h_out, &out_mode) != .FALSE) {",
+            b"                _ = SetConsoleMode(h_out, out_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);",
+            b"            }",
+            b"        }",
+            b"    }",
+            b"}",
+            b"",
+            b"fn printEndfieldBanner() void {",
+            b'    const c_gold = "\\x1b[1;38;5;220m";',
+            b'    const c_cyan = "\\x1b[38;5;45m";',
+            b'    const c_dim = "\\x1b[38;5;244m";',
+            b'    const c_warn = "\\x1b[38;5;214m";',
+            b'    const c_rst = "\\x1b[0m";',
+            b"    const art =",
+            b"        \\\\+----------------------------------------------------------------------+",
+            b"        \\\\|  _____ _   _ ____  _____ ___ _____ _     ____       ____ ____        |",
+            b"        \\\\| | ____| \\ | |  _ \\|  ___|_ _| ____| |   |  _ \\     / ___/ ___|       |",
+            b"        \\\\| |  _| |  \\| | | | | |_   | ||  _| | |   | | | |   | |   \\___ \\       |",
+            b"        \\\\| | |___| |\\  | |_| |  _|  | || |___| |___| |_| |   | |___ ___) |      |",
+            b"        \\\\| |_____|_| \\_|____/|_|   |___|_____|_____|____/     \\____|____/       |",
+            b"        \\\\+----------------------------------------------------------------------+",
+            b"    ;",
+            b'    std.debug.print("{s}{s}{s}\\n", .{ c_gold, art, c_rst });',
+            b'    std.debug.print("  {s}ArknightsEndifieldCS{s} {s}// Client Bridge Console (v1.7.2){s}\\n", .{ c_cyan, c_rst, c_dim, c_rst });',
+            b'    std.debug.print("  {s}QuickEdit:{s} DISABLED (safe to click)  {s}|{s}  {s}Logs:{s} lrc.log\\n", .{ c_cyan, c_rst, c_dim, c_rst, c_cyan, c_rst });',
+            b'    std.debug.print("  {s}Tip: Minimize this window; do NOT close [X] while playing.{s}\\n", .{ c_warn, c_rst });',
+            b'    std.debug.print("{s}------------------------------------------------------------------------{s}\\n", .{ c_dim, c_rst });',
+            b"}",
+        ]
+    )
+    raw = _replace_once(raw, old_extern, new_extern, "console helper externs")
+
+    # 2. Replace AllocConsole + upstream ASCII art block with configureEndfieldConsole + printEndfieldBanner.
+    start_marker = j([b"    FreeConsole();", b"    AllocConsole();"])
+    end_marker = b'    log.info("step: LauncherCheckBypass", .{});'
+    start_idx = raw.find(start_marker)
+    if start_idx == -1:
+        raise SystemExit("Could not find FreeConsole/AllocConsole block in client/src/root.zig")
+    end_idx = raw.find(end_marker, start_idx)
+    if end_idx == -1:
+        raise SystemExit("Could not find LauncherCheckBypass marker after AllocConsole in client/src/root.zig")
+
+    replacement = j(
+        [
+            b"    FreeConsole();",
+            b"    AllocConsole();",
+            b"    configureEndfieldConsole();",
+            b"    printEndfieldBanner();",
+            b"",
+            b"",
+        ]
+    )
+    raw = raw[:start_idx] + replacement + raw[end_idx:]
+
+    CLIENT_ROOT_FILE.write_bytes(raw)
+    return "disabled QuickEdit freeze and installed Endfield ANSI console banner"
+
+
 PATCHES: list[PatchSpec] = [
     PatchSpec(
         name="cn_hgsdk_logout_and_remove",
@@ -2531,6 +2641,12 @@ PATCHES: list[PatchSpec] = [
         target="client",
         check=_check_lrc_custom_server_url,
         apply=_apply_lrc_custom_server_url,
+    ),
+    PatchSpec(
+        name="lrc_custom_console_banner",
+        target="client",
+        check=_check_lrc_custom_console_banner,
+        apply=_apply_lrc_custom_console_banner,
     ),
 ]
 

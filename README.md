@@ -21,7 +21,7 @@ ArknightsEndifieldCS/
 │   └── tests/Endfield.Tests/       # 54 项无头 TCP Protobuf + HTTP + 多客户端并发与重启持久化测试
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
-├── patches/apply_patches.py        # 7 项幂等补丁（国服适配 + 安全日志 + 桥接 v2 + RIP 重定位 + 自定义服地址）
+├── patches/apply_patches.py        # 8 项幂等补丁（国服适配 + 桥接 v2 + RIP 重定位 + 自定义服地址 + 防误触彩色终端）
 ├── start-pc.bat / start-overlay.bat / restore-pc.bat   # 一键启动 / 悬浮窗 / 还原客户端补丁
 ├── scripts/                        # setup.ps1 / start-pc.ps1 / start-server.ps1 / start-overlay.ps1 / test-server.ps1 / clone-client.ps1 / upgrade-version.ps1
 └── endfield_ecosystem_summary.md   # 生态调研总结文档
@@ -88,7 +88,7 @@ git submodule update --init --recursive
 ### 4. 初始化编译与数据检查
 
 ```powershell
-# 一键应用 7 项 LR/C 补丁（含桥接 v2 + RIP 相对重定位 + lrc_server.txt 自定义地址）、编译 gfsdk.dll 与 .NET 9 服务端
+# 一键应用 8 项 LR/C 补丁（含桥接 v2 + RIP 重定位 + 自定义服地址 + 防误触彩色终端）、编译 gfsdk.dll 与 .NET 9 服务端
 .\scripts\setup.ps1
 
 # 仓库已包含 1.7.2 提取表/配置可直接启动；如需从本机隔离副本重新离线提取：
@@ -149,7 +149,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
    ```
    （也可直接运行 `.\start-pc.bat -ConfAddr "0.0.0.0:10001" -GameAddr "0.0.0.0:30000" -PublicHost "<IP>"`；防火墙需放行 TCP `10001` 与 `30000`。）
 2. **朋友配置隔离客户端**：
-   - 使用 `.\scripts\clone-client.ps1 -Junction` 创建各自的隔离副本并部署最新 `gfsdk.dll` / `hgsdk.dll`（包含第 7 项补丁 `lrc_custom_server_url`）。
+   - 使用 `.\scripts\clone-client.ps1 -Junction` 创建各自的隔离副本并部署最新 `gfsdk.dll` / `hgsdk.dll`（包含第 7 项补丁 `lrc_custom_server_url` 与第 8 项补丁 `lrc_custom_console_banner`）。
    - 在 `Endfield.exe` 或 `hgsdk.dll` 同目录新建纯文本 `lrc_server.txt`，写入一行：
      ```text
      http://<房主的局域网或组网IP>:10001
