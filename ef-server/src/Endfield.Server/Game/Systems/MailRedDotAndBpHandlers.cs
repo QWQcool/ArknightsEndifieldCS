@@ -226,20 +226,23 @@ public sealed class MailRedDotAndBpHandlers
 
         if (mail is not null && !mail.IsAttachmentGot && mail.Attachments.Count > 0)
         {
+            // Commit state + inventory atomically and save BEFORE awaiting any outgoing notification packets.
+            mail.IsAttachmentGot = true;
+            mail.IsRead = true;
+            mail.RedDotRead = true;
+            resp.SuccessMailIdList.Add(mail.MailId);
+
             foreach (var att in mail.Attachments)
             {
                 if (!string.IsNullOrWhiteSpace(att.ItemId) && att.Count > 0)
                 {
                     await _inventory.GrantItemOrCurrencyAsync(
-                        ctx.Player, ctx, ctx.Assets, att.ItemId, att.Count, ct);
+                        ctx.Player, liveCtx: null, ctx.Assets, att.ItemId, att.Count, ct);
                 }
             }
 
-            mail.IsAttachmentGot = true;
-            mail.IsRead = true;
-            mail.RedDotRead = true;
-            resp.SuccessMailIdList.Add(mail.MailId);
             await ctx.SaveAsync(ct);
+            await LoginSyncService.SyncWalletAsync(ctx, ct);
         }
         else
         {
@@ -260,24 +263,27 @@ public sealed class MailRedDotAndBpHandlers
             if (mail.IsAttachmentGot || mail.Attachments.Count == 0)
                 continue;
 
+            mail.IsAttachmentGot = true;
+            mail.IsRead = true;
+            mail.RedDotRead = true;
+            resp.SuccessMailIdList.Add(mail.MailId);
+
             foreach (var att in mail.Attachments)
             {
                 if (!string.IsNullOrWhiteSpace(att.ItemId) && att.Count > 0)
                 {
                     await _inventory.GrantItemOrCurrencyAsync(
-                        ctx.Player, ctx, ctx.Assets, att.ItemId, att.Count, ct);
+                        ctx.Player, liveCtx: null, ctx.Assets, att.ItemId, att.Count, ct);
                 }
             }
-
-            mail.IsAttachmentGot = true;
-            mail.IsRead = true;
-            mail.RedDotRead = true;
-            resp.SuccessMailIdList.Add(mail.MailId);
         }
 
-        await ctx.SendAsync(resp, ct);
         if (resp.SuccessMailIdList.Count > 0)
+        {
             await ctx.SaveAsync(ct);
+            await LoginSyncService.SyncWalletAsync(ctx, ct);
+        }
+        await ctx.SendAsync(resp, ct);
     }
 
     public async Task OnMarkStarMailAsync(

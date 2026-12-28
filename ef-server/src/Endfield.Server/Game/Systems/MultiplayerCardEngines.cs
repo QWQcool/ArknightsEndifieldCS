@@ -388,6 +388,23 @@ public sealed class DoudizhuGameEngine
         }
     }
 
+    public bool ConvertSeatToNpc(ulong roleId)
+    {
+        lock (_lock)
+        {
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                if (!_seats[i].IsNpc && _seats[i].RoleId == roleId)
+                {
+                    _seats[i] = _seats[i] with { IsNpc = true };
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DOUDIZHU>> AdvanceNpcTurns()
     {
         lock (_lock)
@@ -1283,7 +1300,7 @@ public sealed class BlackjackV1D7GameEngine
 
     private sealed class BjSeatState
     {
-        public required RoomEngineSeat Seat { get; init; }
+        public required RoomEngineSeat Seat { get; set; }
         public List<BLACKJACK_V1D7_CARD> SortedDeck { get; } = [];
         public List<BLACKJACK_V1D7_CARD> DrawPile { get; } = [];
         public List<BLACKJACK_V1D7_CARD> ShownDeck { get; } = [];
@@ -1637,6 +1654,84 @@ public sealed class BlackjackV1D7GameEngine
             }
 
             return (ack, events);
+        }
+    }
+
+    public List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_BLACKJACK_V1D7>> ConvertSeatToNpc(ulong roleId)
+    {
+        lock (_lock)
+        {
+            var events = new List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_BLACKJACK_V1D7>>();
+            int idx = _seats.FindIndex(s => !s.IsNpc && s.RoleId == roleId);
+            if (idx < 0)
+            {
+                return events;
+            }
+
+            var updated = _seats[idx] with { IsNpc = true };
+            _seats[idx] = updated;
+            var st = _states[idx];
+            st.Seat = updated;
+
+            if (_isFinished)
+            {
+                return events;
+            }
+
+            if (_gamePhase == BLACKJACK_V1D7_GAME_PHASE.BeforeFirstRound && !st.HasChosenInitialRelic)
+            {
+                if (st.InitialRelicSlots.Count > 0)
+                {
+                    AddRelic(st, st.InitialRelicSlots[0].RelicId);
+                }
+
+                st.HasChosenInitialRelic = true;
+                events.Add(MakeNotifyEvent(null, new SCD_BLACKJACK_V1D7_NOTIFY_DATA
+                {
+                    NotifyType = SCD_BLACKJACK_V1D7_NOTIFY_TYPE.MemberChosenDone,
+                    NotifyMemberChosenDone = new SCD_BLACKJACK_V1D7_NOTIFY_MEMBER_CHOSEN_DONE
+                    {
+                        MemberId = st.Seat.MemberId,
+                    },
+                }));
+
+                if (_states.All(s => s.HasChosenInitialRelic))
+                {
+                    StartRoundAndAutoAdvanceUnlocked(events);
+                }
+            }
+            else if (_gamePhase == BLACKJACK_V1D7_GAME_PHASE.InRound)
+            {
+                EnsureNpcTurnDecisionsUnlocked();
+                if (AllActiveSeatsDecidedUnlocked())
+                {
+                    ResolveTurnsAndRoundsUnlocked(events);
+                }
+            }
+            else if (_gamePhase == BLACKJACK_V1D7_GAME_PHASE.InShop && !st.IsEliminated && !st.FinishedShop)
+            {
+                st.FinishedShop = true;
+                events.Add(MakeNotifyEvent(null, new SCD_BLACKJACK_V1D7_NOTIFY_DATA
+                {
+                    NotifyType = SCD_BLACKJACK_V1D7_NOTIFY_TYPE.MemberChosenDone,
+                    NotifyMemberChosenDone = new SCD_BLACKJACK_V1D7_NOTIFY_MEMBER_CHOSEN_DONE
+                    {
+                        MemberId = st.Seat.MemberId,
+                    },
+                }));
+
+                if (_states.Where(s => !s.IsEliminated).All(s => s.FinishedShop))
+                {
+                    events.Add(MakeNotifyEvent(null, new SCD_BLACKJACK_V1D7_NOTIFY_DATA
+                    {
+                        NotifyType = SCD_BLACKJACK_V1D7_NOTIFY_TYPE.EndShopPhase,
+                        NotifyEndShopPhase = new SCD_BLACKJACK_V1D7_NOTIFY_END_SHOP_PHASE(),
+                    }));
+                    StartRoundAndAutoAdvanceUnlocked(events);
+                }
+            }
+
+            return events;
         }
     }
 
@@ -2901,6 +2996,51 @@ public sealed class DemoGameEngine
                     },
                 }));
 
+            FillNpcChoicesAndResolveIfReadyUnlocked(events);
+            return events;
+        }
+    }
+
+    public bool ConvertSeatToNpc(ulong roleId)
+    {
+        lock (_lock)
+        {
+            for (int i = 0; i < _seats.Count; i++)
+            {
+                if (!_seats[i].IsNpc && _seats[i].RoleId == roleId)
+                {
+                    _seats[i] = _seats[i] with { IsNpc = true };
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    public List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DEMO_GAME>> AdvanceNpcTurns()
+    {
+        lock (_lock)
+        {
+            var events = new List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DEMO_GAME>>();
+            int safety = 0;
+            while (!_isFinished && _phase == DEMO_GAME_PHASE.Choosing && safety++ < MaxRounds + 5)
+            {
+                int prevRound = _roundNo;
+                FillNpcChoicesAndResolveIfReadyUnlocked(events);
+                if (_isFinished || (_roundNo == prevRound) || _seats.Any(s => !s.IsNpc))
+                {
+                    break;
+                }
+            }
+
+            return events;
+        }
+    }
+
+    private void FillNpcChoicesAndResolveIfReadyUnlocked(
+        List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DEMO_GAME>> events)
+    {
             foreach (var seat in _seats)
             {
                 if (seat.IsNpc && !_curChoices.ContainsKey(seat.MemberId))
@@ -2912,7 +3052,7 @@ public sealed class DemoGameEngine
 
             if (_curChoices.Count < _seats.Count)
             {
-                return events;
+                return;
             }
 
             int target = _rng.Next(ChooseNumMin, ChooseNumMax + 1);
@@ -3009,9 +3149,6 @@ public sealed class DemoGameEngine
                         },
                     }));
             }
-
-            return events;
-        }
     }
 
     public DEMO_GAME_FULL_SYNC BuildFullSync()

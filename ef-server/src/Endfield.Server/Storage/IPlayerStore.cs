@@ -10,6 +10,8 @@ public interface IPlayerStore
     Task<PlayerSaveData?> LoadByRoleIdAsync(ulong roleId, AssetManager assets, CancellationToken ct = default);
     Task<IReadOnlyList<PlayerSaveData>> ListAllPlayersAsync(AssetManager assets, CancellationToken ct = default);
     Task SaveAsync(PlayerSaveData player, CancellationToken ct = default);
+    Task<bool> MutatePlayerAsync(string uid, AssetManager assets, PlayerSaveData? livePlayer, Func<PlayerSaveData, Task<bool>> mutator, CancellationToken ct = default);
+    Task<bool> MutateTwoPlayersAsync(string uidA, string uidB, AssetManager assets, PlayerSaveData? liveA, PlayerSaveData? liveB, Func<PlayerSaveData, PlayerSaveData, Task<bool>> mutator, CancellationToken ct = default);
     Task<bool> ExistsAsync(string uid, CancellationToken ct = default);
     Task<IReadOnlyList<string>> ListUidsAsync(CancellationToken ct = default);
 }

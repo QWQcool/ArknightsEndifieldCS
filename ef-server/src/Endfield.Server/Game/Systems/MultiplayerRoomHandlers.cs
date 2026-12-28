@@ -16,6 +16,26 @@ public sealed class MultiplayerRoomHandlers
     public const int GameIdDemo = 2;
     public const int GameIdDoudizhu = 3;
 
+    public const int MatchGameTypeDemo = 1;
+    public const int MatchGameTypeBlackjack = 2;
+    public const int MatchGameTypeDoudizhu = 3;
+
+    public static int MatchGameTypeToRoomGameId(int matchGameType) => matchGameType switch
+    {
+        MatchGameTypeDemo => GameIdDemo,
+        MatchGameTypeBlackjack => GameIdBlackjack,
+        MatchGameTypeDoudizhu => GameIdDoudizhu,
+        _ => matchGameType
+    };
+
+    public static int RoomGameIdToMatchGameType(int roomGameId) => roomGameId switch
+    {
+        GameIdDemo => MatchGameTypeDemo,
+        GameIdBlackjack => MatchGameTypeBlackjack,
+        GameIdDoudizhu => MatchGameTypeDoudizhu,
+        _ => roomGameId
+    };
+
     public const string GameStrIdBlackjack = "cardgame-blackjack-v1d7";
     public const string GameStrIdDoudizhu = "cardgame-doudizhu-v1d7";
 
@@ -93,6 +113,8 @@ public sealed class MultiplayerRoomHandlers
         public MULTIPLAYER_PLAY_ROOM_STATUS Status { get; set; } = MULTIPLAYER_PLAY_ROOM_STATUS.WaitingStart;
         public bool NewbieInfiniteTimeout { get; set; }
         public bool RewardsGranted { get; set; }
+        public HashSet<ulong> RewardedRoleIds { get; } = [];
+        public HashSet<ulong> InFlightRewardRoleIds { get; } = [];
         public List<PlayRoomMember> Members { get; } = [];
         public DoudizhuGameEngine? Doudizhu { get; set; }
         public BlackjackV1D7GameEngine? Blackjack { get; set; }
@@ -318,7 +340,8 @@ public sealed class MultiplayerRoomHandlers
             }
         }
 
-        var room = CreatePlayRoom(gameType, isNewbieGuide: false, sourceMatchRoomCode: "", participants);
+        var roomGameId = MatchGameTypeToRoomGameId(gameType);
+        var room = CreatePlayRoom(roomGameId, isNewbieGuide: false, sourceMatchRoomCode: "", participants);
         var matchId = $"match_{room.NumericRoomId}_{PlayerSessionContext.ServerTimeMs()}";
         int totalMembers;
         int aiCount;
@@ -1998,6 +2021,9 @@ public sealed class MultiplayerRoomHandlers
         bool shouldDelete = false;
         List<ulong> remainingHumans = [];
         string sourceMatchCode = "";
+        List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DOUDIZHU>> ddzNpcEvents = [];
+        List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_BLACKJACK_V1D7>> bjNpcEvents = [];
+        List<RoomEngineEvent<SCD_MULTIPLAYER_PLAY_ROOM_GAME_BIZ_DATA_DEMO_GAME>> demoNpcEvents = [];
 
         lock (room.SyncRoot)
         {
@@ -2013,6 +2039,15 @@ public sealed class MultiplayerRoomHandlers
                 room.Status = MULTIPLAYER_PLAY_ROOM_STATUS.Closing;
                 shouldDelete = true;
                 sourceMatchCode = room.SourceMatchRoomCode;
+            }
+            else
+            {
+                if (room.Doudizhu is not null && room.Doudizhu.ConvertSeatToNpc(roleId))
+                    ddzNpcEvents = room.Doudizhu.AdvanceNpcTurns();
+                if (room.Blackjack is not null)
+                    bjNpcEvents = room.Blackjack.ConvertSeatToNpc(roleId);
+                if (room.Demo is not null && room.Demo.ConvertSeatToNpc(roleId))
+                    demoNpcEvents = room.Demo.AdvanceNpcTurns();
             }
         }
 
@@ -2053,6 +2088,17 @@ public sealed class MultiplayerRoomHandlers
             if (peerRoleId == excludeRoleId)
                 continue;
             await SendToRoleAsync(peerRoleId, leaveNotify, callerCtx, ct);
+        }
+
+        if (!shouldDelete)
+        {
+            if (ddzNpcEvents.Count > 0)
+                await DispatchDoudizhuEventsAsync(room, ddzNpcEvents, callerCtx, ct);
+            if (bjNpcEvents.Count > 0)
+                await DispatchBlackjackEventsAsync(room, bjNpcEvents, callerCtx, ct);
+            if (demoNpcEvents.Count > 0)
+                await DispatchDemoEventsAsync(room, demoNpcEvents, callerCtx, ct);
+            await HandleGameFinishedIfNeededAsync(room, callerCtx, ct);
         }
     }
 
@@ -2194,13 +2240,11 @@ public sealed class MultiplayerRoomHandlers
         CancellationToken ct)
     {
         bool finished;
-        List<(ulong RoleId, string Uid)> humanParticipants;
+        List<(ulong RoleId, string Uid)> pendingParticipants;
+        bool firstFinishTransition;
 
         lock (room.SyncRoot)
         {
-            if (room.RewardsGranted)
-                return;
-
             finished = (room.Doudizhu?.IsFinished ?? false) ||
                        (room.Blackjack?.IsFinished ?? false) ||
                        (room.Demo?.IsFinished ?? false);
@@ -2208,66 +2252,120 @@ public sealed class MultiplayerRoomHandlers
             if (!finished)
                 return;
 
-            room.RewardsGranted = true;
+            firstFinishTransition = room.Status != MULTIPLAYER_PLAY_ROOM_STATUS.Finished;
             room.Status = MULTIPLAYER_PLAY_ROOM_STATUS.Finished;
-            humanParticipants = room.Members
-                .Where(m => !m.IsNpc)
+            pendingParticipants = room.Members
+                .Where(m => !m.IsNpc && !room.RewardedRoleIds.Contains(m.RoleId) && room.InFlightRewardRoleIds.Add(m.RoleId))
                 .Select(m => (m.RoleId, m.Uid))
                 .ToList();
+            if (pendingParticipants.Count == 0)
+            {
+                if (room.Members.Where(m => !m.IsNpc).All(m => room.RewardedRoleIds.Contains(m.RoleId)))
+                    room.RewardsGranted = true;
+                return;
+            }
         }
 
-        var statusNotify = new SC_MULTIPLAYER_PLAY_ROOM_STATUS_CHANGE_NOTIFY
+        if (firstFinishTransition)
         {
-            GameId = room.GameId,
-            RoomShareCode = room.RoomShareCode,
-            RoomStrId = room.RoomShareCode,
-            State = MULTIPLAYER_PLAY_ROOM_STATUS.Finished
-        };
-
-        foreach (var (roleId, _) in humanParticipants)
-            await SendToRoleAsync(roleId, statusNotify, callerCtx, ct);
-
-        foreach (var (roleId, uid) in humanParticipants)
-        {
-            var liveCtx = ResolveSession(roleId, callerCtx);
-            var player = liveCtx?.Player ?? await _store.LoadIfExistsAsync(uid, _assets, ct);
-            if (player is null)
-                continue;
-
-            if (room.IsNewbieGuide)
+            var statusNotify = new SC_MULTIPLAYER_PLAY_ROOM_STATUS_CHANGE_NOTIFY
             {
-                player.Social.NewbieGuideDoneGameIds ??= [];
-                if (!player.Social.NewbieGuideDoneGameIds.Contains(room.GameId))
-                    player.Social.NewbieGuideDoneGameIds.Add(room.GameId);
+                GameId = room.GameId,
+                RoomShareCode = room.RoomShareCode,
+                RoomStrId = room.RoomShareCode,
+                State = MULTIPLAYER_PLAY_ROOM_STATUS.Finished
+            };
 
-                AddBit(player.Bitset, BitsetRoomGameDoneNewbieGuide, room.GameId);
+            foreach (var (roleId, _) in pendingParticipants)
+                await SendToRoleAsync(roleId, statusNotify, callerCtx, ct);
+        }
+
+        var allSucceeded = true;
+        foreach (var (roleId, uid) in pendingParticipants)
+        {
+            try
+            {
+                var liveCtx = ResolveSession(roleId, callerCtx);
+                var player = liveCtx?.Player ?? await _store.LoadIfExistsAsync(uid, _assets, ct);
+                if (player is null)
+                {
+                    allSucceeded = false;
+                    continue;
+                }
+
+                if (room.IsNewbieGuide)
+                {
+                    player.Social.NewbieGuideDoneGameIds ??= [];
+                    if (!player.Social.NewbieGuideDoneGameIds.Contains(room.GameId))
+                        player.Social.NewbieGuideDoneGameIds.Add(room.GameId);
+
+                    AddBit(player.Bitset, BitsetRoomGameDoneNewbieGuide, room.GameId);
+                }
+
+                await _inventory.GrantItemOrCurrencyAsync(
+                    player, liveCtx: null, _assets, RewardCardGameGoldItemId, RewardCardGameGoldCount, ct);
+                await _inventory.GrantItemOrCurrencyAsync(
+                    player, liveCtx: null, _assets, RewardCardGameTokenItemId, RewardCardGameTokenCount, ct);
+
+                if (liveCtx is not null)
+                    await liveCtx.SaveAsync(ct);
+                else
+                    await _store.SaveAsync(player, ct);
+
+                lock (room.SyncRoot)
+                {
+                    room.InFlightRewardRoleIds.Remove(roleId);
+                    room.RewardedRoleIds.Add(roleId);
+                }
 
                 if (liveCtx is not null)
                 {
-                    await liveCtx.SendAsync(new SC_BITSET_ADD
+                    if (room.IsNewbieGuide)
                     {
-                        Type = BitsetRoomGameDoneNewbieGuide,
-                        Source = 0,
-                        Value = { (uint)room.GameId }
-                    }, ct);
+                        await liveCtx.SendAsync(new SC_BITSET_ADD
+                        {
+                            Type = BitsetRoomGameDoneNewbieGuide,
+                            Source = 0,
+                            Value = { (uint)room.GameId }
+                        }, ct);
 
-                    await liveCtx.SendAsync(new SC_MULTIPLAYER_ROOM_GAME_SYNC_SINGLE
+                        await liveCtx.SendAsync(new SC_MULTIPLAYER_ROOM_GAME_SYNC_SINGLE
+                        {
+                            GameId = room.GameId,
+                            Games = BuildSingleRoomGameInfo(player, room.GameId)
+                        }, ct);
+                    }
+                    await liveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
                     {
-                        GameId = room.GameId,
-                        Games = BuildSingleRoomGameInfo(player, room.GameId)
+                        Id = RewardCardGameGoldItemId,
+                        Amount = _inventory.GetMoney(player, RewardCardGameGoldItemId),
+                        OpAmount = RewardCardGameGoldCount
                     }, ct);
+                    await liveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
+                    {
+                        Id = RewardCardGameTokenItemId,
+                        Amount = _inventory.GetMoney(player, RewardCardGameTokenItemId),
+                        OpAmount = RewardCardGameTokenCount
+                    }, ct);
+                    await LoginSyncService.SyncWalletAsync(liveCtx, ct);
                 }
             }
+            catch (Exception ex)
+            {
+                lock (room.SyncRoot)
+                    room.InFlightRewardRoleIds.Remove(roleId);
+                allSucceeded = false;
+                _logger.LogWarning(ex, "Failed to grant multiplayer reward for role {RoleId} in room {RoomCode}; will remain retryable.", roleId, room.RoomShareCode);
+            }
+        }
 
-            await _inventory.GrantItemOrCurrencyAsync(
-                player, liveCtx, _assets, RewardCardGameGoldItemId, RewardCardGameGoldCount, ct);
-            await _inventory.GrantItemOrCurrencyAsync(
-                player, liveCtx, _assets, RewardCardGameTokenItemId, RewardCardGameTokenCount, ct);
-
-            if (liveCtx is not null)
-                await liveCtx.SaveAsync(ct);
-            else
-                await _store.SaveAsync(player, ct);
+        if (allSucceeded)
+        {
+            lock (room.SyncRoot)
+            {
+                if (room.Members.Where(m => !m.IsNpc).All(m => room.RewardedRoleIds.Contains(m.RoleId)))
+                    room.RewardsGranted = true;
+            }
         }
     }
 
@@ -2670,7 +2768,7 @@ public sealed class MultiplayerRoomHandlers
     }
 
     private static int GetRequiredPlayersForMatch(int matchGameType) =>
-        matchGameType == GameIdDoudizhu ? 3 : 2;
+        matchGameType == MatchGameTypeDoudizhu ? 3 : 2;
 
     private static int GetMinSeatCount(int gameId) =>
         gameId == GameIdDoudizhu ? 3 : 2;

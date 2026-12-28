@@ -22,6 +22,9 @@ public sealed class PlayerSessionContext
     public string ActivePlayRoomCode { get; set; } = "";
     public int ActiveQuickMatchGameType { get; set; }
 
+    private static long _nextGeneration;
+    public long SessionGeneration { get; } = Interlocked.Increment(ref _nextGeneration);
+
     private volatile bool _isSuperseded;
     public bool IsSuperseded
     {
@@ -50,5 +53,5 @@ public sealed class PlayerSessionContext
         Session.SendAsync(message, ct);
 
     public Task SaveAsync(CancellationToken ct) =>
-        Store.SaveAsync(Player, ct);
+        IsSuperseded ? Task.CompletedTask : Store.SaveAsync(Player, ct);
 }

@@ -603,7 +603,8 @@ public static class DefaultPlayerFactory
         player.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
         player.CharBag.EnsureSevenTeams();
 
-        if (wasOldSchema)
+        if (wasOldSchema && (string.IsNullOrWhiteSpace(player.Preset) ||
+                             string.Equals(player.Preset, "endgame", StringComparison.OrdinalIgnoreCase)))
         {
             ApplyEndgamePreset(player, assets, preserveCustomData: true);
         }

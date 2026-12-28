@@ -891,84 +891,108 @@ public sealed class SocialAndFriendHandlers
             return;
         }
 
-        var loaded = await LoadPlayerByRoleIdAsync(req.TargetRoleId, ct);
-        if (loaded is null)
+        var targetUid = await _store.FindUidByRoleIdAsync(req.TargetRoleId, ct);
+        if (string.IsNullOrWhiteSpace(targetUid))
         {
             await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.TargetRoleId} not found.", ct);
             return;
         }
 
-        var (target, targetCtx) = loaded.Value;
-        if (ctx.Player.Social.BlackList.Contains(req.TargetRoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInBlackList, $"Role {req.TargetRoleId} is in blacklist.", ct);
-            return;
-        }
-
-        if (target.Social.BlackList.Contains(selfRoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInTargetBlackList, "Target has blacklisted you.", ct);
-            return;
-        }
-
+        _sessions.TryGet(targetUid, out var targetCtx);
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var senderThread = GetOrCreateChatThread(ctx.Player.Social, req.TargetRoleId);
-        var targetThread = GetOrCreateChatThread(target.Social, selfRoleId);
-        var msgIndex = Math.Max(senderThread.NewestIndex, targetThread.NewestIndex) + 1;
-
-        var msg = new FriendChatMsgRecord
-        {
-            MsgIndex = msgIndex,
-            OwnerId = selfRoleId,
-            Ts = nowSec,
-            Type = (int)req.Type,
-            ExtraFlag = (int)req.ExtraFlag
-        };
-
+        uint msgIndex = 0;
         var socialBuildingShared = false;
         var bluePrintShared = false;
+        CODE? errorCode = null;
+        string errorMsg = "";
 
-        switch (req.Type)
+        var committed = await _store.MutateTwoPlayersAsync(
+            ctx.Uid,
+            targetUid,
+            _assets,
+            ctx.Player,
+            targetCtx?.Player,
+            (sender, target) =>
+            {
+                if (sender.Social.BlackList.Contains(req.TargetRoleId))
+                {
+                    errorCode = CODE.ErrFriendInBlackList;
+                    errorMsg = $"Role {req.TargetRoleId} is in blacklist.";
+                    return Task.FromResult(false);
+                }
+
+                if (target.Social.BlackList.Contains(selfRoleId))
+                {
+                    errorCode = CODE.ErrFriendInTargetBlackList;
+                    errorMsg = "Target has blacklisted you.";
+                    return Task.FromResult(false);
+                }
+
+                var senderThread = GetOrCreateChatThread(sender.Social, req.TargetRoleId);
+                var targetThread = GetOrCreateChatThread(target.Social, selfRoleId);
+                msgIndex = Math.Max(senderThread.NewestIndex, targetThread.NewestIndex) + 1;
+
+                var msg = new FriendChatMsgRecord
+                {
+                    MsgIndex = msgIndex,
+                    OwnerId = selfRoleId,
+                    Ts = nowSec,
+                    Type = (int)req.Type,
+                    ExtraFlag = (int)req.ExtraFlag
+                };
+
+                switch (req.Type)
+                {
+                    case FRIEND_CHAT_MSG_TYPE.PresetText:
+                        msg.PresetOrEmojiNumId = req.PresetTextData?.NumId ?? 0;
+                        break;
+
+                    case FRIEND_CHAT_MSG_TYPE.Emoji:
+                        msg.PresetOrEmojiNumId = req.EmojiData?.NumId ?? 0;
+                        break;
+
+                    case FRIEND_CHAT_MSG_TYPE.SocialBuilding:
+                        PopulateSocialBuildingMsg(sender, req.SocialBuildingData, msg);
+                        sender.Social.DailySocialBuildingShareCnt++;
+                        socialBuildingShared = true;
+                        break;
+
+                    case FRIEND_CHAT_MSG_TYPE.BluePrint:
+                        msg.SharedCode = req.BluePrintData?.SharedCode ?? "";
+                        sender.Social.DailyBluePrintShareCnt++;
+                        bluePrintShared = true;
+                        break;
+
+                    case FRIEND_CHAT_MSG_TYPE.MatchRoomInvite:
+                        msg.GameId = req.MatchRoomInviteData?.GameId ?? 0;
+                        msg.IsMatchRoom = req.MatchRoomInviteData?.IsMatchRoom ?? false;
+                        msg.RoomShareCode = req.MatchRoomInviteData?.RoomShareCode ?? "";
+                        msg.RoomStrId = req.MatchRoomInviteData?.RoomStrId ?? "";
+                        break;
+                }
+
+                senderThread.IsOpen = true;
+                senderThread.NewestIndex = msgIndex;
+                senderThread.ReadIndex = msgIndex;
+                senderThread.Messages.Add(CloneChatMsg(msg));
+
+                targetThread.IsOpen = true;
+                targetThread.NewestIndex = msgIndex;
+                targetThread.Messages.Add(CloneChatMsg(msg));
+                return Task.FromResult(true);
+            },
+            ct);
+
+        if (errorCode is not null)
         {
-            case FRIEND_CHAT_MSG_TYPE.PresetText:
-                msg.PresetOrEmojiNumId = req.PresetTextData?.NumId ?? 0;
-                break;
-
-            case FRIEND_CHAT_MSG_TYPE.Emoji:
-                msg.PresetOrEmojiNumId = req.EmojiData?.NumId ?? 0;
-                break;
-
-            case FRIEND_CHAT_MSG_TYPE.SocialBuilding:
-                PopulateSocialBuildingMsg(ctx.Player, req.SocialBuildingData, msg);
-                ctx.Player.Social.DailySocialBuildingShareCnt++;
-                socialBuildingShared = true;
-                break;
-
-            case FRIEND_CHAT_MSG_TYPE.BluePrint:
-                msg.SharedCode = req.BluePrintData?.SharedCode ?? "";
-                ctx.Player.Social.DailyBluePrintShareCnt++;
-                bluePrintShared = true;
-                break;
-
-            case FRIEND_CHAT_MSG_TYPE.MatchRoomInvite:
-                msg.GameId = req.MatchRoomInviteData?.GameId ?? 0;
-                msg.IsMatchRoom = req.MatchRoomInviteData?.IsMatchRoom ?? false;
-                msg.RoomShareCode = req.MatchRoomInviteData?.RoomShareCode ?? "";
-                msg.RoomStrId = req.MatchRoomInviteData?.RoomStrId ?? "";
-                break;
+            await SendErrorCodeAsync(ctx, errorCode.Value, errorMsg, ct);
+            return;
         }
-
-        senderThread.IsOpen = true;
-        senderThread.NewestIndex = msgIndex;
-        senderThread.ReadIndex = msgIndex;
-        senderThread.Messages.Add(CloneChatMsg(msg));
-
-        targetThread.IsOpen = true;
-        targetThread.NewestIndex = msgIndex;
-        targetThread.Messages.Add(CloneChatMsg(msg));
-
-        await ctx.SaveAsync(ct);
-        await SaveTargetAsync(target, targetCtx, ct);
+        if (!committed)
+        {
+            await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.TargetRoleId} not found.", ct);
+            return;
+        }
 
         await ctx.SendAsync(new SC_FRIEND_CHAT_MSG_RECEIVE_NOTIFY
         {

@@ -165,9 +165,108 @@ public sealed class LoginSyncService
             msg.FactoryDepot[chapterId] = depot;
         }
 
-        await ctx.SendAsync(msg, ct);
+        if (msg.CalculateSize() <= MaxSafeFrameBodyBytes)
+        {
+            await ctx.SendAsync(msg, ct);
+            await ctx.SendAsync(CharShopAndBagExtrasHandlers.BuildItemBagCommonSync(ctx.Player), ct);
+            return;
+        }
+
+        // Chunk oversized item bag sync across initial SC_ITEM_BAG_SCOPE_SYNC + SC_ITEM_BAG_SCOPE_MODIFY frames.
+        var initialSync = new SC_ITEM_BAG_SCOPE_SYNC
+        {
+            Bag = bagProto,
+            QuickBar = quickBar,
+            Assistant = new SCD_ITEM_BAG_SCOPE_ASSISTANT { BatchMoveFlag = bagData.BatchMoveFlag },
+            ScopeName = 1,
+            CurrentChapterId = ctx.Player.Factory.CurrentChapterId
+        };
+        initialSync.Depot[1] = new SCD_ITEM_DEPOT();
+        initialSync.Depot[2] = new SCD_ITEM_DEPOT();
+        initialSync.Depot[3] = new SCD_ITEM_DEPOT();
+        await ctx.SendAsync(initialSync, ct);
+
+        foreach (var (depotId, depot) in msg.Depot.OrderBy(kv => kv.Key))
+        {
+            if (depot.InstList.Count == 0 && depot.StackableItems.Count == 0)
+                continue;
+
+            var mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+            var dm = new SCD_ITEM_DEPOT_MODIFY();
+            mod.Depot[depotId] = dm;
+
+            foreach (var grid in depot.InstList)
+            {
+                dm.InstList.Add(grid);
+                if (mod.CalculateSize() > MaxSafeFrameBodyBytes - 4096)
+                {
+                    if (dm.InstList.Count > 1)
+                    {
+                        dm.InstList.RemoveAt(dm.InstList.Count - 1);
+                        await ctx.SendAsync(mod, ct);
+                        mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        dm = new SCD_ITEM_DEPOT_MODIFY();
+                        mod.Depot[depotId] = dm;
+                        dm.InstList.Add(grid);
+                    }
+                    else
+                    {
+                        await ctx.SendAsync(mod, ct);
+                        mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        dm = new SCD_ITEM_DEPOT_MODIFY();
+                        mod.Depot[depotId] = dm;
+                    }
+                }
+            }
+
+            foreach (var (itemId, count) in depot.StackableItems)
+            {
+                dm.Items[itemId] = count;
+                if (mod.CalculateSize() > MaxSafeFrameBodyBytes - 2048)
+                {
+                    dm.Items.Remove(itemId);
+                    if (dm.InstList.Count > 0 || dm.Items.Count > 0)
+                        await ctx.SendAsync(mod, ct);
+                    mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                    dm = new SCD_ITEM_DEPOT_MODIFY();
+                    mod.Depot[depotId] = dm;
+                    dm.Items[itemId] = count;
+                }
+            }
+
+            if (dm.InstList.Count > 0 || dm.Items.Count > 0)
+                await ctx.SendAsync(mod, ct);
+        }
+
+        foreach (var (chapterId, depot) in msg.FactoryDepot)
+        {
+            if (depot.StackableItems.Count == 0)
+                continue;
+            var mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+            var dm = new SCD_ITEM_DEPOT_MODIFY();
+            mod.FactoryDepot[chapterId] = dm;
+            foreach (var (itemId, count) in depot.StackableItems)
+            {
+                dm.Items[itemId] = count;
+                if (mod.CalculateSize() > MaxSafeFrameBodyBytes - 2048)
+                {
+                    dm.Items.Remove(itemId);
+                    if (dm.Items.Count > 0)
+                        await ctx.SendAsync(mod, ct);
+                    mod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                    dm = new SCD_ITEM_DEPOT_MODIFY();
+                    mod.FactoryDepot[chapterId] = dm;
+                    dm.Items[itemId] = count;
+                }
+            }
+            if (dm.Items.Count > 0)
+                await ctx.SendAsync(mod, ct);
+        }
+
         await ctx.SendAsync(CharShopAndBagExtrasHandlers.BuildItemBagCommonSync(ctx.Player), ct);
     }
+
+    public const int MaxSafeFrameBodyBytes = 58_000;
 
     public static async Task SyncCharBagAsync(PlayerSessionContext ctx, CancellationToken ct)
     {

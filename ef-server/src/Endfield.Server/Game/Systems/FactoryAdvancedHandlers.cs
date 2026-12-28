@@ -219,17 +219,22 @@ public sealed class FactoryAdvancedHandlers
             var data = DeserializeBlueprint(rec, player);
             if (rec.SourceType == (int)FACTORY_BP_SOURCE_TYPE.FbstGift)
             {
-                sync.GiftBluePrint.Add(new SCD_FACTORY_GIFT_BLUE_PRINT_DATA
+                var gift = new SCD_FACTORY_GIFT_BLUE_PRINT_DATA
                 {
                     GiftBpParam = data.BpParam?.Clone(),
                     UseCount = rec.UseCount,
                     FetchTime = rec.FetchTime,
                     IsNew = rec.IsNew
-                });
+                };
+                sync.GiftBluePrint.Add(gift);
+                if (sync.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+                    sync.GiftBluePrint.RemoveAt(sync.GiftBluePrint.Count - 1);
             }
             else
             {
                 sync.BluePrintInfo.Add(data);
+                if (sync.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+                    sync.BluePrintInfo.RemoveAt(sync.BluePrintInfo.Count - 1);
             }
         }
 
@@ -653,6 +658,14 @@ public sealed class FactoryAdvancedHandlers
         if (data.FetchTime == 0)
             data.FetchTime = nowTs;
 
+        var rawBytes = data.ToByteArray();
+        if (rawBytes.Length > 50_000)
+        {
+            _logger.LogWarning("UID {Uid}: rejecting oversized blueprint ({Bytes} bytes).", ctx.Uid, rawBytes.Length);
+            await ctx.SendAsync(new SC_FACTORY_SAVE_BLUE_PRINT { Index = req.Index ?? "" }, ct);
+            return;
+        }
+
         var rec = new FactoryBlueprintRecord
         {
             BpUid = uid,
@@ -663,7 +676,7 @@ public sealed class FactoryAdvancedHandlers
             UseCount = data.UseCount,
             IsNew = data.IsNew,
             FetchTime = data.FetchTime,
-            RawProtoBase64 = Convert.ToBase64String(data.ToByteArray())
+            RawProtoBase64 = Convert.ToBase64String(rawBytes)
         };
         fac.Blueprints.Add(rec);
 

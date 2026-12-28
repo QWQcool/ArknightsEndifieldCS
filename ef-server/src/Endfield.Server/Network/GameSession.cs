@@ -13,7 +13,7 @@ namespace Endfield.Server.Network;
 
 public sealed class SessionRegistry
 {
-    private readonly ConcurrentDictionary<string, PlayerSessionContext> _active = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, PlayerSessionContext> _active = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<Func<PlayerSessionContext, Task>> _disconnectHooks = new();
 
     public void Register(PlayerSessionContext ctx)
@@ -35,11 +35,9 @@ public sealed class SessionRegistry
         }
     }
 
-    public void Unregister(PlayerSessionContext ctx)
-    {
-        if (_active.TryGetValue(ctx.Uid, out var current) && ReferenceEquals(current, ctx))
-            _active.TryRemove(ctx.Uid, out _);
-    }
+    public bool Unregister(PlayerSessionContext ctx) =>
+        ((ICollection<KeyValuePair<string, PlayerSessionContext>>)_active)
+            .Remove(new KeyValuePair<string, PlayerSessionContext>(ctx.Uid, ctx));
 
     public bool IsCurrent(PlayerSessionContext ctx) =>
         _active.TryGetValue(ctx.Uid, out var current) && ReferenceEquals(current, ctx);
@@ -330,10 +328,9 @@ public sealed class GameSession : IAsyncDisposable
         {
             if (ctx is not null)
             {
-                var wasCurrent = _registry.IsCurrent(ctx);
-                _registry.Unregister(ctx);
+                var wasRemoved = _registry.Unregister(ctx);
 
-                if (!ctx.IsSuperseded && wasCurrent)
+                if (wasRemoved && !ctx.IsSuperseded)
                 {
                     try
                     {
@@ -345,9 +342,9 @@ public sealed class GameSession : IAsyncDisposable
                     {
                         _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
                     }
-                }
 
-                await _registry.InvokeDisconnectHooksAsync(ctx, _logger);
+                    await _registry.InvokeDisconnectHooksAsync(ctx, _logger);
+                }
             }
 
             _sessionCts = null;

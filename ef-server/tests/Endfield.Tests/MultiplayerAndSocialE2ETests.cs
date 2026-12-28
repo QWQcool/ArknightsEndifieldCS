@@ -17,6 +17,8 @@ public sealed class MultiplayerAndSocialE2ETests
     private const int GameIdBlackjack = 1;
     private const int GameIdDemo = 2;
     private const int GameIdDoudizhu = 3;
+    private const int MatchGameTypeDemo = 1;
+    private const int MatchGameTypeBlackjack = 2;
     private const int BitsetRoomGameDoneNewbieGuide = 132;
     private const string RewardCardGameGoldItemId = "item_cardgame_gold_1";
     private const string RewardCardGameTokenItemId = "item_activity_cardgame_token_1";
@@ -1042,16 +1044,16 @@ public sealed class MultiplayerAndSocialE2ETests
             var bobGold0 = GetWalletAmount(bobWallet, RewardCardGameGoldItemId);
             var bobToken0 = GetWalletAmount(bobWallet, RewardCardGameTokenItemId);
 
-            // --- Part 1: Quick Match Blackjack V1D7 (2 human clients) ---
-            await alice.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = GameIdBlackjack });
-            Assert.Equal(GameIdBlackjack, (await alice.ExpectAsync<SC_QUICK_MATCH_START_RSP>()).MatchGameType);
+            // --- Part 1: Quick Match Blackjack V1D7 (2 human clients, MatchGameType=2 -> RoomGameId=1) ---
+            await alice.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MatchGameTypeBlackjack });
+            Assert.Equal(MatchGameTypeBlackjack, (await alice.ExpectAsync<SC_QUICK_MATCH_START_RSP>()).MatchGameType);
 
             await alice.SendAsync(new CS_MATCH_QUERY_STATUS());
             var matchStatus = await alice.ExpectAsync<SC_MATCH_QUERY_STATUS_RSP>();
-            Assert.Equal(GameIdBlackjack, matchStatus.MatchGameType);
+            Assert.Equal(MatchGameTypeBlackjack, matchStatus.MatchGameType);
             Assert.Equal(1, matchStatus.MemberNum);
 
-            await bob.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = GameIdBlackjack });
+            await bob.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MatchGameTypeBlackjack });
 
             var aliceMatchMsgs = await CollectUntilAsync<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>(alice);
             var bobMatchMsgs = await CollectUntilAsync<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>(bob);

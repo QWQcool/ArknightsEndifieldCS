@@ -19,11 +19,11 @@ public sealed class JsonPlayerStore : IPlayerStore
 
     private readonly string _playersDir;
     private readonly ILogger<JsonPlayerStore> _logger;
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _uidLocks = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _uidLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _roleIndexLock = new(1, 1);
     private bool _roleIndexLoaded;
     private readonly Dictionary<ulong, string> _roleIdToUid = [];
-    private readonly Dictionary<string, ulong> _uidToRoleId = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ulong> _uidToRoleId = new(StringComparer.OrdinalIgnoreCase);
     private ulong _nextRoleId = 1;
 
     public JsonPlayerStore(ServerOptions options, ILogger<JsonPlayerStore> logger)
@@ -43,58 +43,67 @@ public sealed class JsonPlayerStore : IPlayerStore
             var path = GetPath(uid);
             if (File.Exists(path))
             {
+                PlayerSaveData? loaded;
+                var needsCorruptBackup = false;
                 try
                 {
-                    PlayerSaveData? loaded;
-                    await using (var fs = File.OpenRead(path))
-                    {
-                        loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
-                    }
-
-                    if (loaded is not null && loaded.CharBag.Chars.Count > 0)
-                    {
-                        loaded.Uid = uid;
-                        var migrated = DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
-                        var roleChanged = await EnsureUniqueRoleIdAsync(uid, loaded, ct);
-                        var shortIdChanged = false;
-                        if (string.IsNullOrWhiteSpace(loaded.Base.ShortId) && loaded.Base.RoleId > 0)
-                        {
-                            loaded.Base.ShortId = loaded.Base.RoleId.ToString();
-                            shortIdChanged = true;
-                        }
-
-                        if (loaded.ItemBag.NextWeaponInstId <= loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max())
-                            loaded.ItemBag.NextWeaponInstId = loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max() + 1;
-                        if (loaded.CharBag.NextCharObjId <= loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max())
-                            loaded.CharBag.NextCharObjId = loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max() + 1;
-
-                        if (migrated || roleChanged || shortIdChanged)
-                        {
-                            await WriteAtomicInternalAsync(path, loaded, ct);
-                            if (migrated)
-                            {
-                                _logger.LogInformation(
-                                    "Migrated player '{Uid}' save to schema v{Version}.",
-                                    uid,
-                                    PlayerSaveData.CurrentSchemaVersion);
-                            }
-                            if (roleChanged)
-                            {
-                                _logger.LogInformation(
-                                    "Assigned unique roleId {RoleId} to player '{Uid}'.",
-                                    loaded.Base.RoleId,
-                                    uid);
-                            }
-                        }
-
-                        return loaded;
-                    }
+                    await using var fs = File.OpenRead(path);
+                    loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
+                    if (loaded is null || loaded.CharBag.Chars.Count == 0)
+                        needsCorruptBackup = true;
                 }
-                catch (Exception ex)
+                catch (JsonException ex)
                 {
-                    _logger.LogWarning(ex, "Save file for uid '{Uid}' was unreadable; backing up and recreating defaults.", uid);
-                    var corruptBackup = $"{path}.corrupt.{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
-                    File.Copy(path, corruptBackup, overwrite: true);
+                    _logger.LogWarning(ex, "Save file for uid '{Uid}' contains invalid JSON; backing up uniquely and recreating defaults.", uid);
+                    loaded = null;
+                    needsCorruptBackup = true;
+                }
+
+                if (!needsCorruptBackup && loaded is not null)
+                {
+                    loaded.Uid = !string.IsNullOrWhiteSpace(loaded.Uid)
+                        ? loaded.Uid
+                        : Path.GetFileNameWithoutExtension(path);
+                    var migrated = DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
+                    var roleChanged = await EnsureUniqueRoleIdAsync(loaded.Uid, loaded, ct);
+                    var shortIdChanged = false;
+                    if (string.IsNullOrWhiteSpace(loaded.Base.ShortId) && loaded.Base.RoleId > 0)
+                    {
+                        loaded.Base.ShortId = loaded.Base.RoleId.ToString();
+                        shortIdChanged = true;
+                    }
+
+                    if (loaded.ItemBag.NextWeaponInstId <= loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max())
+                        loaded.ItemBag.NextWeaponInstId = loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max() + 1;
+                    if (loaded.CharBag.NextCharObjId <= loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max())
+                        loaded.CharBag.NextCharObjId = loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max() + 1;
+
+                    if (migrated || roleChanged || shortIdChanged)
+                    {
+                        await WriteAtomicInternalAsync(path, loaded, ct);
+                        if (migrated)
+                        {
+                            _logger.LogInformation(
+                                "Migrated player '{Uid}' save to schema v{Version}.",
+                                loaded.Uid,
+                                PlayerSaveData.CurrentSchemaVersion);
+                        }
+                        if (roleChanged)
+                        {
+                            _logger.LogInformation(
+                                "Assigned unique roleId {RoleId} to player '{Uid}'.",
+                                loaded.Base.RoleId,
+                                loaded.Uid);
+                        }
+                    }
+
+                    return loaded;
+                }
+
+                if (needsCorruptBackup)
+                {
+                    var corruptBackup = $"{path}.corrupt.{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}.{Guid.NewGuid():N}";
+                    File.Copy(path, corruptBackup, overwrite: false);
                 }
             }
 
@@ -235,6 +244,109 @@ public sealed class JsonPlayerStore : IPlayerStore
         }
     }
 
+    public async Task<bool> MutatePlayerAsync(
+        string uid,
+        AssetManager assets,
+        PlayerSaveData? livePlayer,
+        Func<PlayerSaveData, Task<bool>> mutator,
+        CancellationToken ct = default)
+    {
+        ValidateUidForPath(uid);
+        var gate = _uidLocks.GetOrAdd(uid, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var path = GetPath(uid);
+            var player = livePlayer ?? await LoadUnlockedIfExistsAsync(path, uid, assets, ct);
+            if (player is null)
+                return false;
+
+            var dirty = await mutator(player);
+            if (dirty)
+            {
+                player.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
+                await EnsureUniqueRoleIdAsync(player.Uid, player, ct);
+                if (string.IsNullOrWhiteSpace(player.Base.ShortId) && player.Base.RoleId > 0)
+                    player.Base.ShortId = player.Base.RoleId.ToString();
+                await WriteAtomicInternalAsync(GetPath(player.Uid), player, ct);
+            }
+            return dirty;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<bool> MutateTwoPlayersAsync(
+        string uidA,
+        string uidB,
+        AssetManager assets,
+        PlayerSaveData? liveA,
+        PlayerSaveData? liveB,
+        Func<PlayerSaveData, PlayerSaveData, Task<bool>> mutator,
+        CancellationToken ct = default)
+    {
+        ValidateUidForPath(uidA);
+        ValidateUidForPath(uidB);
+        if (string.Equals(uidA, uidB, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var firstFirst = StringComparer.OrdinalIgnoreCase.Compare(uidA, uidB) <= 0;
+        var gate1 = _uidLocks.GetOrAdd(firstFirst ? uidA : uidB, _ => new SemaphoreSlim(1, 1));
+        var gate2 = _uidLocks.GetOrAdd(firstFirst ? uidB : uidA, _ => new SemaphoreSlim(1, 1));
+
+        await gate1.WaitAsync(ct);
+        try
+        {
+            await gate2.WaitAsync(ct);
+            try
+            {
+                var pathA = GetPath(uidA);
+                var pathB = GetPath(uidB);
+                var pA = liveA ?? await LoadUnlockedIfExistsAsync(pathA, uidA, assets, ct);
+                var pB = liveB ?? await LoadUnlockedIfExistsAsync(pathB, uidB, assets, ct);
+                if (pA is null || pB is null)
+                    return false;
+
+                var dirty = await mutator(pA, pB);
+                if (dirty)
+                {
+                    pA.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
+                    pB.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
+                    await EnsureUniqueRoleIdAsync(pA.Uid, pA, ct);
+                    await EnsureUniqueRoleIdAsync(pB.Uid, pB, ct);
+                    await WriteAtomicInternalAsync(GetPath(pA.Uid), pA, ct);
+                    await WriteAtomicInternalAsync(GetPath(pB.Uid), pB, ct);
+                }
+                return dirty;
+            }
+            finally
+            {
+                gate2.Release();
+            }
+        }
+        finally
+        {
+            gate1.Release();
+        }
+    }
+
+    private async Task<PlayerSaveData?> LoadUnlockedIfExistsAsync(string path, string uid, AssetManager assets, CancellationToken ct)
+    {
+        if (!File.Exists(path))
+            return null;
+
+        await using var fs = File.OpenRead(path);
+        var loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
+        if (loaded is null || loaded.CharBag.Chars.Count == 0)
+            return null;
+
+        loaded.Uid = Path.GetFileNameWithoutExtension(path);
+        DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
+        return loaded;
+    }
+
     public Task<bool> ExistsAsync(string uid, CancellationToken ct = default)
     {
         ValidateUidForPath(uid);
@@ -253,7 +365,17 @@ public sealed class JsonPlayerStore : IPlayerStore
         return Task.FromResult<IReadOnlyList<string>>(uids);
     }
 
-    private string GetPath(string uid) => Path.Combine(_playersDir, $"{uid}.json");
+    private string GetPath(string uid)
+    {
+        if (Directory.Exists(_playersDir))
+        {
+            var match = Directory.EnumerateFiles(_playersDir, "*.json")
+                .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), uid, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+                return match;
+        }
+        return Path.Combine(_playersDir, $"{uid}.json");
+    }
 
     private static async Task WriteAtomicInternalAsync(string targetPath, PlayerSaveData player, CancellationToken ct)
     {
@@ -370,12 +492,12 @@ public sealed class JsonPlayerStore : IPlayerStore
             var currentRoleId = player.Base.RoleId;
             if (currentRoleId > 0 &&
                 (!_roleIdToUid.TryGetValue(currentRoleId, out var owner) ||
-                 string.Equals(owner, uid, StringComparison.Ordinal)))
+                 string.Equals(owner, uid, StringComparison.OrdinalIgnoreCase)))
             {
                 if (_uidToRoleId.TryGetValue(uid, out var previousId) &&
                     previousId != currentRoleId &&
                     _roleIdToUid.TryGetValue(previousId, out var prevOwner) &&
-                    string.Equals(prevOwner, uid, StringComparison.Ordinal))
+                    string.Equals(prevOwner, uid, StringComparison.OrdinalIgnoreCase))
                 {
                     _roleIdToUid.Remove(previousId);
                 }
@@ -391,7 +513,7 @@ public sealed class JsonPlayerStore : IPlayerStore
             if (_uidToRoleId.TryGetValue(uid, out var existingId) &&
                 existingId > 0 &&
                 _roleIdToUid.TryGetValue(existingId, out var existingOwner) &&
-                string.Equals(existingOwner, uid, StringComparison.Ordinal))
+                string.Equals(existingOwner, uid, StringComparison.OrdinalIgnoreCase))
             {
                 assignedId = existingId;
             }
@@ -400,7 +522,7 @@ public sealed class JsonPlayerStore : IPlayerStore
                 assignedId = AllocateNextRoleIdLocked();
                 if (_uidToRoleId.TryGetValue(uid, out var oldId) &&
                     _roleIdToUid.TryGetValue(oldId, out var oldOwner) &&
-                    string.Equals(oldOwner, uid, StringComparison.Ordinal))
+                    string.Equals(oldOwner, uid, StringComparison.OrdinalIgnoreCase))
                 {
                     _roleIdToUid.Remove(oldId);
                 }
@@ -429,7 +551,7 @@ public sealed class JsonPlayerStore : IPlayerStore
             if (_uidToRoleId.TryGetValue(uid, out var existingId) &&
                 existingId > 0 &&
                 _roleIdToUid.TryGetValue(existingId, out var owner) &&
-                string.Equals(owner, uid, StringComparison.Ordinal))
+                string.Equals(owner, uid, StringComparison.OrdinalIgnoreCase))
             {
                 return (existingId, false);
             }
@@ -451,7 +573,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         try
         {
             if (_roleIdToUid.TryGetValue(roleId, out var owner) &&
-                string.Equals(owner, uid, StringComparison.Ordinal))
+                string.Equals(owner, uid, StringComparison.OrdinalIgnoreCase))
             {
                 _roleIdToUid.Remove(roleId);
             }
