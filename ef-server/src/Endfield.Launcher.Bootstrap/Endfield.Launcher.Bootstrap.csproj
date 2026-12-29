@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Endfield.Launcher.Bootstrap</RootNamespace>
+    <AssemblyName>ArknightsEndfieldCS</AssemblyName>
+    <ApplicationIcon>..\Endfield.Launcher\Assets\endfield-launcher.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <EnableCompressionInSingleFile Condition="'$(SelfContained)' == 'true'">true</EnableCompressionInSingleFile>
+    <Product>ArknightsEndfieldCS Launcher</Product>
+    <AssemblyTitle>Endfield Industries Local Private Server Launcher</AssemblyTitle>
+    <Description>Endfield Industries Local Private Server Launcher</Description>
+    <Company>EndfieldCS</Company>
+    <Version>1.7.2.0</Version>
+    <FileVersion>1.7.2.0</FileVersion>
+    <AssemblyVersion>1.7.2.0</AssemblyVersion>
+  </PropertyGroup>
+
+</Project>

@@ -10,8 +10,13 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Endfield.Launcher</RootNamespace>
     <AssemblyName>Endfield.Launcher</AssemblyName>
+    <ApplicationIcon>Assets\endfield-launcher.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\endfield-launcher.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3595.46" />

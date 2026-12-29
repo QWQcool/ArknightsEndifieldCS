@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="EndfieldCS // 终末地本地私服启动器"
+        Icon="pack://application:,,,/Assets/endfield-launcher.ico"
         Width="1160"
         Height="710"
         ResizeMode="NoResize"

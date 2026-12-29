@@ -5,27 +5,30 @@
 ```text
 ArknightsEndifieldCS/
 ├── ef-server/                      # 自建 .NET 9 单进程服务端（M0 + M1 + M2）
-│   ├── ArknightsEndfield.sln       # Endfield.Proto / Endfield.Server / Endfield.Overlay / Endfield.Launcher / Endfield.Tests
+│   ├── ArknightsEndfield.sln       # Endfield.Proto / Endfield.Server / Endfield.Overlay / Endfield.Launcher / Endfield.Launcher.Bootstrap / Endfield.Tests
 │   ├── scripts/
 │   │   ├── sync-assets.py          # 同步 endfield.proto 与静态配置（默认保留已有 1.7.2 提取表，支持 --force 与 --from-client）
 │   │   ├── normalize_proto.py      # 构建期规范化 proto3 顶层枚举命名冲突（100% 线协议兼容）
 │   │   ├── inspect-client.py       # 客户端版本嗅探 + 5 项 LR/C 与 VFS 兼容性体检（含 trainer 19/19 与去虚化符号）
 │   │   ├── extract-client-tables.py# 离线净室解包核心 25（15 表 + 10 配置）+ 扩展 142 份真实表（含 TimeRangeTable）与快照 diff
 │   │   ├── extract-il2cpp-diff.py  # 离线 IL2CPP Protobuf / 玩法枚举提取、diff 与 Day-0 proto 导出
-│   │   └── extract-launcher-media.py# 离线提取 1.7.2 官方透明干员立绘、循环动态视频与 Wwise 干员语音（支持 curated / all 模式）
+│   │   ├── extract-launcher-media.py# 离线提取 1.7.2 官方透明干员立绘、循环动态视频与 Wwise 干员语音（支持 curated / all 模式）
+│   │   └── generate-launcher-icon.py# 生成终末地工业多分辨率 Windows 图标（16–256px .ico，嵌入启动器与根目录可执行文件）
 │   ├── docs/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
 │   ├── src/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
 │   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，456/473 CS_*）
 │   │   ├── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（轻量化 3D ESP 引擎 + 实时去虚化开关 + UIPI/路径守卫）
-│   │   └── Endfield.Launcher/      # .NET 9 WPF + WebView2CompositionControl 无边框透明破框毛玻璃启动器 V2.1（渐进折叠控制台 / 官方语音互动 / 纯净赏鉴模式 / EFMI Mod 管理）
+│   │   ├── Endfield.Launcher/      # .NET 9 WPF + WebView2CompositionControl 无边框透明破框毛玻璃启动器 V2.1（渐进折叠控制台 / 官方语音互动 / 纯净赏鉴模式 / EFMI Mod 管理）
+│   │   └── Endfield.Launcher.Bootstrap/ # 单文件根目录入口 ArknightsEndfieldCS.exe 源码（零黑框闪现 + 自动检测重编）
 │   └── tests/Endfield.Tests/       # 85 项无头 TCP Protobuf + HTTP + 启动器服务与媒体校验 + 多客户端并发与重启持久化测试
 ├── docs/images/                    # 桌面启动器、Web GM 控制台与实机预览截图
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
 ├── patches/apply_patches.py        # 8 项幂等补丁（国服适配 + 桥接 v3 完整去虚化 + EFMI d3d11 共存守卫 + RIP 重定位 + 自定义服地址）
-├── start-launcher.bat / start-pc.bat / start-overlay.bat / restore-pc.bat  # 桌面启动器 / CLI 一键启动 / 悬浮窗 / 还原补丁
+├── ArknightsEndfieldCS.exe         # 推荐入口：自带终末地徽标图标的根目录单文件桌面启动器（双击即启，零黑框闪现）
+├── start-launcher.bat / start-pc.bat / start-overlay.bat / restore-pc.bat  # 脚本兜底启动器 / CLI 一键启动 / 悬浮窗 / 还原补丁
 ├── scripts/                        # setup.ps1 / start-pc.ps1 / start-server.ps1 / start-overlay.ps1 / test-server.ps1 / clone-client.ps1 / upgrade-version.ps1
 └── endfield_ecosystem_summary.md   # 生态调研总结文档
 ```
@@ -42,7 +45,7 @@ ArknightsEndifieldCS/
 
 ### 桌面启动器 `Endfield.Launcher` V2.1（`.NET 9` 无边框透明破框毛玻璃 · 100% 离线官方语音 / 渐进折叠控制台 / 纯净赏鉴模式）
 
-双击 `start-launcher.bat` 即可启动 V2.1 桌面总控台（默认进入 **Tier 1 收缩纯净主页** 展示破框干员立绘与帝江号动态舞台；顶部一键滑出 **Tier 2 浮动控制台**、**`👁` / `H` Tier 0 纯净赏鉴全隐藏 UI 模式**，并内置 **1.7.2 官方干员语音播放、4 柱声波均衡器、点击戳一下浮动气泡** 与立绘直接拖拽/滚轮缩放微调）：
+双击根目录 **`ArknightsEndfieldCS.exe`**（自带终末地徽标图标，亦保留 `start-launcher.bat` 作为脚本兜底）即可无黑框闪现直接拉起 V2.1 桌面总控台（默认进入 **Tier 1 收缩纯净主页** 展示破框干员立绘与帝江号动态舞台；顶部一键滑出 **Tier 2 浮动控制台**、**`👁` / `H` Tier 0 纯净赏鉴全隐藏 UI 模式**，并内置 **1.7.2 官方干员语音播放、4 柱声波均衡器、点击戳一下浮动气泡** 与立绘直接拖拽/滚轮缩放微调）：
 
 | **Tier 1 默认收缩纯净主页（破框立绘与动态舞台）** | **Tier 2 展开浮动控制台（快捷启停与自检面板）** |
 | :---: | :---: |
@@ -92,7 +95,7 @@ ArknightsEndifieldCS/
 
 ### 桌面启动器、完整去镜头虚化与轻量化 3D ESP 亮点
 
-- **`.NET 9` 无边框透明破框毛玻璃桌面启动器（`Endfield.Launcher` V2.1）**：双击 `start-launcher.bat` 自动构建并拉起独立桌面总控台（100% 离线、中英双语、原生 `WebView2CompositionControl` + `AllowsTransparency="True"` 无边框逐像素透明渲染）：
+- **`.NET 9` 无边框透明破框毛玻璃桌面启动器（`Endfield.Launcher` V2.1 + 根目录 `ArknightsEndfieldCS.exe`）**：双击根目录自带终末地徽标图标的 **`ArknightsEndfieldCS.exe`**（或兜底脚本 `start-launcher.bat`）自动检测构建并无黑框拉起独立桌面总控台（100% 离线、中英双语、原生 `WebView2CompositionControl` + `AllowsTransparency="True"` 无边框逐像素透明渲染，任务栏与 Alt-Tab 同步显示终末地定制图标）：
   - **三档渐进折叠控制台与 `👁`/`H` 纯净赏鉴模式**：默认启动为 **Tier 1 收缩纯净主页**，释放 85%+ 破框看板干员与帝江号动态舞台，右下角仅保留紧凑 `悬浮窗`/`EFMI` 快捷胶囊与伏特黄主启动按钮；点击顶部 `☰ 控制台` 滑出 **Tier 2 浮动控制台抽屉**（2×2 环境自检、悬浮窗/EFMI 开关、Web GM / Mod / 单启 / 高级设置 / 日志 2×3 快捷工具，`Esc` 或点击外部即收起）；点击右上角 `👁` 或按快捷键 `H` 一键进入 **Tier 0 纯净赏鉴全隐藏 UI 模式**（淡出全部顶栏、铭牌、按钮、提示气泡与边缘暗角，仅留右上角微显恢复按钮，`H`/`Esc`/点击复原）；
   - **官方 1.7.2 干员语音互动与方案 A 舞台直操**：集成真实 `<audio>` 语音引擎，左下角精简铭牌条内置 **4 柱跳动声波均衡器播放键**、语种标识与静音切换，短按干员立绘（“戳一下”）触发弹性互动、伏特黄涟漪、真实干员语音及自动渐隐的 `● 戳一下` 中英浮动台词气泡（音量 `0–100%` 与静音/语种偏好自动持久化）；支持 **方案 A 舞台直操**——直接在干员立绘上**左键拖拽平移、滚轮缩放（`60%–160%`）、双击或按 `R` 一键复位**（配合自动渐隐坐标 HUD），并保留深空帝江号暗色/塔卫二浅霜明昼/场景自适应三玻璃态、3D 视差、60fps 粒子引擎与自定义图片/视频拖拽导入；
   - **官方 1.7.2 立绘、动态视频与干员语音（Git LFS 托管 + 本地按需提取）**：仓库通过 **Git LFS** 内置 12 位官方透明干员立绘/头像、8 段干员展示循环、10 套场景（6 段 720p VP9 循环 `.webm` 动态视频 + 4 张 1080p 场景静图）及 **48 段官方 1.7.2 干员语音（12 干员 × `greet`/`poke`/`talk`/`trust` 4 条日语原声 `.mp3`，`2.15 MB`，LFS 媒体总计 `29.70 MB`）** 开箱即用；也可通过 `ef-server/scripts/extract-launcher-media.py`（支持 `--mode curated|all`，自动探测本地已安装的 `jp`/`cn`/`en`/`kr` Wwise `:)xD` PCK 语音块）从隔离客户端离线提取全部 29 段 UI 视频、37 位干员立绘与多语种语音；
@@ -182,9 +185,9 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 ### 6. 一键启动游玩、登录与日常使用
 
-**推荐方式：桌面启动器 V2.1 `.\start-launcher.bat`（无边框破框毛玻璃总控中心）**
+**推荐方式：双击根目录 `ArknightsEndfieldCS.exe`（自带终末地徽标图标 · 无边框破框毛玻璃总控中心）**
 
-双击仓库根目录的 `start-launcher.bat`（或命令行执行 `.\start-launcher.bat`），首次启动会自动编译 Release 版 `Endfield.Launcher.exe` 并拉起 V2.1 无边框毛玻璃桌面总控台，一站式完成：
+直接双击仓库根目录的 **`ArknightsEndfieldCS.exe`**（自带终末地工业徽标图标，支持创建桌面快捷方式或固定到任务栏；同时保留 `start-launcher.bat` 作为命令行脚本兜底），零黑框闪现——首次运行或源码变更后会自动静默编译 Release 版 `Endfield.Launcher.exe` 并拉起 V2.1 无边框毛玻璃桌面总控台，一站式完成：
 - **三档渐进控制台与纯净赏鉴舞台**：默认 **Tier 1 收缩主页** 聚焦破框立绘与一键启停（内置 `UseShellExecute` UAC 提权启动修复），点击 `☰ 控制台` 滑出 **Tier 2 浮动控制台**（2×2 环境自检、快捷工具与按需日志），按 `H` 或点 `👁` 一键进入 **Tier 0 纯净赏鉴全隐藏 UI 模式**；
 - **官方干员语音、方案 A 舞台直操与工坊**：内置 12 位官方透明立绘干员、10 套动态视频/静态场景与 48 段 1.7.2 官方干员语音（Git LFS 开箱即用）；支持 **4 柱声波播放与点击立绘“戳一下”语音/台词气泡互动**、**立绘直接拖拽平移/滚轮缩放（`60%–160%`）/双击或 `R` 复位**、暗色/明昼玻璃态切换、拖拽导入自定义素材及一键调用 `extract-launcher-media.py` 本地全量解包；
 - **苹果风多级设置抽屉（客户端补丁 + EFMI Mod 管理）**：分组滑入管理 `Endfield.exe` 选择、NTFS Junction 克隆隔离副本、`hgsdk.dll` / `.bak` / `gfsdk.dll` SHA256 核对、一键打补丁/还原、5 项兼容性体检，以及 **EFMI / XXMI 皮肤 `Mods/` `DISABLED_` 安全开关**（检测到 `d3d11.dll` + `d3dx.ini` 时自动启用 `-force-d3d11` 并与进程外 `Endfield.Overlay.exe` 无缝共存）。
@@ -194,7 +197,10 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 `.\start-pc.bat` **不会全盘自动搜索游戏目录**：首次运行会弹出 Windows 文件选择框让你点选 `Endfield.exe`（也可在命令行传 `-ExePath "<路径>\Endfield.exe"`）。选定后脚本会自动定位目录内的 `hgsdk.dll`（国服）/ `gfsdk.dll`（国际服），并将路径写入 `.local\client_state.json`，**后续再运行 `.\start-pc.bat` 会自动沿用**（若游戏目录检测到 EFMI/3DMigoto `d3d11.dll` + `d3dx.ini`，还会自动附加 `-force-d3d11`）。若选中的是 `Hypergryph Launcher\games\` 目录，脚本会直接原地备份 `.bak` 并打印还原提示，无路径硬拦截（同样支持 `-Overlay`）。
 
 ```powershell
-# 推荐：打开 .NET 9 无边框毛玻璃桌面启动器 V2.1（含渐进折叠控制台、官方语音互动、纯净赏鉴模式、补丁体检与 EFMI Mod 管理）
+# 推荐：双击或运行根目录 ArknightsEndfieldCS.exe 打开 .NET 9 无边框毛玻璃桌面启动器 V2.1（自带终末地徽标图标，零黑框闪现）
+.\ArknightsEndfieldCS.exe
+
+# 脚本兜底方式启动桌面启动器（支持命令行查看构建日志）
 .\start-launcher.bat
 
 # 方式 A：命令行启动服务端 + 隔离客户端（Web GM 自动监听 http://127.0.0.1:10080）
@@ -222,7 +228,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 | 现象 | 处理方式 |
 | :--- | :--- |
 | 悬浮窗提示 **UIPI 权限不匹配** | 游戏与悬浮窗运行权限不一致（一个管理员、一个普通权限），请保持两者同权限启动。 |
-| 悬浮窗提示 **协议版本不匹配** | 重新运行 `.\start-launcher.bat`（客户端与补丁页）或 `.\start-pc.bat` 部署最新编译的 v3 `gfsdk.dll`（与 `Endfield.Overlay` 匹配）。 |
+| 悬浮窗提示 **协议版本不匹配** | 重新打开 `ArknightsEndfieldCS.exe`（客户端与补丁页）或运行 `.\start-launcher.bat` / `.\start-pc.bat` 部署最新编译的 v3 `gfsdk.dll`（与 `Endfield.Overlay` 匹配）。 |
 | 点击某界面无响应或报未实现 | 打开 `http://127.0.0.1:10080` → **Unhandled CS Packets Telemetry** 刷新，即可看到实际触发的未注册 `CS_*` 包名与计数。 |
 | 还原隔离副本补丁 | 执行 `.\restore-pc.bat` 即可无损恢复备份的 `hgsdk.dll.bak`。 |
 
