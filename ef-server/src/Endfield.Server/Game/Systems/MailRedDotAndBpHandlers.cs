@@ -37,6 +37,8 @@ public sealed class MailRedDotAndBpHandlers
     // Static Sync & Admin Helpers (consumed by LoginSyncService & AdminEndpoints)
     // -------------------------------------------------------------------------
 
+    public const int MaxStoredMails = 500;
+
     public static SC_SYNC_ALL_MAIL BuildMailSyncMessage(PlayerSaveData player)
     {
         var msg = new SC_SYNC_ALL_MAIL
@@ -46,6 +48,20 @@ public sealed class MailRedDotAndBpHandlers
 
         foreach (var mail in player.Mail.Mails)
             msg.MailIdList.Add(mail.MailId);
+
+        if (msg.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+        {
+            msg.MailIdList.Clear();
+            foreach (var mail in player.Mail.Mails.OrderByDescending(m => m.SendTime).ThenByDescending(m => m.MailId))
+            {
+                msg.MailIdList.Add(mail.MailId);
+                if (msg.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+                {
+                    msg.MailIdList.RemoveAt(msg.MailIdList.Count - 1);
+                    break;
+                }
+            }
+        }
 
         return msg;
     }
@@ -119,6 +135,20 @@ public sealed class MailRedDotAndBpHandlers
         }
 
         mailData.Mails.Add(record);
+        if (mailData.Mails.Count > MaxStoredMails)
+        {
+            // Keep starred and newest mails within bounded mailbox capacity.
+            var excess = mailData.Mails.Count - MaxStoredMails;
+            var toRemove = mailData.Mails
+                .Where(m => m.MailId != record.MailId && !m.IsStar)
+                .OrderBy(m => m.SendTime)
+                .ThenBy(m => m.MailId)
+                .Take(excess)
+                .Select(m => m.MailId)
+                .ToHashSet();
+            if (toRemove.Count > 0)
+                mailData.Mails.RemoveAll(m => toRemove.Contains(m.MailId));
+        }
 
         if (liveCtx is not null)
         {
@@ -145,7 +175,7 @@ public sealed class MailRedDotAndBpHandlers
 
         if (req.MailIdList.Count == 0)
         {
-            selected = mails;
+            selected = mails.OrderByDescending(m => m.SendTime).ThenByDescending(m => m.MailId);
         }
         else
         {
@@ -154,7 +184,24 @@ public sealed class MailRedDotAndBpHandlers
         }
 
         foreach (var mail in selected)
-            resp.MailList.Add(ToMailProto(mail));
+        {
+            var proto = ToMailProto(mail);
+            resp.MailList.Add(proto);
+            if (resp.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+            {
+                resp.MailList.RemoveAt(resp.MailList.Count - 1);
+                if (resp.MailList.Count == 0)
+                {
+                    // Single oversized mail: truncate body content so the frame still encodes safely.
+                    proto.MailContent.Content = proto.MailContent.Content.Length > 1024
+                        ? proto.MailContent.Content[..1024]
+                        : "";
+                    if (proto.CalculateSize() <= LoginSyncService.MaxSafeFrameBodyBytes)
+                        resp.MailList.Add(proto);
+                }
+                break;
+            }
+        }
 
         await ctx.SendAsync(resp, ct);
     }

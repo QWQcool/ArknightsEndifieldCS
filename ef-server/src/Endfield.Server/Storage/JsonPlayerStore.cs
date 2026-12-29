@@ -21,6 +21,7 @@ public sealed class JsonPlayerStore : IPlayerStore
     private readonly string _shareCodesPath;
     private readonly ILogger<JsonPlayerStore> _logger;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _uidLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _uidPathCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _roleIndexLock = new(1, 1);
     private readonly SemaphoreSlim _shareCodeLock = new(1, 1);
     private bool _shareCodesLoaded;
@@ -37,6 +38,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         _playersDir = Path.Combine(storeDir, "players");
         _shareCodesPath = Path.Combine(storeDir, "share_codes.json");
         Directory.CreateDirectory(_playersDir);
+        SeedUidPathCache();
     }
 
     public async Task<PlayerSaveData> LoadOrCreateAsync(string uid, AssetManager assets, CancellationToken ct = default)
@@ -67,9 +69,20 @@ public sealed class JsonPlayerStore : IPlayerStore
 
                 if (!needsCorruptBackup && loaded is not null)
                 {
-                    loaded.Uid = !string.IsNullOrWhiteSpace(loaded.Uid)
-                        ? loaded.Uid
-                        : Path.GetFileNameWithoutExtension(path);
+                    var canonicalUid = ResolveAuthoritativeUid(path, uid);
+                    var uidChanged = !string.Equals(loaded.Uid, canonicalUid, StringComparison.Ordinal);
+                    if (uidChanged && !string.IsNullOrWhiteSpace(loaded.Uid) &&
+                        !string.Equals(loaded.Uid, canonicalUid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _logger.LogWarning(
+                            "Save file '{File}' had mismatched internal uid '{InternalUid}'; enforcing authoritative filename uid '{CanonicalUid}'.",
+                            path,
+                            loaded.Uid,
+                            canonicalUid);
+                    }
+                    loaded.Uid = canonicalUid;
+
+                    var sanitized = SanitizePlayerNumericFields(loaded);
                     var migrated = DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
                     var roleChanged = await EnsureUniqueRoleIdAsync(loaded.Uid, loaded, ct);
                     var shortIdChanged = false;
@@ -84,7 +97,7 @@ public sealed class JsonPlayerStore : IPlayerStore
                     if (loaded.CharBag.NextCharObjId <= loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max())
                         loaded.CharBag.NextCharObjId = loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max() + 1;
 
-                    if (migrated || roleChanged || shortIdChanged)
+                    if (uidChanged || sanitized || migrated || roleChanged || shortIdChanged)
                     {
                         await WriteAtomicInternalAsync(path, loaded, ct);
                         if (migrated)
@@ -157,21 +170,37 @@ public sealed class JsonPlayerStore : IPlayerStore
                 if (loaded is null || loaded.CharBag.Chars.Count == 0)
                     return null;
 
-                loaded.Uid = uid;
+                var canonicalUid = ResolveAuthoritativeUid(path, uid);
+                var uidChanged = !string.Equals(loaded.Uid, canonicalUid, StringComparison.Ordinal);
+                if (uidChanged && !string.IsNullOrWhiteSpace(loaded.Uid) &&
+                    !string.Equals(loaded.Uid, canonicalUid, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning(
+                        "Save file '{File}' had mismatched internal uid '{InternalUid}'; enforcing authoritative filename uid '{CanonicalUid}'.",
+                        path,
+                        loaded.Uid,
+                        canonicalUid);
+                }
+                loaded.Uid = canonicalUid;
+
+                var sanitized = SanitizePlayerNumericFields(loaded);
                 DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
-                var roleChanged = await EnsureUniqueRoleIdAsync(uid, loaded, ct);
+                var roleChanged = await EnsureUniqueRoleIdAsync(canonicalUid, loaded, ct);
                 if (loaded.ItemBag.NextWeaponInstId <= loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max())
                     loaded.ItemBag.NextWeaponInstId = loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max() + 1;
                 if (loaded.CharBag.NextCharObjId <= loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max())
                     loaded.CharBag.NextCharObjId = loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max() + 1;
 
-                if (roleChanged)
+                if (uidChanged || sanitized || roleChanged)
                 {
                     await WriteAtomicInternalAsync(path, loaded, ct);
-                    _logger.LogInformation(
-                        "Assigned unique roleId {RoleId} to player '{Uid}'.",
-                        loaded.Base.RoleId,
-                        uid);
+                    if (roleChanged)
+                    {
+                        _logger.LogInformation(
+                            "Assigned unique roleId {RoleId} to player '{Uid}'.",
+                            loaded.Base.RoleId,
+                            canonicalUid);
+                    }
                 }
 
                 return loaded;
@@ -238,11 +267,13 @@ public sealed class JsonPlayerStore : IPlayerStore
         await gate.WaitAsync(ct);
         try
         {
+            var path = GetPath(player.Uid);
+            player.Uid = ResolveAuthoritativeUid(path, player.Uid);
             player.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
             await EnsureUniqueRoleIdAsync(player.Uid, player, ct);
             if (string.IsNullOrWhiteSpace(player.Base.ShortId) && player.Base.RoleId > 0)
                 player.Base.ShortId = player.Base.RoleId.ToString();
-            await WriteAtomicInternalAsync(GetPath(player.Uid), player, ct);
+            await WriteAtomicInternalAsync(path, player, ct);
         }
         finally
         {
@@ -263,18 +294,21 @@ public sealed class JsonPlayerStore : IPlayerStore
         try
         {
             var path = GetPath(uid);
-            var player = livePlayer ?? await LoadUnlockedIfExistsAsync(path, uid, assets, ct);
+            var canonicalUid = ResolveAuthoritativeUid(path, uid);
+            var player = livePlayer ?? await LoadUnlockedIfExistsAsync(path, canonicalUid, assets, ct);
             if (player is null)
                 return false;
 
+            player.Uid = canonicalUid;
             var dirty = await mutator(player);
             if (dirty)
             {
+                player.Uid = canonicalUid;
                 player.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
-                await EnsureUniqueRoleIdAsync(player.Uid, player, ct);
+                await EnsureUniqueRoleIdAsync(canonicalUid, player, ct);
                 if (string.IsNullOrWhiteSpace(player.Base.ShortId) && player.Base.RoleId > 0)
                     player.Base.ShortId = player.Base.RoleId.ToString();
-                await WriteAtomicInternalAsync(GetPath(player.Uid), player, ct);
+                await WriteAtomicInternalAsync(path, player, ct);
             }
             return dirty;
         }
@@ -310,20 +344,26 @@ public sealed class JsonPlayerStore : IPlayerStore
             {
                 var pathA = GetPath(uidA);
                 var pathB = GetPath(uidB);
-                var pA = liveA ?? await LoadUnlockedIfExistsAsync(pathA, uidA, assets, ct);
-                var pB = liveB ?? await LoadUnlockedIfExistsAsync(pathB, uidB, assets, ct);
+                var canonicalA = ResolveAuthoritativeUid(pathA, uidA);
+                var canonicalB = ResolveAuthoritativeUid(pathB, uidB);
+                var pA = liveA ?? await LoadUnlockedIfExistsAsync(pathA, canonicalA, assets, ct);
+                var pB = liveB ?? await LoadUnlockedIfExistsAsync(pathB, canonicalB, assets, ct);
                 if (pA is null || pB is null)
                     return false;
 
+                pA.Uid = canonicalA;
+                pB.Uid = canonicalB;
                 var dirty = await mutator(pA, pB);
                 if (dirty)
                 {
+                    pA.Uid = canonicalA;
+                    pB.Uid = canonicalB;
                     pA.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
                     pB.SchemaVersion = PlayerSaveData.CurrentSchemaVersion;
-                    await EnsureUniqueRoleIdAsync(pA.Uid, pA, ct);
-                    await EnsureUniqueRoleIdAsync(pB.Uid, pB, ct);
-                    await WriteAtomicInternalAsync(GetPath(pA.Uid), pA, ct);
-                    await WriteAtomicInternalAsync(GetPath(pB.Uid), pB, ct);
+                    await EnsureUniqueRoleIdAsync(canonicalA, pA, ct);
+                    await EnsureUniqueRoleIdAsync(canonicalB, pB, ct);
+                    await WriteAtomicInternalAsync(pathA, pA, ct);
+                    await WriteAtomicInternalAsync(pathB, pB, ct);
                 }
                 return dirty;
             }
@@ -348,7 +388,8 @@ public sealed class JsonPlayerStore : IPlayerStore
         if (loaded is null || loaded.CharBag.Chars.Count == 0)
             return null;
 
-        loaded.Uid = Path.GetFileNameWithoutExtension(path);
+        loaded.Uid = ResolveAuthoritativeUid(path, uid);
+        SanitizePlayerNumericFields(loaded);
         DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
         return loaded;
     }
@@ -371,16 +412,241 @@ public sealed class JsonPlayerStore : IPlayerStore
         return Task.FromResult<IReadOnlyList<string>>(uids);
     }
 
+    private void SeedUidPathCache()
+    {
+        if (!Directory.Exists(_playersDir))
+            return;
+
+        foreach (var file in Directory.EnumerateFiles(_playersDir, "*.json"))
+        {
+            var fileUid = Path.GetFileNameWithoutExtension(file);
+            if (IsValidUid(fileUid))
+                _uidPathCache[fileUid] = file;
+        }
+    }
+
     private string GetPath(string uid)
     {
+        if (_uidPathCache.TryGetValue(uid, out var cachedPath))
+        {
+            if (File.Exists(cachedPath))
+                return cachedPath;
+
+            _uidPathCache.TryRemove(new KeyValuePair<string, string>(uid, cachedPath));
+        }
+
         if (Directory.Exists(_playersDir))
         {
-            var match = Directory.EnumerateFiles(_playersDir, "*.json")
-                .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), uid, StringComparison.OrdinalIgnoreCase));
+            string? match = null;
+            if (OperatingSystem.IsWindows())
+            {
+                match = Directory.EnumerateFiles(_playersDir, $"{uid}.json")
+                    .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), uid, StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                var exact = Path.Combine(_playersDir, $"{uid}.json");
+                if (File.Exists(exact))
+                {
+                    match = exact;
+                }
+                else
+                {
+                    match = Directory.EnumerateFiles(_playersDir, "*.json")
+                        .FirstOrDefault(f => string.Equals(Path.GetFileNameWithoutExtension(f), uid, StringComparison.OrdinalIgnoreCase));
+                }
+            }
+
             if (match is not null)
+            {
+                var fileUid = Path.GetFileNameWithoutExtension(match);
+                if (IsValidUid(fileUid))
+                    _uidPathCache[fileUid] = match;
                 return match;
+            }
         }
+
         return Path.Combine(_playersDir, $"{uid}.json");
+    }
+
+    private static string ResolveAuthoritativeUid(string path, string fallbackUid)
+    {
+        var fileUid = Path.GetFileNameWithoutExtension(path);
+        return IsValidUid(fileUid) ? fileUid : fallbackUid;
+    }
+
+    public static bool SanitizePlayerNumericFields(PlayerSaveData player)
+    {
+        var changed = false;
+
+        static bool SanitizeDouble(ref double value, double fallback)
+        {
+            if (double.IsFinite(value))
+                return false;
+            value = fallback;
+            return true;
+        }
+
+        static bool SanitizeFloat(ref float value, float fallback)
+        {
+            if (float.IsFinite(value))
+                return false;
+            value = fallback;
+            return true;
+        }
+
+        static bool SanitizeFloatArray(float[]? arr, float fallback = 0f)
+        {
+            if (arr is null)
+                return false;
+            var modified = false;
+            for (var i = 0; i < arr.Length; i++)
+            {
+                if (!float.IsFinite(arr[i]))
+                {
+                    arr[i] = fallback;
+                    modified = true;
+                }
+            }
+            return modified;
+        }
+
+        if (player.CharBag?.Chars is not null)
+        {
+            foreach (var ch in player.CharBag.Chars)
+            {
+                if (ch is null) continue;
+                var hp = ch.Hp;
+                if (SanitizeDouble(ref hp, ch.IsDead ? 0.0 : 100.0))
+                {
+                    ch.Hp = hp;
+                    changed = true;
+                }
+
+                var sp = ch.UltimateSp;
+                if (SanitizeFloat(ref sp, 0f))
+                {
+                    ch.UltimateSp = sp;
+                    changed = true;
+                }
+            }
+        }
+
+        if (player.Scene is not null)
+        {
+            changed |= SanitizeFloatArray(player.Scene.Position);
+            changed |= SanitizeFloatArray(player.Scene.Rotation);
+        }
+
+        if (player.Dungeon is not null)
+        {
+            changed |= SanitizeFloatArray(player.Dungeon.ReturnPosition);
+        }
+
+        if (player.Sandbox is not null)
+        {
+            var statMult = player.Sandbox.CharStatMultiplier;
+            if (SanitizeDouble(ref statMult, 1.0))
+            {
+                player.Sandbox.CharStatMultiplier = statMult;
+                changed = true;
+            }
+
+            if (player.Sandbox.Bookmarks is not null)
+            {
+                foreach (var bm in player.Sandbox.Bookmarks)
+                {
+                    if (bm is null) continue;
+                    var x = bm.X;
+                    var y = bm.Y;
+                    var z = bm.Z;
+                    if (SanitizeFloat(ref x, 0f)) { bm.X = x; changed = true; }
+                    if (SanitizeFloat(ref y, 0f)) { bm.Y = y; changed = true; }
+                    if (SanitizeFloat(ref z, 0f)) { bm.Z = z; changed = true; }
+                }
+            }
+        }
+
+        if (player.Spaceship is not null)
+        {
+            if (player.Spaceship.Rooms is not null)
+            {
+                foreach (var room in player.Spaceship.Rooms.Values)
+                {
+                    if (room?.GrowBoxes is null) continue;
+                    foreach (var box in room.GrowBoxes)
+                    {
+                        if (box is null) continue;
+                        var prog = box.Progress;
+                        if (SanitizeFloat(ref prog, 0f)) { box.Progress = prog; changed = true; }
+                    }
+                }
+            }
+
+            if (player.Spaceship.GuestRoom is not null)
+            {
+                var clueProg = player.Spaceship.GuestRoom.CollectClueProgress;
+                if (SanitizeDouble(ref clueProg, 0.0)) { player.Spaceship.GuestRoom.CollectClueProgress = clueProg; changed = true; }
+            }
+
+            if (player.Spaceship.Chars is not null)
+            {
+                foreach (var ch in player.Spaceship.Chars.Values)
+                {
+                    if (ch is null) continue;
+                    var str = ch.PhysicalStrength;
+                    if (SanitizeFloat(ref str, 10000f)) { ch.PhysicalStrength = str; changed = true; }
+                }
+            }
+
+            if (player.Spaceship.Expedition?.Regions is not null)
+            {
+                foreach (var region in player.Spaceship.Expedition.Regions.Values)
+                {
+                    if (region?.Expeditions is null) continue;
+                    foreach (var exp in region.Expeditions)
+                    {
+                        if (exp is null) continue;
+                        var prog = exp.Progress;
+                        if (SanitizeFloat(ref prog, 0f)) { exp.Progress = prog; changed = true; }
+                    }
+                }
+            }
+        }
+
+        if (player.WorldPois is not null)
+        {
+            if (player.WorldPois.DynamicMapMarks is not null)
+            {
+                foreach (var mark in player.WorldPois.DynamicMapMarks)
+                {
+                    if (mark is null) continue;
+                    var x = mark.X;
+                    var y = mark.Y;
+                    var z = mark.Z;
+                    if (SanitizeFloat(ref x, 0f)) { mark.X = x; changed = true; }
+                    if (SanitizeFloat(ref y, 0f)) { mark.Y = y; changed = true; }
+                    if (SanitizeFloat(ref z, 0f)) { mark.Z = z; changed = true; }
+                }
+            }
+
+            changed |= SanitizeFloatArray(player.WorldPois.LastSafeZonePos);
+        }
+
+        if (player.Social?.ChatThreads is not null)
+        {
+            foreach (var thread in player.Social.ChatThreads.Values)
+            {
+                if (thread?.Messages is null) continue;
+                foreach (var msg in thread.Messages)
+                {
+                    if (msg is null) continue;
+                    changed |= SanitizeFloatArray(msg.Pos);
+                }
+            }
+        }
+
+        return changed;
     }
 
     private static FileStream OpenSharedRead(string path) =>
@@ -415,8 +681,10 @@ public sealed class JsonPlayerStore : IPlayerStore
          ex is not DirectoryNotFoundException &&
          ex is not PathTooLongException);
 
-    private static async Task WriteAtomicInternalAsync(string targetPath, PlayerSaveData player, CancellationToken ct)
+    private async Task WriteAtomicInternalAsync(string targetPath, PlayerSaveData player, CancellationToken ct)
     {
+        SanitizePlayerNumericFields(player);
+
         var dir = Path.GetDirectoryName(targetPath)!;
         Directory.CreateDirectory(dir);
 
@@ -430,6 +698,9 @@ public sealed class JsonPlayerStore : IPlayerStore
             }
 
             await MoveFileWithRetryAsync(tempPath, targetPath, ct);
+            var fileUid = Path.GetFileNameWithoutExtension(targetPath);
+            if (IsValidUid(fileUid))
+                _uidPathCache[fileUid] = targetPath;
         }
         finally
         {
@@ -660,7 +931,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         await _shareCodeLock.WaitAsync(ct);
         try
         {
-            await EnsureShareCodesLoadedLockedAsync(ct);
+            await EnsureShareCodesLoadedLockedAsync(ct, throwOnFailure: true);
             _shareCodes[shareCode] = entry;
             Directory.CreateDirectory(Path.GetDirectoryName(_shareCodesPath)!);
             var tmp = $"{_shareCodesPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
@@ -692,7 +963,9 @@ public sealed class JsonPlayerStore : IPlayerStore
         await _shareCodeLock.WaitAsync(ct);
         try
         {
-            await EnsureShareCodesLoadedLockedAsync(ct);
+            var loaded = await EnsureShareCodesLoadedLockedAsync(ct, throwOnFailure: false);
+            if (!loaded)
+                return null;
             return _shareCodes.TryGetValue(shareCode, out var entry) ? entry : null;
         }
         finally
@@ -701,26 +974,63 @@ public sealed class JsonPlayerStore : IPlayerStore
         }
     }
 
-    private async Task EnsureShareCodesLoadedLockedAsync(CancellationToken ct)
+    private async Task<bool> EnsureShareCodesLoadedLockedAsync(CancellationToken ct, bool throwOnFailure)
     {
         if (_shareCodesLoaded)
-            return;
+            return true;
 
-        _shareCodesLoaded = true;
         if (!File.Exists(_shareCodesPath))
-            return;
+        {
+            _shareCodes = new Dictionary<string, SharedBlueprintIndexEntry>(StringComparer.Ordinal);
+            _shareCodesLoaded = true;
+            return true;
+        }
 
-        try
+        const int maxAttempts = 4;
+        Exception? lastEx = null;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            var json = await File.ReadAllTextAsync(_shareCodesPath, ct);
-            var loaded = JsonSerializer.Deserialize<Dictionary<string, SharedBlueprintIndexEntry>>(json, JsonOpts);
-            if (loaded is not null)
-                _shareCodes = new Dictionary<string, SharedBlueprintIndexEntry>(loaded, StringComparer.Ordinal);
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await using var fs = OpenSharedRead(_shareCodesPath);
+                var loaded = await JsonSerializer.DeserializeAsync<Dictionary<string, SharedBlueprintIndexEntry>>(fs, JsonOpts, ct);
+                _shareCodes = loaded is not null
+                    ? new Dictionary<string, SharedBlueprintIndexEntry>(loaded, StringComparer.Ordinal)
+                    : new Dictionary<string, SharedBlueprintIndexEntry>(StringComparer.Ordinal);
+                _shareCodesLoaded = true;
+                return true;
+            }
+            catch (FileNotFoundException)
+            {
+                _shareCodes = new Dictionary<string, SharedBlueprintIndexEntry>(StringComparer.Ordinal);
+                _shareCodesLoaded = true;
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                lastEx = ex;
+                if (attempt < maxAttempts)
+                {
+                    await Task.Delay(30 * attempt, ct);
+                    continue;
+                }
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to load share_codes.json; starting empty in memory.");
-        }
+
+        _logger.LogWarning(
+            lastEx,
+            "Failed to load share_codes.json after {Attempts} attempts; leaving index unloaded so existing data on disk is not overwritten.",
+            maxAttempts);
+
+        if (throwOnFailure)
+            throw new IOException($"Unable to load existing share_codes.json safely from '{_shareCodesPath}'.", lastEx);
+
+        return false;
     }
 
     private static bool IsValidUid(string? uid) =>

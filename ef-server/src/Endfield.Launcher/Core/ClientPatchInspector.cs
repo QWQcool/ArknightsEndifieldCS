@@ -30,7 +30,7 @@ public static class ClientPatchInspector
 
         var (clientVer, resVer) = ReadClientVersionConfig(root);
         var builtSha = !string.IsNullOrEmpty(patchDll) && File.Exists(patchDll)
-            ? ComputeFileSha256(patchDll)
+            ? TryComputeFileSha256(patchDll)
             : "";
 
         var exePath = (config.ExePath ?? "").Trim();
@@ -74,12 +74,15 @@ public static class ClientPatchInspector
         snapshot.TargetDllPath = sdk.Value.FullPath;
         snapshot.BackupDllPath = sdk.Value.FullPath + ".bak";
         snapshot.HasBackup = File.Exists(snapshot.BackupDllPath);
-        snapshot.CurrentDllSha256 = ComputeFileSha256(snapshot.TargetDllPath);
+        snapshot.TargetEscapesGameDir =
+            PathEscapesRootViaReparse(snapshot.TargetDllPath, gameDir) ||
+            PathEscapesRootViaReparse(snapshot.BackupDllPath, gameDir);
+        snapshot.CurrentDllSha256 = TryComputeFileSha256(snapshot.TargetDllPath);
 
         var savedState = TryReadClientState(statePath);
         if (snapshot.HasBackup)
         {
-            snapshot.OriginalSha256 = ComputeFileSha256(snapshot.BackupDllPath);
+            snapshot.OriginalSha256 = TryComputeFileSha256(snapshot.BackupDllPath);
         }
         else if (savedState is not null &&
                  string.Equals(savedState.TargetDllPath, snapshot.TargetDllPath, StringComparison.OrdinalIgnoreCase))
@@ -138,14 +141,190 @@ public static class ClientPatchInspector
         return "unpatched";
     }
 
-    public static bool IsOfficialGamePath(string path) =>
-        !string.IsNullOrWhiteSpace(path) && OfficialDirRegex.IsMatch(path);
+    public static bool IsOfficialGamePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return false;
+        if (OfficialDirRegex.IsMatch(path))
+            return true;
+        try
+        {
+            var physical = ResolvePhysicalPath(path);
+            return !string.IsNullOrWhiteSpace(physical) && OfficialDirRegex.IsMatch(physical);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool IsPathWithinRoot(string candidatePath, string rootDir)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath) || string.IsNullOrWhiteSpace(rootDir))
+            return false;
+
+        var rootNorm = NormalizeComparablePath(rootDir);
+        var candNorm = NormalizeComparablePath(candidatePath);
+        if (candNorm.Equals(rootNorm, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var rootPrefix = rootNorm.EndsWith(Path.DirectorySeparatorChar)
+            ? rootNorm
+            : rootNorm + Path.DirectorySeparatorChar;
+        return candNorm.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string ResolvePhysicalPath(string path)
+    {
+        var current = Path.GetFullPath(path);
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var hop = 0; hop < 32; hop++)
+        {
+            if (!visited.Add(current))
+                break;
+
+            var root = Path.GetPathRoot(current);
+            if (string.IsNullOrEmpty(root))
+                break;
+
+            var remainder = current[root.Length..].TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (remainder.Length == 0)
+                break;
+
+            var parts = remainder.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries);
+            var probe = root;
+            var changed = false;
+
+            for (var i = 0; i < parts.Length; i++)
+            {
+                probe = Path.Combine(probe, parts[i]);
+                FileSystemInfo? fsi = null;
+                if (Directory.Exists(probe))
+                    fsi = new DirectoryInfo(probe);
+                else if (File.Exists(probe))
+                    fsi = new FileInfo(probe);
+                else
+                    break;
+
+                if ((fsi.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    var target = fsi.ResolveLinkTarget(returnFinalTarget: true);
+                    if (target is null)
+                        break;
+
+                    var next = Path.GetFullPath(target.FullName);
+                    for (var j = i + 1; j < parts.Length; j++)
+                        next = Path.Combine(next, parts[j]);
+                    current = Path.GetFullPath(next);
+                    changed = true;
+                    break;
+                }
+            }
+
+            if (!changed)
+                break;
+        }
+
+        return Path.GetFullPath(current);
+    }
+
+    public static bool PathEscapesRootViaReparse(string targetPath, string rootDir)
+    {
+        if (string.IsNullOrWhiteSpace(targetPath) || string.IsNullOrWhiteSpace(rootDir))
+            return true;
+
+        try
+        {
+            var rootFull = NormalizeComparablePath(rootDir);
+            var canonicalRoot = NormalizeComparablePath(ResolvePhysicalPath(rootDir));
+            var targetFull = NormalizeComparablePath(targetPath);
+
+            if (!IsPathWithinRoot(targetFull, rootFull))
+                return true;
+
+            var cursor = targetFull;
+            while (!string.IsNullOrEmpty(cursor) && !cursor.Equals(rootFull, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!IsPathWithinRoot(cursor, rootFull))
+                    return true;
+
+                FileSystemInfo? fsi = null;
+                if (Directory.Exists(cursor))
+                    fsi = new DirectoryInfo(cursor);
+                else if (File.Exists(cursor))
+                    fsi = new FileInfo(cursor);
+
+                if (fsi is not null && (fsi.Attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    var resolved = fsi.ResolveLinkTarget(returnFinalTarget: true);
+                    if (resolved is null)
+                        return true;
+
+                    var resolvedPhysical = NormalizeComparablePath(ResolvePhysicalPath(resolved.FullName));
+                    if (!IsPathWithinRoot(resolvedPhysical, canonicalRoot))
+                        return true;
+                }
+
+                var parent = Path.GetDirectoryName(cursor);
+                if (string.IsNullOrEmpty(parent) || parent.Equals(cursor, StringComparison.OrdinalIgnoreCase))
+                    break;
+                cursor = NormalizeComparablePath(parent);
+            }
+
+            var physicalTarget = NormalizeComparablePath(ResolvePhysicalPath(targetFull));
+            return !IsPathWithinRoot(physicalTarget, canonicalRoot);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static string NormalizeComparablePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        if (!string.IsNullOrEmpty(root) && full.Equals(root, StringComparison.OrdinalIgnoreCase))
+            return root;
+        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
 
     public static string ComputeFileSha256(string filePath)
     {
-        using var stream = File.OpenRead(filePath);
-        var hash = SHA256.HashData(stream);
-        return Convert.ToHexString(hash);
+        int[] retryDelaysMs = [40, 80, 150, 250];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(
+                    filePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                var hash = SHA256.HashData(stream);
+                return Convert.ToHexString(hash);
+            }
+            catch (Exception ex) when (
+                (ex is IOException and not FileNotFoundException and not DirectoryNotFoundException
+                 || ex is UnauthorizedAccessException) &&
+                attempt < retryDelaysMs.Length)
+            {
+                Thread.Sleep(retryDelaysMs[attempt]);
+            }
+        }
+    }
+
+    private static string TryComputeFileSha256(string filePath)
+    {
+        try
+        {
+            return ComputeFileSha256(filePath);
+        }
+        catch
+        {
+            return "";
+        }
     }
 
     public static (string Region, string DllName, string FullPath)? FindSdkDll(string gameDir, string? preferredRegion = "Auto")
@@ -219,6 +398,7 @@ public static class ClientPatchInspector
     private static void SearchRecursiveLimited(string rootDir, string[] fileNames, int maxDepth, Action<string> onMatch)
     {
         var queue = new Queue<(string Dir, int Depth)>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { NormalizeComparablePath(ResolvePhysicalPath(rootDir)) };
         queue.Enqueue((rootDir, 0));
 
         while (queue.Count > 0)
@@ -233,7 +413,14 @@ public static class ClientPatchInspector
             try
             {
                 foreach (var sub in Directory.EnumerateDirectories(dir))
-                    queue.Enqueue((sub, depth + 1));
+                {
+                    var di = new DirectoryInfo(sub);
+                    if ((di.Attributes & FileAttributes.ReparsePoint) != 0)
+                        continue;
+                    var canonical = NormalizeComparablePath(ResolvePhysicalPath(sub));
+                    if (visited.Add(canonical))
+                        queue.Enqueue((sub, depth + 1));
+                }
             }
             catch
             {

@@ -269,7 +269,7 @@ public sealed class SceneService
             Detail = detail
         };
 
-        if (_activeDungeons.TryGet(ctx.Uid, out var activeDungeon) && activeDungeon is not null)
+        if (_activeDungeons.TryGetForSession(ctx, out var activeDungeon) && activeDungeon is not null)
         {
             selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
             {

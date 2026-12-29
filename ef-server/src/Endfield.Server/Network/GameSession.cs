@@ -14,7 +14,124 @@ namespace Endfield.Server.Network;
 public sealed class SessionRegistry
 {
     private readonly ConcurrentDictionary<string, PlayerSessionContext> _active = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _loginLocks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _playerLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<Func<PlayerSessionContext, Task>> _disconnectHooks = new();
+
+    public SemaphoreSlim GetLoginLock(string uid) =>
+        _loginLocks.GetOrAdd(uid, static _ => new SemaphoreSlim(1, 1));
+
+    public SemaphoreSlim GetPlayerLock(string uid) =>
+        _playerLocks.GetOrAdd(uid, static _ => new SemaphoreSlim(1, 1));
+
+    public async Task RunWithPlayerLockAsync(string uid, Func<Task> action, CancellationToken ct = default)
+    {
+        var gate = GetPlayerLock(uid);
+        await gate.WaitAsync(ct);
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<T> RunWithPlayerLockAsync<T>(string uid, Func<Task<T>> action, CancellationToken ct = default)
+    {
+        var gate = GetPlayerLock(uid);
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<T> RunWithPlayerLockAsync<T>(string uid, Func<T> action, CancellationToken ct = default)
+    {
+        var gate = GetPlayerLock(uid);
+        await gate.WaitAsync(ct);
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task RunWithTwoPlayerLocksAsync(
+        string uidA,
+        string uidB,
+        Func<Task> action,
+        CancellationToken ct = default)
+    {
+        if (string.Equals(uidA, uidB, StringComparison.OrdinalIgnoreCase))
+        {
+            await RunWithPlayerLockAsync(uidA, action, ct);
+            return;
+        }
+
+        var firstFirst = StringComparer.OrdinalIgnoreCase.Compare(uidA, uidB) <= 0;
+        var gate1 = GetPlayerLock(firstFirst ? uidA : uidB);
+        var gate2 = GetPlayerLock(firstFirst ? uidB : uidA);
+
+        await gate1.WaitAsync(ct);
+        try
+        {
+            await gate2.WaitAsync(ct);
+            try
+            {
+                await action();
+            }
+            finally
+            {
+                gate2.Release();
+            }
+        }
+        finally
+        {
+            gate1.Release();
+        }
+    }
+
+    public async Task<T> RunWithTwoPlayerLocksAsync<T>(
+        string uidA,
+        string uidB,
+        Func<Task<T>> action,
+        CancellationToken ct = default)
+    {
+        if (string.Equals(uidA, uidB, StringComparison.OrdinalIgnoreCase))
+            return await RunWithPlayerLockAsync(uidA, action, ct);
+
+        var firstFirst = StringComparer.OrdinalIgnoreCase.Compare(uidA, uidB) <= 0;
+        var gate1 = GetPlayerLock(firstFirst ? uidA : uidB);
+        var gate2 = GetPlayerLock(firstFirst ? uidB : uidA);
+
+        await gate1.WaitAsync(ct);
+        try
+        {
+            await gate2.WaitAsync(ct);
+            try
+            {
+                return await action();
+            }
+            finally
+            {
+                gate2.Release();
+            }
+        }
+        finally
+        {
+            gate1.Release();
+        }
+    }
 
     public void Register(PlayerSessionContext ctx)
     {
@@ -240,49 +357,92 @@ public sealed class GameSession : IAsyncDisposable
                 return;
             }
 
-            if (_registry.TryGet(loginReq.Uid, out var existingCtx) && existingCtx is not null)
+            var loginGate = _registry.GetLoginLock(loginReq.Uid);
+            await loginGate.WaitAsync(sessionToken);
+            try
             {
-                existingCtx.IsSuperseded = true;
-                try
+                if (_registry.TryGet(loginReq.Uid, out var existingCtx) && existingCtx is not null)
                 {
-                    existingCtx.Player.Social ??= new PlayerSocialData();
-                    existingCtx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
-                    await existingCtx.SaveAsync(CancellationToken.None);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Failed to save existing session for UID '{Uid}' before duplicate login swap.", loginReq.Uid);
+                    // Stop old session from reading new packets or blocking on socket I/O before draining its state lock.
+                    existingCtx.Session?.Kick("Duplicate login");
+
+                    var claimedFinalize = false;
+                    await _registry.RunWithPlayerLockAsync(existingCtx.Uid, async () =>
+                    {
+                        if (existingCtx.TryClaimFinalize())
+                        {
+                            claimedFinalize = true;
+                            try
+                            {
+                                existingCtx.Player.Social ??= new PlayerSocialData();
+                                existingCtx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
+                                await existingCtx.SaveForFinalizeAsync(CancellationToken.None);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(
+                                    ex,
+                                    "Failed to save existing session for UID '{Uid}' before duplicate login swap.",
+                                    loginReq.Uid);
+                            }
+                        }
+
+                        existingCtx.IsSuperseded = true;
+                        _registry.Unregister(existingCtx);
+                    }, CancellationToken.None);
+
+                    if (claimedFinalize)
+                    {
+                        try
+                        {
+                            await _registry.InvokeDisconnectHooksAsync(existingCtx, _logger);
+                        }
+                        finally
+                        {
+                            existingCtx.MarkFinalizeCompleted();
+                        }
+                    }
+                    else
+                    {
+                        await existingCtx.WaitForFinalizeCompletedAsync();
+                    }
                 }
 
-                existingCtx.Session?.Kick("Duplicate login");
+                var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+                var branchVersion = !string.IsNullOrWhiteSpace(loginReq.BranchVersion)
+                    ? loginReq.BranchVersion
+                    : expectedClientVersion;
+
+                await SendAsync(new SC_LOGIN
+                {
+                    Uid = player.Uid,
+                    RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
+                    ServerTime = PlayerSessionContext.ServerTimeSec(),
+                    ServerTimeZone = 3,
+                    ServerAreaType = 1,
+                    BranchVersion = branchVersion
+                }, sessionToken);
+
+                player.Social ??= new PlayerSocialData();
+                player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
+                ctx = new PlayerSessionContext(this, player, _assets, _store, _registry.GetPlayerLock(player.Uid));
+                _registry.Register(ctx);
             }
-
-            var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
-            var branchVersion = !string.IsNullOrWhiteSpace(loginReq.BranchVersion)
-                ? loginReq.BranchVersion
-                : expectedClientVersion;
-
-            await SendAsync(new SC_LOGIN
+            finally
             {
-                Uid = loginReq.Uid,
-                RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
-                ServerTime = PlayerSessionContext.ServerTimeSec(),
-                ServerTimeZone = 3,
-                ServerAreaType = 1,
-                BranchVersion = branchVersion
-            }, sessionToken);
-
-            player.Social ??= new PlayerSocialData();
-            player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
-            ctx = new PlayerSessionContext(this, player, _assets, _store);
-            _registry.Register(ctx);
+                loginGate.Release();
+            }
 
             _logger.LogInformation(
                 "Client {Remote} logged in as UID '{Uid}' (roleId={RoleId}).",
                 RemoteEndPoint,
-                loginReq.Uid,
-                player.Base.RoleId);
-            await _loginSync.SyncOnLoginAsync(ctx, sessionToken);
+                ctx.Uid,
+                ctx.Player.Base.RoleId);
+
+            await _registry.RunWithPlayerLockAsync(
+                ctx.Uid,
+                () => _loginSync.SyncOnLoginAsync(ctx, sessionToken),
+                sessionToken);
 
             // 2. Main packet receive loop
             var idleTimeout = TimeSpan.FromSeconds(_options.SubsequentRequestTimeoutSeconds);
@@ -302,7 +462,7 @@ public sealed class GameSession : IAsyncDisposable
         }
         catch (OperationCanceledException) when (serverShutdownToken.IsCancellationRequested)
         {
-            await TrySendErrorAsync(CODE.ErrServerClosed);
+            await TrySendErrorAsync(CODE.ErrServerClosed, TimeSpan.FromMilliseconds(500));
         }
         catch (OperationCanceledException) when (sessionToken.IsCancellationRequested)
         {
@@ -328,22 +488,39 @@ public sealed class GameSession : IAsyncDisposable
         {
             if (ctx is not null)
             {
-                var wasRemoved = _registry.Unregister(ctx);
+                var claimedFinalize = false;
+                await _registry.RunWithPlayerLockAsync(ctx.Uid, async () =>
+                {
+                    var wasRemoved = _registry.Unregister(ctx);
+                    if (ctx.TryClaimFinalize())
+                    {
+                        claimedFinalize = true;
+                        if (wasRemoved && !ctx.IsSuperseded)
+                        {
+                            try
+                            {
+                                ctx.Player.Social ??= new PlayerSocialData();
+                                ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
+                                await ctx.SaveForFinalizeAsync(CancellationToken.None);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                            }
+                        }
+                    }
+                }, CancellationToken.None);
 
-                if (wasRemoved && !ctx.IsSuperseded)
+                if (claimedFinalize)
                 {
                     try
                     {
-                        ctx.Player.Social ??= new PlayerSocialData();
-                        ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
-                        await ctx.SaveAsync(CancellationToken.None);
+                        await _registry.InvokeDisconnectHooksAsync(ctx, _logger);
                     }
-                    catch (Exception ex)
+                    finally
                     {
-                        _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                        ctx.MarkFinalizeCompleted();
                     }
-
-                    await _registry.InvokeDisconnectHooksAsync(ctx, _logger);
                 }
             }
 
@@ -405,11 +582,19 @@ public sealed class GameSession : IAsyncDisposable
         }
     }
 
-    private async Task TrySendErrorAsync(CODE code)
+    private async Task TrySendErrorAsync(CODE code, TimeSpan? timeout = null)
     {
         try
         {
-            await SendAsync(new SC_NTF_ERROR_CODE { ErrorCode = (int)code }, CancellationToken.None);
+            if (timeout.HasValue)
+            {
+                using var cts = new CancellationTokenSource(timeout.Value);
+                await SendAsync(new SC_NTF_ERROR_CODE { ErrorCode = (int)code }, cts.Token);
+            }
+            else
+            {
+                await SendAsync(new SC_NTF_ERROR_CODE { ErrorCode = (int)code }, CancellationToken.None);
+            }
         }
         catch
         {

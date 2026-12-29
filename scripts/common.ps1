@@ -17,15 +17,171 @@ function Get-LocalStateDir {
 function Get-FileSha256 {
     param([Parameter(Mandatory = $true)][string]$Path)
     $resolved = (Resolve-Path -LiteralPath $Path).Path
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    $stream = [System.IO.File]::OpenRead($resolved)
-    try {
-        $hash = $sha.ComputeHash($stream)
-        return ([System.BitConverter]::ToString($hash)).Replace("-", "")
-    } finally {
-        $stream.Dispose()
-        $sha.Dispose()
+    $delaysMs = @(0, 40, 80, 150, 250)
+    $lastErr = $null
+    for ($attempt = 0; $attempt -lt $delaysMs.Count; $attempt++) {
+        if ($delaysMs[$attempt] -gt 0) {
+            Start-Sleep -Milliseconds $delaysMs[$attempt]
+        }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $stream = $null
+        try {
+            $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+            $stream = [System.IO.File]::Open($resolved, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+            $hash = $sha.ComputeHash($stream)
+            return ([System.BitConverter]::ToString($hash)).Replace("-", "")
+        } catch [System.IO.IOException] {
+            $lastErr = $_
+        } catch [System.UnauthorizedAccessException] {
+            $lastErr = $_
+        } finally {
+            if ($stream) { $stream.Dispose() }
+            $sha.Dispose()
+        }
     }
+    if ($lastErr) { throw $lastErr }
+    throw "Failed to compute SHA256 for: $resolved"
+}
+
+function Write-JsonFileAtomic {
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)]$Data,
+        [int]$Depth = 6
+    )
+    $fullPath = [System.IO.Path]::GetFullPath($Path)
+    $parentDir = Split-Path -Parent $fullPath
+    if ($parentDir -and -not (Test-Path -LiteralPath $parentDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $parentDir -Force | Out-Null
+    }
+
+    $json = ($Data | ConvertTo-Json -Depth $Depth) + [Environment]::NewLine
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $tmpPath = "$fullPath.$([Guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [System.IO.File]::WriteAllText($tmpPath, $json, $utf8NoBom)
+        # Validate written JSON before replacing target
+        $null = ([System.IO.File]::ReadAllText($tmpPath, $utf8NoBom) | ConvertFrom-Json)
+
+        $delaysMs = @(0, 50, 100, 200, 350, 500)
+        $moved = $false
+        $lastErr = $null
+        for ($attempt = 0; $attempt -lt $delaysMs.Count; $attempt++) {
+            if ($delaysMs[$attempt] -gt 0) {
+                Start-Sleep -Milliseconds $delaysMs[$attempt]
+            }
+            try {
+                Move-Item -LiteralPath $tmpPath -Destination $fullPath -Force -ErrorAction Stop
+                $moved = $true
+                break
+            } catch {
+                $lastErr = $_
+            }
+        }
+        if (-not $moved) {
+            if ($lastErr) { throw $lastErr }
+            throw "Failed to atomically replace '$fullPath'"
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tmpPath -PathType Leaf) {
+            Remove-Item -LiteralPath $tmpPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Get-KnownPatchHashesPath {
+    return (Join-Path (Get-LocalStateDir) "known_patch_hashes.json")
+}
+
+function Get-KnownPatchHashes {
+    $path = Get-KnownPatchHashesPath
+    $set = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    if (Test-Path -LiteralPath $path -PathType Leaf) {
+        try {
+            $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8
+            $parsed = $raw | ConvertFrom-Json
+            if ($parsed -and $parsed.hashes) {
+                foreach ($h in @($parsed.hashes)) {
+                    $s = ([string]$h).Trim()
+                    if ($s.Length -eq 64) { $null = $set.Add($s.ToUpperInvariant()) }
+                }
+            }
+        } catch {
+            # Ignore corrupt cache file; caller still has state + built DLL + binary signature checks
+        }
+    }
+    return ,$set
+}
+
+function Add-KnownPatchHash {
+    param([Parameter(Mandatory = $true)][string]$Sha256)
+    $normalized = $Sha256.Trim().ToUpperInvariant()
+    if ($normalized.Length -ne 64) { return }
+    try {
+        $set = Get-KnownPatchHashes
+        if ($set.Add($normalized)) {
+            $payload = [ordered]@{
+                updatedAtUtc = (Get-Date).ToUniversalTime().ToString("o")
+                hashes       = @($set | Sort-Object)
+            }
+            Write-JsonFileAtomic -Path (Get-KnownPatchHashesPath) -Data $payload -Depth 4
+        }
+    } catch {
+        # Best-effort historical hash tracking
+    }
+}
+
+function Test-HasLrcPatchBinarySignature {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    try {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if ($item.Length -le 0 -or $item.Length -gt 20MB) { return $false }
+        $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+        $fs = [System.IO.File]::Open($item.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+        try {
+            $bytes = New-Object byte[] $item.Length
+            $offset = 0
+            while ($offset -lt $bytes.Length) {
+                $read = $fs.Read($bytes, $offset, $bytes.Length - $offset)
+                if ($read -le 0) { break }
+                $offset += $read
+            }
+        } finally {
+            $fs.Dispose()
+        }
+        $ascii = [System.Text.Encoding]::ASCII.GetString($bytes, 0, $offset)
+        return $ascii.Contains("lrc_server.txt") -and $ascii.Contains("lrc.log")
+    } catch {
+        return $false
+    }
+}
+
+function Test-IsKnownPatchDll {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string]$FileSha256 = "",
+        [string]$BuiltPatchSha256 = "",
+        [string[]]$ExtraKnownPatchHashes = @()
+    )
+    if ([string]::IsNullOrWhiteSpace($FileSha256)) {
+        if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return $false }
+        $FileSha256 = Get-FileSha256 -Path $FilePath
+    }
+
+    if ($BuiltPatchSha256 -and ($FileSha256 -ieq $BuiltPatchSha256)) {
+        return $true
+    }
+    foreach ($extra in @($ExtraKnownPatchHashes)) {
+        if ($extra -and ($FileSha256 -ieq ([string]$extra).Trim())) {
+            return $true
+        }
+    }
+    $known = Get-KnownPatchHashes
+    if ($known -and $known.Contains($FileSha256)) {
+        return $true
+    }
+    return (Test-HasLrcPatchBinarySignature -Path $FilePath)
 }
 
 function Test-ZigVersion {
@@ -157,35 +313,94 @@ function ConvertTo-ProbeHost {
     }
 }
 
-function Resolve-PhysicalPath {
+function Normalize-ComparablePath {
     param([Parameter(Mandatory = $true)][string]$Path)
     $full = [System.IO.Path]::GetFullPath($Path)
-    $current = $full
-    $segments = New-Object System.Collections.Generic.Stack[string]
-    while ($current -and -not (Test-Path -LiteralPath $current)) {
-        $parent = Split-Path -Parent $current
-        if ($parent -eq $current) { break }
-        $segments.Push((Split-Path -Leaf $current))
-        $current = $parent
+    $root = [System.IO.Path]::GetPathRoot($full)
+    if ($root -and $full.Equals($root, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $root
     }
-    if ($current -and (Test-Path -LiteralPath $current)) {
-        try {
-            $item = Get-Item -LiteralPath $current -Force -ErrorAction Stop
-            if ($item.LinkType -and $item.Target) {
-                $target = @($item.Target)[0]
-                if (-not [System.IO.Path]::IsPathRooted($target)) {
-                    $target = Join-Path (Split-Path -Parent $current) $target
-                }
-                $current = [System.IO.Path]::GetFullPath($target)
+    return $full.TrimEnd('\', '/')
+}
+
+function Test-IsPathWithinRoot {
+    param(
+        [Parameter(Mandatory = $true)][string]$CandidatePath,
+        [Parameter(Mandatory = $true)][string]$RootDir
+    )
+    $rootNorm = Normalize-ComparablePath -Path $RootDir
+    $candNorm = Normalize-ComparablePath -Path $CandidatePath
+    if ($candNorm.Equals($rootNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $true
+    }
+    $rootPrefix = if ($rootNorm.EndsWith('\')) { $rootNorm } else { "$rootNorm\" }
+    return $candNorm.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
+}
+
+function ConvertFrom-ReparseTargetPath {
+    param(
+        [Parameter(Mandatory = $true)][string]$Target,
+        [Parameter(Mandatory = $true)][string]$LinkPath
+    )
+    $cleaned = $Target.Trim()
+    if ($cleaned.StartsWith("\??\UNC\", [System.StringComparison]::OrdinalIgnoreCase)) {
+        $cleaned = "\\" + $cleaned.Substring(8)
+    } elseif ($cleaned.StartsWith("\\?\UNC\", [System.StringComparison]::OrdinalIgnoreCase)) {
+        $cleaned = "\\" + $cleaned.Substring(8)
+    } elseif ($cleaned.StartsWith("\??\", [System.StringComparison]::OrdinalIgnoreCase) -or
+              $cleaned.StartsWith("\\?\", [System.StringComparison]::OrdinalIgnoreCase)) {
+        $cleaned = $cleaned.Substring(4)
+    }
+
+    if (-not [System.IO.Path]::IsPathRooted($cleaned)) {
+        $cleaned = Join-Path (Split-Path -Parent $LinkPath) $cleaned
+    }
+    return [System.IO.Path]::GetFullPath($cleaned)
+}
+
+function Resolve-PhysicalPath {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $current = [System.IO.Path]::GetFullPath($Path)
+    $visited = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    for ($hop = 0; $hop -lt 32; $hop++) {
+        if (-not $visited.Add($current)) { break }
+        $root = [System.IO.Path]::GetPathRoot($current)
+        if (-not $root) { break }
+
+        $remainder = $current.Substring($root.Length).TrimStart('\', '/')
+        if ([string]::IsNullOrEmpty($remainder)) { break }
+
+        $parts = $remainder -split '[\\/]+'
+        $probe = $root
+        $changed = $false
+        for ($i = 0; $i -lt $parts.Length; $i++) {
+            $probe = Join-Path $probe $parts[$i]
+            if (-not (Test-Path -LiteralPath $probe)) {
+                break
             }
-        } catch {
+            try {
+                $item = Get-Item -LiteralPath $probe -Force -ErrorAction Stop
+                if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                    $rawTarget = @($item.Target)[0]
+                    if ([string]::IsNullOrWhiteSpace([string]$rawTarget)) {
+                        break
+                    }
+                    $resolvedTarget = ConvertFrom-ReparseTargetPath -Target ([string]$rawTarget) -LinkPath $probe
+                    $nextPath = $resolvedTarget
+                    for ($j = $i + 1; $j -lt $parts.Length; $j++) {
+                        $nextPath = Join-Path $nextPath $parts[$j]
+                    }
+                    $current = [System.IO.Path]::GetFullPath($nextPath)
+                    $changed = $true
+                    break
+                }
+            } catch {
+                break
+            }
         }
+        if (-not $changed) { break }
     }
-    $result = $current
-    while ($segments.Count -gt 0) {
-        $result = Join-Path $result $segments.Pop()
-    }
-    return [System.IO.Path]::GetFullPath($result)
+    return [System.IO.Path]::GetFullPath($current)
 }
 
 function Test-IsOfficialGamePath {
@@ -200,20 +415,29 @@ function Test-PathEscapesRootViaReparse {
         [Parameter(Mandatory = $true)][string]$TargetPath,
         [Parameter(Mandatory = $true)][string]$RootDir
     )
-    $rootFull = [System.IO.Path]::GetFullPath($RootDir).TrimEnd('\', '/')
-    $cursor = Split-Path -Parent ([System.IO.Path]::GetFullPath($TargetPath))
-    while ($cursor -and $cursor.Length -ge $rootFull.Length) {
+    $rootFull = Normalize-ComparablePath -Path $RootDir
+    $canonicalRoot = Normalize-ComparablePath -Path (Resolve-PhysicalPath -Path $RootDir)
+    $targetFull = Normalize-ComparablePath -Path $TargetPath
+
+    # 1. Lexical segment-boundary containment check (prevents D:\Game matching D:\GameOfficial)
+    if (-not (Test-IsPathWithinRoot -CandidatePath $targetFull -RootDir $rootFull)) {
+        return $true
+    }
+
+    # 2. Walk every existing component from TargetPath itself up to RootDir (strictly below root)
+    $cursor = $targetFull
+    while ($cursor -and -not $cursor.Equals($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not (Test-IsPathWithinRoot -CandidatePath $cursor -RootDir $rootFull)) {
+            return $true
+        }
         if (Test-Path -LiteralPath $cursor) {
             try {
                 $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
                 if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                    $target = @($item.Target)[0]
-                    if (-not $target) { return $true }
-                    if (-not [System.IO.Path]::IsPathRooted($target)) {
-                        $target = Join-Path (Split-Path -Parent $cursor) $target
-                    }
-                    $resolvedTarget = [System.IO.Path]::GetFullPath($target).TrimEnd('\', '/')
-                    if (-not $resolvedTarget.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    $rawTarget = @($item.Target)[0]
+                    if ([string]::IsNullOrWhiteSpace([string]$rawTarget)) { return $true }
+                    $resolvedTarget = Resolve-PhysicalPath -Path (ConvertFrom-ReparseTargetPath -Target ([string]$rawTarget) -LinkPath $cursor)
+                    if (-not (Test-IsPathWithinRoot -CandidatePath $resolvedTarget -RootDir $canonicalRoot)) {
                         return $true
                     }
                 }
@@ -221,11 +445,17 @@ function Test-PathEscapesRootViaReparse {
                 return $true
             }
         }
-        if ($cursor -ieq $rootFull) { break }
         $parent = Split-Path -Parent $cursor
-        if ($parent -eq $cursor) { break }
-        $cursor = $parent
+        if (-not $parent -or $parent.Equals($cursor, [System.StringComparison]::OrdinalIgnoreCase)) { break }
+        $cursor = Normalize-ComparablePath -Path $parent
     }
+
+    # 3. Verify final resolved physical path stays inside canonical root (with trailing separator semantics)
+    $physicalTarget = Resolve-PhysicalPath -Path $targetFull
+    if (-not (Test-IsPathWithinRoot -CandidatePath $physicalTarget -RootDir $canonicalRoot)) {
+        return $true
+    }
+
     return $false
 }
 

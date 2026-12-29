@@ -11,7 +11,9 @@ public sealed class PacketDispatcher
 {
     private delegate Task RawHandler(PlayerSessionContext ctx, ReadOnlyMemory<byte> body, CancellationToken ct);
 
-    private readonly FrozenDictionary<int, RawHandler> _handlers;
+    private readonly record struct HandlerEntry(RawHandler Handler, bool AcquirePlayerLock);
+
+    private readonly FrozenDictionary<int, HandlerEntry> _handlers;
     private readonly UnhandledPacketTracker _unhandledTracker;
     private readonly ILogger<PacketDispatcher> _logger;
 
@@ -46,17 +48,17 @@ public sealed class PacketDispatcher
     {
         _unhandledTracker = unhandledTracker;
         _logger = logger;
-        var map = new Dictionary<int, RawHandler>();
+        var map = new Dictionary<int, HandlerEntry>();
 
         void Register<T>(MessageParser<T> parser, Func<PlayerSessionContext, T, CancellationToken, Task> handler)
             where T : IMessage<T>
         {
             var msgId = MessageRegistry.GetCsMessageId<T>();
-            map[msgId] = (ctx, body, ct) =>
+            map[msgId] = new HandlerEntry((ctx, body, ct) =>
             {
                 var msg = parser.ParseFrom(body.Span);
                 return handler(ctx, msg, ct);
-            };
+            }, AcquirePlayerLock: true);
         }
 
         void RegisterVt<T>(MessageParser<T> parser, Func<PlayerSessionContext, T, CancellationToken, ValueTask> handler)
@@ -65,8 +67,25 @@ public sealed class PacketDispatcher
             Register(parser, (ctx, msg, ct) => handler(ctx, msg, ct).AsTask());
         }
 
+        void RegisterUnlocked<T>(MessageParser<T> parser, Func<PlayerSessionContext, T, CancellationToken, Task> handler)
+            where T : IMessage<T>
+        {
+            var msgId = MessageRegistry.GetCsMessageId<T>();
+            map[msgId] = new HandlerEntry((ctx, body, ct) =>
+            {
+                var msg = parser.ParseFrom(body.Span);
+                return handler(ctx, msg, ct);
+            }, AcquirePlayerLock: false);
+        }
+
+        void RegisterUnlockedVt<T>(MessageParser<T> parser, Func<PlayerSessionContext, T, CancellationToken, ValueTask> handler)
+            where T : IMessage<T>
+        {
+            RegisterUnlocked(parser, (ctx, msg, ct) => handler(ctx, msg, ct).AsTask());
+        }
+
         // --- M0: Player / Keepalive / Friend chat ---
-        RegisterVt(CS_PING.Parser, playerHandlers.OnPingAsync);
+        RegisterUnlockedVt(CS_PING.Parser, playerHandlers.OnPingAsync);
         RegisterVt(CS_FLUSH_SYNC.Parser, playerHandlers.OnFlushSyncAsync);
         RegisterVt(CS_FRIEND_CHAT_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendChatListSimpleSyncAsync);
 
@@ -92,8 +111,8 @@ public sealed class PacketDispatcher
         Register(CS_GACHA_CLAIM_CUMULATIVE_REWARD_REQ.Parser, gachaHandlers.OnClaimCumulativeRewardAsync);
         Register(CS_GACHA_SELECT_CHOICE_PACK_REQ.Parser, gachaHandlers.OnSelectChoicePackAsync);
 
-        // --- M1: GM Command ---
-        Register(CS_GM_COMMAND.Parser, gmCommandService.OnGmCommandAsync);
+        // --- M1: GM Command (acquires per-UID player lock internally for player-scoped commands) ---
+        RegisterUnlocked(CS_GM_COMMAND.Parser, gmCommandService.OnGmCommandAsync);
 
         // --- M1: Character & Weapon Growth ---
         Register(CS_CHAR_LEVEL_UP.Parser, growthHandlers.OnCharLevelUpAsync);
@@ -514,33 +533,33 @@ public sealed class PacketDispatcher
         Register(CS_INN_MANAGEMENT_TOPIC_SETTING_CLEAR.Parser, innManagementHandlers.OnTopicSettingClearAsync);
 
         // --- M6: Social, Friends, Chat, PSN & External Role Move (34 new; 1 replaced above) ---
-        Register(CS_FRIEND_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendListSimpleSyncAsync);
-        Register(CS_FRIEND_LIST_QUERY.Parser, socialAndFriendHandlers.OnFriendListQueryAsync);
-        Register(CS_FRIEND_REQUEST_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendRequestListSimpleSyncAsync);
-        Register(CS_FRIEND_REQUEST_LIST_QUERY.Parser, socialAndFriendHandlers.OnFriendRequestListQueryAsync);
-        Register(CS_FRIEND_BLACK_LIST_SYNC.Parser, socialAndFriendHandlers.OnFriendBlackListSyncAsync);
-        Register(CS_SOCIAL_USER_LIST_QUERY.Parser, socialAndFriendHandlers.OnSocialUserListQueryAsync);
-        Register(CS_FRIEND_SEARCH_NAME.Parser, socialAndFriendHandlers.OnFriendSearchNameAsync);
-        Register(CS_FRIEND_SEARCH_NAME_QUERY.Parser, socialAndFriendHandlers.OnFriendSearchNameQueryAsync);
-        Register(CS_FRIEND_SEARCH_PLATFORM_ROLE_ID.Parser, socialAndFriendHandlers.OnFriendSearchPlatformRoleIdAsync);
-        Register(CS_FRIEND_STRANGER_RECOMMEND_QUERY.Parser, socialAndFriendHandlers.OnFriendStrangerRecommendQueryAsync);
+        RegisterUnlocked(CS_FRIEND_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendListSimpleSyncAsync);
+        RegisterUnlocked(CS_FRIEND_LIST_QUERY.Parser, socialAndFriendHandlers.OnFriendListQueryAsync);
+        RegisterUnlocked(CS_FRIEND_REQUEST_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendRequestListSimpleSyncAsync);
+        RegisterUnlocked(CS_FRIEND_REQUEST_LIST_QUERY.Parser, socialAndFriendHandlers.OnFriendRequestListQueryAsync);
+        RegisterUnlocked(CS_FRIEND_BLACK_LIST_SYNC.Parser, socialAndFriendHandlers.OnFriendBlackListSyncAsync);
+        RegisterUnlocked(CS_SOCIAL_USER_LIST_QUERY.Parser, socialAndFriendHandlers.OnSocialUserListQueryAsync);
+        RegisterUnlocked(CS_FRIEND_SEARCH_NAME.Parser, socialAndFriendHandlers.OnFriendSearchNameAsync);
+        RegisterUnlocked(CS_FRIEND_SEARCH_NAME_QUERY.Parser, socialAndFriendHandlers.OnFriendSearchNameQueryAsync);
+        RegisterUnlocked(CS_FRIEND_SEARCH_PLATFORM_ROLE_ID.Parser, socialAndFriendHandlers.OnFriendSearchPlatformRoleIdAsync);
+        RegisterUnlocked(CS_FRIEND_STRANGER_RECOMMEND_QUERY.Parser, socialAndFriendHandlers.OnFriendStrangerRecommendQueryAsync);
         Register(CS_FRIEND_REMARK_NAME_MODIFY.Parser, socialAndFriendHandlers.OnFriendRemarkNameModifyAsync);
-        Register(CS_FRIEND_BLACK_LIST_ADD.Parser, socialAndFriendHandlers.OnFriendBlackListAddAsync);
+        RegisterUnlocked(CS_FRIEND_BLACK_LIST_ADD.Parser, socialAndFriendHandlers.OnFriendBlackListAddAsync);
         Register(CS_FRIEND_BLACK_LIST_DELETE.Parser, socialAndFriendHandlers.OnFriendBlackListDeleteAsync);
-        Register(CS_FRIEND_REQUEST_SUBMIT.Parser, socialAndFriendHandlers.OnFriendRequestSubmitAsync);
-        Register(CS_FRIEND_REQUEST_ACCEPT.Parser, socialAndFriendHandlers.OnFriendRequestAcceptAsync);
-        Register(CS_FRIEND_REQUEST_REJECT.Parser, socialAndFriendHandlers.OnFriendRequestRejectAsync);
-        Register(CS_FRIEND_DELETE.Parser, socialAndFriendHandlers.OnFriendDeleteAsync);
+        RegisterUnlocked(CS_FRIEND_REQUEST_SUBMIT.Parser, socialAndFriendHandlers.OnFriendRequestSubmitAsync);
+        RegisterUnlocked(CS_FRIEND_REQUEST_ACCEPT.Parser, socialAndFriendHandlers.OnFriendRequestAcceptAsync);
+        RegisterUnlocked(CS_FRIEND_REQUEST_REJECT.Parser, socialAndFriendHandlers.OnFriendRequestRejectAsync);
+        RegisterUnlocked(CS_FRIEND_DELETE.Parser, socialAndFriendHandlers.OnFriendDeleteAsync);
         Register(CS_FRIEND_REPORT_USER.Parser, socialAndFriendHandlers.OnFriendReportUserAsync);
-        Register(CS_COMMON_FRIEND_RANK_REQ.Parser, socialAndFriendHandlers.OnCommonFriendRankReqAsync);
+        RegisterUnlocked(CS_COMMON_FRIEND_RANK_REQ.Parser, socialAndFriendHandlers.OnCommonFriendRankReqAsync);
         Register(CS_FRIEND_CHAT_CREATE.Parser, socialAndFriendHandlers.OnFriendChatCreateAsync);
         Register(CS_FRIEND_CHAT_CLOSE.Parser, socialAndFriendHandlers.OnFriendChatCloseAsync);
         Register(CS_FRIEND_CHAT_MSG_READ.Parser, socialAndFriendHandlers.OnFriendChatMsgReadAsync);
-        Register(CS_FRIEND_CHAT_MSG_SEND.Parser, socialAndFriendHandlers.OnFriendChatMsgSendAsync);
-        Register(CS_FRIEND_CHAT_MSG_INSTANT_INFO_QUERY.Parser, socialAndFriendHandlers.OnFriendChatMsgInstantInfoQueryAsync);
+        RegisterUnlocked(CS_FRIEND_CHAT_MSG_SEND.Parser, socialAndFriendHandlers.OnFriendChatMsgSendAsync);
+        RegisterUnlocked(CS_FRIEND_CHAT_MSG_INSTANT_INFO_QUERY.Parser, socialAndFriendHandlers.OnFriendChatMsgInstantInfoQueryAsync);
         Register(CS_FRIEND_CHAT_SOCIAL_BUILDING_RECEIVE.Parser, socialAndFriendHandlers.OnFriendChatSocialBuildingReceiveAsync);
         Register(CS_FRIEND_SET_PSN_ONLY.Parser, socialAndFriendHandlers.OnFriendSetPsnOnlyAsync);
-        Register(CS_EXTERNAL_ROLE_MOVE_REPORT.Parser, socialAndFriendHandlers.OnExternalRoleMoveReportAsync);
+        RegisterUnlocked(CS_EXTERNAL_ROLE_MOVE_REPORT.Parser, socialAndFriendHandlers.OnExternalRoleMoveReportAsync);
         RegisterVt(CS_FRIEND_CHAT_MSG_QUERY.Parser, socialAndFriendHandlers.OnFriendChatMsgQueryAsync);
         RegisterVt(CS_FRIEND_CHAT_SOCIAL_BUILDING_CHECK_AREA.Parser, socialAndFriendHandlers.OnFriendChatSocialBuildingCheckAreaAsync);
         RegisterVt(CS_FRIEND_PSN_FRIEND_LIST_SIMPLE_SYNC.Parser, socialAndFriendHandlers.OnFriendPsnFriendListSimpleSyncAsync);
@@ -550,29 +569,29 @@ public sealed class PacketDispatcher
         RegisterVt(CS_SWITCH_EXTERNAL_ROLE_MOVE_REPORT.Parser, socialAndFriendHandlers.OnSwitchExternalRoleMoveReportAsync);
 
         // --- M6: Multiplayer Matchmaking & Room Games (16) ---
-        Register(CS_QUICK_MATCH_START.Parser, multiplayerRoomHandlers.OnQuickMatchStartAsync);
+        RegisterUnlocked(CS_QUICK_MATCH_START.Parser, multiplayerRoomHandlers.OnQuickMatchStartAsync);
         Register(CS_MULTIPLAYER_ROOM_GAME_CARD_GAME_SET_CHAR.Parser, multiplayerRoomHandlers.OnCardGameSetCharAsync);
-        Register(CS_MULTIPLAYER_ROOM_GAME_CHAT.Parser, multiplayerRoomHandlers.OnRoomGameChatAsync);
-        Register(CS_MULTIPLAYER_MATCH_ROOM_OP.Parser, multiplayerRoomHandlers.OnMatchRoomOpAsync);
-        Register(CS_CREATE_MULTIPLAYER_PLAY_ROOM_NEWBIE_GUIDE.Parser, multiplayerRoomHandlers.OnCreatePlayRoomNewbieGuideAsync);
-        Register(CS_MULTIPLAYER_ROOM_GAME_START_ALL_NPC_ROOM.Parser, multiplayerRoomHandlers.OnStartAllNpcRoomAsync);
-        Register(CS_ENTER_MULTIPLAYER_PLAY_ROOM.Parser, multiplayerRoomHandlers.OnEnterPlayRoomAsync);
-        Register(CS_MULTIPLAYER_PLAY_ROOM_REPORT_READY.Parser, multiplayerRoomHandlers.OnPlayRoomReportReadyAsync);
-        Register(CS_LEAVE_MULTIPLAYER_PLAY_ROOM.Parser, multiplayerRoomHandlers.OnLeavePlayRoomAsync);
-        Register(CS_MULTIPLAYER_PLAY_ROOM_OP.Parser, multiplayerRoomHandlers.OnPlayRoomOpAsync);
-        RegisterVt(CS_QUICK_MATCH_CANCEL.Parser, multiplayerRoomHandlers.OnQuickMatchCancelAsync);
-        RegisterVt(CS_MATCH_QUERY_STATUS.Parser, multiplayerRoomHandlers.OnMatchQueryStatusAsync);
+        RegisterUnlocked(CS_MULTIPLAYER_ROOM_GAME_CHAT.Parser, multiplayerRoomHandlers.OnRoomGameChatAsync);
+        RegisterUnlocked(CS_MULTIPLAYER_MATCH_ROOM_OP.Parser, multiplayerRoomHandlers.OnMatchRoomOpAsync);
+        RegisterUnlocked(CS_CREATE_MULTIPLAYER_PLAY_ROOM_NEWBIE_GUIDE.Parser, multiplayerRoomHandlers.OnCreatePlayRoomNewbieGuideAsync);
+        RegisterUnlocked(CS_MULTIPLAYER_ROOM_GAME_START_ALL_NPC_ROOM.Parser, multiplayerRoomHandlers.OnStartAllNpcRoomAsync);
+        RegisterUnlocked(CS_ENTER_MULTIPLAYER_PLAY_ROOM.Parser, multiplayerRoomHandlers.OnEnterPlayRoomAsync);
+        RegisterUnlocked(CS_MULTIPLAYER_PLAY_ROOM_REPORT_READY.Parser, multiplayerRoomHandlers.OnPlayRoomReportReadyAsync);
+        RegisterUnlocked(CS_LEAVE_MULTIPLAYER_PLAY_ROOM.Parser, multiplayerRoomHandlers.OnLeavePlayRoomAsync);
+        RegisterUnlocked(CS_MULTIPLAYER_PLAY_ROOM_OP.Parser, multiplayerRoomHandlers.OnPlayRoomOpAsync);
+        RegisterUnlockedVt(CS_QUICK_MATCH_CANCEL.Parser, multiplayerRoomHandlers.OnQuickMatchCancelAsync);
+        RegisterUnlockedVt(CS_MATCH_QUERY_STATUS.Parser, multiplayerRoomHandlers.OnMatchQueryStatusAsync);
         RegisterVt(CS_MULTIPLAYER_ROOM_GAME_SYNC_ALL.Parser, multiplayerRoomHandlers.OnRoomGameSyncAllAsync);
-        RegisterVt(CS_MULTIPLAYER_MATCH_ROOM_STATE_REQ.Parser, multiplayerRoomHandlers.OnMatchRoomStateReqAsync);
-        RegisterVt(CS_MULTIPLAY_ROOM_GAME_SET_NEWBIE_INFINITE_TIMEOUT.Parser, multiplayerRoomHandlers.OnSetNewbieInfiniteTimeoutAsync);
-        RegisterVt(CS_FULL_SYNC_MULTIPLAYER_PLAY_ROOM_INFO.Parser, multiplayerRoomHandlers.OnFullSyncPlayRoomInfoAsync);
+        RegisterUnlockedVt(CS_MULTIPLAYER_MATCH_ROOM_STATE_REQ.Parser, multiplayerRoomHandlers.OnMatchRoomStateReqAsync);
+        RegisterUnlockedVt(CS_MULTIPLAY_ROOM_GAME_SET_NEWBIE_INFINITE_TIMEOUT.Parser, multiplayerRoomHandlers.OnSetNewbieInfiniteTimeoutAsync);
+        RegisterUnlockedVt(CS_FULL_SYNC_MULTIPLAYER_PLAY_ROOM_INFO.Parser, multiplayerRoomHandlers.OnFullSyncPlayRoomInfoAsync);
 
         _handlers = map.ToFrozenDictionary();
     }
 
     public async Task<bool> DispatchAsync(PlayerSessionContext ctx, int msgId, ReadOnlyMemory<byte> body, CancellationToken ct)
     {
-        if (!_handlers.TryGetValue(msgId, out var handler))
+        if (!_handlers.TryGetValue(msgId, out var entry))
         {
             _unhandledTracker.Record(msgId, MessageRegistry.GetCsName(msgId), ctx.Uid, body.Length);
             _logger.LogWarning("UID {Uid}: unhandled CS message {MsgName} (msgId={MsgId}, bytes={Bytes}).", ctx.Uid, MessageRegistry.GetCsName(msgId), msgId, body.Length);
@@ -581,7 +600,26 @@ public sealed class PacketDispatcher
 
         try
         {
-            await handler(ctx, body, ct);
+            if (entry.AcquirePlayerLock)
+            {
+                await ctx.StateLock.WaitAsync(ct);
+                try
+                {
+                    if (ctx.IsSuperseded)
+                        return false;
+                    await entry.Handler(ctx, body, ct);
+                }
+                finally
+                {
+                    ctx.StateLock.Release();
+                }
+            }
+            else
+            {
+                if (ctx.IsSuperseded)
+                    return false;
+                await entry.Handler(ctx, body, ct);
+            }
             return true;
         }
         catch (InvalidProtocolBufferException ex)

@@ -1,3 +1,4 @@
+using System.Net;
 using Endfield.Server.Admin;
 using Endfield.Server.Assets;
 using Endfield.Server.ConfSv;
@@ -6,6 +7,7 @@ using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Options;
 using Endfield.Server.Storage;
+using Microsoft.AspNetCore.Connections;
 
 namespace Endfield.Server;
 
@@ -24,18 +26,45 @@ public static class ServerHostFactory
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 
         var (confIp, confPort) = options.ParseConfEndpoint();
+        var adminEnabled = options.EnableAdminConsole && !string.IsNullOrWhiteSpace(options.AdminAddr);
+        var (adminIp, adminPort) = adminEnabled ? options.ParseAdminEndpoint() : (IPAddress.None, -1);
+        var sharesAdminWithConf = adminEnabled &&
+                                  AdminEndpointBinding.NormalizeIp(adminIp).Equals(AdminEndpointBinding.NormalizeIp(confIp)) &&
+                                  adminPort == confPort &&
+                                  adminPort > 0;
+        var adminBinding = new AdminEndpointBinding(confIp, confPort, adminEnabled, adminIp, adminPort, sharesAdminWithConf);
+
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
-            kestrel.Listen(confIp, confPort);
-            if (options.EnableAdminConsole && !string.IsNullOrWhiteSpace(options.AdminAddr))
+            kestrel.Listen(confIp, confPort, listen =>
             {
-                var (adminIp, adminPort) = options.ParseAdminEndpoint();
-                if (!(adminIp.Equals(confIp) && adminPort == confPort))
-                    kestrel.Listen(adminIp, adminPort);
+                adminBinding.SetConfListenOptions(listen);
+                if (sharesAdminWithConf)
+                {
+                    listen.Use(next => conn =>
+                    {
+                        conn.Features.Set<IAdminListenerFeature>(AdminListenerFeature.Instance);
+                        return next(conn);
+                    });
+                }
+            });
+
+            if (adminEnabled && !sharesAdminWithConf)
+            {
+                kestrel.Listen(adminIp, adminPort, listen =>
+                {
+                    adminBinding.SetAdminListenOptions(listen);
+                    listen.Use(next => conn =>
+                    {
+                        conn.Features.Set<IAdminListenerFeature>(AdminListenerFeature.Instance);
+                        return next(conn);
+                    });
+                });
             }
         });
 
         builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(adminBinding);
         builder.Services.AddSingleton<AssetManager>();
         builder.Services.AddSingleton<IPlayerStore, JsonPlayerStore>();
         builder.Services.AddSingleton<SessionRegistry>();
@@ -75,7 +104,9 @@ public static class ServerHostFactory
         var app = builder.Build();
         var sessionRegistry = app.Services.GetRequiredService<SessionRegistry>();
         var multiplayerRoomHandlers = app.Services.GetRequiredService<MultiplayerRoomHandlers>();
+        var activeDungeonRegistry = app.Services.GetRequiredService<ActiveDungeonRegistry>();
         sessionRegistry.RegisterDisconnectHook(multiplayerRoomHandlers.OnPlayerDisconnectedAsync);
+        sessionRegistry.RegisterDisconnectHook(activeDungeonRegistry.OnPlayerDisconnectedAsync);
         app.MapConfEndpoints(options);
         app.MapAdminEndpoints(options);
         return app;

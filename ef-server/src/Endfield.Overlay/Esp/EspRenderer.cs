@@ -69,7 +69,7 @@ public sealed class EspSettings
         sb.Append(category);
     }
 
-    public bool IsCategoryEnabled(string category) => category switch
+    public bool IsCategoryEnabled(string? category) => category switch
     {
         "chest" => ShowChest,
         "mine" => ShowMine,
@@ -150,7 +150,7 @@ public static class EspRenderer
     public static uint Rgba(byte r, byte g, byte b, byte a = 255) =>
         ((uint)a << 24) | ((uint)b << 16) | ((uint)g << 8) | r;
 
-    public static uint GetCategoryColor(string category) => category switch
+    public static uint GetCategoryColor(string? category) => category switch
     {
         "chest" => Rgba(0xFF, 0xD5, 0x4F),       // 金色 #FFD54F
         "mine" => Rgba(0x4D, 0xD0, 0xE1),        // 青色 #4DD0E1
@@ -162,7 +162,7 @@ public static class EspRenderer
         _ => Rgba(0xE0, 0xE0, 0xE0)
     };
 
-    public static string GetCategoryLabel(string category) => category switch
+    public static string GetCategoryLabel(string? category) => category switch
     {
         "chest" => "宝箱",
         "mine" => "矿区",
@@ -171,7 +171,7 @@ public static class EspRenderer
         "teleport" => "传送",
         "enemy" => "怪物",
         "poi" => "POI",
-        _ => category
+        _ => category ?? ""
     };
 
     /// <summary>
@@ -307,7 +307,7 @@ public static class EspRenderer
         float px,
         float py,
         float pz,
-        List<EspEntityDto> entities,
+        List<EspEntityDto>? entities,
         EspSettings settings,
         float overlayWidth,
         float overlayHeight,
@@ -315,6 +315,10 @@ public static class EspRenderer
         out int visibleCount)
     {
         buffer ??= new EspRenderCandidate[256];
+        visibleCount = 0;
+        if (entities is null || entities.Count == 0 || overlayWidth <= 0f || overlayHeight <= 0f)
+            return 0;
+
         var maxDist = MathF.Max(0f, settings.MaxDistance);
         var maxDistSq = maxDist * maxDist;
         var count = 0;
@@ -322,7 +326,11 @@ public static class EspRenderer
         for (var i = 0; i < entities.Count; i++)
         {
             var entity = entities[i];
+            if (entity is null || string.IsNullOrEmpty(entity.Category))
+                continue;
             if (!settings.IsCategoryEnabled(entity.Category))
+                continue;
+            if (!float.IsFinite(entity.X) || !float.IsFinite(entity.Y) || !float.IsFinite(entity.Z))
                 continue;
 
             float distSq;
@@ -333,14 +341,14 @@ public static class EspRenderer
                 var dy = entity.Y - py;
                 var dz = entity.Z - pz;
                 distSq = dx * dx + dy * dy + dz * dz;
-                if (distSq > maxDistSq)
+                if (!float.IsFinite(distSq) || distSq > maxDistSq)
                     continue;
                 hasDist = true;
             }
-            else if (entity.Dist.HasValue)
+            else if (entity.Dist.HasValue && float.IsFinite(entity.Dist.Value))
             {
                 var d = entity.Dist.Value;
-                if (d > maxDist)
+                if (d < 0f || d > maxDist)
                     continue;
                 distSq = d * d;
                 hasDist = true;
@@ -388,9 +396,10 @@ public static class EspRenderer
             _labelCacheSnapshot = snapshotToken;
         }
 
-        var intMeters = dist.HasValue ? Math.Max(0, (int)MathF.Round(dist.Value)) : -1;
-        var entityNumId = entity.EntityId ?? (string.IsNullOrEmpty(entity.Id) ? ((ulong)(uint)entityIndex | (1UL << 63)) : 0UL);
-        var key = new LabelCacheKey(entityNumId, entity.Id, intMeters, showName, showDistance);
+        var intMeters = dist.HasValue && float.IsFinite(dist.Value) ? Math.Max(0, (int)MathF.Round(dist.Value)) : -1;
+        var safeId = entity.Id ?? "";
+        var entityNumId = entity.EntityId ?? (safeId.Length == 0 ? ((ulong)(uint)entityIndex | (1UL << 63)) : 0UL);
+        var key = new LabelCacheKey(entityNumId, safeId, intMeters, showName, showDistance);
 
         if (LabelCache.TryGetValue(key, out var cached))
             return cached;
@@ -424,8 +433,9 @@ public static class EspRenderer
         float overlayWidth,
         float overlayHeight)
     {
-        var totalCount = entities?.Entities.Count ?? 0;
-        if (!settings.Enabled || !hasSnap || !snap.HasFlag(BridgeFlags.CameraValid) || entities is null || totalCount == 0)
+        var list = entities?.Entities;
+        var totalCount = list?.Count ?? 0;
+        if (!settings.Enabled || !hasSnap || !snap.HasFlag(BridgeFlags.CameraValid) || entities is null || list is null || totalCount == 0 || overlayWidth <= 0f || overlayHeight <= 0f)
         {
             LastRenderedCount = 0;
             LastTotalCount = totalCount;
@@ -446,10 +456,11 @@ public static class EspRenderer
                 py = pp[1];
                 pz = pp[2];
             }
+            if (!float.IsFinite(px) || !float.IsFinite(py) || !float.IsFinite(pz))
+                hasPlayerPos = false;
         }
 
         var vp = BuildViewProjectionMatrix(in snap);
-        var list = entities.Entities;
         var renderCount = SelectVisibleCandidates(
             in vp,
             hasPlayerPos,
@@ -470,6 +481,8 @@ public static class EspRenderer
         {
             ref readonly var cand = ref _candidateBuffer[i];
             var entity = list[cand.EntityIndex];
+            if (entity is null)
+                continue;
             var pos = cand.ScreenPos;
             float? dist = cand.HasDist ? MathF.Sqrt(cand.DistSq) : null;
 

@@ -5,6 +5,9 @@ namespace Endfield.Launcher.Core;
 public static class EfmiModManager
 {
     public const int MaxPreviewBytes = 512 * 1024;
+    public const int MaxScanDepth = 16;
+    public const int MaxScannedDirectories = 2000;
+    public const int MaxScannedFiles = 10000;
     private const string DisabledPrefix = "DISABLED_";
     private const string DisabledSpacePrefix = "DISABLED ";
 
@@ -317,16 +320,24 @@ public static class EfmiModManager
         long sizeBytes = 0;
         string? firstIniName = null;
 
-        var queue = new Queue<string>();
-        queue.Enqueue(modDir);
-        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { modDir };
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((modDir, 0));
+        var visitedCanonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            canonicalRoot,
+            GetCanonicalDirectoryPath(modDir),
+        };
+        var visitedDirs = 1;
 
         while (queue.Count > 0)
         {
-            var current = queue.Dequeue();
+            var (current, depth) = queue.Dequeue();
 
             foreach (var file in SafeGetFiles(current))
             {
+                if (fileCount >= MaxScannedFiles)
+                    break;
+
                 try
                 {
                     var fi = new FileInfo(file);
@@ -347,12 +358,24 @@ public static class EfmiModManager
                 }
             }
 
+            if (depth >= MaxScanDepth || visitedDirs >= MaxScannedDirectories || fileCount >= MaxScannedFiles)
+                continue;
+
             foreach (var sub in SafeGetDirectories(current))
             {
+                if (visitedDirs >= MaxScannedDirectories)
+                    break;
+                if (IsDirectoryReparsePoint(sub))
+                    continue;
                 if (!IsPathContained(canonicalRoot, sub))
                     continue;
-                if (visited.Add(sub))
-                    queue.Enqueue(sub);
+
+                var canonicalSub = GetCanonicalDirectoryPath(sub);
+                if (visitedCanonical.Add(canonicalSub))
+                {
+                    visitedDirs++;
+                    queue.Enqueue((sub, depth + 1));
+                }
             }
         }
 
@@ -365,7 +388,7 @@ public static class EfmiModManager
         candidates.AddRange(SafeGetFiles(modDir));
         foreach (var sub in SafeGetDirectories(modDir))
         {
-            if (IsPathContained(canonicalRoot, sub))
+            if (!IsDirectoryReparsePoint(sub) && IsPathContained(canonicalRoot, sub))
                 candidates.AddRange(SafeGetFiles(sub));
         }
 
@@ -447,21 +470,55 @@ public static class EfmiModManager
 
     private static bool ContainsIniRecursive(string canonicalRoot, string dir)
     {
-        var queue = new Queue<string>();
-        queue.Enqueue(dir);
+        var queue = new Queue<(string Dir, int Depth)>();
+        queue.Enqueue((dir, 0));
+        var visitedCanonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            canonicalRoot,
+            GetCanonicalDirectoryPath(dir),
+        };
+        var visitedDirs = 1;
+
         while (queue.Count > 0)
         {
-            var cur = queue.Dequeue();
+            var (cur, depth) = queue.Dequeue();
             if (HasDirectIniFile(cur))
                 return true;
 
+            if (depth >= MaxScanDepth || visitedDirs >= MaxScannedDirectories)
+                continue;
+
             foreach (var sub in SafeGetDirectories(cur))
             {
-                if (IsPathContained(canonicalRoot, sub))
-                    queue.Enqueue(sub);
+                if (visitedDirs >= MaxScannedDirectories)
+                    break;
+                if (IsDirectoryReparsePoint(sub))
+                    continue;
+                if (!IsPathContained(canonicalRoot, sub))
+                    continue;
+
+                var canonicalSub = GetCanonicalDirectoryPath(sub);
+                if (visitedCanonical.Add(canonicalSub))
+                {
+                    visitedDirs++;
+                    queue.Enqueue((sub, depth + 1));
+                }
             }
         }
         return false;
+    }
+
+    private static bool IsDirectoryReparsePoint(string dir)
+    {
+        try
+        {
+            var info = new DirectoryInfo(dir);
+            return info.Exists && (info.Attributes & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static bool HasFileInEither(string primaryDir, string secondaryDir, string fileName)
@@ -532,8 +589,7 @@ public static class EfmiModManager
 
                     var targetFull = Path.GetFullPath(target.FullName)
                         .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                    if (!targetFull.Equals(root, StringComparison.OrdinalIgnoreCase) &&
-                        !IsStrictSubPath(root, targetFull))
+                    if (!IsStrictSubPath(root, targetFull))
                     {
                         return false;
                     }

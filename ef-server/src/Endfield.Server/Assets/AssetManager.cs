@@ -245,7 +245,7 @@ public sealed class AssetManager : IDisposable
         lock (_reloadLock)
         {
             var gachaPath = Path.Combine(_assetsDir, "configs", "GachaConfig.json");
-            var rawJson = File.ReadAllText(gachaPath);
+            var rawJson = ReadAllTextShared(gachaPath);
             var cfg = JsonSerializer.Deserialize<GachaConfigData>(rawJson, JsonOpts) ?? new GachaConfigData();
             PopulateGachaPools(cfg);
             _gachaConfig = cfg;
@@ -261,7 +261,7 @@ public sealed class AssetManager : IDisposable
             ActivityConfigData cfg;
             if (File.Exists(activityPath))
             {
-                var rawJson = File.ReadAllText(activityPath);
+                var rawJson = ReadAllTextShared(activityPath);
                 cfg = JsonSerializer.Deserialize<ActivityConfigData>(rawJson, JsonOpts) ?? new ActivityConfigData();
             }
             else
@@ -273,6 +273,13 @@ public sealed class AssetManager : IDisposable
             _activityConfig = cfg;
             return true;
         }
+    }
+
+    private static string ReadAllTextShared(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(fs);
+        return reader.ReadToEnd();
     }
 
     public uint BreakStageForLevel(uint level)
@@ -773,6 +780,8 @@ public sealed class AssetManager : IDisposable
             EnableRaisingEvents = true
         };
 
+        int[] backoffMs = [100, 150, 250, 400, 600, 900, 1200, 1500];
+
         void ScheduleGachaReload()
         {
             CancellationToken token;
@@ -786,11 +795,12 @@ public sealed class AssetManager : IDisposable
 
             Task.Run(async () =>
             {
-                for (var attempt = 0; attempt < 5; attempt++)
+                Exception? lastTransientEx = null;
+                for (var attempt = 0; attempt < backoffMs.Length; attempt++)
                 {
                     try
                     {
-                        await Task.Delay(120, token);
+                        await Task.Delay(backoffMs[attempt], token);
                         ReloadGachaConfig();
                         _logger.LogInformation(
                             "Hot-reloaded GachaConfig.json (enabled={Enabled}, unlock_all_chars={UnlockAll}, pools={PoolCount}).",
@@ -803,9 +813,10 @@ public sealed class AssetManager : IDisposable
                     {
                         return;
                     }
-                    catch (IOException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                     {
-                        // Editor still holding file lock; retry briefly.
+                        // Editor may still be writing/holding lock or JSON may be transiently half-written; retry with backoff.
+                        lastTransientEx = ex;
                     }
                     catch (Exception ex)
                     {
@@ -813,6 +824,11 @@ public sealed class AssetManager : IDisposable
                         return;
                     }
                 }
+
+                _logger.LogWarning(
+                    lastTransientEx,
+                    "Failed to hot-reload GachaConfig.json after {Attempts} attempts; keeping previous config.",
+                    backoffMs.Length);
             }, CancellationToken.None);
         }
 
@@ -829,11 +845,12 @@ public sealed class AssetManager : IDisposable
 
             Task.Run(async () =>
             {
-                for (var attempt = 0; attempt < 5; attempt++)
+                Exception? lastTransientEx = null;
+                for (var attempt = 0; attempt < backoffMs.Length; attempt++)
                 {
                     try
                     {
-                        await Task.Delay(120, token);
+                        await Task.Delay(backoffMs[attempt], token);
                         ReloadActivityConfig();
                         _logger.LogInformation(
                             "Hot-reloaded ActivityConfig.json (mode={Mode}, disable_checkin_popups={DisablePopups}, mock_duration_days={MockDays}, force_enabled={ForceEnabled}, force_disabled={ForceDisabled}).",
@@ -848,9 +865,10 @@ public sealed class AssetManager : IDisposable
                     {
                         return;
                     }
-                    catch (IOException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
                     {
-                        // Editor still holding file lock; retry briefly.
+                        // Editor may still be writing/holding lock or JSON may be transiently half-written; retry with backoff.
+                        lastTransientEx = ex;
                     }
                     catch (Exception ex)
                     {
@@ -858,6 +876,11 @@ public sealed class AssetManager : IDisposable
                         return;
                     }
                 }
+
+                _logger.LogWarning(
+                    lastTransientEx,
+                    "Failed to hot-reload ActivityConfig.json after {Attempts} attempts; keeping previous config.",
+                    backoffMs.Length);
             }, CancellationToken.None);
         }
 
@@ -877,6 +900,12 @@ public sealed class AssetManager : IDisposable
         _configWatcher.Changed += OnChanged;
         _configWatcher.Created += OnChanged;
         _configWatcher.Renamed += (_, e) => OnChanged(_, e);
+        _configWatcher.Error += (_, e) =>
+        {
+            _logger.LogWarning(e.GetException(), "Config FileSystemWatcher error; rescheduling GachaConfig.json and ActivityConfig.json reloads.");
+            ScheduleGachaReload();
+            ScheduleActivityReload();
+        };
     }
 
     private static IReadOnlyDictionary<string, CharacterSkills> BuildCharSkillMap(

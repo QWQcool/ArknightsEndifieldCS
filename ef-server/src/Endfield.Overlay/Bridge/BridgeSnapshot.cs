@@ -36,6 +36,9 @@ public enum ShmReadStatus
     BadMagic,
     VersionMismatch,
     AccessDenied,
+    PidMismatch,
+    StaleFrame,
+    Detached,
 }
 
 public static class BridgeDiagnostics
@@ -126,38 +129,96 @@ public unsafe struct BridgeSnapshot
 
 public sealed class SharedMemoryReader : IDisposable
 {
+    public const long DefaultMaxStaleMs = 3000;
     private const long RetryOpenIntervalMs = 500;
     private const int MaxSeqlockRetries = 3;
+    private const ulong FutureClockToleranceMs = 5000;
 
     private MemoryMappedFile? _mmf;
     private MemoryMappedViewAccessor? _accessor;
     private long _nextOpenAttemptTick;
+    private uint _trackedHostPid;
+    private uint _lastSeenSeq;
+    private ulong _lastSeenFrameCounter;
+    private ulong _lastSeenTimestampMs;
+    private long _lastProgressLocalTick;
+    private bool _hasObservedFrame;
     private bool _disposed;
 
     public bool IsOpen => _accessor is not null;
     public ShmReadStatus LastStatus { get; private set; } = ShmReadStatus.NotFound;
     public uint ObservedVersion { get; private set; }
     public uint ObservedMagic { get; private set; }
+    public uint ObservedHostPid { get; private set; }
+    public long LastFrameAgeMs { get; private set; } = -1;
 
-    public unsafe bool Read(out BridgeSnapshot snap)
+    public static ShmReadStatus ValidateFrameFreshness(
+        uint hostPid,
+        uint expectedHostPid,
+        ulong timestampMs,
+        ulong nowTickMs,
+        long msSinceLastProgress,
+        long maxStaleMs,
+        out long frameAgeMs)
+    {
+        frameAgeMs = -1;
+        if (hostPid == 0 || (expectedHostPid != 0 && hostPid != expectedHostPid))
+            return ShmReadStatus.PidMismatch;
+
+        if (timestampMs == 0)
+            return ShmReadStatus.StaleFrame;
+
+        if (timestampMs > nowTickMs)
+        {
+            var ahead = timestampMs - nowTickMs;
+            if (ahead > FutureClockToleranceMs)
+                return ShmReadStatus.StaleFrame;
+            frameAgeMs = 0;
+        }
+        else
+        {
+            var age = nowTickMs - timestampMs;
+            frameAgeMs = age > long.MaxValue ? long.MaxValue : (long)age;
+        }
+
+        if (maxStaleMs > 0 && (frameAgeMs > maxStaleMs || msSinceLastProgress > maxStaleMs))
+            return ShmReadStatus.StaleFrame;
+
+        return ShmReadStatus.Ok;
+    }
+
+    public void Reset(ShmReadStatus status = ShmReadStatus.Detached)
+    {
+        CloseMapping();
+        ObservedMagic = 0;
+        ObservedVersion = 0;
+        ObservedHostPid = 0;
+        LastFrameAgeMs = -1;
+        ResetFreshnessTracking();
+        _nextOpenAttemptTick = 0;
+        LastStatus = status;
+    }
+
+    public unsafe bool Read(out BridgeSnapshot snap, uint expectedHostPid = 0, long maxStaleMs = DefaultMaxStaleMs)
     {
         snap = default;
         if (_disposed)
             return false;
 
+        var nowTick = Environment.TickCount64;
         if (_accessor is null)
         {
-            var now = Environment.TickCount64;
-            if (now < _nextOpenAttemptTick)
+            if (nowTick < _nextOpenAttemptTick)
                 return false;
 
-            _nextOpenAttemptTick = now + RetryOpenIntervalMs;
+            _nextOpenAttemptTick = nowTick + RetryOpenIntervalMs;
             TryOpen();
             if (_accessor is null)
                 return false;
         }
 
         byte* ptr = null;
+        var shouldCloseMapping = false;
         try
         {
             _accessor.SafeMemoryMappedViewHandle.AcquirePointer(ref ptr);
@@ -188,6 +249,7 @@ public sealed class SharedMemoryReader : IDisposable
                 {
                     ObservedMagic = local.Magic;
                     ObservedVersion = local.Version;
+                    ObservedHostPid = local.HostPid;
 
                     if (local.Magic != BridgeSnapshot.ExpectedMagic)
                     {
@@ -198,6 +260,39 @@ public sealed class SharedMemoryReader : IDisposable
                     if (local.Version != BridgeSnapshot.ExpectedVersion)
                     {
                         LastStatus = ShmReadStatus.VersionMismatch;
+                        return false;
+                    }
+
+                    if (!_hasObservedFrame ||
+                        local.HostPid != _trackedHostPid ||
+                        local.Seq != _lastSeenSeq ||
+                        local.FrameCounter != _lastSeenFrameCounter ||
+                        local.TimestampMs != _lastSeenTimestampMs)
+                    {
+                        _hasObservedFrame = true;
+                        _trackedHostPid = local.HostPid;
+                        _lastSeenSeq = local.Seq;
+                        _lastSeenFrameCounter = local.FrameCounter;
+                        _lastSeenTimestampMs = local.TimestampMs;
+                        _lastProgressLocalTick = nowTick;
+                    }
+
+                    var msSinceProgress = Math.Max(0L, nowTick - _lastProgressLocalTick);
+                    var freshness = ValidateFrameFreshness(
+                        local.HostPid,
+                        expectedHostPid,
+                        local.TimestampMs,
+                        unchecked((ulong)nowTick),
+                        msSinceProgress,
+                        maxStaleMs,
+                        out var frameAgeMs);
+                    LastFrameAgeMs = frameAgeMs;
+
+                    if (freshness != ShmReadStatus.Ok)
+                    {
+                        LastStatus = freshness;
+                        shouldCloseMapping = true;
+                        _nextOpenAttemptTick = nowTick + RetryOpenIntervalMs;
                         return false;
                     }
 
@@ -212,25 +307,31 @@ public sealed class SharedMemoryReader : IDisposable
         }
         catch (IOException)
         {
-            CloseMapping();
+            shouldCloseMapping = true;
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.NotFound;
             return false;
         }
         catch (ObjectDisposedException)
         {
-            CloseMapping();
+            shouldCloseMapping = true;
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.NotFound;
             return false;
         }
         catch (UnauthorizedAccessException)
         {
-            CloseMapping();
+            shouldCloseMapping = true;
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.AccessDenied;
             return false;
         }
@@ -246,12 +347,29 @@ public sealed class SharedMemoryReader : IDisposable
                 {
                 }
             }
+
+            if (shouldCloseMapping)
+            {
+                CloseMapping();
+                ResetFreshnessTracking();
+            }
         }
+    }
+
+    private void ResetFreshnessTracking()
+    {
+        _hasObservedFrame = false;
+        _trackedHostPid = 0;
+        _lastSeenSeq = 0;
+        _lastSeenFrameCounter = 0;
+        _lastSeenTimestampMs = 0;
+        _lastProgressLocalTick = 0;
     }
 
     private void TryOpen()
     {
         CloseMapping();
+        ResetFreshnessTracking();
         try
         {
             _mmf = MemoryMappedFile.OpenExisting(BridgeSnapshot.MapName, MemoryMappedFileRights.Read);
@@ -262,6 +380,8 @@ public sealed class SharedMemoryReader : IDisposable
             CloseMapping();
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.NotFound;
         }
         catch (IOException)
@@ -269,6 +389,8 @@ public sealed class SharedMemoryReader : IDisposable
             CloseMapping();
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.NotFound;
         }
         catch (UnauthorizedAccessException)
@@ -276,6 +398,8 @@ public sealed class SharedMemoryReader : IDisposable
             CloseMapping();
             ObservedMagic = 0;
             ObservedVersion = 0;
+            ObservedHostPid = 0;
+            LastFrameAgeMs = -1;
             LastStatus = ShmReadStatus.AccessDenied;
         }
     }

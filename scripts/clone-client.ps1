@@ -53,16 +53,28 @@ if ($Junction) {
         }
     }
 
-    # Safety check: never overwrite a real (non-reparse) directory when creating junctions
+    # Phase 1: Preflight validate ALL junction slots before making ANY destructive change
+    $existingJunctionInfo = @{}
+    if ((Test-Path -LiteralPath $dstFull) -and -not (Test-Path -LiteralPath $dstFull -PathType Container)) {
+        throw "Target path '$dstFull' exists and is not a directory."
+    }
     foreach ($jt in $junctionTargets) {
         if (Test-Path -LiteralPath $jt.DstPath) {
             $item = Get-Item -LiteralPath $jt.DstPath -Force
             $isReparse = [bool]($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint)
             if (-not $isReparse) {
-                throw "Target path '$($jt.DstPath)' already exists as a real directory (not a junction). Choose a fresh TargetDir."
+                throw "Target path '$($jt.DstPath)' already exists as a real directory/file (not a junction). Choose a fresh TargetDir."
             }
-            Write-Host "==> Removing existing junction before refresh: $($jt.DstPath)" -ForegroundColor DarkGray
-            [System.IO.Directory]::Delete($jt.DstPath, $false)
+            $rawOldTarget = @($item.Target)[0]
+            $oldTarget = if (-not [string]::IsNullOrWhiteSpace([string]$rawOldTarget)) {
+                ConvertFrom-ReparseTargetPath -Target ([string]$rawOldTarget) -LinkPath $jt.DstPath
+            } else {
+                ""
+            }
+            $existingJunctionInfo[$jt.Name] = [PSCustomObject]@{
+                DstPath   = $jt.DstPath
+                OldTarget = $oldTarget
+            }
         }
     }
 
@@ -77,11 +89,14 @@ if ($Junction) {
         New-Item -ItemType Directory -Path $dstFull -Force | Out-Null
     }
 
-    $robocopyArgs = @($srcFull, $dstFull, "/E")
+    # Phase 2: Copy non-junction files FIRST while excluding source & existing target junctions
+    # If robocopy fails, all existing junctions remain completely untouched.
+    $robocopyArgs = @($srcFull, $dstFull, "/E", "/XJ")
     if ($junctionTargets.Count -gt 0) {
         $robocopyArgs += "/XD"
         foreach ($jt in $junctionTargets) {
             $robocopyArgs += $jt.SrcPath
+            $robocopyArgs += $jt.DstPath
         }
     }
     $robocopyArgs += @("/XF", "*.bak", "lrc.log", "/MT:8", "/R:2", "/W:2", "/NP", "/NFL", "/NDL")
@@ -89,18 +104,68 @@ if ($Junction) {
     & robocopy.exe @robocopyArgs
     $rc = $LASTEXITCODE
     if ($rc -ge 8) {
-        throw "robocopy failed with exit code $rc"
+        throw "robocopy failed with exit code $rc (existing junctions preserved)"
     }
 
-    foreach ($jt in $junctionTargets) {
-        & cmd.exe /c "mklink /J `"$($jt.DstPath)`" `"$($jt.SrcPath)`""
-        if ($LASTEXITCODE -ne 0) {
-            throw "mklink /J failed for $($jt.DstPath) -> $($jt.SrcPath)"
+    # Phase 3: Atomically-rolled-back junction creation/refresh
+    $removedOldJunctions = New-Object System.Collections.Generic.List[object]
+    $createdNewJunctions = New-Object System.Collections.Generic.List[string]
+    try {
+        foreach ($jt in $junctionTargets) {
+            $expectedSrcNorm = Normalize-ComparablePath -Path $jt.SrcPath
+            if ($existingJunctionInfo.ContainsKey($jt.Name)) {
+                $oldInfo = $existingJunctionInfo[$jt.Name]
+                $oldNorm = if ($oldInfo.OldTarget) { Normalize-ComparablePath -Path $oldInfo.OldTarget } else { "" }
+                if ($oldNorm -and $oldNorm.Equals($expectedSrcNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    Write-Host "==> Keeping verified junction: $($jt.DstPath) -> $($jt.SrcPath)" -ForegroundColor DarkGray
+                    continue
+                }
+                Write-Host "==> Refreshing existing junction: $($jt.DstPath)" -ForegroundColor DarkGray
+                [System.IO.Directory]::Delete($jt.DstPath, $false)
+                $removedOldJunctions.Add($oldInfo)
+            }
+
+            & cmd.exe /c "mklink /J `"$($jt.DstPath)`" `"$($jt.SrcPath)`""
+            if ($LASTEXITCODE -ne 0) {
+                throw "mklink /J failed for $($jt.DstPath) -> $($jt.SrcPath)"
+            }
+            $createdNewJunctions.Add($jt.DstPath)
+
+            $checkItem = Get-Item -LiteralPath $jt.DstPath -Force
+            if (-not ($checkItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Verification failed: $($jt.DstPath) is not a ReparsePoint/Junction."
+            }
+            $createdTargetRaw = @($checkItem.Target)[0]
+            if (-not [string]::IsNullOrWhiteSpace([string]$createdTargetRaw)) {
+                $createdTargetNorm = Normalize-ComparablePath -Path (ConvertFrom-ReparseTargetPath -Target ([string]$createdTargetRaw) -LinkPath $jt.DstPath)
+                if (-not $createdTargetNorm.Equals($expectedSrcNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
+                    throw "Verification failed: junction $($jt.DstPath) resolves to '$createdTargetNorm' instead of '$expectedSrcNorm'."
+                }
+            }
         }
-        $checkItem = Get-Item -LiteralPath $jt.DstPath -Force
-        if (-not ($checkItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-            throw "Verification failed: $($jt.DstPath) is not a ReparsePoint/Junction."
+    } catch {
+        $jErr = $_
+        Write-Host "[WARN] Junction creation/refresh failed; rolling back junction changes..." -ForegroundColor Yellow
+        foreach ($newDst in $createdNewJunctions) {
+            try {
+                if (Test-Path -LiteralPath $newDst) {
+                    $ni = Get-Item -LiteralPath $newDst -Force
+                    if ($ni.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                        [System.IO.Directory]::Delete($newDst, $false)
+                    }
+                }
+            } catch {
+            }
         }
+        foreach ($oldInfo in $removedOldJunctions) {
+            if ($oldInfo.OldTarget -and (Test-Path -LiteralPath $oldInfo.OldTarget -PathType Container) -and -not (Test-Path -LiteralPath $oldInfo.DstPath)) {
+                try {
+                    & cmd.exe /c "mklink /J `"$($oldInfo.DstPath)`" `"$($oldInfo.OldTarget)`"" | Out-Null
+                } catch {
+                }
+            }
+        }
+        throw $jErr
     }
 
     # Measure actual copied bytes excluding junction directories

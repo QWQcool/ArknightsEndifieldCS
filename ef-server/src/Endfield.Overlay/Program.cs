@@ -12,6 +12,7 @@ internal static class Program
 {
     private const string DefaultAdminUrl = "http://127.0.0.1:10080";
     private const int DefaultBridgePort = 10081;
+    private const string SingleInstanceMutexName = @"Local\Endfield.Overlay.SingleInstance.v1";
 
     [STAThread]
     private static int Main(string[] args)
@@ -62,10 +63,49 @@ internal static class Program
             Console.Error.WriteLine($"[WARN] Custom bridge port {bridgePort} differs from Zig trainer_bridge default ({DefaultBridgePort}); in-game bridge may not connect.");
         }
 
-        WindowTracker.EnablePerMonitorDpiV2();
-        using var app = new EndfieldOverlayApp(adminUrl, bridgePort);
-        app.Run().GetAwaiter().GetResult();
-        return 0;
+        using var instanceMutex = new Mutex(initiallyOwned: false, name: SingleInstanceMutexName);
+        var mutexOwned = false;
+        try
+        {
+            try
+            {
+                mutexOwned = instanceMutex.WaitOne(0, false);
+            }
+            catch (AbandonedMutexException)
+            {
+                mutexOwned = true;
+            }
+
+            if (!mutexOwned)
+            {
+                WindowTracker.TryActivateExistingOverlayWindow(EndfieldOverlayApp.OverlayWindowTitle);
+                Console.Error.WriteLine("[INFO] Another Endfield.Overlay instance is already running in this session; exiting cleanly.");
+                return 0;
+            }
+
+            WindowTracker.EnablePerMonitorDpiV2();
+            using var app = new EndfieldOverlayApp(adminUrl, bridgePort);
+            app.Run().GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[FATAL] Endfield.Overlay terminated unexpectedly: {ex}");
+            return 1;
+        }
+        finally
+        {
+            if (mutexOwned)
+            {
+                try
+                {
+                    instanceMutex.ReleaseMutex();
+                }
+                catch
+                {
+                }
+            }
+        }
     }
 
     private static unsafe int RunSelfTest()
@@ -190,6 +230,9 @@ internal static class Program
                 "Open menu must run with 0ms sleep");
             Assert(EndfieldOverlayApp.ComputeIdleSleepMs(gameMinimized: false, menuOpen: false, espEnabled: true) == 0,
                 "Active ESP must run with 0ms sleep");
+
+            // Batch 3 stability regression tests
+            RunBatch3StabilitySelfTests();
 
             Console.WriteLine("SELF_TEST_OK");
             return 0;
@@ -385,6 +428,204 @@ internal static class Program
         Assert(entities[buf[0].EntityIndex].Id == "e10", $"Nearest #1 expected e10, got {entities[buf[0].EntityIndex].Id}");
         Assert(entities[buf[1].EntityIndex].Id == "e20", $"Nearest #2 expected e20, got {entities[buf[1].EntityIndex].Id}");
         Assert(entities[buf[2].EntityIndex].Id == "e50", $"Nearest #3 expected e50, got {entities[buf[2].EntityIndex].Id}");
+    }
+
+    private static void RunBatch3StabilitySelfTests()
+    {
+        // 1. [O-P0-1] UID switch invalidates stale snapshots, increments generation, drops late responses, guards writes.
+        using (var server = new ServerTrainerClient("http://127.0.0.1:10080", startBackgroundPolling: false))
+        {
+            var gen1 = server.SelectionGeneration;
+            var stateA = new TrainerStateResponse
+            {
+                Ok = true,
+                Online = true,
+                Uid = "10001",
+                OnlineUids = ["10001", "10002"],
+                Trainer = new TrainerStateDto { GodMode = true },
+                Player = new LivePlayerDto { SceneNumId = 101, SceneId = "scene_a" }
+            };
+            Assert(server.TryApplyPolledState(stateA, "", gen1, null), "Initial state for UID 10001 should apply");
+            Assert(server.TryGetValidatedTargetUid(out var uid1, out _) && uid1 == "10001",
+                "Validated target UID should be 10001");
+            Assert(server.IsStateFresh(), "Freshly applied state must be fresh");
+
+            server.SetSelectedUid("10002");
+            var gen2 = server.SelectionGeneration;
+            Assert(gen2 > gen1, "SetSelectedUid must increment SelectionGeneration");
+            Assert(server.StateSnapshot.State is null, "SetSelectedUid must immediately clear stale StateSnapshot.State");
+            Assert(!server.TryGetValidatedTargetUid(out _, out _),
+                "Write target UID must be rejected while new UID snapshot is not yet synced");
+            Assert(!server.TryApplyPolledState(stateA, "10001", gen1, null),
+                "Late response from previous generation must be dropped");
+            Assert(server.StateSnapshot.State is null,
+                "Dropped late response must not restore old UID state");
+
+            var stateB = new TrainerStateResponse
+            {
+                Ok = true,
+                Online = true,
+                Uid = "10002",
+                OnlineUids = ["10001", "10002"],
+                Trainer = new TrainerStateDto(),
+                Player = new LivePlayerDto { SceneNumId = 102, SceneId = "scene_b" }
+            };
+            Assert(server.TryApplyPolledState(stateB, "10002", gen2, null),
+                "Matching response for new generation must apply");
+            Assert(server.TryGetValidatedTargetUid(out var uid2, out _) && uid2 == "10002",
+                "Validated target UID should now be 10002");
+        }
+
+        // 2. [O-P1-9] DTO validation rejects null collections and filters null/non-finite elements.
+        var badEspNullList = new EspEntitiesResponse { Ok = true, Entities = null! };
+        Assert(ServerTrainerClient.ValidateAndSanitizeEsp(badEspNullList) is null,
+            "ESP DTO with null Entities list must be rejected");
+        var dirtyEsp = new EspEntitiesResponse
+        {
+            Ok = true,
+            Uid = "10001",
+            Online = true,
+            Entities =
+            [
+                null!,
+                new EspEntityDto { Id = "nan_ent", Category = "chest", X = float.NaN, Y = 0f, Z = 0f },
+                new EspEntityDto { Id = "ok_ent", Category = "chest", Name = null!, X = 1f, Y = 2f, Z = 3f }
+            ]
+        };
+        var cleanEsp = ServerTrainerClient.ValidateAndSanitizeEsp(dirtyEsp);
+        Assert(cleanEsp is not null && cleanEsp.Entities.Count == 1 && cleanEsp.Entities[0].Id == "ok_ent",
+            "ESP DTO sanitizer must drop null and NaN entities");
+        Assert(cleanEsp!.Entities[0].Name == "", "ESP DTO sanitizer must normalize null strings");
+
+        var badTpNullList = new TrainerTeleportsResponse { Ok = true, Teleports = null! };
+        Assert(ServerTrainerClient.ValidateAndSanitizeTeleports(badTpNullList) is null,
+            "Teleports DTO with null Teleports list must be rejected");
+        Assert(ServerTrainerClient.ComputeTeleportRetryBackoffMs(1) == 1000 &&
+               ServerTrainerClient.ComputeTeleportRetryBackoffMs(2) == 2000 &&
+               ServerTrainerClient.ComputeTeleportRetryBackoffMs(3) == 4000 &&
+               ServerTrainerClient.ComputeTeleportRetryBackoffMs(4) == 8000 &&
+               ServerTrainerClient.ComputeTeleportRetryBackoffMs(9) == 8000,
+            "Teleport retry backoff must scale 1s -> 2s -> 4s -> 8s capped");
+
+        // 3. [O-P1-4 & O-P1-5] SHM freshness/PID validation & Bridge STATUS PID parsing.
+        Assert(SharedMemoryReader.ValidateFrameFreshness(1234, 1234, 10000, 10500, 200, 3000, out var ageOk) == ShmReadStatus.Ok && ageOk == 500,
+            "Fresh SHM frame matching expectedHostPid must validate Ok");
+        Assert(SharedMemoryReader.ValidateFrameFreshness(9999, 1234, 10000, 10500, 200, 3000, out _) == ShmReadStatus.PidMismatch,
+            "Mismatched HostPid must return PidMismatch");
+        Assert(SharedMemoryReader.ValidateFrameFreshness(0, 1234, 10000, 10500, 200, 3000, out _) == ShmReadStatus.PidMismatch,
+            "Zero HostPid must return PidMismatch");
+        Assert(SharedMemoryReader.ValidateFrameFreshness(1234, 1234, 10000, 15000, 200, 3000, out _) == ShmReadStatus.StaleFrame,
+            "Expired TimestampMs must return StaleFrame");
+        Assert(SharedMemoryReader.ValidateFrameFreshness(1234, 1234, 10000, 10500, 3500, 3000, out _) == ShmReadStatus.StaleFrame,
+            "Unchanged frame beyond maxStaleMs must return StaleFrame");
+        Assert(BridgeTcpClient.ParsePidFromStatus("OK hooks=8191 fly=0 ver=3 pid=42420 dmg_mult=1.00") == 42420u,
+            "ParsePidFromStatus must extract pid=42420");
+        Assert(BridgeTcpClient.ParsePidFromStatus("OK hooks=8191") == 0u,
+            "ParsePidFromStatus must return 0 when pid= missing");
+
+        // 4. [O-P1-8] Bounded coalescing BridgeCommandQueue with deadline and RESET semantics.
+        var queue = new BridgeCommandQueue(capacity: 3);
+        queue.Enqueue("SET fly 1", allowRetry: true, nowTick: 1000, deadlineMs: 1000);
+        queue.Enqueue("SET speed 2", allowRetry: true, nowTick: 1005, deadlineMs: 1000);
+        queue.Enqueue("SET fly 0", allowRetry: true, nowTick: 1010, deadlineMs: 1000);
+        Assert(queue.Count == 2, $"Coalesced queue expected 2 entries, got {queue.Count}");
+        Assert(queue.TryDequeueNext(1020, out var c1) && c1.Command == "SET speed 2",
+            $"Expected SET speed 2 first, got {c1.Command}");
+        Assert(queue.TryDequeueNext(1020, out var c2) && c2.Command == "SET fly 0",
+            $"Expected latest coalesced SET fly 0 second, got {c2.Command}");
+
+        queue.Enqueue("SET fly 1", allowRetry: true, nowTick: 2000, deadlineMs: 500);
+        queue.Enqueue("SET speed 3", allowRetry: true, nowTick: 2000, deadlineMs: 500);
+        queue.Enqueue("RESET", allowRetry: true, nowTick: 2010, deadlineMs: 500);
+        Assert(queue.Count == 1 && queue.TryDequeueNext(2020, out var cReset) && cReset.Command == "RESET",
+            "RESET must supersede prior queued write commands");
+
+        queue.Enqueue("SET fov 90", allowRetry: true, nowTick: 3000, deadlineMs: 100);
+        Assert(!queue.TryDequeueNext(3200, out _), "Expired command must be dropped before dequeue");
+
+        queue.Enqueue("SET a 1", allowRetry: true, nowTick: 4000, deadlineMs: 1000);
+        queue.Enqueue("SET b 1", allowRetry: true, nowTick: 4000, deadlineMs: 1000);
+        queue.Enqueue("SET c 1", allowRetry: true, nowTick: 4000, deadlineMs: 1000);
+        queue.Enqueue("SET d 1", allowRetry: true, nowTick: 4000, deadlineMs: 1000);
+        Assert(queue.Count == 3, $"Bounded queue capacity 3 exceeded: {queue.Count}");
+        var genBeforeClear = queue.Generation;
+        queue.ClearAndAdvanceGeneration();
+        Assert(queue.Count == 0 && queue.Generation == genBeforeClear + 1,
+            "ClearAndAdvanceGeneration must empty queue and bump generation");
+
+        // 5. [O-P2-10 & O-P2-13] KeyTracker modifier release order & idle-sleep latch.
+        var kt = new KeyTracker();
+        // Frame 1: Ctrl+F4 held -> allowTrigger=false, but F4 state IS updated!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: false),
+            "Ctrl+F4 must not trigger F4");
+        // Frame 2: Ctrl released while F4 STILL held -> allowTrigger=true, must NOT trigger!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: true),
+            "Releasing Ctrl before F4 must not trigger accidental F4");
+        // Frame 3: F4 released, Frame 4: clean F4 press -> MUST trigger!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: false, allowTrigger: true),
+            "Releasing F4 must not trigger");
+        Assert(kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: true),
+            "Clean F4 press after release must trigger");
+
+        // Short tap latched during idle sleep slice and released before next Render() frame:
+        Assert(!kt.ConsumePressed(WindowTracker.VK_F1, isDown: false, allowTrigger: true), "Reset F1");
+        Assert(kt.SampleWithLatch(WindowTracker.VK_F1, isDown: true, allowLatch: true),
+            "Idle slice should latch F1 tap");
+        Assert(kt.ConsumePressed(WindowTracker.VK_F1, isDown: false, allowTrigger: true),
+            "Latched short F1 tap must still be consumed on next Render()");
+
+        // 6. [O-P2-11] UIPI 3-way status distinction (Ok vs Mismatch vs Unverified).
+        var mediumNonElev = new ProcessElevationInfo(true, false, 0x2000u, 0);
+        var highElev = new ProcessElevationInfo(true, true, 0x3000u, 0);
+        var accessDenied = new ProcessElevationInfo(false, false, 0u, 5);
+        var unknownErr = new ProcessElevationInfo(false, false, 0u, 87);
+        Assert(WindowTracker.EvaluateUipiStatus(mediumNonElev, mediumNonElev) == UipiStatus.Ok,
+            "Medium vs Medium must be UipiStatus.Ok");
+        Assert(WindowTracker.EvaluateUipiStatus(mediumNonElev, highElev) == UipiStatus.Mismatch,
+            "Medium vs High must be UipiStatus.Mismatch");
+        Assert(WindowTracker.EvaluateUipiStatus(mediumNonElev, accessDenied) == UipiStatus.Mismatch,
+            "Non-elevated vs AccessDenied must be UipiStatus.Mismatch");
+        Assert(WindowTracker.EvaluateUipiStatus(highElev, accessDenied) == UipiStatus.Unverified,
+            "Elevated vs AccessDenied must be UipiStatus.Unverified (not falsely Ok)");
+        Assert(WindowTracker.EvaluateUipiStatus(mediumNonElev, unknownErr) == UipiStatus.Unverified,
+            "Failed query with non-AccessDenied error must be UipiStatus.Unverified");
+
+        // 7. [O-P2-15 & O-P1-3] CJK font candidate resolution and bounds guard.
+        var fonts = EndfieldOverlayApp.ResolveCjkFontCandidates();
+        Assert(fonts.Count > 0, "ResolveCjkFontCandidates must return system font candidates");
+        var sysFontsDir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        if (!string.IsNullOrWhiteSpace(sysFontsDir))
+        {
+            Assert(fonts.Any(p => p.StartsWith(sysFontsDir, StringComparison.OrdinalIgnoreCase)),
+                $"ResolveCjkFontCandidates must include SpecialFolder.Fonts ({sysFontsDir})");
+        }
+
+        Assert(!EndfieldOverlayApp.IsValidOverlayBounds(new System.Drawing.Rectangle(0, 0, 0, 0)),
+            "Zero bounds must be rejected");
+        Assert(EndfieldOverlayApp.IsValidOverlayBounds(new System.Drawing.Rectangle(-1920, 0, 1920, 1080)),
+            "Multi-monitor negative X bounds must remain valid");
+
+        // 8. [O-P1-6] Verify session-scoped named Mutex prevents duplicate acquisition across threads/instances.
+        var testMutexName = $@"Local\Endfield.Overlay.SelfTest.{Guid.NewGuid():N}";
+        using var primaryMutex = new Mutex(initiallyOwned: false, name: testMutexName);
+        var primaryAcquired = primaryMutex.WaitOne(0, false);
+        Assert(primaryAcquired, "Primary test mutex acquisition must succeed");
+        try
+        {
+            var duplicateAcquired = Task.Run(() =>
+            {
+                using var secondaryMutex = new Mutex(initiallyOwned: false, name: testMutexName);
+                var got = secondaryMutex.WaitOne(0, false);
+                if (got)
+                    secondaryMutex.ReleaseMutex();
+                return got;
+            }).GetAwaiter().GetResult();
+            Assert(!duplicateAcquired, "Duplicate acquisition of held session mutex must fail immediately");
+        }
+        finally
+        {
+            primaryMutex.ReleaseMutex();
+        }
     }
 
     private static void AssertOffset(string fieldName, int expected)

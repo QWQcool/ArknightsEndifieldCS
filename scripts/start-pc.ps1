@@ -19,6 +19,28 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
+# 0. Preflight validate endpoints & TCP port availability BEFORE building or patching client DLLs
+$confEp = Split-HostPort -Endpoint $ConfAddr
+$gameEp = Split-HostPort -Endpoint $GameAddr
+$adminEp = Split-HostPort -Endpoint $AdminAddr
+
+if ($ConfAddr -ne "127.0.0.1:10001") {
+    Write-Host "[INFO] Non-default ConfAddr '$ConfAddr': place lrc_server.txt (e.g. http://<LAN-IP>:10001) beside Endfield.exe or hgsdk.dll (patch #7) so remote clients redirect here." -ForegroundColor Yellow
+}
+if (($Server -eq "Legacy") -and ($GameAddr -ne "127.0.0.1:30000")) {
+    Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
+}
+
+if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
+    throw "confsv endpoint $ConfAddr is already in use. Stop the existing process or pass a different -ConfAddr."
+}
+if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
+    throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
+}
+if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $adminEp.Addr -Port $adminEp.Port)) {
+    throw "Web Admin endpoint $AdminAddr is already in use. Stop the existing process or pass -AdminAddr / -NoAdmin."
+}
+
 $Root = Get-WorkspaceRoot
 $EfServerDir = Join-Path $Root "ef-server"
 $EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
@@ -147,26 +169,15 @@ if ($needsPatch) {
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "setup-pc.ps1 failed." }
 }
 
-# 5. Validate ports before launching servers
-$confEp = Split-HostPort -Endpoint $ConfAddr
-$gameEp = Split-HostPort -Endpoint $GameAddr
-$adminEp = Split-HostPort -Endpoint $AdminAddr
-
-if ($ConfAddr -ne "127.0.0.1:10001") {
-    Write-Host "[INFO] Non-default ConfAddr '$ConfAddr': place lrc_server.txt (e.g. http://<LAN-IP>:10001) beside Endfield.exe or hgsdk.dll (patch #7) so remote clients redirect here." -ForegroundColor Yellow
-}
-if (($Server -eq "Legacy") -and ($GameAddr -ne "127.0.0.1:30000")) {
-    Write-Host "[WARN] Non-default GameAddr '$GameAddr': upstream confsv /get_server_list advertises 127.0.0.1:30000." -ForegroundColor Yellow
-}
-
+# 5. Re-verify endpoints & prepare logs directory
 if (Test-TcpPortListening -Addr $confEp.Addr -Port $confEp.Port) {
-    throw "confsv endpoint $ConfAddr is already in use. Stop the existing process or pass a different -ConfAddr."
+    throw "confsv endpoint $ConfAddr became occupied during setup. Stop the conflicting process and retry."
 }
 if (Test-TcpPortListening -Addr $gameEp.Addr -Port $gameEp.Port) {
-    throw "gamesv endpoint $GameAddr is already in use. Stop the existing process or pass a different -GameAddr."
+    throw "gamesv endpoint $GameAddr became occupied during setup. Stop the conflicting process and retry."
 }
 if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $adminEp.Addr -Port $adminEp.Port)) {
-    throw "Web Admin endpoint $AdminAddr is already in use. Stop the existing process or pass -AdminAddr / -NoAdmin."
+    throw "Web Admin endpoint $AdminAddr became occupied during setup. Stop the conflicting process and retry."
 }
 
 $logDir = Join-Path $localDir "logs"

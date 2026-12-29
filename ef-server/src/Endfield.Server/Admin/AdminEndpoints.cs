@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,6 +10,7 @@ using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Options;
 using Endfield.Server.Storage;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 namespace Endfield.Server.Admin;
 
@@ -97,6 +99,99 @@ public sealed class ActivityConfigResponseDto
     public int? PushedOnlineCount { get; init; }
 }
 
+internal interface IAdminListenerFeature { }
+
+internal sealed class AdminListenerFeature : IAdminListenerFeature
+{
+    public static readonly AdminListenerFeature Instance = new();
+}
+
+internal sealed class AdminEndpointBinding
+{
+    public IPAddress ConfIp { get; }
+    public int ConfPort { get; }
+    public IPAddress AdminIp { get; }
+    public int AdminPort { get; }
+    public bool AdminEnabled { get; }
+    public bool SharesListenerWithConf { get; }
+    public ListenOptions? ConfListenOptions { get; private set; }
+    public ListenOptions? AdminListenOptions { get; private set; }
+
+    public AdminEndpointBinding(
+        IPAddress confIp,
+        int confPort,
+        bool adminEnabled,
+        IPAddress adminIp,
+        int adminPort,
+        bool sharesListenerWithConf)
+    {
+        ConfIp = NormalizeIp(confIp);
+        ConfPort = confPort;
+        AdminEnabled = adminEnabled;
+        AdminIp = adminEnabled ? NormalizeIp(adminIp) : IPAddress.None;
+        AdminPort = adminPort;
+        SharesListenerWithConf = sharesListenerWithConf;
+    }
+
+    public void SetConfListenOptions(ListenOptions options) => ConfListenOptions = options;
+    public void SetAdminListenOptions(ListenOptions options) => AdminListenOptions = options;
+
+    public static IPAddress NormalizeIp(IPAddress ip) =>
+        ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+
+    public bool IsAdminRequestAllowed(HttpContext http)
+    {
+        if (!AdminEnabled)
+            return false;
+
+        // If a dedicated Kestrel Admin listener was configured, require the connection feature stamped on that listener.
+        if (!SharesListenerWithConf && AdminListenOptions is not null)
+        {
+            if (http.Features.Get<IAdminListenerFeature>() is null)
+                return false;
+        }
+
+        var localIp = http.Connection.LocalIpAddress;
+        var localPort = http.Connection.LocalPort;
+        var effectiveAdminPort = AdminListenOptions?.IPEndPoint?.Port ?? AdminPort;
+        var effectiveConfPort = ConfListenOptions?.IPEndPoint?.Port ?? ConfPort;
+
+        if (effectiveAdminPort > 0 && localPort > 0 && localPort != effectiveAdminPort)
+            return false;
+
+        if (!SharesListenerWithConf &&
+            effectiveAdminPort == 0 &&
+            effectiveConfPort > 0 &&
+            localPort == effectiveConfPort &&
+            MatchesIp(localIp, ConfIp))
+        {
+            return false;
+        }
+
+        if (localIp is not null && !MatchesIp(localIp, AdminIp))
+            return false;
+
+        return true;
+    }
+
+    public static bool MatchesIp(IPAddress? localIp, IPAddress expectedIp)
+    {
+        if (localIp is null)
+            return true;
+
+        var normLocal = NormalizeIp(localIp);
+        var normExpected = NormalizeIp(expectedIp);
+
+        if (normExpected.Equals(IPAddress.IPv6Any))
+            return true;
+
+        if (normExpected.Equals(IPAddress.Any))
+            return normLocal.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork;
+
+        return normLocal.Equals(normExpected);
+    }
+}
+
 public static class AdminEndpoints
 {
     private static readonly JsonSerializerOptions ReadJsonOpts = new()
@@ -122,21 +217,42 @@ public static class AdminEndpoints
         if (!options.EnableAdminConsole || string.IsNullOrWhiteSpace(options.AdminAddr))
             return;
 
-        var (_, adminPort) = options.ParseAdminEndpoint();
-        var (_, confPort) = options.ParseConfEndpoint();
+        var binding = app.Services.GetService<AdminEndpointBinding>();
+        if (binding is null)
+        {
+            var (confIp, confPort) = options.ParseConfEndpoint();
+            var (adminIp, adminPort) = options.ParseAdminEndpoint();
+            var shares = AdminEndpointBinding.NormalizeIp(adminIp).Equals(AdminEndpointBinding.NormalizeIp(confIp)) &&
+                         adminPort == confPort &&
+                         adminPort > 0;
+            binding = new AdminEndpointBinding(confIp, confPort, true, adminIp, adminPort, shares);
+        }
 
         var admin = app.MapGroup("").AddEndpointFilter(async (ctx, next) =>
         {
-            if (adminPort != confPort)
-            {
-                var localPort = ctx.HttpContext.Connection.LocalPort;
-                if (adminPort > 0 && localPort != adminPort)
-                    return Results.NotFound();
-                if (adminPort == 0 && confPort > 0 && localPort == confPort)
-                    return Results.NotFound();
-            }
+            if (!binding.IsAdminRequestAllowed(ctx.HttpContext))
+                return Results.NotFound();
 
             return await next(ctx);
+        });
+
+        admin.MapPost("/api/admin/shutdown", (IHostApplicationLifetime lifetime, ILoggerFactory loggerFactory) =>
+        {
+            var logger = loggerFactory.CreateLogger("Endfield.Server.Admin");
+            logger.LogInformation("Graceful shutdown requested via POST /api/admin/shutdown.");
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(50);
+                    lifetime.StopApplication();
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Failed to invoke StopApplication during graceful shutdown.");
+                }
+            });
+            return Results.Json(new { ok = true }, PrettyJsonOpts);
         });
 
         admin.MapGet("/", () => Results.Content(AdminConsoleHtml.PageHtml, "text/html; charset=utf-8"));
@@ -710,21 +826,30 @@ public static class AdminEndpoints
                 if (!GmCommandService.IsValidUid(uid))
                     continue;
 
-                var isOnline = sessions.TryGet(uid, out var liveCtx) && liveCtx is not null;
+                var isOnline = false;
                 try
                 {
-                    var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-                    list.Add(new
+                    var summary = await sessions.RunWithPlayerLockAsync(uid, async () =>
                     {
-                        uid = player.Uid,
-                        online = isOnline,
-                        roleName = player.Base.RoleName,
-                        preset = player.Preset,
-                        level = player.Adventure.Level,
-                        worldLevel = player.Adventure.WorldLevel,
-                        charCount = player.CharBag.Chars.Count,
-                        weaponCount = player.ItemBag.Weapons.Count
-                    });
+                        sessions.TryGet(uid, out var liveCtx);
+                        if (liveCtx?.IsSuperseded == true)
+                            liveCtx = null;
+                        isOnline = liveCtx is not null;
+
+                        var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                        return new
+                        {
+                            uid = player.Uid,
+                            online = isOnline,
+                            roleName = player.Base.RoleName,
+                            preset = player.Preset,
+                            level = player.Adventure.Level,
+                            worldLevel = player.Adventure.WorldLevel,
+                            charCount = player.CharBag.Chars.Count,
+                            weaponCount = player.ItemBag.Weapons.Count
+                        };
+                    }, ct);
+                    list.Add(summary);
                 }
                 catch
                 {
@@ -755,9 +880,16 @@ public static class AdminEndpoints
             if (!GmCommandService.IsValidUid(uid))
                 return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            return Results.Json(player, SaveJsonOpts);
+            var bytes = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
+
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                return JsonSerializer.SerializeToUtf8Bytes(player, SaveJsonOpts);
+            }, ct);
+            return Results.Bytes(bytes, "application/json; charset=utf-8");
         });
 
         admin.MapGet("/api/admin/players/{uid}/export", async (
@@ -770,9 +902,15 @@ public static class AdminEndpoints
             if (!GmCommandService.IsValidUid(uid))
                 return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(player, SaveJsonOpts);
+            var bytes = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
+
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                return JsonSerializer.SerializeToUtf8Bytes(player, SaveJsonOpts);
+            }, ct);
             return Results.File(bytes, "application/json; charset=utf-8", $"{uid}.save.json");
         });
 
@@ -806,6 +944,7 @@ public static class AdminEndpoints
 
             imported.Uid = uid;
             DefaultPlayerFactory.EnsureSchemaV2Defaults(imported, assets);
+            JsonPlayerStore.SanitizePlayerNumericFields(imported);
 
             var maxWpnId = imported.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max();
             if (imported.ItemBag.NextWeaponInstId <= maxWpnId)
@@ -815,37 +954,48 @@ public static class AdminEndpoints
             if (imported.CharBag.NextCharObjId <= maxCharId)
                 imported.CharBag.NextCharObjId = maxCharId + 1;
 
-            await store.SaveAsync(imported, ct);
-
-            var syncedLive = false;
-            if (sessions.TryGet(uid, out var liveCtx) && liveCtx is not null)
+            var (syncedLive, charCount, weaponCount) = await sessions.RunWithPlayerLockAsync(uid, async () =>
             {
-                CopySaveDataIntoLive(liveCtx.Player, imported);
-                try
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
+
+                var dirtyVer = liveCtx?.CaptureDirtyVersion() ?? 0L;
+                await store.SaveAsync(imported, ct);
+
+                var liveSynced = false;
+                if (liveCtx is not null && !liveCtx.IsSuperseded)
                 {
-                    await LoginSyncService.SyncFullProgressionAsync(liveCtx, ct);
-                    await LoginSyncService.SyncItemBagScopesAsync(liveCtx, ct);
-                    await LoginSyncService.SyncCharBagAsync(liveCtx, ct);
-                    await LoginSyncService.SyncWalletAsync(liveCtx, ct);
-                    await LoginSyncService.SyncShopAsync(liveCtx, ct);
-                    await LoginSyncService.SyncGachaAsync(liveCtx, ct);
-                    sceneService.RespawnCharTeam(liveCtx);
-                    await sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrChangeTeam, ct);
-                    syncedLive = true;
+                    CopySaveDataIntoLive(liveCtx.Player, imported);
+                    liveCtx.NotifySavedExternally(dirtyVer);
+                    try
+                    {
+                        await LoginSyncService.SyncFullProgressionAsync(liveCtx, ct);
+                        await LoginSyncService.SyncItemBagScopesAsync(liveCtx, ct);
+                        await LoginSyncService.SyncCharBagAsync(liveCtx, ct);
+                        await LoginSyncService.SyncWalletAsync(liveCtx, ct);
+                        await LoginSyncService.SyncShopAsync(liveCtx, ct);
+                        await LoginSyncService.SyncGachaAsync(liveCtx, ct);
+                        sceneService.RespawnCharTeam(liveCtx);
+                        await sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrChangeTeam, ct);
+                        liveSynced = true;
+                    }
+                    catch
+                    {
+                        // Disk save already succeeded; live push failed because socket closed or errored.
+                    }
                 }
-                catch
-                {
-                    // Disk save already succeeded; live push failed because socket closed or errored.
-                }
-            }
+
+                return (liveSynced, imported.CharBag.Chars.Count, imported.ItemBag.Weapons.Count);
+            }, ct);
 
             return Results.Json(new
             {
                 ok = true,
                 uid,
                 syncedLive,
-                charCount = imported.CharBag.Chars.Count,
-                weaponCount = imported.ItemBag.Weapons.Count
+                charCount,
+                weaponCount
             }, PrettyJsonOpts);
         });
 
@@ -883,8 +1033,15 @@ public static class AdminEndpoints
             if (req is null)
                 return Results.BadRequest(new { error = "Request body must be a valid BoxImportRequest JSON object." });
 
-            var report = await boxImporter.ImportBoxAsync(uid, req, ct);
-            return Results.Json(report, PrettyJsonOpts);
+            try
+            {
+                var report = await boxImporter.ImportBoxAsync(uid, req, ct);
+                return Results.Json(report, PrettyJsonOpts);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
         });
 
         admin.MapPost("/api/admin/players/{uid}/gm", async (
@@ -979,15 +1136,34 @@ public static class AdminEndpoints
             if (!GmCommandService.IsValidUid(uid))
                 return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            player.Sandbox ??= new PlayerSandboxData();
-            player.Sandbox.Bookmarks ??= [];
+            var bookmarks = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
+
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                player.Sandbox ??= new PlayerSandboxData();
+                player.Sandbox.Bookmarks ??= [];
+                return player.Sandbox.Bookmarks
+                    .Where(b => b is not null)
+                    .Select(b => new SceneBookmarkRecord
+                    {
+                        Name = b.Name,
+                        LevelId = b.LevelId,
+                        SceneId = b.SceneId,
+                        X = b.X,
+                        Y = b.Y,
+                        Z = b.Z,
+                        CreatedTs = b.CreatedTs
+                    })
+                    .ToList();
+            }, ct);
 
             return Results.Json(new
             {
                 uid,
-                bookmarks = player.Sandbox.Bookmarks
+                bookmarks
             }, PrettyJsonOpts);
         });
 
@@ -1015,69 +1191,88 @@ public static class AdminEndpoints
             if (req is null || string.IsNullOrWhiteSpace(req.Name))
                 return Results.BadRequest(new { ok = false, error = "Missing bookmark 'name'." });
 
+            if ((req.X.HasValue && !float.IsFinite(req.X.Value)) ||
+                (req.Y.HasValue && !float.IsFinite(req.Y.Value)) ||
+                (req.Z.HasValue && !float.IsFinite(req.Z.Value)))
+            {
+                return Results.BadRequest(new { ok = false, error = "Bookmark coordinates x, y, z must be finite numbers." });
+            }
+
             var name = req.Name.Trim();
             if (name.Length > 64)
                 name = name[..64];
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            player.Sandbox ??= new PlayerSandboxData();
-            player.Sandbox.Bookmarks ??= [];
-
-            var levelId = player.Scene.LevelId;
-            if (req.LevelId.HasValue && req.LevelId.Value > 0)
+            var (bookmark, bookmarksSnapshot) = await sessions.RunWithPlayerLockAsync(uid, async () =>
             {
-                levelId = req.LevelId.Value;
-            }
-            else if (!string.IsNullOrWhiteSpace(req.SceneId) &&
-                     assets.LevelsByStrId.TryGetValue(req.SceneId.Trim(), out var lvByStr))
-            {
-                levelId = lvByStr.IdNum;
-            }
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
 
-            var sceneId = assets.LevelsByNumId.TryGetValue(levelId, out var lvByNum)
-                ? lvByNum.Id
-                : (!string.IsNullOrWhiteSpace(req.SceneId) ? req.SceneId.Trim() : "");
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                player.Sandbox ??= new PlayerSandboxData();
+                player.Sandbox.Bookmarks ??= [];
 
-            var curPos = player.Scene.Position;
-            var fallbackX = curPos is { Length: > 0 } ? curPos[0] : 0f;
-            var fallbackY = curPos is { Length: > 1 } ? curPos[1] : 0f;
-            var fallbackZ = curPos is { Length: > 2 } ? curPos[2] : 0f;
+                var levelId = player.Scene.LevelId;
+                if (req.LevelId.HasValue && req.LevelId.Value > 0)
+                {
+                    levelId = req.LevelId.Value;
+                }
+                else if (!string.IsNullOrWhiteSpace(req.SceneId) &&
+                         assets.LevelsByStrId.TryGetValue(req.SceneId.Trim(), out var lvByStr))
+                {
+                    levelId = lvByStr.IdNum;
+                }
 
-            if (req.X is null && req.Y is null && req.Z is null &&
-                levelId != player.Scene.LevelId &&
-                lvByNum is not null)
-            {
-                fallbackX = lvByNum.PlayerInitPos.X;
-                fallbackY = lvByNum.PlayerInitPos.Y;
-                fallbackZ = lvByNum.PlayerInitPos.Z;
-            }
+                var sceneId = assets.LevelsByNumId.TryGetValue(levelId, out var lvByNum)
+                    ? lvByNum.Id
+                    : (!string.IsNullOrWhiteSpace(req.SceneId) ? req.SceneId.Trim() : "");
 
-            var bookmark = new SceneBookmarkRecord
-            {
-                Name = name,
-                LevelId = levelId,
-                SceneId = sceneId,
-                X = req.X ?? fallbackX,
-                Y = req.Y ?? fallbackY,
-                Z = req.Z ?? fallbackZ,
-                CreatedTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
-            };
+                var curPos = player.Scene.Position;
+                var fallbackX = curPos is { Length: > 0 } ? curPos[0] : 0f;
+                var fallbackY = curPos is { Length: > 1 } ? curPos[1] : 0f;
+                var fallbackZ = curPos is { Length: > 2 } ? curPos[2] : 0f;
 
-            var existingIdx = player.Sandbox.Bookmarks.FindIndex(b =>
-                string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (existingIdx >= 0)
-                player.Sandbox.Bookmarks[existingIdx] = bookmark;
-            else
-                player.Sandbox.Bookmarks.Add(bookmark);
+                if (req.X is null && req.Y is null && req.Z is null &&
+                    levelId != player.Scene.LevelId &&
+                    lvByNum is not null)
+                {
+                    fallbackX = lvByNum.PlayerInitPos.X;
+                    fallbackY = lvByNum.PlayerInitPos.Y;
+                    fallbackZ = lvByNum.PlayerInitPos.Z;
+                }
 
-            await store.SaveAsync(player, ct);
+                var created = new SceneBookmarkRecord
+                {
+                    Name = name,
+                    LevelId = levelId,
+                    SceneId = sceneId,
+                    X = req.X ?? fallbackX,
+                    Y = req.Y ?? fallbackY,
+                    Z = req.Z ?? fallbackZ,
+                    CreatedTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                };
+
+                var existingIdx = player.Sandbox.Bookmarks.FindIndex(b =>
+                    string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (existingIdx >= 0)
+                    player.Sandbox.Bookmarks[existingIdx] = created;
+                else
+                    player.Sandbox.Bookmarks.Add(created);
+
+                if (liveCtx is not null)
+                    await liveCtx.SaveAsync(ct);
+                else
+                    await store.SaveAsync(player, ct);
+
+                var snapshot = player.Sandbox.Bookmarks.ToList();
+                return (created, snapshot);
+            }, ct);
 
             return Results.Json(new
             {
                 ok = true,
                 bookmark,
-                bookmarks = player.Sandbox.Bookmarks
+                bookmarks = bookmarksSnapshot
             }, PrettyJsonOpts);
         });
 
@@ -1096,22 +1291,35 @@ public static class AdminEndpoints
             if (string.IsNullOrEmpty(targetName))
                 return Results.BadRequest(new { ok = false, error = "Missing bookmark name." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            player.Sandbox ??= new PlayerSandboxData();
-            player.Sandbox.Bookmarks ??= [];
+            var (removed, bookmarksSnapshot) = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
 
-            var removed = player.Sandbox.Bookmarks.RemoveAll(b =>
-                string.Equals(b.Name, targetName, StringComparison.OrdinalIgnoreCase)) > 0;
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                player.Sandbox ??= new PlayerSandboxData();
+                player.Sandbox.Bookmarks ??= [];
 
-            if (removed)
-                await store.SaveAsync(player, ct);
+                var didRemove = player.Sandbox.Bookmarks.RemoveAll(b =>
+                    string.Equals(b.Name, targetName, StringComparison.OrdinalIgnoreCase)) > 0;
+
+                if (didRemove)
+                {
+                    if (liveCtx is not null)
+                        await liveCtx.SaveAsync(ct);
+                    else
+                        await store.SaveAsync(player, ct);
+                }
+
+                return (didRemove, player.Sandbox.Bookmarks.ToList());
+            }, ct);
 
             return Results.Json(new
             {
                 ok = true,
                 removed,
-                bookmarks = player.Sandbox.Bookmarks
+                bookmarks = bookmarksSnapshot
             }, PrettyJsonOpts);
         });
 
@@ -1241,17 +1449,25 @@ public static class AdminEndpoints
             if (!GmCommandService.IsValidUid(uid))
                 return Results.BadRequest(new { error = $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            player.Mail ??= new PlayerMailData();
-            player.Mail.Mails ??= [];
+            var bytes = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
 
-            var mails = player.Mail.Mails
-                .OrderByDescending(m => m.SendTime)
-                .ThenByDescending(m => m.MailId)
-                .ToList();
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                player.Mail ??= new PlayerMailData();
+                player.Mail.Mails ??= [];
 
-            return Results.Json(new { uid, mails }, PrettyJsonOpts);
+                var mails = player.Mail.Mails
+                    .OrderByDescending(m => m.SendTime)
+                    .ThenByDescending(m => m.MailId)
+                    .ToList();
+
+                return JsonSerializer.SerializeToUtf8Bytes(new { uid, mails }, PrettyJsonOpts);
+            }, ct);
+
+            return Results.Bytes(bytes, "application/json; charset=utf-8");
         });
 
         admin.MapPost("/api/admin/players/{uid}/mail", async (
@@ -1278,11 +1494,6 @@ public static class AdminEndpoints
             if (req is null || string.IsNullOrWhiteSpace(req.Title))
                 return Results.BadRequest(new { ok = false, error = "Missing mail 'title'." });
 
-            sessions.TryGet(uid, out var liveCtx);
-            var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
-            player.Mail ??= new PlayerMailData();
-            player.Mail.Mails ??= [];
-
             var attachments = req.Attachments?
                 .Where(a => a is not null && !string.IsNullOrWhiteSpace(a.ItemId) && a.Count > 0)
                 .Select(a => (a.ItemId.Trim(), a.Count))
@@ -1291,23 +1502,39 @@ public static class AdminEndpoints
             var senderName = string.IsNullOrWhiteSpace(req.SenderName) ? "Endfield CS" : req.SenderName.Trim();
             var durationSec = req.DurationSec is > 0 ? req.DurationSec.Value : 2592000;
 
-            var record = await MailRedDotAndBpHandlers.SendMailAsync(
-                player,
-                liveCtx,
-                req.Title.Trim(),
-                req.Content ?? "",
-                senderName,
-                attachments,
-                durationSec,
-                ct);
+            var (mailId, isOnline) = await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                sessions.TryGet(uid, out var liveCtx);
+                if (liveCtx?.IsSuperseded == true)
+                    liveCtx = null;
 
-            await store.SaveAsync(player, ct);
+                var player = liveCtx?.Player ?? await store.LoadOrCreateAsync(uid, assets, ct);
+                player.Mail ??= new PlayerMailData();
+                player.Mail.Mails ??= [];
+
+                var record = await MailRedDotAndBpHandlers.SendMailAsync(
+                    player,
+                    liveCtx,
+                    req.Title.Trim(),
+                    req.Content ?? "",
+                    senderName,
+                    attachments,
+                    durationSec,
+                    ct);
+
+                if (liveCtx is not null)
+                    await liveCtx.SaveAsync(ct);
+                else
+                    await store.SaveAsync(player, ct);
+
+                return (record.MailId, liveCtx is not null);
+            }, ct);
 
             return Results.Json(new
             {
                 ok = true,
-                mailId = record.MailId,
-                online = liveCtx is not null
+                mailId,
+                online = isOnline
             }, PrettyJsonOpts);
         });
 
@@ -1365,9 +1592,10 @@ public static class AdminEndpoints
         };
     }
 
-    private static void CopySaveDataIntoLive(PlayerSaveData target, PlayerSaveData source)
+    internal static void CopySaveDataIntoLive(PlayerSaveData target, PlayerSaveData source)
     {
         target.SchemaVersion = source.SchemaVersion;
+        target.StarterResourcesSeeded = source.StarterResourcesSeeded;
         target.Preset = source.Preset;
         target.Uid = source.Uid;
         target.Base = source.Base;

@@ -220,9 +220,14 @@ public sealed class MissionAndDialogHandlers
         await ctx.SendAsync(BuildQuestObjectivesUpdate(quest), ct);
 
         if (quest.Objectives.Count > 0 && quest.Objectives.All(o => o.IsComplete))
+        {
             await CompleteQuestAndAdvanceAsync(ctx, quest, ct);
-
-        await ctx.SaveAsync(ct);
+            await ctx.SaveAsync(ct);
+        }
+        else
+        {
+            await ctx.SaveThrottledAsync(ct, logger: _logger, reason: "quest_objective");
+        }
     }
 
     public async Task OnFailMissionAsync(
@@ -461,12 +466,27 @@ public sealed class MissionAndDialogHandlers
         await ctx.SaveAsync(ct);
     }
 
+    public const int MaxClientGameVarCount = 2500;
+
     public async Task OnUpdateClientGameVarAsync(
         PlayerSessionContext ctx,
         CS_UPDATE_CLIENT_GAME_VAR req,
         CancellationToken ct)
     {
-        ctx.Player.GameVars.ClientVars[req.Key] = req.Value;
+        var clientVars = ctx.Player.GameVars.ClientVars;
+        var canStore = clientVars.ContainsKey(req.Key) || clientVars.Count < MaxClientGameVarCount;
+        if (canStore)
+        {
+            clientVars[req.Key] = req.Value;
+        }
+        else
+        {
+            _logger.LogWarning(
+                "UID {Uid}: ignoring new client GameVar key {Key} because ClientVars reached safety cap ({Cap}).",
+                ctx.Uid,
+                req.Key,
+                MaxClientGameVarCount);
+        }
 
         await ctx.SendAsync(new SC_UPDATE_GAME_VAR
         {
@@ -475,7 +495,8 @@ public sealed class MissionAndDialogHandlers
             Type = 0 // Beyond.GEnums.GameVarType.Client
         }, ct);
 
-        await ctx.SaveAsync(ct);
+        if (canStore)
+            await ctx.SaveThrottledAsync(ct, logger: _logger, reason: "client_game_var");
     }
 
     // -------------------------------------------------------------------------

@@ -12,6 +12,7 @@ public static class LaunchArgsBuilder
     public const string OverlayUacCancelledMessage = "已取消管理员授权，未启动悬浮窗";
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private static readonly int[] TransientRetryDelaysMs = [40, 80, 150, 250, 400];
 
     public static GameLaunchPlan BuildGameArgs(LauncherConfig config, bool efmiDetected)
     {
@@ -270,7 +271,19 @@ public static class LaunchArgsBuilder
 
         try
         {
-            foreach (var rawLine in File.ReadLines(filePath, Encoding.UTF8))
+            var content = ExecuteIoWithRetry(() =>
+            {
+                using var fs = new FileStream(
+                    filePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                return reader.ReadToEnd();
+            });
+
+            using var lineReader = new StringReader(content);
+            while (lineReader.ReadLine() is { } rawLine)
             {
                 var line = rawLine.Trim();
                 if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
@@ -297,20 +310,32 @@ public static class LaunchArgsBuilder
         if (string.IsNullOrEmpty(trimmed))
         {
             if (removeWhenEmpty && File.Exists(filePath))
-                File.Delete(filePath);
+            {
+                ExecuteIoWithRetry(() =>
+                {
+                    if (File.Exists(filePath))
+                        File.Delete(filePath);
+                });
+                if (File.Exists(filePath))
+                    throw new IOException($"Failed to remove lrc_server.txt at '{filePath}'.");
+            }
             return;
         }
 
         var hasHttpScheme = trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                             trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        if (!hasHttpScheme || trimmed.Any(char.IsWhiteSpace))
+        if (!hasHttpScheme ||
+            trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)) ||
+            !Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+        {
             throw new ArgumentException($"Invalid lrc_server.txt URL '{trimmed}'. Expected http:// or https:// without whitespace.");
+        }
 
         var tmpPath = Path.Combine(gameDir, $"lrc_server.{Guid.NewGuid():N}.tmp");
         try
         {
-            File.WriteAllText(tmpPath, trimmed + "\n", Utf8NoBom);
-            File.Move(tmpPath, filePath, overwrite: true);
+            ExecuteIoWithRetry(() => File.WriteAllText(tmpPath, trimmed + "\n", Utf8NoBom));
+            ExecuteIoWithRetry(() => File.Move(tmpPath, filePath, overwrite: true));
         }
         finally
         {
@@ -320,4 +345,32 @@ public static class LaunchArgsBuilder
             }
         }
     }
+
+    private static void ExecuteIoWithRetry(Action action)
+    {
+        ExecuteIoWithRetry<int>(() =>
+        {
+            action();
+            return 0;
+        });
+    }
+
+    private static T ExecuteIoWithRetry<T>(Func<T> func)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return func();
+            }
+            catch (Exception ex) when (IsTransientFileLockException(ex) && attempt < TransientRetryDelaysMs.Length)
+            {
+                Thread.Sleep(TransientRetryDelaysMs[attempt]);
+            }
+        }
+    }
+
+    private static bool IsTransientFileLockException(Exception ex) =>
+        ex is IOException and not FileNotFoundException and not DirectoryNotFoundException
+        || ex is UnauthorizedAccessException;
 }

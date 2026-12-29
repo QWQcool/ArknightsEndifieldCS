@@ -12,6 +12,14 @@ public enum GameWindowStatus
     Minimized,
 }
 
+public enum UipiStatus
+{
+    Unknown,
+    Ok,
+    Mismatch,
+    Unverified,
+}
+
 public readonly record struct ProcessElevationInfo(
     bool QuerySucceeded,
     bool IsElevated,
@@ -50,7 +58,8 @@ public sealed record GameAttachResult(
     bool UipiMismatch,
     ProcessElevationInfo SelfElevation,
     ProcessElevationInfo TargetElevation,
-    string DiagnosticMessage)
+    string DiagnosticMessage,
+    UipiStatus UipiStatus = UipiStatus.Unknown)
 {
     public static readonly GameAttachResult Empty = new(
         GameWindowStatus.NotFound,
@@ -64,7 +73,8 @@ public sealed record GameAttachResult(
         false,
         default,
         default,
-        "未检测到 Endfield.exe 进程");
+        "未检测到 Endfield.exe 进程",
+        UipiStatus.Unknown);
 }
 
 public static class WindowTracker
@@ -85,15 +95,19 @@ public static class WindowTracker
     private static readonly nint INVALID_HANDLE_VALUE = new(-1);
 
     private const int GWL_EXSTYLE = -20;
+    private const long WS_EX_TRANSPARENT = 0x00000020L;
     private const long WS_EX_TOOLWINDOW = 0x00000080L;
     private const long WS_EX_APPWINDOW = 0x00040000L;
+    private const long WS_EX_LAYERED = 0x00080000L;
 
     private static readonly nint HWND_TOPMOST = new(-1);
+    private static readonly nint HWND_NOTOPMOST = new(-2);
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_FRAMECHANGED = 0x0020;
+    private const int SW_SHOWNA = 8;
 
     private const int SM_CXSCREEN = 0;
     private const int SM_CYSCREEN = 1;
@@ -240,6 +254,14 @@ public static class WindowTracker
     private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ShowWindow(nint hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
@@ -358,19 +380,28 @@ public static class WindowTracker
         }
     }
 
-    public static bool EvaluateUipiMismatch(ProcessElevationInfo self, ProcessElevationInfo target)
+    public static UipiStatus EvaluateUipiStatus(ProcessElevationInfo self, ProcessElevationInfo target)
     {
-        if (target.QuerySucceeded && self.QuerySucceeded &&
-            ((target.IsElevated && !self.IsElevated) || target.IntegrityRid > self.IntegrityRid))
+        if (target.QuerySucceeded && self.QuerySucceeded)
         {
-            return true;
+            if ((target.IsElevated && !self.IsElevated) || target.IntegrityRid > self.IntegrityRid)
+                return UipiStatus.Mismatch;
+            return UipiStatus.Ok;
         }
 
-        return !target.QuerySucceeded &&
-               target.Win32Error == ERROR_ACCESS_DENIED &&
-               self.QuerySucceeded &&
-               !self.IsElevated;
+        if (!target.QuerySucceeded &&
+            target.Win32Error == ERROR_ACCESS_DENIED &&
+            self.QuerySucceeded &&
+            !self.IsElevated)
+        {
+            return UipiStatus.Mismatch;
+        }
+
+        return UipiStatus.Unverified;
     }
+
+    public static bool EvaluateUipiMismatch(ProcessElevationInfo self, ProcessElevationInfo target) =>
+        EvaluateUipiStatus(self, target) == UipiStatus.Mismatch;
 
     public static ProcessElevationInfo QuerySelfElevation() => QueryElevationFromHandle(GetCurrentProcess());
 
@@ -416,6 +447,7 @@ public static class WindowTracker
 
             uint integrityRid = 0;
             var integrityErr = 0;
+            var integrityQueried = false;
             GetTokenInformation(hToken, TokenIntegrityLevel, nint.Zero, 0, out var labelLen);
             if (labelLen >= (uint)Marshal.SizeOf<TOKEN_MANDATORY_LABEL>())
             {
@@ -435,7 +467,10 @@ public static class WindowTracker
                                 {
                                     var ridPtr = GetSidSubAuthority(label.Label.Sid, (uint)(count - 1));
                                     if (ridPtr != nint.Zero)
+                                    {
                                         integrityRid = unchecked((uint)Marshal.ReadInt32(ridPtr));
+                                        integrityQueried = true;
+                                    }
                                 }
                             }
                         }
@@ -455,7 +490,10 @@ public static class WindowTracker
                 integrityErr = Marshal.GetLastWin32Error();
             }
 
-            return new ProcessElevationInfo(true, isElevated, integrityRid, integrityErr);
+            if (!integrityQueried)
+                return new ProcessElevationInfo(false, isElevated, 0, integrityErr != 0 ? integrityErr : ERROR_INSUFFICIENT_BUFFER);
+
+            return new ProcessElevationInfo(true, isElevated, integrityRid, 0);
         }
         finally
         {
@@ -636,8 +674,15 @@ public static class WindowTracker
             allowed.Add(new CandidateInfo(pid, hwnd, rawPath, canonicalPath, creationTime));
         }
 
-        if (allowed.Count > 1)
+        var totalCandidates = allowed.Count + unverifiedCount;
+        if (totalCandidates > 1)
         {
+            var multiMsg = unverifiedCount > 0
+                ? $"检测到 {totalCandidates} 个 Endfield.exe 实例（含 {unverifiedCount} 个无法验证身份，Win32={lastUnverifiedError}），请仅保留一个"
+                : $"检测到 {allowed.Count} 个 Endfield.exe 实例，请仅保留一个";
+            var multiUipiStatus = unverifiedCount > 0
+                ? EvaluateUipiStatus(selfElevation, new ProcessElevationInfo(false, false, 0, lastUnverifiedError))
+                : UipiStatus.Unknown;
             return new GameAttachResult(
                 GameWindowStatus.MultipleInstances,
                 nint.Zero,
@@ -646,18 +691,40 @@ public static class WindowTracker
                 "",
                 "",
                 allowed.Count,
-                0,
-                false,
+                unverifiedCount,
+                multiUipiStatus == UipiStatus.Mismatch,
                 selfElevation,
-                default,
-                $"检测到 {allowed.Count} 个 Endfield.exe 实例，请仅保留一个");
+                unverifiedCount > 0 ? new ProcessElevationInfo(false, false, 0, lastUnverifiedError) : default,
+                multiMsg,
+                multiUipiStatus);
         }
 
         if (allowed.Count == 0)
         {
-            var msg = unverifiedCount > 0
-                ? $"检测到 {unverifiedCount} 个无法验证路径的 Endfield.exe (Win32={lastUnverifiedError})"
-                : "未检测到 Endfield.exe 进程";
+            if (unverifiedCount > 0)
+            {
+                var failedElev = new ProcessElevationInfo(false, false, 0, lastUnverifiedError);
+                var unverifiedUipiStatus = EvaluateUipiStatus(selfElevation, failedElev);
+                var unverifiedMismatch = unverifiedUipiStatus == UipiStatus.Mismatch;
+                var msg = unverifiedMismatch
+                    ? $"检测到 Endfield.exe 但拒绝访问 (Win32={lastUnverifiedError})，疑似存在 UIPI 权限不匹配"
+                    : $"检测到 {unverifiedCount} 个无法验证身份的 Endfield.exe (Win32={lastUnverifiedError})";
+                return new GameAttachResult(
+                    GameWindowStatus.NotFound,
+                    nint.Zero,
+                    0,
+                    0,
+                    "",
+                    "",
+                    0,
+                    unverifiedCount,
+                    unverifiedMismatch,
+                    selfElevation,
+                    failedElev,
+                    msg,
+                    unverifiedUipiStatus);
+            }
+
             return new GameAttachResult(
                 GameWindowStatus.NotFound,
                 nint.Zero,
@@ -670,12 +737,14 @@ public static class WindowTracker
                 false,
                 selfElevation,
                 default,
-                msg);
+                "未检测到 Endfield.exe 进程",
+                UipiStatus.Unknown);
         }
 
         var target = allowed[0];
         var targetElevation = QueryProcessElevation(target.Pid);
-        var uipiMismatch = EvaluateUipiMismatch(selfElevation, targetElevation);
+        var uipiStatus = EvaluateUipiStatus(selfElevation, targetElevation);
+        var uipiMismatch = uipiStatus == UipiStatus.Mismatch;
 
         if (target.Hwnd == nint.Zero || !IsWindow(target.Hwnd))
         {
@@ -691,7 +760,8 @@ public static class WindowTracker
                 uipiMismatch,
                 selfElevation,
                 targetElevation,
-                $"检测到 Endfield.exe (PID={target.Pid})，等待主窗口初始化");
+                $"检测到 Endfield.exe (PID={target.Pid})，等待主窗口初始化",
+                uipiStatus);
         }
 
         // Anti-PID-reuse check: rebuild cleanly if hwnd stayed the same while PID or creation time changed.
@@ -700,7 +770,8 @@ public static class WindowTracker
             (current.Pid != target.Pid || current.CreationTime != target.CreationTime))
         {
             targetElevation = QueryProcessElevation(target.Pid);
-            uipiMismatch = EvaluateUipiMismatch(selfElevation, targetElevation);
+            uipiStatus = EvaluateUipiStatus(selfElevation, targetElevation);
+            uipiMismatch = uipiStatus == UipiStatus.Mismatch;
         }
 
         if (IsIconic(target.Hwnd))
@@ -717,12 +788,16 @@ public static class WindowTracker
                 uipiMismatch,
                 selfElevation,
                 targetElevation,
-                $"游戏窗口已最小化 (PID={target.Pid})");
+                $"游戏窗口已最小化 (PID={target.Pid})",
+                uipiStatus);
         }
 
-        var diag = uipiMismatch
-            ? $"已附着 Endfield.exe (PID={target.Pid}，存在 UIPI 权限差异)"
-            : $"已附着 Endfield.exe (PID={target.Pid})";
+        var diag = uipiStatus switch
+        {
+            UipiStatus.Mismatch => $"已附着 Endfield.exe (PID={target.Pid}，存在 UIPI 权限差异)",
+            UipiStatus.Unverified => $"已附着 Endfield.exe (PID={target.Pid}，权限状态无法验证 Win32={targetElevation.Win32Error})",
+            _ => $"已附着 Endfield.exe (PID={target.Pid})",
+        };
 
         return new GameAttachResult(
             GameWindowStatus.Attached,
@@ -736,7 +811,8 @@ public static class WindowTracker
             uipiMismatch,
             selfElevation,
             targetElevation,
-            diag);
+            diag,
+            uipiStatus);
     }
 
     public static nint FindGameWindow()
@@ -791,12 +867,59 @@ public static class WindowTracker
             SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
 
-    public static void EnsureTopMost(nint hwnd)
+    public static bool EnsureTopMost(nint hwnd)
     {
         if (hwnd == nint.Zero || !IsWindow(hwnd))
-            return;
+            return false;
 
-        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        return SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    public static bool ClearTopMost(nint hwnd)
+    {
+        if (hwnd == nint.Zero || !IsWindow(hwnd))
+            return false;
+
+        return SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
+
+    public static bool EnsureClickThrough(nint hwnd)
+    {
+        if (hwnd == nint.Zero || !IsWindow(hwnd))
+            return false;
+
+        var current = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+        if ((current & WS_EX_TRANSPARENT) != 0 && (current & WS_EX_LAYERED) != 0)
+            return true;
+
+        var updated = current | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        SetWindowLongPtr(hwnd, GWL_EXSTYLE, new nint(updated));
+        return true;
+    }
+
+    public static bool TryActivateExistingOverlayWindow(string windowTitle)
+    {
+        if (string.IsNullOrWhiteSpace(windowTitle))
+            return false;
+
+        try
+        {
+            var existing = FindWindowW(null, windowTitle);
+            if (existing == nint.Zero || !IsWindow(existing))
+                return false;
+
+            GetWindowThreadProcessId(existing, out var existingPid);
+            if (existingPid == 0 || existingPid == (uint)Environment.ProcessId)
+                return false;
+
+            ShowWindow(existing, SW_SHOWNA);
+            SetForegroundWindow(existing);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static bool IsKeyDown(int vKey) => (GetAsyncKeyState(vKey) & 0x8000) != 0;
@@ -825,12 +948,41 @@ public static class WindowTracker
 public sealed class KeyTracker
 {
     private readonly Dictionary<int, bool> _previousState = new();
+    private readonly HashSet<int> _latchedPresses = new();
 
-    public bool WasPressed(int vKey)
+    public bool WasPressed(int vKey) => UpdateKey(vKey, WindowTracker.IsKeyDown(vKey));
+
+    public bool UpdateKey(int vKey, bool isDown)
     {
-        var down = WindowTracker.IsKeyDown(vKey);
         var hadPrev = _previousState.TryGetValue(vKey, out var wasDown);
-        _previousState[vKey] = down;
-        return down && (!hadPrev || !wasDown);
+        _previousState[vKey] = isDown;
+        return isDown && (!hadPrev || !wasDown);
     }
+
+    public void PrimeKey(int vKey, bool isDown)
+    {
+        _previousState[vKey] = isDown;
+        _latchedPresses.Remove(vKey);
+    }
+
+    public bool SampleWithLatch(int vKey, bool isDown, bool allowLatch)
+    {
+        var pressed = UpdateKey(vKey, isDown);
+        if (pressed && allowLatch)
+        {
+            _latchedPresses.Add(vKey);
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool ConsumePressed(int vKey, bool isDown, bool allowTrigger)
+    {
+        var pressedNow = UpdateKey(vKey, isDown);
+        var hadLatched = _latchedPresses.Remove(vKey);
+        return allowTrigger && (pressedNow || hadLatched);
+    }
+
+    public void ClearLatched() => _latchedPresses.Clear();
 }

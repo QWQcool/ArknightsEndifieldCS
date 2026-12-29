@@ -205,12 +205,27 @@ public sealed class GmCommandService
         var pushed = 0;
         foreach (var session in sessions.OnlineSessions)
         {
+            if (session.IsSuperseded)
+                continue;
+
             try
             {
-                var sync = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(session.Player, assets);
-                RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(sync, session.Player, assets);
-                await session.SendAsync(sync, ct);
-                pushed++;
+                SC_ACTIVITY_SYNC? sync = null;
+                await sessions.RunWithPlayerLockAsync(session.Uid, () =>
+                {
+                    if (session.IsSuperseded)
+                        return false;
+                    var msg = WorldEnergySettlementAndProfileHandlers.BuildActivitySyncMessage(session.Player, assets);
+                    RanchRaidGamblingAndActivityHandlers.AppendActivitySyncInfos(msg, session.Player, assets);
+                    sync = msg;
+                    return true;
+                }, ct);
+
+                if (sync is not null)
+                {
+                    await session.SendAsync(sync, ct);
+                    pushed++;
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -308,7 +323,18 @@ public sealed class GmCommandService
 
     public async Task OnGmCommandAsync(PlayerSessionContext ctx, CS_GM_COMMAND req, CancellationToken ct)
     {
-        var res = await ExecuteCoreAsync(ctx.Player, ctx, req.Command, ct);
+        GmCommandResult res;
+        if (IsGlobalNonPlayerCommand(req.Command))
+        {
+            res = await ExecuteCoreAsync(ctx.Player, ctx, req.Command, ct);
+        }
+        else
+        {
+            res = await _sessions.RunWithPlayerLockAsync(
+                ctx.Uid,
+                () => ExecuteCoreAsync(ctx.Player, ctx, req.Command, ct),
+                ct);
+        }
         await ctx.SendAsync(new SC_GM_COMMAND { Result = res.Output }, ct);
     }
 
@@ -317,9 +343,34 @@ public sealed class GmCommandService
         if (!IsValidUid(uid))
             return new GmCommandResult(false, $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.");
 
-        _sessions.TryGet(uid, out var liveCtx);
-        var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
-        return await ExecuteCoreAsync(player, liveCtx, commandLine, ct);
+        if (IsGlobalNonPlayerCommand(commandLine))
+        {
+            var stub = new PlayerSaveData { Uid = uid };
+            return await ExecuteCoreAsync(stub, liveCtx: null, commandLine, ct);
+        }
+
+        return await _sessions.RunWithPlayerLockAsync(uid, async () =>
+        {
+            _sessions.TryGet(uid, out var liveCtx);
+            if (liveCtx?.IsSuperseded == true)
+                liveCtx = null;
+
+            var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+            return await ExecuteCoreAsync(player, liveCtx, commandLine, ct);
+        }, ct);
+    }
+
+    private static bool IsGlobalNonPlayerCommand(string? commandLine)
+    {
+        var raw = (commandLine ?? "").Trim();
+        if (raw.StartsWith('/'))
+            raw = raw.TrimStart('/').Trim();
+
+        var tokens = Tokenize(raw);
+        if (tokens.Count == 0)
+            return true;
+
+        return tokens[0].ToLowerInvariant() is "help" or "?" or "gacha" or "activity" or "unhandled";
     }
 
     public async Task<(bool Ok, string Message, PlayerSceneData? Scene)> TeleportPlayerAsync(
@@ -335,9 +386,24 @@ public sealed class GmCommandService
         if (!IsValidUid(uid))
             return (false, $"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", null);
 
-        _sessions.TryGet(uid, out var liveCtx);
-        var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
-        return await TeleportPlayerCoreAsync(player, liveCtx, tpPosId, levelNumId, levelStrId, x, y, z, ct);
+        return await _sessions.RunWithPlayerLockAsync(uid, async () =>
+        {
+            _sessions.TryGet(uid, out var liveCtx);
+            if (liveCtx?.IsSuperseded == true)
+                liveCtx = null;
+
+            var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+            var (ok, message, scene) = await TeleportPlayerCoreAsync(player, liveCtx, tpPosId, levelNumId, levelStrId, x, y, z, ct);
+            var sceneCopy = scene is null
+                ? null
+                : new PlayerSceneData
+                {
+                    LevelId = scene.LevelId,
+                    Position = scene.Position is not null ? (float[])scene.Position.Clone() : [0f, 0f, 0f],
+                    Rotation = scene.Rotation is not null ? (float[])scene.Rotation.Clone() : [0f, 0f, 0f]
+                };
+            return (ok, message, sceneCopy);
+        }, ct);
     }
 
     private async Task<(bool Ok, string Message, PlayerSceneData? Scene)> TeleportPlayerCoreAsync(
@@ -597,7 +663,12 @@ public sealed class GmCommandService
             }
 
             if (mutated && !alreadySaved)
-                await _store.SaveAsync(player, ct);
+            {
+                if (liveCtx is not null)
+                    await liveCtx.SaveAsync(ct);
+                else
+                    await _store.SaveAsync(player, ct);
+            }
 
             return result;
         }

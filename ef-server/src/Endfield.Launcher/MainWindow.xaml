@@ -12,8 +12,64 @@
         Background="Transparent"
         AllowDrop="True"
         WindowStartupLocation="CenterScreen">
-    <Grid Background="Transparent">
-        <wv2:WebView2CompositionControl x:Name="Browser"
-                                        AllowExternalDrop="True" />
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid x:Name="BrowserHost" Background="Transparent">
+            <wv2:WebView2CompositionControl x:Name="Browser"
+                                            AllowExternalDrop="True" />
+        </Grid>
+
+        <Border x:Name="FallbackOverlay"
+                Visibility="Collapsed"
+                Margin="16"
+                CornerRadius="18"
+                Background="#F0101725"
+                BorderBrush="#40FFFFFF"
+                BorderThickness="1">
+            <Grid Margin="32">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="540">
+                    <TextBlock Text="EndfieldCS Launcher"
+                               Foreground="#FFE600"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,8" />
+                    <TextBlock x:Name="FallbackTitle"
+                               Text="WebView2 界面需要恢复"
+                               Foreground="#F8FAFC"
+                               FontSize="22"
+                               FontWeight="Bold"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,12" />
+                    <TextBlock x:Name="FallbackMessage"
+                               Text="界面进程异常退出或初始化失败，请点击重试恢复。"
+                               Foreground="#CBD5E1"
+                               FontSize="13"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               Margin="0,0,0,22" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="FallbackRetryButton"
+                                Content="重试恢复 / Retry"
+                                Padding="18,9"
+                                Margin="0,0,12,0"
+                                Background="#FFE600"
+                                Foreground="#0F172A"
+                                FontWeight="SemiBold"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="OnFallbackRetryClick" />
+                        <Button x:Name="FallbackCloseButton"
+                                Content="退出启动器 / Exit"
+                                Padding="18,9"
+                                Background="#263248"
+                                Foreground="#F8FAFC"
+                                BorderBrush="#475569"
+                                BorderThickness="1"
+                                Cursor="Hand"
+                                Click="OnFallbackCloseClick" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

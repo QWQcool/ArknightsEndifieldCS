@@ -1,0 +1,1201 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Endfield.Launcher.Core;
+using Endfield.Proto;
+using Endfield.Server;
+using Endfield.Server.Admin;
+using Endfield.Server.Assets;
+using Endfield.Server.Game;
+using Endfield.Server.Game.Systems;
+using Endfield.Server.Network;
+using Endfield.Server.Options;
+using Endfield.Server.Storage;
+using Google.Protobuf;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Endfield.Tests;
+
+public sealed class Batch6StabilityRegressionTests
+{
+    private static ulong _pingSeq = 600_000;
+
+    private static (int ConfPort, int GamePort, int AdminPort) ReserveThreePorts()
+    {
+        using var l1 = new TcpListener(IPAddress.Loopback, 0);
+        using var l2 = new TcpListener(IPAddress.Loopback, 0);
+        using var l3 = new TcpListener(IPAddress.Loopback, 0);
+        l1.Start();
+        l2.Start();
+        l3.Start();
+        return (
+            ((IPEndPoint)l1.LocalEndpoint).Port,
+            ((IPEndPoint)l2.LocalEndpoint).Port,
+            ((IPEndPoint)l3.LocalEndpoint).Port);
+    }
+
+    private static ServerOptions CreateOptions(int confPort, int gamePort, int adminPort, string storeDir) => new()
+    {
+        ConfAddr = $"127.0.0.1:{confPort}",
+        GameAddr = $"127.0.0.1:{gamePort}",
+        AdminAddr = $"127.0.0.1:{adminPort}",
+        AssetsDir = TestPaths.AssetsDir,
+        StoreDir = storeDir,
+        EnableHotReload = false,
+        EnableAdminConsole = true
+    };
+
+    private static async Task<List<IMessage>> DrainWithPingBarrierAsync(HeadlessClient client)
+    {
+        var token = Interlocked.Increment(ref _pingSeq);
+        await client.SendAsync(new CS_PING { ClientTs = token });
+        var collected = new List<IMessage>();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        while (DateTime.UtcNow < deadline)
+        {
+            var item = await client.ReadNextAsync(deadline - DateTime.UtcNow);
+            if (item is null)
+                throw new InvalidOperationException("Disconnected while draining packets.");
+            collected.Add(item.Value.Message);
+            if (item.Value.Message is SC_PING ping && ping.ClientTs == token)
+                return collected;
+        }
+        throw new TimeoutException("Timed out waiting for SC_PING barrier.");
+    }
+
+    private static void CleanupDir(string dir)
+    {
+        if (!Directory.Exists(dir))
+            return;
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                // Safely remove reparse points (junctions) without recursing into targets.
+                var stack = new Stack<string>();
+                stack.Push(dir);
+                while (stack.Count > 0)
+                {
+                    var cur = stack.Pop();
+                    foreach (var sub in Directory.GetDirectories(cur))
+                    {
+                        var info = new DirectoryInfo(sub);
+                        if ((info.Attributes & FileAttributes.ReparsePoint) != 0)
+                        {
+                            Directory.Delete(sub, recursive: false);
+                        }
+                        else
+                        {
+                            stack.Push(sub);
+                        }
+                    }
+                }
+
+                Directory.Delete(dir, recursive: true);
+                return;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(50);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Thread.Sleep(50);
+            }
+        }
+    }
+
+    private static bool TryCreateJunction(string linkPath, string targetPath)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{linkPath}\" \"{targetPath}\"")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        using var proc = Process.Start(psi);
+        if (proc is null)
+            return false;
+        proc.WaitForExit(5000);
+        return proc.ExitCode == 0 && Directory.Exists(linkPath);
+    }
+
+    // =========================================================================
+    // 1. Chaos / Concurrency stress test (20Hz TCP + concurrent HTTP Trainer/Admin/GM)
+    // =========================================================================
+
+    [Fact]
+    public async Task Chaos_Concurrent20HzTcpAndHttpTrainerAndGmWallet_ZeroErrorsAndExactPersistedTotals()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_chaos");
+        const string uid = "b6chaos01";
+        const int goldMutations = 25;
+        const long goldDelta = 100L;
+        const int diamondMutations = 15;
+        const long diamondDelta = 50L;
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var enterScene = sync.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+            var charBag = sync.OfType<SC_SYNC_CHAR_BAG_INFO>().Single();
+            var walletBefore = sync.OfType<SC_SYNC_WALLET>().Single().MoneyList.ToDictionary(m => m.Id, m => m.Amount);
+            var initialGold = walletBefore.GetValueOrDefault("item_gold");
+            var initialDiamond = walletBefore.GetValueOrDefault("item_diamond");
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enterScene.SceneNumId });
+            var sceneMsgs = await DrainWithPingBarrierAsync(client);
+            var selfScene = sceneMsgs.OfType<SC_SELF_SCENE_INFO>().Last();
+            var leaderId = selfScene.TeamInfo.CurLeaderId;
+
+            // Prepare team 1 including leaderId so leaderId stays spawned across team 0 <-> team 1 switches.
+            var teamChars = new[] { leaderId }
+                .Concat(charBag.CharInfo.Select(c => c.Objid).Where(id => id != leaderId))
+                .Take(Math.Min(4, charBag.CharInfo.Count))
+                .ToList();
+            Assert.NotEmpty(teamChars);
+            var setTeam1 = new CS_CHAR_BAG_SET_TEAM { TeamIndex = 1, LeaderId = teamChars[0] };
+            setTeam1.CharTeam.AddRange(teamChars);
+            await client.SendAsync(setTeam1);
+            await DrainWithPingBarrierAsync(client);
+
+            var activeMissionId = sync.OfType<SC_SYNC_ALL_MISSION>().FirstOrDefault()?.Missions.Keys.FirstOrDefault() ?? "e1m1";
+
+            using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort}") };
+            var errors = new ConcurrentQueue<string>();
+            var http500Count = 0;
+            var statePolls = 0;
+            var espPolls = 0;
+            var exportPolls = 0;
+            var tcpSentFrames = 0;
+            var tcpReadFrames = 0;
+
+            using var chaosCts = new CancellationTokenSource();
+            var finalPingToken = Interlocked.Increment(ref _pingSeq);
+            var sawFinalFlush = false;
+            var readerTask = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        var item = await client.ReadNextAsync(TimeSpan.FromSeconds(10));
+                        if (item is null)
+                        {
+                            errors.Enqueue("TCP client unexpectedly disconnected during chaos test.");
+                            return;
+                        }
+                        Interlocked.Increment(ref tcpReadFrames);
+                        if (item.Value.Message is SC_FLUSH_SYNC flush && flush.ClientTs == 999_111)
+                            sawFinalFlush = true;
+                        if (item.Value.Message is SC_PING ping && ping.ClientTs == finalPingToken)
+                            return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    errors.Enqueue($"TCP reader error: {ex.GetType().Name}: {ex.Message}");
+                }
+            });
+
+            // Concurrent HTTP pollers: Trainer state, ESP entities, Admin details/export
+            var statePollTask = Task.Run(async () =>
+            {
+                while (!chaosCts.Token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync($"/api/admin/trainer/state?uid={uid}", chaosCts.Token);
+                        var body = await resp.Content.ReadAsStringAsync(chaosCts.Token);
+                        if ((int)resp.StatusCode >= 500 || !resp.IsSuccessStatusCode)
+                        {
+                            if ((int)resp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GET /trainer/state HTTP {(int)resp.StatusCode}: {body}");
+                        }
+                        else
+                        {
+                            using var doc = JsonDocument.Parse(body);
+                            if (!doc.RootElement.GetProperty("ok").GetBoolean())
+                                errors.Enqueue($"GET /trainer/state ok=false: {body}");
+                        }
+                        Interlocked.Increment(ref statePolls);
+                        await Task.Delay(30, chaosCts.Token);
+                    }
+                    catch (OperationCanceledException) when (chaosCts.Token.IsCancellationRequested) { break; }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue($"GET /trainer/state exception: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+            });
+
+            var espPollTask = Task.Run(async () =>
+            {
+                while (!chaosCts.Token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var resp = await http.GetAsync(
+                            $"/api/admin/trainer/esp-entities?uid={uid}&categories=chest,enemy,teleport&detail=marks&limit=200",
+                            chaosCts.Token);
+                        var body = await resp.Content.ReadAsStringAsync(chaosCts.Token);
+                        if ((int)resp.StatusCode >= 500 || !resp.IsSuccessStatusCode)
+                        {
+                            if ((int)resp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GET /trainer/esp-entities HTTP {(int)resp.StatusCode}: {body}");
+                        }
+                        else
+                        {
+                            using var doc = JsonDocument.Parse(body);
+                            if (!doc.RootElement.GetProperty("ok").GetBoolean())
+                                errors.Enqueue($"GET /trainer/esp-entities ok=false: {body}");
+                        }
+                        Interlocked.Increment(ref espPolls);
+                        await Task.Delay(35, chaosCts.Token);
+                    }
+                    catch (OperationCanceledException) when (chaosCts.Token.IsCancellationRequested) { break; }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue($"GET /trainer/esp-entities exception: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+            });
+
+            var adminExportTask = Task.Run(async () =>
+            {
+                while (!chaosCts.Token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var detailsResp = await http.GetAsync($"/api/admin/players/{uid}", chaosCts.Token);
+                        if ((int)detailsResp.StatusCode >= 500 || !detailsResp.IsSuccessStatusCode)
+                        {
+                            if ((int)detailsResp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GET /players/{uid} HTTP {(int)detailsResp.StatusCode}");
+                        }
+
+                        using var exportResp = await http.GetAsync($"/api/admin/players/{uid}/export", chaosCts.Token);
+                        if ((int)exportResp.StatusCode >= 500 || !exportResp.IsSuccessStatusCode)
+                        {
+                            if ((int)exportResp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GET /players/{uid}/export HTTP {(int)exportResp.StatusCode}");
+                        }
+
+                        Interlocked.Increment(ref exportPolls);
+                        await Task.Delay(45, chaosCts.Token);
+                    }
+                    catch (OperationCanceledException) when (chaosCts.Token.IsCancellationRequested) { break; }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue($"GET /players/{uid} exception: {ex.GetType().Name}: {ex.Message}");
+                    }
+                }
+            });
+
+            // Concurrent GM wallet writers (exact totals asserted after completion)
+            var gmGoldTask = Task.Run(async () =>
+            {
+                for (var i = 0; i < goldMutations; i++)
+                {
+                    try
+                    {
+                        using var resp = await http.PostAsJsonAsync(
+                            $"/api/admin/players/{uid}/gm",
+                            new { command = $"money item_gold +{goldDelta}" });
+                        var body = await resp.Content.ReadAsStringAsync();
+                        if ((int)resp.StatusCode >= 500 || !resp.IsSuccessStatusCode)
+                        {
+                            if ((int)resp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GM gold #{i} HTTP {(int)resp.StatusCode}: {body}");
+                        }
+                        else
+                        {
+                            using var doc = JsonDocument.Parse(body);
+                            if (!doc.RootElement.GetProperty("ok").GetBoolean())
+                                errors.Enqueue($"GM gold #{i} ok=false: {body}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue($"GM gold #{i} exception: {ex.GetType().Name}: {ex.Message}");
+                    }
+                    await Task.Delay(40);
+                }
+            });
+
+            var gmDiamondTask = Task.Run(async () =>
+            {
+                for (var i = 0; i < diamondMutations; i++)
+                {
+                    try
+                    {
+                        using var resp = await http.PostAsJsonAsync(
+                            $"/api/admin/players/{uid}/gm",
+                            new { command = $"money item_diamond +{diamondDelta}" });
+                        var body = await resp.Content.ReadAsStringAsync();
+                        if ((int)resp.StatusCode >= 500 || !resp.IsSuccessStatusCode)
+                        {
+                            if ((int)resp.StatusCode >= 500) Interlocked.Increment(ref http500Count);
+                            errors.Enqueue($"GM diamond #{i} HTTP {(int)resp.StatusCode}: {body}");
+                        }
+                        else
+                        {
+                            using var doc = JsonDocument.Parse(body);
+                            if (!doc.RootElement.GetProperty("ok").GetBoolean())
+                                errors.Enqueue($"GM diamond #{i} ok=false: {body}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Enqueue($"GM diamond #{i} exception: {ex.GetType().Name}: {ex.Message}");
+                    }
+                    await Task.Delay(55);
+                }
+            });
+
+            // 20Hz TCP writer: movement + battle HP/SP + team switch + mission track + client var
+            float finalX = 0f, finalY = 0f, finalZ = 0f;
+            var tcpWriterTask = Task.Run(async () =>
+            {
+                var battleSeq = 1;
+                for (var tick = 1; tick <= 60; tick++)
+                {
+                    finalX = 10f + tick * 1.5f;
+                    finalY = 8f;
+                    finalZ = -20f - tick * 0.5f;
+
+                    await client.SendAsync(new CS_MOVE_OBJECT_MOVE
+                    {
+                        MoveInfo =
+                        {
+                            new MOVE_OBJECT_MOVE_INFO
+                            {
+                                Objid = leaderId,
+                                SceneNumId = enterScene.SceneNumId,
+                                MotionInfo = new MOTION_INFO
+                                {
+                                    Position = new VECTOR { X = finalX, Y = finalY, Z = finalZ },
+                                    Rotation = new VECTOR { X = 0f, Y = (tick * 15) % 360, Z = 0f },
+                                    State = MOTION_STATE.MotionWalk
+                                }
+                            }
+                        }
+                    });
+                    Interlocked.Increment(ref tcpSentFrames);
+
+                    await client.SendAsync(new CS_BATTLE_OP
+                    {
+                        ClientData = new BATTLE_CLIENT_DATA
+                        {
+                            OpList =
+                            {
+                                new BATTLE_CLIENT_OP_DATA
+                                {
+                                    OwnerId = leaderId,
+                                    OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityValueModify,
+                                    SeqId = battleSeq++,
+                                    EntityValueModifyData = new BATTLE_ENTITY_VALUE_MODIFY_DATA
+                                    {
+                                        EntityInstId = leaderId,
+                                        ModifyType = VALUE_MODIFY_TYPE.Hp,
+                                        Value = 100.0 + (tick % 50)
+                                    }
+                                },
+                                new BATTLE_CLIENT_OP_DATA
+                                {
+                                    OwnerId = leaderId,
+                                    OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityValueModify,
+                                    SeqId = battleSeq++,
+                                    EntityValueModifyData = new BATTLE_ENTITY_VALUE_MODIFY_DATA
+                                    {
+                                        EntityInstId = leaderId,
+                                        ModifyType = VALUE_MODIFY_TYPE.Usp,
+                                        Value = 25.0 + (tick % 60)
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    Interlocked.Increment(ref tcpSentFrames);
+
+                    if (tick % 6 == 0)
+                    {
+                        var nextTeamIdx = (tick / 6) % 2;
+                        await client.SendAsync(new CS_CHAR_BAG_SET_CURR_TEAM_INDEX
+                        {
+                            TeamIndex = nextTeamIdx,
+                            LeaderId = teamChars[0]
+                        });
+                        await client.SendAsync(new CS_CHAR_BAG_SET_TEAM_NAME
+                        {
+                            TeamIndex = 1,
+                            TeamName = $"T{tick}"
+                        });
+                        Interlocked.Add(ref tcpSentFrames, 2);
+                    }
+
+                    if (tick % 8 == 0)
+                    {
+                        if ((tick / 8) % 2 == 0)
+                            await client.SendAsync(new CS_TRACK_MISSION { MissionId = activeMissionId });
+                        else
+                            await client.SendAsync(new CS_STOP_TRACKING_MISSION());
+                        Interlocked.Increment(ref tcpSentFrames);
+                    }
+
+                    if (tick % 5 == 0)
+                    {
+                        await client.SendAsync(new CS_UPDATE_CLIENT_GAME_VAR { Key = 80000 + tick, Value = tick * 10 });
+                        Interlocked.Increment(ref tcpSentFrames);
+                    }
+
+                    await Task.Delay(50); // 20Hz
+                }
+            });
+
+            await Task.WhenAll(tcpWriterTask, gmGoldTask, gmDiamondTask);
+            chaosCts.Cancel();
+            await Task.WhenAll(statePollTask, espPollTask, adminExportTask);
+
+            // Prove exact same TCP session is still alive, flush final state, and stop reader cleanly on barrier.
+            await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 999_111 });
+            await client.SendAsync(new CS_PING { ClientTs = finalPingToken });
+            await readerTask;
+            Assert.True(sawFinalFlush, "Expected SC_FLUSH_SYNC response on live chaos session.");
+
+            Assert.Equal(0, http500Count);
+            Assert.True(errors.IsEmpty, $"Chaos errors ({errors.Count}):\n" + string.Join("\n", errors.Take(15)));
+            Assert.True(statePolls >= 10, $"Expected >=10 trainer state polls, got {statePolls}");
+            Assert.True(espPolls >= 10, $"Expected >=10 ESP polls, got {espPolls}");
+            Assert.True(exportPolls >= 5, $"Expected >=5 admin detail/export polls, got {exportPolls}");
+            Assert.True(tcpSentFrames >= 120, $"Expected >=120 TCP frames sent, got {tcpSentFrames}");
+            Assert.True(tcpReadFrames > 0, "Expected TCP SC packets received during chaos run.");
+
+            var persisted = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(persisted);
+            Assert.Equal(initialGold + goldMutations * goldDelta, persisted!.Wallet.GetValueOrDefault("item_gold"));
+            Assert.Equal(initialDiamond + diamondMutations * diamondDelta, persisted.Wallet.GetValueOrDefault("item_diamond"));
+            Assert.Equal(finalX, persisted.Scene.Position[0], 2);
+            Assert.Equal(finalY, persisted.Scene.Position[1], 2);
+            Assert.Equal(finalZ, persisted.Scene.Position[2], 2);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    // =========================================================================
+    // 2. Duplicate login handoff & graceful POST /api/admin/shutdown persistence
+    // =========================================================================
+
+    [Fact]
+    public async Task DuplicateLoginSwap_AndGracefulAdminShutdown_PersistUnsavedThrottledProgress()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_duplogin_shutdown");
+        const string uid = "b6handoff1";
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+
+            using var confHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{confPort}") };
+            using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort}") };
+
+            // Port isolation check: Conf port must reject POST /api/admin/shutdown with 404.
+            using var confShutdown = await confHttp.PostAsync("/api/admin/shutdown", content: null);
+            Assert.Equal(HttpStatusCode.NotFound, confShutdown.StatusCode);
+
+            // --- Part A: Duplicate login preserves unsaved throttled move + client GameVar ---
+            await using var client1 = new HeadlessClient();
+            await client1.ConnectAsync("127.0.0.1", gamePort);
+            var sync1 = await client1.LoginAndCollectInitialSyncAsync(uid);
+            var enter1 = sync1.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+            await client1.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enter1.SceneNumId });
+            var scene1 = await DrainWithPingBarrierAsync(client1);
+            var leaderId = scene1.OfType<SC_SELF_SCENE_INFO>().Last().TeamInfo.CurLeaderId;
+
+            // First walk triggers immediate disk save; subsequent rapid walks & client var are throttled (pending in memory).
+            await client1.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId,
+                        SceneNumId = enter1.SceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 11f, Y = 5f, Z = -11f },
+                            Rotation = new VECTOR { X = 0f, Y = 0f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await client1.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId,
+                        SceneNumId = enter1.SceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 123.5f, Y = 14.25f, Z = -234.75f },
+                            Rotation = new VECTOR { X = 0f, Y = 90f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await client1.SendAsync(new CS_UPDATE_CLIENT_GAME_VAR { Key = 900123, Value = 424242 });
+            await DrainWithPingBarrierAsync(client1);
+
+            Assert.True(sessions.TryGet(uid, out var ctx1) && ctx1 is not null);
+            Assert.True(ctx1!.HasPendingMoveSave, "Expected unsaved throttled move/var before duplicate login swap.");
+
+            // Immediately log in with a second client for the SAME UID (without flushing client1).
+            await using var client2 = new HeadlessClient();
+            await client2.ConnectAsync("127.0.0.1", gamePort);
+            var sync2 = await client2.LoginAndCollectInitialSyncAsync(uid);
+            var enter2 = sync2.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+            var vars2 = sync2.OfType<SC_SYNC_ALL_GAME_VAR>().Single();
+            Assert.Equal(424242, vars2.ClientVars[900123]);
+
+            var afterSwap = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(afterSwap);
+            Assert.Equal(123.5f, afterSwap!.Scene.Position[0], 2);
+            Assert.Equal(14.25f, afterSwap.Scene.Position[1], 2);
+            Assert.Equal(-234.75f, afterSwap.Scene.Position[2], 2);
+            Assert.Equal(424242, afterSwap.GameVars.ClientVars[900123]);
+            Assert.True(afterSwap.Social.LastLogoutTime > 0, "Expected previous session LastLogoutTime persisted during handoff.");
+
+            // --- Part B: Graceful POST /api/admin/shutdown drains & saves active unsaved session ---
+            await client2.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enter2.SceneNumId });
+            var scene2 = await DrainWithPingBarrierAsync(client2);
+            var leaderId2 = scene2.OfType<SC_SELF_SCENE_INFO>().Last().TeamInfo.CurLeaderId;
+
+            // First move saves immediately, second rapid move + client var remain pending (throttled) in memory.
+            await client2.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId2,
+                        SceneNumId = enter2.SceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 200f, Y = 10f, Z = -200f },
+                            Rotation = new VECTOR { X = 0f, Y = 0f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await client2.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId2,
+                        SceneNumId = enter2.SceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 333.5f, Y = 22.5f, Z = -444.25f },
+                            Rotation = new VECTOR { X = 0f, Y = 180f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await client2.SendAsync(new CS_UPDATE_CLIENT_GAME_VAR { Key = 900124, Value = 777888 });
+            await DrainWithPingBarrierAsync(client2);
+
+            Assert.True(sessions.TryGet(uid, out var ctx2) && ctx2 is not null);
+            Assert.True(ctx2!.HasPendingMoveSave, "Expected unsaved throttled move/var before graceful shutdown.");
+
+            var stoppingTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var reg = lifetime.ApplicationStopping.Register(() => stoppingTcs.TrySetResult());
+
+            using var shutdownResp = await adminHttp.PostAsync("/api/admin/shutdown", content: null);
+            Assert.Equal(HttpStatusCode.OK, shutdownResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await shutdownResp.Content.ReadAsStringAsync()))
+            {
+                Assert.True(doc.RootElement.GetProperty("ok").GetBoolean());
+            }
+
+            // Verify StopApplication() was triggered promptly, then stop the host (draining GameTcpServer sessions).
+            await stoppingTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await app.StopAsync();
+
+            // Reload from a brand-new JsonPlayerStore instance to confirm disk durability.
+            var freshStore = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            var afterShutdown = await freshStore.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(afterShutdown);
+            Assert.Equal(333.5f, afterShutdown!.Scene.Position[0], 2);
+            Assert.Equal(22.5f, afterShutdown.Scene.Position[1], 2);
+            Assert.Equal(-444.25f, afterShutdown.Scene.Position[2], 2);
+            Assert.Equal(777888, afterShutdown.GameVars.ClientVars[900124]);
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    // =========================================================================
+    // 3. Hostile / corrupt data boundaries
+    // =========================================================================
+
+    [Fact]
+    public async Task HostileData_NaNBattleOps_AndNullBoxImport_NeverCorruptSaveOrClearOnlineRoster()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_hostile_live");
+        const string uid = "b6hostile1";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort}") };
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var enterScene = sync.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enterScene.SceneNumId });
+            var sceneMsgs = await DrainWithPingBarrierAsync(client);
+            var leaderId = sceneMsgs.OfType<SC_SELF_SCENE_INFO>().Last().TeamInfo.CurLeaderId;
+
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+            var initialRosterCount = liveCtx!.Player.CharBag.Chars.Count;
+            Assert.True(initialRosterCount > 0);
+
+            // 3a. Send hostile NaN & Infinity battle ops (HP, USP, background USP, DamageAction).
+            await client.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = leaderId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityValueModify,
+                            SeqId = 1,
+                            EntityValueModifyData = new BATTLE_ENTITY_VALUE_MODIFY_DATA
+                            {
+                                EntityInstId = leaderId,
+                                ModifyType = VALUE_MODIFY_TYPE.Hp,
+                                Value = double.NaN,
+                                DeltaValue = double.NegativeInfinity
+                            }
+                        },
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = leaderId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityValueModify,
+                            SeqId = 2,
+                            EntityValueModifyData = new BATTLE_ENTITY_VALUE_MODIFY_DATA
+                            {
+                                EntityInstId = leaderId,
+                                ModifyType = VALUE_MODIFY_TYPE.Usp,
+                                Value = double.PositiveInfinity,
+                                DeltaValue = double.NaN
+                            }
+                        },
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = leaderId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpSetBackgroundCharUsp,
+                            SeqId = 3,
+                            SetBackgroundCharUspOpData = new BATTLE_OP_SET_BACKGROUND_CHAR_USP_OP_DATA
+                            {
+                                CharId = leaderId,
+                                UspValue = float.NaN
+                            }
+                        },
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = leaderId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpTriggerAction,
+                            SeqId = 4,
+                            TriggerActionOpData = new BATTLE_TRIGGER_ACTION_OP_DATA
+                            {
+                                OwnerId = leaderId,
+                                Action = new BATTLE_ACTION_INST
+                                {
+                                    DamageAction = new BATTLE_DAMAGE_ACTION_RUNTIME
+                                    {
+                                        AttackerId = 999999UL,
+                                        Details =
+                                        {
+                                            new BATTLE_DAMAGE_DETAIL
+                                            {
+                                                TargetId = leaderId,
+                                                Value = double.NaN,
+                                                CurHp = double.NaN
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 123456 });
+            var battleMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Contains(battleMsgs, m => m is SC_FLUSH_SYNC f && f.ClientTs == 123456);
+
+            // Verify JSON save succeeded and reloaded vitals are strictly finite.
+            var afterNan = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(afterNan);
+            var leaderAfterNan = afterNan!.CharBag.FindByObjId(leaderId);
+            Assert.NotNull(leaderAfterNan);
+            Assert.True(double.IsFinite(leaderAfterNan!.Hp) && leaderAfterNan.Hp > 0.0);
+            Assert.True(float.IsFinite(leaderAfterNan.UltimateSp));
+
+            // 3b. Box import with ReplaceExistingRoster=true and null entries must return 400 and keep online roster intact.
+            string[] badPayloads =
+            [
+                """{"replaceExistingRoster": true, "characters": [null]}""",
+                """{"replaceExistingRoster": true, "extraWeapons": [null]}""",
+                """{"replaceExistingRoster": true, "teams": [null]}"""
+            ];
+
+            foreach (var badJson in badPayloads)
+            {
+                using var content = new StringContent(badJson, Encoding.UTF8, "application/json");
+                using var resp = await adminHttp.PostAsync($"/api/admin/players/{uid}/import-box", content);
+                Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+                Assert.Equal(initialRosterCount, liveCtx.Player.CharBag.Chars.Count);
+            }
+
+            // Even after flushing/saving live session, persisted roster remains completely intact.
+            await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 123457 });
+            await DrainWithPingBarrierAsync(client);
+
+            var afterBadImport = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(afterBadImport);
+            Assert.Equal(initialRosterCount, afterBadImport!.CharBag.Chars.Count);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task HostileData_MismatchedInternalUid_ShareCodesTransientLock_AndOversizedGameVars()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_hostile_store");
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            var assets = new AssetManager(opts, NullLogger<AssetManager>.Instance);
+            await assets.LoadAllAsync(enableHotReload: false);
+            var store = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+
+            // 3c. Mismatched internal uid inside spoofA.json must NEVER redirect SaveAsync to overwrite victimB.json.
+            var victim = await store.LoadOrCreateAsync("victimB", assets);
+            victim.Base.RoleName = "VictimIntact";
+            await store.SaveAsync(victim);
+
+            var spoofInit = await store.LoadOrCreateAsync("spoofA", assets);
+            spoofInit.Base.RoleName = "SpoofInitial";
+            await store.SaveAsync(spoofInit);
+
+            var spoofPath = Path.Combine(storeDir, "players", "spoofA.json");
+            var tamperedJson = (await File.ReadAllTextAsync(spoofPath, Encoding.UTF8))
+                .Replace("\"uid\": \"spoofA\"", "\"uid\": \"victimB\"", StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("\"uid\": \"victimB\"", tamperedJson, StringComparison.OrdinalIgnoreCase);
+            await File.WriteAllTextAsync(spoofPath, tamperedJson, Encoding.UTF8);
+
+            var loadedSpoof = await store.LoadOrCreateAsync("spoofA", assets);
+            Assert.Equal("spoofA", loadedSpoof.Uid);
+            loadedSpoof.Base.RoleName = "SpoofModified";
+            await store.SaveAsync(loadedSpoof);
+
+            var reloadedVictim = await store.LoadIfExistsAsync("victimB", assets);
+            Assert.NotNull(reloadedVictim);
+            Assert.Equal("VictimIntact", reloadedVictim!.Base.RoleName);
+
+            var reloadedSpoof = await store.LoadIfExistsAsync("spoofA", assets);
+            Assert.NotNull(reloadedSpoof);
+            Assert.Equal("spoofA", reloadedSpoof!.Uid);
+            Assert.Equal("SpoofModified", reloadedSpoof.Base.RoleName);
+
+            // 3d. share_codes.json transient read failure must NOT mark index loaded or overwrite existing codes.
+            await store.RegisterShareCodeAsync(
+                "EXIST-CODE-001",
+                new SharedBlueprintIndexEntry("victimB", victim.Base.RoleId, 1001UL, "ExistingFactoryBP", "desc", ""));
+
+            var shareCodesPath = Path.Combine(storeDir, "share_codes.json");
+            Assert.True(File.Exists(shareCodesPath));
+
+            var freshStore = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            using (new FileStream(shareCodesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                // Transient read lock: resolve returns null without flipping _shareCodesLoaded=true,
+                // and register throws IOException instead of overwriting share_codes.json with an empty dict.
+                var duringLock = await freshStore.ResolveShareCodeAsync("EXIST-CODE-001");
+                Assert.Null(duringLock);
+                await Assert.ThrowsAsync<IOException>(() => freshStore.RegisterShareCodeAsync(
+                    "NEW-CODE-002",
+                    new SharedBlueprintIndexEntry("spoofA", spoofInit.Base.RoleId, 2002UL, "BlockedWhileLocked", "", "")));
+            }
+
+            // Once lock clears, existing code resolves and registering a new code preserves both.
+            var recoveredExisting = await freshStore.ResolveShareCodeAsync("EXIST-CODE-001");
+            Assert.NotNull(recoveredExisting);
+            Assert.Equal("ExistingFactoryBP", recoveredExisting!.Name);
+
+            await freshStore.RegisterShareCodeAsync(
+                "NEW-CODE-002",
+                new SharedBlueprintIndexEntry("spoofA", spoofInit.Base.RoleId, 2002UL, "NewFactoryBP", "", ""));
+
+            var verifyStore = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            Assert.NotNull(await verifyStore.ResolveShareCodeAsync("EXIST-CODE-001"));
+            Assert.NotNull(await verifyStore.ResolveShareCodeAsync("NEW-CODE-002"));
+
+            // 3e. Oversized GameVars (>64KB protobuf body) must not brick login.
+            const string bigVarsUid = "b6bigvars";
+            var bigVarsPlayer = await store.LoadOrCreateAsync(bigVarsUid, assets);
+            for (var k = 1; k <= 8000; k++)
+                bigVarsPlayer.GameVars.ClientVars[1_000_000 + k] = k * 13;
+            await store.SaveAsync(bigVarsPlayer);
+
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await client.LoginAndCollectInitialSyncAsync(bigVarsUid);
+            var gvSync = sync.OfType<SC_SYNC_ALL_GAME_VAR>().Single();
+            Assert.True(
+                gvSync.CalculateSize() <= LoginSyncService.MaxSafeFrameBodyBytes,
+                $"SC_SYNC_ALL_GAME_VAR exceeded safe frame limit: {gvSync.CalculateSize()}");
+            Assert.True(gvSync.ClientVars.Count > 0 && gvSync.ClientVars.Count < 8000);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task ServerBoundaries_AdminSamePortDifferentIpIsolation_AndActiveDungeonDisconnectHook()
+    {
+        // [S-P1-11] Same port on different IPs (127.0.0.2 vs 127.0.0.1) must isolate Admin routes from Conf listener.
+        var sharedPort = TestPaths.ReserveFreePort();
+        var gamePort = TestPaths.ReserveFreePort();
+        var storeDir = TestPaths.CreateTempDir("batch6_server_boundaries");
+
+        try
+        {
+            var opts = new ServerOptions
+            {
+                ConfAddr = $"127.0.0.2:{sharedPort}",
+                GameAddr = $"127.0.0.1:{gamePort}",
+                AdminAddr = $"127.0.0.1:{sharedPort}",
+                AssetsDir = TestPaths.AssetsDir,
+                StoreDir = storeDir,
+                EnableHotReload = false,
+                EnableAdminConsole = true
+            };
+
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            using var confHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.2:{sharedPort}") };
+            using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{sharedPort}") };
+
+            Assert.Equal(HttpStatusCode.OK, (await confHttp.GetAsync("/health")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await confHttp.GetAsync("/api/admin/status")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await confHttp.PostAsync("/api/admin/shutdown", content: null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await adminHttp.GetAsync("/api/admin/status")).StatusCode);
+
+            // [S-P2-14] ActiveDungeonRegistry disconnect hook respects SessionGeneration.
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var player = await store.LoadOrCreateAsync("b6dng01", assets);
+
+            var ctxOld = new PlayerSessionContext(null!, player, assets, store);
+            var ctxNew = new PlayerSessionContext(null!, player, assets, store);
+            var registry = new ActiveDungeonRegistry();
+
+            var newInst = new ActiveDungeonInstance
+            {
+                GameId = "dng_new",
+                GameInstId = "inst_new",
+                SessionGeneration = ctxNew.SessionGeneration
+            };
+            registry.Set(ctxNew.Uid, newInst);
+
+            // Disconnecting the older generation must NOT remove the newer session's active dungeon.
+            await registry.OnPlayerDisconnectedAsync(ctxOld);
+            Assert.True(registry.TryGetForSession(ctxNew, out var stillPresent));
+            Assert.Same(newInst, stillPresent);
+
+            // Disconnecting the matching generation cleanly removes it.
+            await registry.OnPlayerDisconnectedAsync(ctxNew);
+            Assert.False(registry.TryGet(ctxNew.Uid, out _));
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    // =========================================================================
+    // 4. Launcher & Windows script boundaries
+    // =========================================================================
+
+    [Fact]
+    public async Task LauncherBoundaries_EfmiCircularJunction_CompletesPromptlyWithoutHang()
+    {
+        var root = TestPaths.CreateTempDir("batch6_efmi_cycle");
+        try
+        {
+            var gameDir = Path.Combine(root, "Game");
+            var modsDir = Path.Combine(gameDir, "Mods");
+            var loopMod = Path.Combine(modsDir, "LoopMod");
+            var subDir = Path.Combine(loopMod, "Sub");
+            Directory.CreateDirectory(subDir);
+            File.WriteAllText(Path.Combine(gameDir, "d3d11.dll"), "fake");
+            File.WriteAllText(Path.Combine(gameDir, "d3dx.ini"), "[Loader]\n");
+            File.WriteAllText(Path.Combine(loopMod, "skin.ini"), "[TextureOverride]\n");
+
+            var backToMods = Path.Combine(subDir, "BackToMods");
+            var backToSelf = Path.Combine(loopMod, "BackToSelf");
+            Assert.True(TryCreateJunction(backToMods, modsDir), "Failed to create circular junction to Mods root.");
+            Assert.True(TryCreateJunction(backToSelf, loopMod), "Failed to create circular junction to LoopMod.");
+
+            var env = EfmiModManager.InspectEfmi(null, gameDir);
+            var result = await Task.Run(() => EfmiModManager.ListMods(modsDir, env))
+                .WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(result.EfmiDetected);
+            var mod = Assert.Single(result.Mods);
+            Assert.Equal("LoopMod", mod.DisplayName);
+            Assert.Equal(1, mod.IniCount);
+        }
+        finally
+        {
+            CleanupDir(root);
+        }
+    }
+
+    [Fact]
+    public async Task LauncherBoundaries_ConfigStoreAndLrcServer_RetryTransientLocksAndNeverOverwriteCorruptConfig()
+    {
+        var workspace = TestPaths.CreateTempDir("batch6_launcher_locks");
+        try
+        {
+            var store = new LauncherConfigStore(workspace);
+            var initial = store.Save(new LauncherConfig { ExePath = @"D:\Isolated\Endfield.exe", PublicHost = "10.0.0.9" });
+            Assert.Equal("10.0.0.9", initial.PublicHost);
+
+            // 1. Transient read lock during Save() retries and succeeds.
+            var lockStream = new FileStream(store.ConfigPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var releaseSaveLock = Task.Run(async () =>
+            {
+                await Task.Delay(90);
+                lockStream.Dispose();
+            });
+            var savedAfterLock = store.Save(new LauncherConfig { ExePath = @"D:\Isolated\Endfield.exe", PublicHost = "10.0.0.10" });
+            await releaseSaveLock;
+            Assert.Equal("10.0.0.10", savedAfterLock.PublicHost);
+            Assert.Equal("10.0.0.10", store.Load().PublicHost);
+
+            // 2. Corrupt launcher_config.json throws InvalidDataException, TryLoadReadOnly returns false,
+            //    and the original file on disk is NOT overwritten with defaults.
+            const string corruptContent = "{ broken_launcher_json";
+            await File.WriteAllTextAsync(store.ConfigPath, corruptContent, Encoding.UTF8);
+            var freshStore = new LauncherConfigStore(workspace);
+            Assert.Throws<InvalidDataException>(() => freshStore.Load());
+            Assert.False(freshStore.TryLoadReadOnly(out var readOnlyCfg, out var readErr));
+            Assert.Null(readOnlyCfg);
+            Assert.IsType<InvalidDataException>(readErr);
+            Assert.Equal(corruptContent, await File.ReadAllTextAsync(store.ConfigPath, Encoding.UTF8));
+
+            // 3. LaunchArgsBuilder.SyncLrcServerFile retries transient lock on both update and delete.
+            var gameDir = Path.Combine(workspace, "GameDir");
+            Directory.CreateDirectory(gameDir);
+            var lrcPath = Path.Combine(gameDir, "lrc_server.txt");
+            LaunchArgsBuilder.SyncLrcServerFile(gameDir, "http://192.168.1.10:10001");
+            Assert.Equal("http://192.168.1.10:10001", LaunchArgsBuilder.ReadLrcServerUrl(gameDir));
+
+            var updateLock = new FileStream(lrcPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var releaseUpdateLock = Task.Run(async () =>
+            {
+                await Task.Delay(90);
+                updateLock.Dispose();
+            });
+            LaunchArgsBuilder.SyncLrcServerFile(gameDir, "http://192.168.1.20:10001");
+            await releaseUpdateLock;
+            Assert.Equal("http://192.168.1.20:10001", LaunchArgsBuilder.ReadLrcServerUrl(gameDir));
+
+            var deleteLock = new FileStream(lrcPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var releaseDeleteLock = Task.Run(async () =>
+            {
+                await Task.Delay(90);
+                deleteLock.Dispose();
+            });
+            LaunchArgsBuilder.SyncLrcServerFile(gameDir, "", removeWhenEmpty: true);
+            await releaseDeleteLock;
+            Assert.False(File.Exists(lrcPath));
+            Assert.Equal("", LaunchArgsBuilder.ReadLrcServerUrl(gameDir));
+        }
+        finally
+        {
+            CleanupDir(workspace);
+        }
+    }
+
+    [Fact]
+    public async Task ScriptsAndUiBoundaries_ReparsePrefixEscapeCheck_AndAppJsManualPatchNotHardcodedForce()
+    {
+        var workspaceRoot = Path.GetFullPath(Path.Combine(TestPaths.FindEfServerRoot(), ".."));
+        var commonPs1 = Path.Combine(workspaceRoot, "scripts", "common.ps1");
+        var appJsPath = Path.Combine(workspaceRoot, "ef-server", "src", "Endfield.Launcher", "Ui", "app.js");
+        Assert.True(File.Exists(commonPs1), $"Missing {commonPs1}");
+        Assert.True(File.Exists(appJsPath), $"Missing {appJsPath}");
+
+        var root = TestPaths.CreateTempDir("batch6_reparse_prefix");
+        try
+        {
+            var gameDir = Path.Combine(root, "Game");
+            var gameOfficialDir = Path.Combine(root, "GameOfficial");
+            var inRootSub = Path.Combine(gameDir, "Sub");
+            Directory.CreateDirectory(inRootSub);
+            Directory.CreateDirectory(gameOfficialDir);
+
+            var inRootDll = Path.Combine(inRootSub, "hgsdk.dll");
+            var samePrefixExternalDll = Path.Combine(gameOfficialDir, "hgsdk.dll");
+            File.WriteAllText(inRootDll, "in-root");
+            File.WriteAllText(samePrefixExternalDll, "official");
+
+            var escapeJunction = Path.Combine(gameDir, "Endfield_Data");
+            Assert.True(TryCreateJunction(escapeJunction, gameOfficialDir), "Failed to create escape junction.");
+            var viaJunctionDll = Path.Combine(escapeJunction, "hgsdk.dll");
+
+            // 1. C# ClientPatchInspector.PathEscapesRootViaReparse checks
+            Assert.True(ClientPatchInspector.PathEscapesRootViaReparse(samePrefixExternalDll, gameDir));
+            Assert.True(ClientPatchInspector.PathEscapesRootViaReparse(viaJunctionDll, gameDir));
+            Assert.False(ClientPatchInspector.PathEscapesRootViaReparse(inRootDll, gameDir));
+            Assert.True(ClientPatchInspector.PathEscapesRootViaReparse(@"D:\GameOfficial\hgsdk.dll", @"D:\Game"));
+
+            // 2. PowerShell scripts/common.ps1 Test-PathEscapesRootViaReparse checks
+            var psCmd =
+                "$ErrorActionPreference = 'Stop'; " +
+                ". $env:EF_COMMON_PS1; " +
+                "$r1 = Test-PathEscapesRootViaReparse -TargetPath $env:EF_SAME_PREFIX -RootDir $env:EF_GAME_DIR; " +
+                "$r2 = Test-PathEscapesRootViaReparse -TargetPath $env:EF_VIA_JUNCTION -RootDir $env:EF_GAME_DIR; " +
+                "$r3 = Test-PathEscapesRootViaReparse -TargetPath $env:EF_IN_ROOT -RootDir $env:EF_GAME_DIR; " +
+                "$r4 = Test-PathEscapesRootViaReparse -TargetPath 'D:\\GameOfficial\\hgsdk.dll' -RootDir 'D:\\Game'; " +
+                "Write-Output \"$r1,$r2,$r3,$r4\"";
+
+            var psi = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.ArgumentList.Add("-NoProfile");
+            psi.ArgumentList.Add("-NonInteractive");
+            psi.ArgumentList.Add("-ExecutionPolicy");
+            psi.ArgumentList.Add("Bypass");
+            psi.ArgumentList.Add("-Command");
+            psi.ArgumentList.Add(psCmd);
+            psi.Environment["EF_COMMON_PS1"] = commonPs1;
+            psi.Environment["EF_GAME_DIR"] = gameDir;
+            psi.Environment["EF_SAME_PREFIX"] = samePrefixExternalDll;
+            psi.Environment["EF_VIA_JUNCTION"] = viaJunctionDll;
+            psi.Environment["EF_IN_ROOT"] = inRootDll;
+
+            using var proc = Process.Start(psi);
+            Assert.NotNull(proc);
+            var stdout = await proc!.StandardOutput.ReadToEndAsync();
+            var stderr = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            Assert.True(proc.ExitCode == 0, $"PowerShell exited with {proc.ExitCode}: {stderr}");
+            Assert.Equal("True,True,False,True", stdout.Trim());
+
+            // 3. app.js manual patch click handler must NOT hardcode force: true unconditionally.
+            var appJs = await File.ReadAllTextAsync(appJsPath, Encoding.UTF8);
+            var applyBtnIdx = appJs.IndexOf("$(\"btn-apply-patch\")", StringComparison.Ordinal);
+            Assert.True(applyBtnIdx >= 0, "Could not find btn-apply-patch handler in app.js.");
+            var nextBtnIdx = appJs.IndexOf("$(\"btn-restore-patch\")", applyBtnIdx, StringComparison.Ordinal);
+            Assert.True(nextBtnIdx > applyBtnIdx, "Could not bound btn-apply-patch handler in app.js.");
+            var applyBlock = appJs[applyBtnIdx..nextBtnIdx];
+
+            var firstInvokeMatch = Regex.Match(applyBlock, @"invokeHost\(\s*""applyPatch""\s*,\s*\{([^}]*)\}");
+            Assert.True(firstInvokeMatch.Success, "Could not find initial invokeHost(\"applyPatch\", ...) call.");
+            Assert.Contains("force: false", firstInvokeMatch.Groups[1].Value, StringComparison.Ordinal);
+            Assert.DoesNotContain("force: true", firstInvokeMatch.Groups[1].Value, StringComparison.Ordinal);
+
+            // Any subsequent force: true retry must appear strictly AFTER explicit window.confirm(...).
+            var confirmIdx = applyBlock.IndexOf("window.confirm", StringComparison.Ordinal);
+            var forceTrueIdx = applyBlock.IndexOf("force: true", StringComparison.Ordinal);
+            Assert.True(confirmIdx >= 0, "Expected explicit window.confirm gate before forced patch overwrite.");
+            Assert.True(forceTrueIdx > confirmIdx, "force: true must only execute after explicit user confirmation.");
+        }
+        finally
+        {
+            CleanupDir(root);
+        }
+    }
+}

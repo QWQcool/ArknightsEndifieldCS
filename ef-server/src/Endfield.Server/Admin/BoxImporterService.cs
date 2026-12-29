@@ -1,6 +1,8 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
+using Endfield.Server.Game;
 using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Storage;
@@ -95,369 +97,445 @@ public sealed class BoxImporterService
     {
         if (!GmCommandService.IsValidUid(uid))
             throw new ArgumentException($"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", nameof(uid));
+        ArgumentNullException.ThrowIfNull(box);
 
-        _sessions.TryGet(uid, out var liveCtx);
-        var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+        ValidateBoxRequest(box);
 
-        var warnings = new List<string>();
-        var charsAdded = 0;
-        var charsUpdated = 0;
-        var weaponsCreated = 0;
-        var teamsUpdated = 0;
-        var walletUpdated = 0;
-        var itemsUpdated = 0;
-
-        // 1. Optional preset, profile & adventure overrides
-        if (!string.IsNullOrWhiteSpace(box.Preset))
+        return await _sessions.RunWithPlayerLockAsync(uid, async () =>
         {
-            var preset = box.Preset.Trim().ToLowerInvariant();
-            if (preset == "endgame")
-                DefaultPlayerFactory.ApplyEndgamePreset(player, _assets, preserveCustomData: true);
-            else if (preset == "story")
-                DefaultPlayerFactory.ApplyStoryPreset(player, _assets, preserveCustomData: true);
-            else
-                warnings.Add($"Unknown preset '{box.Preset}'; expected 'endgame' or 'story'.");
-        }
+            _sessions.TryGet(uid, out var liveCtx);
+            if (liveCtx?.IsSuperseded == true)
+                liveCtx = null;
 
-        if (!string.IsNullOrWhiteSpace(box.RoleName))
-            player.Base.RoleName = box.RoleName.Trim();
+            var sourcePlayer = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+            var player = ClonePlayerSaveData(sourcePlayer);
+            var canonicalUid = player.Uid;
 
-        if (box.AdventureLevel.HasValue)
-        {
-            var maxAdv = Math.Max(1, _assets.GetMaxAdventureLevel());
-            var advLv = Math.Clamp(box.AdventureLevel.Value, 1, maxAdv);
-            player.Adventure.Level = advLv;
-            player.Base.Level = (uint)advLv;
-            player.Adventure.Exp = 0;
-            player.Base.Exp = 0;
-            player.Adventure.MaxStamina = _assets.ComputeMaxStaminaForLevel(advLv);
-            player.Adventure.CurStamina = Math.Max(player.Adventure.CurStamina, player.Adventure.MaxStamina);
+            var warnings = new List<string>();
+            var charsAdded = 0;
+            var charsUpdated = 0;
+            var weaponsCreated = 0;
+            var teamsUpdated = 0;
+            var walletUpdated = 0;
+            var itemsUpdated = 0;
 
-            var maxWl = Math.Max(1, _assets.GetMaxWorldLevel());
-            foreach (var (wlv, cfg) in _assets.Extracted.AdventureWorldLevels)
+            // 1. Optional preset, profile & adventure overrides
+            if (!string.IsNullOrWhiteSpace(box.Preset))
             {
-                if (advLv >= cfg.NeedAdventureLv && wlv > player.Adventure.UnlockWorldLevel)
-                    player.Adventure.UnlockWorldLevel = Math.Min(wlv, maxWl);
+                var preset = box.Preset.Trim().ToLowerInvariant();
+                if (preset == "endgame")
+                    DefaultPlayerFactory.ApplyEndgamePreset(player, _assets, preserveCustomData: true);
+                else if (preset == "story")
+                    DefaultPlayerFactory.ApplyStoryPreset(player, _assets, preserveCustomData: true);
+                else
+                    warnings.Add($"Unknown preset '{box.Preset}'; expected 'endgame' or 'story'.");
             }
-        }
 
-        if (box.WorldLevel.HasValue)
-        {
-            var maxWl = Math.Max(1, _assets.GetMaxWorldLevel());
-            var wlv = Math.Clamp(box.WorldLevel.Value, 1, maxWl);
-            player.Adventure.WorldLevel = wlv;
-            if (player.Adventure.UnlockWorldLevel < wlv)
-                player.Adventure.UnlockWorldLevel = wlv;
-        }
+            if (!string.IsNullOrWhiteSpace(box.RoleName))
+                player.Base.RoleName = box.RoleName.Trim();
 
-        // 2. Replace existing roster if requested
-        if (box.ReplaceExistingRoster)
-        {
-            player.CharBag.Chars.Clear();
-            player.ItemBag.Weapons.Clear();
-            player.CharBag.NextCharObjId = 1;
-            player.ItemBag.NextWeaponInstId = 1;
-            foreach (var team in player.CharBag.Teams)
+            if (box.AdventureLevel.HasValue)
             {
-                team.CharObjIds.Clear();
-                team.LeaderObjId = 0;
+                var maxAdv = Math.Max(1, _assets.GetMaxAdventureLevel());
+                var advLv = Math.Clamp(box.AdventureLevel.Value, 1, maxAdv);
+                player.Adventure.Level = advLv;
+                player.Base.Level = (uint)advLv;
+                player.Adventure.Exp = 0;
+                player.Base.Exp = 0;
+                player.Adventure.MaxStamina = _assets.ComputeMaxStaminaForLevel(advLv);
+                player.Adventure.CurStamina = Math.Max(player.Adventure.CurStamina, player.Adventure.MaxStamina);
+
+                var maxWl = Math.Max(1, _assets.GetMaxWorldLevel());
+                foreach (var (wlv, cfg) in _assets.Extracted.AdventureWorldLevels)
+                {
+                    if (advLv >= cfg.NeedAdventureLv && wlv > player.Adventure.UnlockWorldLevel)
+                        player.Adventure.UnlockWorldLevel = Math.Min(wlv, maxWl);
+                }
             }
-        }
 
-        // 3. Upsert characters & equipped weapons
-        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (box.Characters is not null)
-        {
-            foreach (var entry in box.Characters)
+            if (box.WorldLevel.HasValue)
             {
-                if (string.IsNullOrWhiteSpace(entry.CharId))
+                var maxWl = Math.Max(1, _assets.GetMaxWorldLevel());
+                var wlv = Math.Clamp(box.WorldLevel.Value, 1, maxWl);
+                player.Adventure.WorldLevel = wlv;
+                if (player.Adventure.UnlockWorldLevel < wlv)
+                    player.Adventure.UnlockWorldLevel = wlv;
+            }
+
+            // 2. Replace existing roster on the isolated staging copy if requested
+            if (box.ReplaceExistingRoster)
+            {
+                player.CharBag.Chars.Clear();
+                player.ItemBag.Weapons.Clear();
+                player.CharBag.NextCharObjId = 1;
+                player.ItemBag.NextWeaponInstId = 1;
+                foreach (var team in player.CharBag.Teams)
                 {
-                    warnings.Add("Skipped character entry with empty charId.");
-                    continue;
+                    team.CharObjIds.Clear();
+                    team.LeaderObjId = 0;
                 }
+            }
 
-                var charId = DefaultPlayerFactory.NormalizeEndminTemplateId(entry.CharId.Trim());
-                if (!_assets.CharStrToNum.TryGetValue(charId, out var charIdNum) ||
-                    !_assets.CharSkillMap.TryGetValue(charId, out var skills))
+            // 3. Upsert characters & equipped weapons on staging copy
+            var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (box.Characters is not null)
+            {
+                foreach (var entry in box.Characters)
                 {
-                    warnings.Add($"Unknown playable character '{charId}'; skipped.");
-                    continue;
-                }
-
-                var level = Math.Clamp(entry.Level, 1, 90);
-                var breakStage = entry.BreakStage.HasValue
-                    ? (uint)Math.Clamp(entry.BreakStage.Value, 0, 4)
-                    : _assets.BreakStageForLevel((uint)level);
-                var potential = (uint)Math.Clamp(entry.PotentialLevel, 0, 5);
-                var (hp, sp) = GmCommandService.ComputeCharStats(_assets, charId, level);
-
-                var existing = player.CharBag.FindByTemplateId(charIdNum);
-                if (existing is not null)
-                {
-                    existing.Level = level;
-                    existing.Exp = 0;
-                    existing.IsDead = false;
-                    existing.Hp = hp;
-                    existing.UltimateSp = sp;
-                    existing.PotentialLevel = potential;
-                    existing.Talents.CharBreak = breakStage;
-                    existing.Talents.Attr = breakStage;
-                    existing.Talents.PassiveSkill = breakStage;
-                    existing.Talents.FactorySkill = breakStage;
-                    existing.LatestBreakNode = "";
-
-                    ApplySkillLevels(existing, skills, entry, breakStage, isNew: false);
-
-                    if (entry.Weapon is not null)
+                    if (entry is null)
                     {
-                        var (weaponRec, created) = CreateOrUpdateEquippedWeapon(player, existing, entry.Weapon, warnings);
-                        if (weaponRec is not null)
+                        warnings.Add("Skipped null character entry.");
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(entry.CharId))
+                    {
+                        warnings.Add("Skipped character entry with empty charId.");
+                        continue;
+                    }
+
+                    var charId = DefaultPlayerFactory.NormalizeEndminTemplateId(entry.CharId.Trim());
+                    if (!_assets.CharStrToNum.TryGetValue(charId, out var charIdNum) ||
+                        !_assets.CharSkillMap.TryGetValue(charId, out var skills))
+                    {
+                        warnings.Add($"Unknown playable character '{charId}'; skipped.");
+                        continue;
+                    }
+
+                    var level = Math.Clamp(entry.Level, 1, 90);
+                    var breakStage = entry.BreakStage.HasValue
+                        ? (uint)Math.Clamp(entry.BreakStage.Value, 0, 4)
+                        : _assets.BreakStageForLevel((uint)level);
+                    var potential = (uint)Math.Clamp(entry.PotentialLevel, 0, 5);
+                    var (hp, sp) = GmCommandService.ComputeCharStats(_assets, charId, level);
+
+                    var existing = player.CharBag.FindByTemplateId(charIdNum);
+                    if (existing is not null)
+                    {
+                        existing.Level = level;
+                        existing.Exp = 0;
+                        existing.IsDead = false;
+                        existing.Hp = hp;
+                        existing.UltimateSp = sp;
+                        existing.PotentialLevel = potential;
+                        existing.Talents.CharBreak = breakStage;
+                        existing.Talents.Attr = breakStage;
+                        existing.Talents.PassiveSkill = breakStage;
+                        existing.Talents.FactorySkill = breakStage;
+                        existing.LatestBreakNode = "";
+
+                        ApplySkillLevels(existing, skills, entry, breakStage, isNew: false);
+
+                        if (entry.Weapon is not null)
                         {
-                            existing.WeaponInstId = weaponRec.InstId;
-                            if (created)
+                            var (weaponRec, created) = CreateOrUpdateEquippedWeapon(player, existing, entry.Weapon, warnings);
+                            if (weaponRec is not null)
+                            {
+                                existing.WeaponInstId = weaponRec.InstId;
+                                if (created)
+                                    weaponsCreated++;
+                            }
+                        }
+
+                        charsUpdated++;
+                    }
+                    else
+                    {
+                        WeaponRecord? equippedWeapon = null;
+                        if (entry.Weapon is not null)
+                        {
+                            equippedWeapon = CreateWeaponFromEntry(player, entry.Weapon, warnings);
+                            if (equippedWeapon is not null)
                                 weaponsCreated++;
                         }
-                    }
 
-                    charsUpdated++;
+                        if (equippedWeapon is null)
+                        {
+                            var defaultWpnTmpl = _assets.ResolveDefaultWeaponTemplateId(charId);
+                            if (defaultWpnTmpl != 0)
+                            {
+                                equippedWeapon = player.ItemBag.AddWeapon(defaultWpnTmpl, (uint)level, GmCommandService.WeaponBreakForLevel(level));
+                                weaponsCreated++;
+                            }
+                        }
+
+                        var newChar = new CharRecord
+                        {
+                            TemplateId = charIdNum,
+                            Level = level,
+                            Exp = 0,
+                            IsDead = false,
+                            Hp = hp,
+                            UltimateSp = sp,
+                            WeaponInstId = equippedWeapon?.InstId ?? 0UL,
+                            OwnTime = nowSec,
+                            EquipMedicineId = 0,
+                            PotentialLevel = potential,
+                            Talents = new CharTalentsRecord
+                            {
+                                CharBreak = breakStage,
+                                Attr = breakStage,
+                                PassiveSkill = breakStage,
+                                FactorySkill = breakStage
+                            }
+                        };
+                        ApplySkillLevels(newChar, skills, entry, breakStage, isNew: true);
+                        player.CharBag.AddChar(newChar);
+                        charsAdded++;
+                    }
                 }
-                else
+            }
+
+            // Guard: keep at least one starter character if ReplaceExistingRoster left roster empty
+            if (player.CharBag.Chars.Count == 0)
+            {
+                warnings.Add("Roster was empty after import; added fallback starter character so save remains valid.");
+                var fallbackAdded = AddFallbackStarterCharacter(player, nowSec);
+                if (fallbackAdded.CharAdded) charsAdded++;
+                if (fallbackAdded.WeaponCreated) weaponsCreated++;
+            }
+
+            if (player.CharBag.Chars.Count == 0)
+                throw new InvalidOperationException("Box import produced an empty character roster; aborting without modifying player state.");
+
+            // 4. Extra unequipped weapons
+            if (box.ExtraWeapons is not null)
+            {
+                foreach (var wpnEntry in box.ExtraWeapons)
                 {
-                    WeaponRecord? equippedWeapon = null;
-                    if (entry.Weapon is not null)
+                    if (wpnEntry is null)
                     {
-                        equippedWeapon = CreateWeaponFromEntry(player, entry.Weapon, warnings);
-                        if (equippedWeapon is not null)
-                            weaponsCreated++;
+                        warnings.Add("Skipped null extraWeapon entry.");
+                        continue;
                     }
 
-                    if (equippedWeapon is null)
-                    {
-                        var defaultWpnTmpl = _assets.ResolveDefaultWeaponTemplateId(charId);
-                        if (defaultWpnTmpl != 0)
-                        {
-                            equippedWeapon = player.ItemBag.AddWeapon(defaultWpnTmpl, (uint)level, GmCommandService.WeaponBreakForLevel(level));
-                            weaponsCreated++;
-                        }
-                    }
-
-                    var newChar = new CharRecord
-                    {
-                        TemplateId = charIdNum,
-                        Level = level,
-                        Exp = 0,
-                        IsDead = false,
-                        Hp = hp,
-                        UltimateSp = sp,
-                        WeaponInstId = equippedWeapon?.InstId ?? 0UL,
-                        OwnTime = nowSec,
-                        EquipMedicineId = 0,
-                        PotentialLevel = potential,
-                        Talents = new CharTalentsRecord
-                        {
-                            CharBreak = breakStage,
-                            Attr = breakStage,
-                            PassiveSkill = breakStage,
-                            FactorySkill = breakStage
-                        }
-                    };
-                    ApplySkillLevels(newChar, skills, entry, breakStage, isNew: true);
-                    player.CharBag.AddChar(newChar);
-                    charsAdded++;
+                    var created = CreateWeaponFromEntry(player, wpnEntry, warnings);
+                    if (created is not null)
+                        weaponsCreated++;
                 }
+            }
+
+            // 5. Teams rebuild & validation
+            player.CharBag.EnsureSevenTeams();
+
+            // Purge any stale character ObjIds across all teams
+            foreach (var team in player.CharBag.Teams)
+            {
+                team.CharObjIds.RemoveAll(id => player.CharBag.FindByObjId(id) is null);
+                if (team.CharObjIds.Count == 0)
+                    team.LeaderObjId = 0;
+                else if (!team.CharObjIds.Contains(team.LeaderObjId))
+                    team.LeaderObjId = team.CharObjIds[0];
+            }
+
+            if (box.Teams is not null)
+            {
+                foreach (var tEntry in box.Teams)
+                {
+                    if (tEntry is null)
+                    {
+                        warnings.Add("Skipped null team entry.");
+                        continue;
+                    }
+
+                    if (tEntry.TeamIndex < 0 || tEntry.TeamIndex >= PlayerCharBagData.DefaultTeamCount)
+                    {
+                        warnings.Add($"Team index {tEntry.TeamIndex} is out of range (0..{PlayerCharBagData.DefaultTeamCount - 1}); skipped.");
+                        continue;
+                    }
+
+                    var team = player.CharBag.Teams[tEntry.TeamIndex];
+                    if (!string.IsNullOrWhiteSpace(tEntry.Name))
+                        team.Name = CharBagHandlers.TruncateUtf8(tEntry.Name.Trim(), MaxTeamNameUtf8Bytes);
+
+                    var resolvedIds = new List<ulong>(TeamRecord.MaxSlots);
+                    var seen = new HashSet<ulong>();
+
+                    if (tEntry.CharIds is not null)
+                    {
+                        foreach (var cid in tEntry.CharIds)
+                        {
+                            if (resolvedIds.Count >= TeamRecord.MaxSlots)
+                            {
+                                warnings.Add($"Team {tEntry.TeamIndex}: ignored extra member '{cid}' beyond max {TeamRecord.MaxSlots} slots.");
+                                break;
+                            }
+
+                            if (string.IsNullOrWhiteSpace(cid) ||
+                                !_assets.CharStrToNum.TryGetValue(cid.Trim(), out var cidNum))
+                            {
+                                warnings.Add($"Team {tEntry.TeamIndex}: unknown charId '{cid}'; skipped.");
+                                continue;
+                            }
+
+                            var ch = player.CharBag.FindByTemplateId(cidNum);
+                            if (ch is null)
+                            {
+                                warnings.Add($"Team {tEntry.TeamIndex}: character '{cid}' is not owned in roster; skipped.");
+                                continue;
+                            }
+
+                            if (seen.Add(ch.ObjId))
+                                resolvedIds.Add(ch.ObjId);
+                        }
+                    }
+
+                    team.CharObjIds = resolvedIds;
+                    if (resolvedIds.Count == 0)
+                    {
+                        team.LeaderObjId = 0;
+                    }
+                    else
+                    {
+                        ulong leaderObjId = 0;
+                        if (!string.IsNullOrWhiteSpace(tEntry.LeaderCharId) &&
+                            _assets.CharStrToNum.TryGetValue(tEntry.LeaderCharId.Trim(), out var leaderNum))
+                        {
+                            var leaderChar = player.CharBag.FindByTemplateId(leaderNum);
+                            if (leaderChar is not null && resolvedIds.Contains(leaderChar.ObjId))
+                                leaderObjId = leaderChar.ObjId;
+                            else
+                                warnings.Add($"Team {tEntry.TeamIndex}: leaderCharId '{tEntry.LeaderCharId}' is not in team; defaulted to slot 0.");
+                        }
+
+                        team.LeaderObjId = leaderObjId != 0 ? leaderObjId : resolvedIds[0];
+                    }
+
+                    teamsUpdated++;
+                }
+            }
+
+            // Ensure active team is never empty
+            var activeTeam = player.CharBag.Teams[player.CharBag.CurrTeamIndex];
+            if (activeTeam.CharObjIds.Count == 0)
+            {
+                var firstNonEmptyIdx = player.CharBag.Teams.FindIndex(t => t.CharObjIds.Count > 0);
+                if (firstNonEmptyIdx >= 0)
+                {
+                    player.CharBag.CurrTeamIndex = firstNonEmptyIdx;
+                }
+                else if (player.CharBag.Chars.Count > 0)
+                {
+                    var team0 = player.CharBag.Teams[0];
+                    foreach (var ch in player.CharBag.Chars.Take(TeamRecord.MaxSlots))
+                        team0.CharObjIds.Add(ch.ObjId);
+                    team0.LeaderObjId = team0.CharObjIds[0];
+                    player.CharBag.CurrTeamIndex = 0;
+                }
+            }
+
+            // 6. Wallet overrides
+            if (box.Wallet is not null)
+            {
+                foreach (var (moneyId, amount) in box.Wallet)
+                {
+                    if (string.IsNullOrWhiteSpace(moneyId))
+                        continue;
+                    player.Wallet[moneyId.Trim()] = Math.Max(0L, amount);
+                    walletUpdated++;
+                }
+            }
+
+            // 7. Stackable items overrides
+            if (box.Items is not null)
+            {
+                var depot = player.ItemBag.GetOrAddDepot(InventoryService.DefaultStackableDepotType);
+                foreach (var (itemId, count) in box.Items)
+                {
+                    if (string.IsNullOrWhiteSpace(itemId))
+                        continue;
+                    var key = itemId.Trim();
+                    if (count <= 0)
+                        depot.Remove(key);
+                    else
+                        depot[key] = count;
+                    itemsUpdated++;
+                }
+            }
+
+            player.Uid = canonicalUid;
+            DefaultPlayerFactory.EnsureSchemaV2Defaults(player, _assets);
+            JsonPlayerStore.SanitizePlayerNumericFields(player);
+
+            var dirtyVer = liveCtx?.CaptureDirtyVersion() ?? 0L;
+            await _store.SaveAsync(player, ct);
+
+            // 8. Atomically commit staged copy to live online session only AFTER durable disk save succeeded
+            var syncedLive = false;
+            if (liveCtx is not null && !liveCtx.IsSuperseded)
+            {
+                AdminEndpoints.CopySaveDataIntoLive(liveCtx.Player, player);
+                liveCtx.NotifySavedExternally(dirtyVer);
+
+                try
+                {
+                    await LoginSyncService.SyncFullProgressionAsync(liveCtx, ct);
+                    await LoginSyncService.SyncItemBagScopesAsync(liveCtx, ct);
+                    await LoginSyncService.SyncCharBagAsync(liveCtx, ct);
+                    await LoginSyncService.SyncWalletAsync(liveCtx, ct);
+                    _sceneService.RespawnCharTeam(liveCtx);
+                    await _sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrChangeTeam, ct);
+                    syncedLive = true;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Box import saved for UID '{Uid}', but live session push failed.", canonicalUid);
+                    warnings.Add($"Saved to disk, but live push failed: {ex.Message}");
+                }
+            }
+
+            _logger.LogInformation(
+                "Imported box for UID '{Uid}': +{Added}/~{Updated} chars, +{Weapons} weapons, {Teams} teams, {Wallet} wallet, {Items} items, live={Live}, warnings={Warnings}.",
+                canonicalUid, charsAdded, charsUpdated, weaponsCreated, teamsUpdated, walletUpdated, itemsUpdated, syncedLive, warnings.Count);
+
+            return new BoxImportReport(
+                Uid: canonicalUid,
+                CharsAdded: charsAdded,
+                CharsUpdated: charsUpdated,
+                WeaponsCreated: weaponsCreated,
+                TeamsUpdated: teamsUpdated,
+                WalletUpdated: walletUpdated,
+                ItemsUpdated: itemsUpdated,
+                Warnings: warnings,
+                SyncedLive: syncedLive);
+        }, ct);
+    }
+
+    private static void ValidateBoxRequest(BoxImportRequest box)
+    {
+        if (box.Characters is not null)
+        {
+            for (var i = 0; i < box.Characters.Count; i++)
+            {
+                if (box.Characters[i] is null)
+                    throw new ArgumentException($"Invalid box import: characters[{i}] must not be null.", nameof(box));
             }
         }
 
-        // Guard: keep at least one starter character if ReplaceExistingRoster left roster empty
-        if (player.CharBag.Chars.Count == 0)
-        {
-            warnings.Add("Roster was empty after import; added fallback starter character so save remains valid.");
-            var fallbackAdded = AddFallbackStarterCharacter(player, nowSec);
-            if (fallbackAdded.CharAdded) charsAdded++;
-            if (fallbackAdded.WeaponCreated) weaponsCreated++;
-        }
-
-        // 4. Extra unequipped weapons
         if (box.ExtraWeapons is not null)
         {
-            foreach (var wpnEntry in box.ExtraWeapons)
+            for (var i = 0; i < box.ExtraWeapons.Count; i++)
             {
-                var created = CreateWeaponFromEntry(player, wpnEntry, warnings);
-                if (created is not null)
-                    weaponsCreated++;
+                if (box.ExtraWeapons[i] is null)
+                    throw new ArgumentException($"Invalid box import: extraWeapons[{i}] must not be null.", nameof(box));
             }
-        }
-
-        // 5. Teams rebuild & validation
-        player.CharBag.EnsureSevenTeams();
-
-        // Purge any stale character ObjIds across all teams
-        foreach (var team in player.CharBag.Teams)
-        {
-            team.CharObjIds.RemoveAll(id => player.CharBag.FindByObjId(id) is null);
-            if (team.CharObjIds.Count == 0)
-                team.LeaderObjId = 0;
-            else if (!team.CharObjIds.Contains(team.LeaderObjId))
-                team.LeaderObjId = team.CharObjIds[0];
         }
 
         if (box.Teams is not null)
         {
-            foreach (var tEntry in box.Teams)
+            for (var i = 0; i < box.Teams.Count; i++)
             {
-                if (tEntry.TeamIndex < 0 || tEntry.TeamIndex >= PlayerCharBagData.DefaultTeamCount)
-                {
-                    warnings.Add($"Team index {tEntry.TeamIndex} is out of range (0..{PlayerCharBagData.DefaultTeamCount - 1}); skipped.");
-                    continue;
-                }
-
-                var team = player.CharBag.Teams[tEntry.TeamIndex];
-                if (!string.IsNullOrWhiteSpace(tEntry.Name))
-                    team.Name = CharBagHandlers.TruncateUtf8(tEntry.Name.Trim(), MaxTeamNameUtf8Bytes);
-
-                var resolvedIds = new List<ulong>(TeamRecord.MaxSlots);
-                var seen = new HashSet<ulong>();
-
-                if (tEntry.CharIds is not null)
-                {
-                    foreach (var cid in tEntry.CharIds)
-                    {
-                        if (resolvedIds.Count >= TeamRecord.MaxSlots)
-                        {
-                            warnings.Add($"Team {tEntry.TeamIndex}: ignored extra member '{cid}' beyond max {TeamRecord.MaxSlots} slots.");
-                            break;
-                        }
-
-                        if (string.IsNullOrWhiteSpace(cid) ||
-                            !_assets.CharStrToNum.TryGetValue(cid.Trim(), out var cidNum))
-                        {
-                            warnings.Add($"Team {tEntry.TeamIndex}: unknown charId '{cid}'; skipped.");
-                            continue;
-                        }
-
-                        var ch = player.CharBag.FindByTemplateId(cidNum);
-                        if (ch is null)
-                        {
-                            warnings.Add($"Team {tEntry.TeamIndex}: character '{cid}' is not owned in roster; skipped.");
-                            continue;
-                        }
-
-                        if (seen.Add(ch.ObjId))
-                            resolvedIds.Add(ch.ObjId);
-                    }
-                }
-
-                team.CharObjIds = resolvedIds;
-                if (resolvedIds.Count == 0)
-                {
-                    team.LeaderObjId = 0;
-                }
-                else
-                {
-                    ulong leaderObjId = 0;
-                    if (!string.IsNullOrWhiteSpace(tEntry.LeaderCharId) &&
-                        _assets.CharStrToNum.TryGetValue(tEntry.LeaderCharId.Trim(), out var leaderNum))
-                    {
-                        var leaderChar = player.CharBag.FindByTemplateId(leaderNum);
-                        if (leaderChar is not null && resolvedIds.Contains(leaderChar.ObjId))
-                            leaderObjId = leaderChar.ObjId;
-                        else
-                            warnings.Add($"Team {tEntry.TeamIndex}: leaderCharId '{tEntry.LeaderCharId}' is not in team; defaulted to slot 0.");
-                    }
-
-                    team.LeaderObjId = leaderObjId != 0 ? leaderObjId : resolvedIds[0];
-                }
-
-                teamsUpdated++;
+                if (box.Teams[i] is null)
+                    throw new ArgumentException($"Invalid box import: teams[{i}] must not be null.", nameof(box));
             }
         }
+    }
 
-        // Ensure active team is never empty
-        var activeTeam = player.CharBag.Teams[player.CharBag.CurrTeamIndex];
-        if (activeTeam.CharObjIds.Count == 0)
-        {
-            var firstNonEmptyIdx = player.CharBag.Teams.FindIndex(t => t.CharObjIds.Count > 0);
-            if (firstNonEmptyIdx >= 0)
-            {
-                player.CharBag.CurrTeamIndex = firstNonEmptyIdx;
-            }
-            else if (player.CharBag.Chars.Count > 0)
-            {
-                var team0 = player.CharBag.Teams[0];
-                foreach (var ch in player.CharBag.Chars.Take(TeamRecord.MaxSlots))
-                    team0.CharObjIds.Add(ch.ObjId);
-                team0.LeaderObjId = team0.CharObjIds[0];
-                player.CharBag.CurrTeamIndex = 0;
-            }
-        }
-
-        // 6. Wallet overrides
-        if (box.Wallet is not null)
-        {
-            foreach (var (moneyId, amount) in box.Wallet)
-            {
-                if (string.IsNullOrWhiteSpace(moneyId))
-                    continue;
-                player.Wallet[moneyId.Trim()] = Math.Max(0L, amount);
-                walletUpdated++;
-            }
-        }
-
-        // 7. Stackable items overrides
-        if (box.Items is not null)
-        {
-            var depot = player.ItemBag.GetOrAddDepot(InventoryService.DefaultStackableDepotType);
-            foreach (var (itemId, count) in box.Items)
-            {
-                if (string.IsNullOrWhiteSpace(itemId))
-                    continue;
-                var key = itemId.Trim();
-                if (count <= 0)
-                    depot.Remove(key);
-                else
-                    depot[key] = count;
-                itemsUpdated++;
-            }
-        }
-
-        DefaultPlayerFactory.EnsureSchemaV2Defaults(player, _assets);
-        await _store.SaveAsync(player, ct);
-
-        // 8. Push live sync if player is currently connected
-        var syncedLive = false;
-        if (liveCtx is not null)
-        {
-            try
-            {
-                await LoginSyncService.SyncFullProgressionAsync(liveCtx, ct);
-                await LoginSyncService.SyncItemBagScopesAsync(liveCtx, ct);
-                await LoginSyncService.SyncCharBagAsync(liveCtx, ct);
-                await LoginSyncService.SyncWalletAsync(liveCtx, ct);
-                _sceneService.RespawnCharTeam(liveCtx);
-                await _sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrChangeTeam, ct);
-                syncedLive = true;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Box import saved for UID '{Uid}', but live session push failed.", uid);
-                warnings.Add($"Saved to disk, but live push failed: {ex.Message}");
-            }
-        }
-
-        _logger.LogInformation(
-            "Imported box for UID '{Uid}': +{Added}/~{Updated} chars, +{Weapons} weapons, {Teams} teams, {Wallet} wallet, {Items} items, live={Live}, warnings={Warnings}.",
-            uid, charsAdded, charsUpdated, weaponsCreated, teamsUpdated, walletUpdated, itemsUpdated, syncedLive, warnings.Count);
-
-        return new BoxImportReport(
-            Uid: uid,
-            CharsAdded: charsAdded,
-            CharsUpdated: charsUpdated,
-            WeaponsCreated: weaponsCreated,
-            TeamsUpdated: teamsUpdated,
-            WalletUpdated: walletUpdated,
-            ItemsUpdated: itemsUpdated,
-            Warnings: warnings,
-            SyncedLive: syncedLive);
+    private static PlayerSaveData ClonePlayerSaveData(PlayerSaveData source)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(source);
+        return JsonSerializer.Deserialize<PlayerSaveData>(bytes)
+            ?? throw new InvalidOperationException("Failed to clone PlayerSaveData for box import staging.");
     }
 
     public async Task<BoxImportRequest> ExportBoxAsync(string uid, CancellationToken ct = default)
@@ -465,8 +543,19 @@ public sealed class BoxImporterService
         if (!GmCommandService.IsValidUid(uid))
             throw new ArgumentException($"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", nameof(uid));
 
-        _sessions.TryGet(uid, out var liveCtx);
-        var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+        return await _sessions.RunWithPlayerLockAsync(uid, async () =>
+        {
+            _sessions.TryGet(uid, out var liveCtx);
+            if (liveCtx?.IsSuperseded == true)
+                liveCtx = null;
+
+            var player = liveCtx?.Player ?? await _store.LoadOrCreateAsync(uid, _assets, ct);
+            return BuildBoxExport(player);
+        }, ct);
+    }
+
+    private BoxImportRequest BuildBoxExport(PlayerSaveData player)
+    {
 
         var equippedWeaponIds = new HashSet<ulong>();
         var exportedChars = new List<BoxCharEntry>(player.CharBag.Chars.Count);

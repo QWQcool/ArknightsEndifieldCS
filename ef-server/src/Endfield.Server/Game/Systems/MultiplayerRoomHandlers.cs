@@ -101,9 +101,12 @@ public sealed class MultiplayerRoomHandlers
         public required SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO GlobalPersonalInfo { get; set; }
     }
 
+    public const int MaxSettledMultiplayerRoomIds = 200;
+
     private sealed class PlayRoomState
     {
         public object SyncRoot { get; } = new();
+        public string SettlementId { get; } = $"mp_{Guid.NewGuid():N}";
         public required long NumericRoomId { get; init; }
         public required string RoomShareCode { get; init; }
         public required string RoomShowCode { get; init; }
@@ -2283,79 +2286,227 @@ public sealed class MultiplayerRoomHandlers
         var allSucceeded = true;
         foreach (var (roleId, uid) in pendingParticipants)
         {
+            var rewarded = false;
+            var alreadySettled = false;
+            PlayerSessionContext? pushLiveCtx = null;
+            long goldBalance = 0;
+            long tokenBalance = 0;
+            SCD_MULTIPLAYER_ROOM_GAME_INFO? singleGameInfo = null;
+
             try
             {
-                var liveCtx = ResolveSession(roleId, callerCtx);
-                var player = liveCtx?.Player ?? await _store.LoadIfExistsAsync(uid, _assets, ct);
-                if (player is null)
+                await _sessions.RunWithPlayerLockAsync(uid, async () =>
                 {
+                    var liveCtx = ResolveSession(roleId, callerCtx);
+                    if (liveCtx?.IsSuperseded == true)
+                        liveCtx = null;
+
+                    if (liveCtx is not null)
+                    {
+                        var player = liveCtx.Player;
+                        player.Social ??= new PlayerSocialData();
+                        player.Social.SettledMultiplayerRoomIds ??= [];
+                        if (player.Social.SettledMultiplayerRoomIds.Contains(room.SettlementId))
+                        {
+                            rewarded = true;
+                            alreadySettled = true;
+                            return;
+                        }
+
+                        var hadGold = player.Wallet.TryGetValue(RewardCardGameGoldItemId, out var prevGold);
+                        var hadToken = player.Wallet.TryGetValue(RewardCardGameTokenItemId, out var prevToken);
+                        var addedNewbieGuide = false;
+                        var hadBitBucket = player.Bitset.ContainsKey(BitsetRoomGameDoneNewbieGuide);
+                        var addedBit = false;
+                        var prevSettledCount = player.Social.SettledMultiplayerRoomIds.Count;
+                        var prevSettledCopy = new List<string>(player.Social.SettledMultiplayerRoomIds);
+
+                        try
+                        {
+                            if (room.IsNewbieGuide)
+                            {
+                                player.Social.NewbieGuideDoneGameIds ??= [];
+                                if (!player.Social.NewbieGuideDoneGameIds.Contains(room.GameId))
+                                {
+                                    player.Social.NewbieGuideDoneGameIds.Add(room.GameId);
+                                    addedNewbieGuide = true;
+                                }
+
+                                if (!player.Bitset.TryGetValue(BitsetRoomGameDoneNewbieGuide, out var existingBits) ||
+                                    !existingBits.Contains(room.GameId))
+                                {
+                                    AddBit(player.Bitset, BitsetRoomGameDoneNewbieGuide, room.GameId);
+                                    addedBit = true;
+                                }
+                            }
+
+                            await _inventory.GrantItemOrCurrencyAsync(
+                                player, liveCtx: null, _assets, RewardCardGameGoldItemId, RewardCardGameGoldCount, ct);
+                            await _inventory.GrantItemOrCurrencyAsync(
+                                player, liveCtx: null, _assets, RewardCardGameTokenItemId, RewardCardGameTokenCount, ct);
+
+                            player.Social.SettledMultiplayerRoomIds.Add(room.SettlementId);
+                            if (player.Social.SettledMultiplayerRoomIds.Count > MaxSettledMultiplayerRoomIds)
+                            {
+                                player.Social.SettledMultiplayerRoomIds.RemoveRange(
+                                    0,
+                                    player.Social.SettledMultiplayerRoomIds.Count - MaxSettledMultiplayerRoomIds);
+                            }
+
+                            await liveCtx.SaveAsync(ct);
+
+                            rewarded = true;
+                            pushLiveCtx = liveCtx;
+                            goldBalance = _inventory.GetMoney(player, RewardCardGameGoldItemId);
+                            tokenBalance = _inventory.GetMoney(player, RewardCardGameTokenItemId);
+                            if (room.IsNewbieGuide)
+                                singleGameInfo = BuildSingleRoomGameInfo(player, room.GameId);
+                        }
+                        catch
+                        {
+                            // Roll back all in-memory reward mutations so retries cannot double-grant.
+                            if (hadGold)
+                                player.Wallet[RewardCardGameGoldItemId] = prevGold;
+                            else
+                                player.Wallet.Remove(RewardCardGameGoldItemId);
+
+                            if (hadToken)
+                                player.Wallet[RewardCardGameTokenItemId] = prevToken;
+                            else
+                                player.Wallet.Remove(RewardCardGameTokenItemId);
+
+                            if (addedNewbieGuide)
+                                player.Social.NewbieGuideDoneGameIds?.Remove(room.GameId);
+
+                            if (addedBit && player.Bitset.TryGetValue(BitsetRoomGameDoneNewbieGuide, out var bits))
+                            {
+                                bits.Remove(room.GameId);
+                                if (!hadBitBucket && bits.Count == 0)
+                                    player.Bitset.Remove(BitsetRoomGameDoneNewbieGuide);
+                            }
+
+                            player.Social.SettledMultiplayerRoomIds = prevSettledCopy;
+                            _ = prevSettledCount;
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        var foundOffline = false;
+                        await _store.MutatePlayerAsync(
+                            uid,
+                            _assets,
+                            livePlayer: null,
+                            async player =>
+                            {
+                                foundOffline = true;
+                                player.Social ??= new PlayerSocialData();
+                                player.Social.SettledMultiplayerRoomIds ??= [];
+                                if (player.Social.SettledMultiplayerRoomIds.Contains(room.SettlementId))
+                                {
+                                    rewarded = true;
+                                    alreadySettled = true;
+                                    return false;
+                                }
+
+                                if (room.IsNewbieGuide)
+                                {
+                                    player.Social.NewbieGuideDoneGameIds ??= [];
+                                    if (!player.Social.NewbieGuideDoneGameIds.Contains(room.GameId))
+                                        player.Social.NewbieGuideDoneGameIds.Add(room.GameId);
+
+                                    AddBit(player.Bitset, BitsetRoomGameDoneNewbieGuide, room.GameId);
+                                }
+
+                                await _inventory.GrantItemOrCurrencyAsync(
+                                    player, liveCtx: null, _assets, RewardCardGameGoldItemId, RewardCardGameGoldCount, ct);
+                                await _inventory.GrantItemOrCurrencyAsync(
+                                    player, liveCtx: null, _assets, RewardCardGameTokenItemId, RewardCardGameTokenCount, ct);
+
+                                player.Social.SettledMultiplayerRoomIds.Add(room.SettlementId);
+                                if (player.Social.SettledMultiplayerRoomIds.Count > MaxSettledMultiplayerRoomIds)
+                                {
+                                    player.Social.SettledMultiplayerRoomIds.RemoveRange(
+                                        0,
+                                        player.Social.SettledMultiplayerRoomIds.Count - MaxSettledMultiplayerRoomIds);
+                                }
+
+                                return true;
+                            },
+                            ct);
+
+                        if (foundOffline)
+                            rewarded = true;
+                    }
+                }, ct);
+
+                if (!rewarded)
                     allSucceeded = false;
-                    continue;
-                }
-
-                if (room.IsNewbieGuide)
-                {
-                    player.Social.NewbieGuideDoneGameIds ??= [];
-                    if (!player.Social.NewbieGuideDoneGameIds.Contains(room.GameId))
-                        player.Social.NewbieGuideDoneGameIds.Add(room.GameId);
-
-                    AddBit(player.Bitset, BitsetRoomGameDoneNewbieGuide, room.GameId);
-                }
-
-                await _inventory.GrantItemOrCurrencyAsync(
-                    player, liveCtx: null, _assets, RewardCardGameGoldItemId, RewardCardGameGoldCount, ct);
-                await _inventory.GrantItemOrCurrencyAsync(
-                    player, liveCtx: null, _assets, RewardCardGameTokenItemId, RewardCardGameTokenCount, ct);
-
-                if (liveCtx is not null)
-                    await liveCtx.SaveAsync(ct);
-                else
-                    await _store.SaveAsync(player, ct);
-
+            }
+            catch (Exception ex)
+            {
+                allSucceeded = false;
+                _logger.LogWarning(ex, "Failed to grant multiplayer reward for role {RoleId} in room {RoomCode}; will remain retryable.", roleId, room.RoomShareCode);
+            }
+            finally
+            {
                 lock (room.SyncRoot)
                 {
                     room.InFlightRewardRoleIds.Remove(roleId);
-                    room.RewardedRoleIds.Add(roleId);
+                    if (rewarded)
+                        room.RewardedRoleIds.Add(roleId);
                 }
+            }
 
-                if (liveCtx is not null)
+            if (rewarded && !alreadySettled && pushLiveCtx is not null && !pushLiveCtx.IsSuperseded)
+            {
+                try
                 {
-                    if (room.IsNewbieGuide)
+                    if (room.IsNewbieGuide && singleGameInfo is not null)
                     {
-                        await liveCtx.SendAsync(new SC_BITSET_ADD
+                        await pushLiveCtx.SendAsync(new SC_BITSET_ADD
                         {
                             Type = BitsetRoomGameDoneNewbieGuide,
                             Source = 0,
                             Value = { (uint)room.GameId }
                         }, ct);
 
-                        await liveCtx.SendAsync(new SC_MULTIPLAYER_ROOM_GAME_SYNC_SINGLE
+                        await pushLiveCtx.SendAsync(new SC_MULTIPLAYER_ROOM_GAME_SYNC_SINGLE
                         {
                             GameId = room.GameId,
-                            Games = BuildSingleRoomGameInfo(player, room.GameId)
+                            Games = singleGameInfo
                         }, ct);
                     }
-                    await liveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
+
+                    await pushLiveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
                     {
                         Id = RewardCardGameGoldItemId,
-                        Amount = _inventory.GetMoney(player, RewardCardGameGoldItemId),
+                        Amount = goldBalance,
                         OpAmount = RewardCardGameGoldCount
                     }, ct);
-                    await liveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
+                    await pushLiveCtx.SendAsync(new SC_WALLET_SYNC_MONEY
                     {
                         Id = RewardCardGameTokenItemId,
-                        Amount = _inventory.GetMoney(player, RewardCardGameTokenItemId),
+                        Amount = tokenBalance,
                         OpAmount = RewardCardGameTokenCount
                     }, ct);
-                    await LoginSyncService.SyncWalletAsync(liveCtx, ct);
+
+                    SC_SYNC_WALLET? walletSync = null;
+                    await _sessions.RunWithPlayerLockAsync(uid, () =>
+                    {
+                        var walletMsg = new SC_SYNC_WALLET();
+                        foreach (var (id, amount) in pushLiveCtx.Player.Wallet)
+                            walletMsg.MoneyList.Add(new MONEY_INFO { Id = id, Amount = amount });
+                        walletSync = walletMsg;
+                        return true;
+                    }, ct);
+                    if (walletSync is not null)
+                        await pushLiveCtx.SendAsync(walletSync, ct);
                 }
-            }
-            catch (Exception ex)
-            {
-                lock (room.SyncRoot)
-                    room.InFlightRewardRoleIds.Remove(roleId);
-                allSucceeded = false;
-                _logger.LogWarning(ex, "Failed to grant multiplayer reward for role {RoleId} in room {RoomCode}; will remain retryable.", roleId, room.RoomShareCode);
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Durable multiplayer reward persisted for role {RoleId}, but live wallet push failed.", roleId);
+                }
             }
         }
 

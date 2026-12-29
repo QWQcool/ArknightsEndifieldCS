@@ -11,12 +11,22 @@ namespace Endfield.Overlay;
 
 public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 {
-    private static readonly string[] CjkFontCandidates =
+    public const string OverlayWindowTitle = "Endfield Overlay";
+    private const int MinValidOverlayExtent = 16;
+    private const int MaxValidOverlayExtent = 16384;
+    private const int IdleHotkeySliceMs = 15;
+    private const int MaxConsecutiveRenderFailures = 30;
+
+    private static readonly string[] CjkFontFileNames =
     [
-        @"C:\Windows\Fonts\msyh.ttc",
-        @"C:\Windows\Fonts\Deng.ttf",
-        @"C:\Windows\Fonts\simhei.ttf",
-        @"C:\Windows\Fonts\simsun.ttc",
+        "msyh.ttc",
+        "msyh.ttf",
+        "Deng.ttf",
+        "simhei.ttf",
+        "simsun.ttc",
+        "simsunb.ttf",
+        "NotoSansCJKsc-Regular.otf",
+        "SourceHanSansSC-Regular.otf",
     ];
 
     private readonly SharedMemoryReader _shm = new();
@@ -26,14 +36,26 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private readonly EspSettings _esp = new();
 
     private bool _menuOpen = true;
+    private bool _wasMenuOpen = true;
     private bool _initialWindowSetupDone;
     private bool _gameMinimized;
+    private bool _wasGameMinimized;
     private bool _espPollingActive;
+    private bool _isTopMostActive = true; // ClickableTransparentOverlay starts topmost
+    private bool _lastTopMostFailed;
+    private bool _cjkFontLoaded = true;
+    private string _loadedFontPath = "";
     private GameAttachResult _attach = GameAttachResult.Empty;
+    private uint _attachedPid;
+    private ulong _attachedCreationTime;
     private nint TrackedHwnd => _attach.Status == GameWindowStatus.Attached ? _attach.Hwnd : nint.Zero;
     private long _nextHwndScanTick;
     private long _nextBoundsSyncTick;
     private long _nextTopMostTick;
+    private long _nextBoundsErrorRetryTick;
+    private int _consecutiveRenderFailures;
+    private long _lastRenderErrorLogTick;
+    private string _lastRenderError = "";
 
     // Combat / aura state
     private bool _autoKillAura;
@@ -78,7 +100,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private static readonly Vector4 ColorMuted = new(0.68f, 0.72f, 0.78f, 1.00f);
 
     public EndfieldOverlayApp(string adminUrl, int bridgePort)
-        : base("Endfield Overlay", true, 1280, 720)
+        : base(OverlayWindowTitle, true, 1280, 720)
     {
         VSync = true;
         _bridge = new BridgeTcpClient(bridgePort);
@@ -91,6 +113,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         WindowTracker.SetToolWindowStyle(window.Handle);
         ImGuiNative.igGetIO()->IniFilename = null;
 
+        PrimeHotkeys();
         LoadCjkFont();
         ApplyTacticalTheme();
         SyncOverlayBounds(force: true);
@@ -98,24 +121,109 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         return Task.CompletedTask;
     }
 
+    internal static IReadOnlyList<string> ResolveCjkFontCandidates()
+    {
+        var dirs = new List<string>();
+
+        void AddDir(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+            var trimmed = path.Trim();
+            if (!dirs.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                dirs.Add(trimmed);
+        }
+
+        // Bundled fonts next to executable (if distributed) take priority.
+        AddDir(Path.Combine(AppContext.BaseDirectory, "fonts"));
+        AddDir(AppContext.BaseDirectory);
+
+        // Windows system fonts directory (works on non-C: system drives).
+        AddDir(Environment.GetFolderPath(Environment.SpecialFolder.Fonts));
+
+        // Per-user Windows 10/11 fonts directory.
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+            AddDir(Path.Combine(localAppData, "Microsoft", "Windows", "Fonts"));
+
+        // Fallback via WINDIR if SpecialFolder.Fonts returned empty.
+        var winDir = Environment.GetEnvironmentVariable("WINDIR");
+        if (!string.IsNullOrWhiteSpace(winDir))
+            AddDir(Path.Combine(winDir, "Fonts"));
+
+        var result = new List<string>(dirs.Count * CjkFontFileNames.Length);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in dirs)
+        {
+            foreach (var fileName in CjkFontFileNames)
+            {
+                var fullPath = Path.Combine(dir, fileName);
+                if (seen.Add(fullPath))
+                    result.Add(fullPath);
+            }
+        }
+
+        return result;
+    }
+
     private unsafe void LoadCjkFont()
     {
-        foreach (var path in CjkFontCandidates)
+        var existingCandidates = new List<string>();
+        foreach (var path in ResolveCjkFontCandidates())
         {
-            if (!File.Exists(path))
-                continue;
-
-            ReplaceFont(config =>
+            try
             {
-                var io = ImGui.GetIO();
-                config->OversampleH = 1;
-                config->OversampleV = 1;
-                config->PixelSnapH = 1;
-                io.Fonts.AddFontFromFileTTF(path, 16f, config, io.Fonts.GetGlyphRangesChineseFull());
-                ImGuiNative.igGetIO()->FontDefault = null;
-            });
+                if (File.Exists(path))
+                    existingCandidates.Add(path);
+            }
+            catch
+            {
+            }
+        }
+
+        if (existingCandidates.Count == 0)
+        {
+            _cjkFontLoaded = false;
+            _loadedFontPath = "";
             return;
         }
+
+        ReplaceFont(config =>
+        {
+            var io = ImGui.GetIO();
+            config->OversampleH = 1;
+            config->OversampleV = 1;
+            config->PixelSnapH = 1;
+            var glyphRanges = io.Fonts.GetGlyphRangesChineseFull();
+
+            ImFontPtr loaded = default;
+            foreach (var path in existingCandidates)
+            {
+                try
+                {
+                    var candidate = io.Fonts.AddFontFromFileTTF(path, 16f, config, glyphRanges);
+                    if (candidate.NativePtr != null)
+                    {
+                        loaded = candidate;
+                        _loadedFontPath = path;
+                        _cjkFontLoaded = true;
+                        break;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            if (loaded.NativePtr == null)
+            {
+                _cjkFontLoaded = false;
+                _loadedFontPath = "";
+                io.Fonts.AddFontDefault();
+            }
+
+            ImGuiNative.igGetIO()->FontDefault = null;
+        });
     }
 
     private static void ApplyTacticalTheme()
@@ -172,13 +280,85 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
     protected override void Render()
     {
+        try
+        {
+            RenderCore();
+            _consecutiveRenderFailures = 0;
+        }
+        catch (Exception ex)
+        {
+            HandleRenderException(ex);
+        }
+    }
+
+    private void HandleRenderException(Exception ex)
+    {
+        _consecutiveRenderFailures++;
+        _lastRenderError = $"{ex.GetType().Name}: {ex.Message}";
+
+        var now = Environment.TickCount64;
+        if (now - _lastRenderErrorLogTick >= 2000)
+        {
+            _lastRenderErrorLogTick = now;
+            Console.Error.WriteLine($"[Endfield.Overlay] Render error (#{_consecutiveRenderFailures}): {ex}");
+        }
+
+        if (_consecutiveRenderFailures >= MaxConsecutiveRenderFailures)
+        {
+            Console.Error.WriteLine("[Endfield.Overlay] Too many consecutive render failures; closing overlay.");
+            try
+            {
+                Close();
+            }
+            catch
+            {
+            }
+            return;
+        }
+
+        Thread.Sleep(50);
+    }
+
+    private void RenderCore()
+    {
         var now = Environment.TickCount64;
         SyncOverlayBounds(force: false);
         ProcessHotkeys();
 
-        _hasSnap = _shm.Read(out _lastSnap);
+        var isGameAttached = _attach.Status == GameWindowStatus.Attached && _attach.Hwnd != nint.Zero;
+        var hasValidTargetPid =
+            _attach.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized &&
+            _attach.Pid != 0 &&
+            _attach.BlockedCandidateCount == 0;
+        var overlayHwnd = window?.Handle ?? nint.Zero;
+        var isForeground = isGameAttached && WindowTracker.IsForegroundMatching(_attach.Hwnd, overlayHwnd);
+
+        if (hasValidTargetPid)
+        {
+            if (_shm.Read(out var freshSnap, expectedHostPid: _attach.Pid))
+            {
+                _hasSnap = true;
+                _lastSnap = freshSnap;
+            }
+            else
+            {
+                _hasSnap = false;
+                _lastSnap = default;
+            }
+        }
+        else
+        {
+            if (_shm.IsOpen || _hasSnap)
+                _shm.Reset(ShmReadStatus.Detached);
+            _hasSnap = false;
+            _lastSnap = default;
+        }
+
+        var canBridgeWrite = CanSendBridgeWrites(out _);
+        _bridge.SetTargetGuard(hasValidTargetPid ? _attach.Pid : 0u, canBridgeWrite);
+
         SyncBridgeControlsFromSnapshot(now);
-        if (_esp.Enabled)
+        if (_esp.Enabled && hasValidTargetPid)
         {
             _server.ConfigureEspPolling(true, _esp.BuildCategoriesQuery(), _esp.DetailMode);
             _espPollingActive = true;
@@ -188,28 +368,38 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             _server.DisableEspPolling();
             _espPollingActive = false;
         }
+
         TickAutoKillAura(now);
 
         var overlaySize = Size;
         var espSnap = _server.EspSnapshot;
-        if (!_gameMinimized && _esp.Enabled)
+        if (isGameAttached && isForeground && !_gameMinimized && _esp.Enabled)
         {
-            EspRenderer.RenderEsp(
-                in _lastSnap,
-                _hasSnap,
-                espSnap,
-                _esp,
-                overlaySize.Width,
-                overlaySize.Height);
+            try
+            {
+                EspRenderer.RenderEsp(
+                    in _lastSnap,
+                    _hasSnap,
+                    espSnap,
+                    _esp,
+                    overlaySize.Width,
+                    overlaySize.Height);
+            }
+            catch (Exception ex)
+            {
+                EspRenderer.ResetFrameStats(0);
+                _lastRenderError = $"ESP 渲染异常: {ex.Message}";
+            }
         }
         else
         {
-            EspRenderer.ResetFrameStats(espSnap?.Entities.Count ?? 0);
+            EspRenderer.ResetFrameStats(espSnap?.Entities?.Count ?? 0);
         }
 
         if (!_menuOpen)
         {
-            if (!_gameMinimized)
+            // Never float a watermark over other apps when detached or unfocused.
+            if (isGameAttached && isForeground && !_gameMinimized)
                 EspRenderer.RenderWatermark();
         }
         else if (!_gameMinimized)
@@ -217,9 +407,20 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             RenderMainWindow();
         }
 
-        var idleSleepMs = ComputeIdleSleepMs(_gameMinimized, _menuOpen, _esp.Enabled);
-        if (idleSleepMs > 0)
-            Thread.Sleep(idleSleepMs);
+        // Force click-through immediately whenever menu is hidden or game is minimized.
+        if ((!_menuOpen || _gameMinimized) && overlayHwnd != nint.Zero)
+            WindowTracker.EnsureClickThrough(overlayHwnd);
+
+        var visibilityChanged = _menuOpen != _wasMenuOpen || _gameMinimized != _wasGameMinimized;
+        _wasMenuOpen = _menuOpen;
+        _wasGameMinimized = _gameMinimized;
+
+        if (!visibilityChanged)
+        {
+            var idleSleepMs = ComputeIdleSleepMs(_gameMinimized, _menuOpen, _esp.Enabled && isGameAttached && isForeground);
+            if (idleSleepMs > 0)
+                IdleSleepWithHotkeySampling(idleSleepMs);
+        }
     }
 
     private void SyncOverlayBounds(bool force)
@@ -235,20 +436,45 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         if (force || now >= _nextHwndScanTick)
         {
             var updated = WindowTracker.ScanAndVerifyTarget(_attach);
+            var targetIdentityChanged =
+                updated.Pid != _attachedPid ||
+                updated.CreationTime != _attachedCreationTime ||
+                updated.Status is GameWindowStatus.NotFound or GameWindowStatus.MultipleInstances;
+
+            if (targetIdentityChanged && (_attachedPid != 0 || _shm.IsOpen || _hasSnap))
+            {
+                _shm.Reset(ShmReadStatus.Detached);
+                _hasSnap = false;
+                _lastSnap = default;
+                _bridge.ResetConnectionAndQueue("目标游戏已退出或切换");
+            }
+
             if (updated.Hwnd != _attach.Hwnd || updated.Pid != _attach.Pid || updated.Status != _attach.Status)
                 _nextTopMostTick = 0;
 
             _attach = updated;
+            _attachedPid = updated.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized ? updated.Pid : 0u;
+            _attachedCreationTime = _attachedPid != 0 ? updated.CreationTime : 0UL;
             _nextHwndScanTick = now + 250;
         }
 
+        var isAttachedOrMinimized = _attach.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized;
+        var isAttached = _attach.Status == GameWindowStatus.Attached && _attach.Hwnd != nint.Zero;
+        var isForeground = isAttached && WindowTracker.IsForegroundMatching(_attach.Hwnd, window.Handle);
+
         Rectangle targetBounds;
-        if (_attach.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized)
+        if (isAttachedOrMinimized)
         {
             var targetHwnd = TrackedHwnd != nint.Zero ? TrackedHwnd : _attach.Hwnd;
             if (!WindowTracker.TryGetClientBounds(targetHwnd, out targetBounds))
             {
                 _gameMinimized = true;
+                if (_isTopMostActive)
+                {
+                    WindowTracker.ClearTopMost(window.Handle);
+                    _isTopMostActive = false;
+                }
+                WindowTracker.EnsureClickThrough(window.Handle);
                 return;
             }
             _gameMinimized = false;
@@ -259,47 +485,212 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             targetBounds = WindowTracker.GetPrimaryMonitorBounds();
         }
 
-        if (targetBounds.Width > 0 && targetBounds.Height > 0)
+        if (now >= _nextBoundsErrorRetryTick &&
+            IsValidOverlayBounds(targetBounds))
         {
             var targetPos = new Point(targetBounds.X, targetBounds.Y);
             var targetSize = new Size(targetBounds.Width, targetBounds.Height);
-            if (Position != targetPos)
-                Position = targetPos;
-            if (Size != targetSize)
-                Size = targetSize;
+            try
+            {
+                if (Position != targetPos)
+                    Position = targetPos;
+                if (Size != targetSize)
+                    Size = targetSize;
+            }
+            catch (Exception ex)
+            {
+                _lastRenderError = $"窗口同步失败: {ex.Message}";
+                _nextBoundsErrorRetryTick = now + 500;
+            }
         }
 
-        if (force || now >= _nextTopMostTick)
+        // Only maintain HWND_TOPMOST while attached to a focused game window (or focused overlay over it).
+        var shouldBeTopMost = isAttached && !_gameMinimized && isForeground;
+        if (shouldBeTopMost)
         {
-            WindowTracker.EnsureTopMost(window.Handle);
-            _nextTopMostTick = now + 1500;
+            if (force || !_isTopMostActive || now >= _nextTopMostTick)
+            {
+                var ok = WindowTracker.EnsureTopMost(window.Handle);
+                _lastTopMostFailed = !ok;
+                _isTopMostActive = ok;
+                _nextTopMostTick = now + 1500;
+            }
+        }
+        else if (_isTopMostActive || force)
+        {
+            WindowTracker.ClearTopMost(window.Handle);
+            _isTopMostActive = false;
+            _lastTopMostFailed = false;
+        }
+    }
+
+    internal static bool IsValidOverlayBounds(Rectangle bounds) =>
+        bounds.Width >= MinValidOverlayExtent &&
+        bounds.Height >= MinValidOverlayExtent &&
+        bounds.Width <= MaxValidOverlayExtent &&
+        bounds.Height <= MaxValidOverlayExtent &&
+        bounds.X >= -32768 && bounds.X <= 32768 &&
+        bounds.Y >= -32768 && bounds.Y <= 32768;
+
+    private void PrimeHotkeys()
+    {
+        _keys.PrimeKey(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT));
+        _keys.PrimeKey(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1));
+        _keys.PrimeKey(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2));
+        _keys.PrimeKey(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3));
+        _keys.PrimeKey(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4));
+    }
+
+    private void IdleSleepWithHotkeySampling(int totalSleepMs)
+    {
+        var endTick = Environment.TickCount64 + totalSleepMs;
+        var targetHwnd = TrackedHwnd;
+        var overlayHwnd = window?.Handle ?? nint.Zero;
+
+        while (true)
+        {
+            var remaining = endTick - Environment.TickCount64;
+            if (remaining <= 0)
+                break;
+
+            Thread.Sleep((int)Math.Min(remaining, IdleHotkeySliceMs));
+
+            var hasModifier = WindowTracker.HasModifierKeyDown();
+            var isForeground = WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd);
+            var allowMenuToggle = !hasModifier;
+            var allowGameHotkeys = isForeground && !hasModifier;
+
+            var wake = false;
+            wake |= _keys.SampleWithLatch(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT), allowMenuToggle);
+            wake |= _keys.SampleWithLatch(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1), allowMenuToggle);
+            wake |= _keys.SampleWithLatch(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2), allowGameHotkeys);
+            wake |= _keys.SampleWithLatch(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3), allowGameHotkeys);
+            wake |= _keys.SampleWithLatch(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4), allowGameHotkeys);
+
+            if (wake)
+                break;
         }
     }
 
     private void ProcessHotkeys()
     {
-        if (_keys.WasPressed(WindowTracker.VK_INSERT) || _keys.WasPressed(WindowTracker.VK_F1))
-            _menuOpen = !_menuOpen;
-
         var targetHwnd = TrackedHwnd;
         var overlayHwnd = window?.Handle ?? nint.Zero;
-        if (!WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd))
-            return;
-        if (WindowTracker.HasModifierKeyDown())
+        var isForeground = WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd);
+        var hasModifier = WindowTracker.HasModifierKeyDown();
+        var allowMenuToggle = !hasModifier;
+        var allowGameHotkeys = isForeground && !hasModifier;
+
+        // Always sample & update EVERY tracked key BEFORE any gating/return so modifier release order
+        // (e.g. releasing Ctrl before F4) or focus switches can never trigger stale held keys.
+        var insertPressed = _keys.ConsumePressed(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT), allowMenuToggle);
+        var f1Pressed = _keys.ConsumePressed(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1), allowMenuToggle);
+        var f2Pressed = _keys.ConsumePressed(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2), allowGameHotkeys);
+        var f3Pressed = _keys.ConsumePressed(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3), allowGameHotkeys);
+        var f4Pressed = _keys.ConsumePressed(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4), allowGameHotkeys);
+
+        if (insertPressed || f1Pressed)
+        {
+            _menuOpen = !_menuOpen;
+            if (!_menuOpen && overlayHwnd != nint.Zero)
+                WindowTracker.EnsureClickThrough(overlayHwnd);
+        }
+
+        if (!allowGameHotkeys)
             return;
 
-        if (_keys.WasPressed(WindowTracker.VK_F2))
+        if (f2Pressed && CanSendBridgeWrites(out _))
         {
             _flyEnabled = !_flyEnabled;
             _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
             _bridge.SendCommandFireAndForget(_flyEnabled ? "SET fly 1" : "SET fly 0");
         }
 
-        if (_keys.WasPressed(WindowTracker.VK_F3))
+        if (f3Pressed && CanTriggerServerGameHotkeys())
             _server.KillNearbyFireAndForget(_auraRadius, 100, true);
 
-        if (_keys.WasPressed(WindowTracker.VK_F4))
+        if (f4Pressed && CanTriggerServerGameHotkeys())
             _server.SkipMissionFireAndForget(null, "mission");
+    }
+
+    private bool HasTargetConflictOrPidMismatch(out string? reason)
+    {
+        if (_attach.Status == GameWindowStatus.MultipleInstances || _attach.BlockedCandidateCount > 0)
+        {
+            reason = _attach.Status == GameWindowStatus.MultipleInstances
+                ? "检测到多个游戏实例，已禁用自动操作与桥接写入"
+                : "存在无法验证身份的游戏实例，已禁用自动操作与桥接写入";
+            return true;
+        }
+
+        if (_attach.Status is not (GameWindowStatus.Attached or GameWindowStatus.Minimized) || _attach.Pid == 0)
+        {
+            reason = "未附着唯一有效的游戏进程";
+            return true;
+        }
+
+        if (_shm.LastStatus == ShmReadStatus.PidMismatch ||
+            (_hasSnap && _lastSnap.HostPid != 0 && _lastSnap.HostPid != _attach.Pid))
+        {
+            var shmPid = _hasSnap ? _lastSnap.HostPid : _shm.ObservedHostPid;
+            reason = $"共享内存宿主 PID ({shmPid}) 与附着游戏 PID ({_attach.Pid}) 不一致";
+            return true;
+        }
+
+        var bridgeState = _bridge.State;
+        if (bridgeState.IsConnected && bridgeState.RemotePid != _attach.Pid)
+        {
+            reason = bridgeState.RemotePid == 0
+                ? "TCP 桥接未返回有效宿主 PID，无法确认与附着游戏一致"
+                : $"TCP 桥接宿主 PID ({bridgeState.RemotePid}) 与附着游戏 PID ({_attach.Pid}) 不一致";
+            return true;
+        }
+
+        if (_hasSnap && bridgeState.IsConnected && bridgeState.RemotePid != 0 &&
+            _lastSnap.HostPid != 0 && bridgeState.RemotePid != _lastSnap.HostPid)
+        {
+            reason = $"TCP 桥接 PID ({bridgeState.RemotePid}) 与共享内存 PID ({_lastSnap.HostPid}) 不一致";
+            return true;
+        }
+
+        reason = null;
+        return false;
+    }
+
+    private bool CanSendBridgeWrites(out string? blockReason) =>
+        !HasTargetConflictOrPidMismatch(out blockReason);
+
+    private bool CanTriggerServerGameHotkeys()
+    {
+        if (HasTargetConflictOrPidMismatch(out _))
+            return false;
+
+        return _server.TryGetValidatedTargetUid(out _, out _) &&
+               _server.StateSnapshot.State?.Online == true;
+    }
+
+    private bool CanRunAutoActions(out string? blockReason)
+    {
+        if (HasTargetConflictOrPidMismatch(out blockReason))
+            return false;
+
+        if (!_server.IsStateFresh())
+        {
+            blockReason = "服务端状态已过期，暂停自动操作";
+            return false;
+        }
+
+        if (!_server.TryGetValidatedTargetUid(out _, out blockReason))
+            return false;
+
+        if (_server.StateSnapshot.State?.Online != true)
+        {
+            blockReason = "目标玩家未在线";
+            return false;
+        }
+
+        blockReason = null;
+        return true;
     }
 
     private void SyncBridgeControlsFromSnapshot(long now)
@@ -335,8 +726,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         if (!_autoKillAura || now < _nextAuraTick)
             return;
 
-        var snap = _server.StateSnapshot;
-        if (!snap.Reachable || snap.State?.Online != true)
+        if (!CanRunAutoActions(out _))
             return;
 
         _nextAuraTick = now + 1200;
@@ -463,16 +853,46 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
     private void RenderDiagnosticBanners()
     {
+        if (!_cjkFontLoaded)
+        {
+            TextWrappedColored(ColorWarn,
+                "[FONT] No CJK system font loaded; Chinese labels may show '?'. Install Microsoft YaHei / DengXian or place a CJK font in ./fonts/.");
+        }
+
         if (_attach.Status == GameWindowStatus.MultipleInstances)
         {
             TextWrappedColored(ColorWarn,
-                "检测到多个 Endfield.exe 实例，请关闭多余窗口后重试。");
+                $"{_attach.DiagnosticMessage}（已自动禁用桥接写入与自动清怪）");
+        }
+        else if (_attach.BlockedCandidateCount > 0)
+        {
+            TextWrappedColored(ColorWarn,
+                $"{_attach.DiagnosticMessage}（已禁用桥接写入与自动清怪）");
         }
 
-        if (_attach.UipiMismatch)
+        if (_attach.UipiStatus == UipiStatus.Mismatch)
         {
             TextWrappedColored(ColorWarn,
                 "权限不匹配 (UIPI)：游戏以更高权限运行而悬浮窗为普通权限，可能导致置顶/热键失效——请以管理员身份启动悬浮窗或以普通权限运行私服。");
+        }
+        else if (_attach.UipiStatus == UipiStatus.Unverified)
+        {
+            TextWrappedColored(ColorWarn,
+                $"权限状态无法验证 (Win32={_attach.TargetElevation.Win32Error})：无法确认目标进程完整性级别，请核对游戏与悬浮窗运行权限。");
+        }
+
+        if (HasTargetConflictOrPidMismatch(out var targetConflict) &&
+            _attach.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized &&
+            !string.IsNullOrEmpty(targetConflict))
+        {
+            TextWrappedColored(ColorOffline, $"[目标安全拦截] {targetConflict}（已禁用桥接写入与自动操作）");
+        }
+
+        if (!_server.TryGetValidatedTargetUid(out _, out var uidBlockReason) &&
+            !string.IsNullOrEmpty(_server.SelectedUid) &&
+            !string.IsNullOrEmpty(uidBlockReason))
+        {
+            TextWrappedColored(ColorWarn, $"[UID 同步中] {uidBlockReason}，写操作按钮已暂时禁用。");
         }
 
         if (_shm.LastStatus == ShmReadStatus.VersionMismatch)
@@ -486,6 +906,19 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             TextWrappedColored(ColorWarn,
                 "共享内存访问被拒绝（可能是权限/UIPI 差异），请检查客户端与悬浮窗运行权限。");
         }
+
+        if (_shm.LastStatus == ShmReadStatus.StaleFrame &&
+            _attach.Status is GameWindowStatus.Attached or GameWindowStatus.Minimized)
+        {
+            TextWrappedColored(ColorWarn,
+                "共享内存快照已过期（客户端长时间未刷新帧），已自动失效旧相机/坐标数据。");
+        }
+
+        if (_lastTopMostFailed)
+        {
+            TextWrappedColored(ColorWarn,
+                "窗口置顶 (SetWindowPos HWND_TOPMOST) 调用失败，可能受权限或系统限制影响。");
+        }
     }
 
     private void RenderCombatTab()
@@ -494,6 +927,9 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         var trainer = serverSnap.State?.Trainer ?? new TrainerStateDto();
         var online = serverSnap.State?.Online == true;
         var bridgeConnected = _bridge.State.IsConnected;
+        var canServerWrite = _server.TryGetValidatedTargetUid(out _, out var serverWriteBlockReason);
+        var canBridgeWrite = CanSendBridgeWrites(out var bridgeWriteBlockReason);
+        var canAutoAction = CanRunAutoActions(out var autoBlockReason);
 
         if (!_dropMultDragging)
             _dropMultEdit = Math.Clamp(trainer.DropMultiplier, 1, 20);
@@ -501,54 +937,77 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         if (ImGui.BeginChild("CombatScroll", new Vector2(0f, -6f), ImGuiChildFlags.None))
         {
             ImGui.TextColored(AccentGold, "基础战斗修改");
+            if (!canServerWrite && !string.IsNullOrEmpty(serverWriteBlockReason))
+                ImGui.TextColored(ColorMuted, $"服务端写操作不可用: {serverWriteBlockReason}");
+
             if (ImGui.BeginTable("CombatToggles", 3))
             {
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var godMode = trainer.GodMode;
                 if (ImGui.Checkbox("无敌模式", ref godMode))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { GodMode = godMode });
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var oneHit = trainer.OneHitKill;
                 if (ImGui.Checkbox("一击必杀", ref oneHit))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { OneHitKill = oneHit });
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var crit100 = trainer.CritRate100;
                 if (ImGui.Checkbox("100% 暴击", ref crit100))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { CritRate100 = crit100 });
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite && !canBridgeWrite);
                 var infUlt = bridgeConnected && _hasSnap ? _infUlt : trainer.InfiniteUltimateSp;
                 if (ImGui.Checkbox("无限大招", ref infUlt))
                 {
-                    _infUlt = infUlt;
-                    _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
-                    _bridge.SendCommandFireAndForget(infUlt ? "SET inf_ult 1" : "SET inf_ult 0");
-                    _server.PatchStateFireAndForget(new TrainerStatePatch { InfiniteUltimateSp = infUlt });
+                    if (canBridgeWrite)
+                    {
+                        _infUlt = infUlt;
+                        _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                        _bridge.SendCommandFireAndForget(infUlt ? "SET inf_ult 1" : "SET inf_ult 0");
+                    }
+                    if (canServerWrite)
+                        _server.PatchStateFireAndForget(new TrainerStatePatch { InfiniteUltimateSp = infUlt });
                 }
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canBridgeWrite);
                 if (ImGui.Checkbox("无限能量条 (满技力)", ref _infAtb))
                 {
                     _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
                     _bridge.SendCommandFireAndForget(_infAtb ? "SET inf_atb 1" : "SET inf_atb 0");
                 }
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var infStamina = trainer.InfiniteStamina;
                 if (ImGui.Checkbox("无限理智", ref infStamina))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { InfiniteStamina = infStamina });
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var autoLoot = trainer.AutoLootDrops;
                 if (ImGui.Checkbox("自动拾取掉落", ref autoLoot))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { AutoLootDrops = autoLoot });
+                ImGui.EndDisabled();
 
                 ImGui.TableNextColumn();
+                ImGui.BeginDisabled(!canServerWrite);
                 var noConsume = trainer.NoItemConsume;
                 if (ImGui.Checkbox("不消耗道具", ref noConsume))
                     _server.PatchStateFireAndForget(new TrainerStatePatch { NoItemConsume = noConsume });
+                ImGui.EndDisabled();
 
                 ImGui.EndTable();
             }
@@ -575,6 +1034,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 ImGui.TextColored(ColorWarn, "[!] 未检测到能量条 Hook (BattleManager._UpdateAtb, bit 11)");
             }
 
+            if (!canBridgeWrite && !string.IsNullOrEmpty(bridgeWriteBlockReason))
+                ImGui.TextColored(ColorWarn, $"客户端桥接写入已禁用: {bridgeWriteBlockReason}");
+
+            ImGui.BeginDisabled(!canBridgeWrite);
             ImGui.SetNextItemWidth(260f);
             ImGui.SliderFloat("伤害倍率", ref _damageMultEdit, 1f, 100f, "%.1fx");
             if (ImGui.IsItemDeactivatedAfterEdit())
@@ -596,31 +1059,42 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 if (preset < 100f)
                     ImGui.SameLine();
             }
+            ImGui.EndDisabled();
 
             ImGui.Spacing();
+            ImGui.BeginDisabled(!canServerWrite);
             ImGui.SetNextItemWidth(260f);
             ImGui.SliderInt("掉落倍率", ref _dropMultEdit, 1, 20, "%dx");
             _dropMultDragging = ImGui.IsItemActive();
             if (ImGui.IsItemDeactivatedAfterEdit())
                 _server.PatchStateFireAndForget(new TrainerStatePatch { DropMultiplier = _dropMultEdit });
+            ImGui.EndDisabled();
 
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.TextColored(AccentGold, "快捷指令");
+            ImGui.BeginDisabled(!canServerWrite && !canBridgeWrite);
             if (ImGui.Button("一键满大招 (当前队)"))
             {
-                _server.FullUltimateFireAndForget(allChars: false);
-                _bridge.SendCommandFireAndForget("FILL_ULT");
+                if (canServerWrite)
+                    _server.FullUltimateFireAndForget(allChars: false);
+                if (canBridgeWrite)
+                    _bridge.SendCommandFireAndForget("FILL_ULT");
             }
             ImGui.SameLine();
             if (ImGui.Button("一键满大招 (全部)"))
             {
-                _server.FullUltimateFireAndForget(allChars: true);
-                _bridge.SendCommandFireAndForget("FILL_ULT");
+                if (canServerWrite)
+                    _server.FullUltimateFireAndForget(allChars: true);
+                if (canBridgeWrite)
+                    _bridge.SendCommandFireAndForget("FILL_ULT");
             }
+            ImGui.EndDisabled();
             ImGui.SameLine();
+            ImGui.BeginDisabled(!canServerWrite);
             if (ImGui.Button("全队回血/复活"))
                 _server.HealAllFireAndForget(restoreSp: true, allChars: true);
+            ImGui.EndDisabled();
 
             ImGui.Spacing();
             ImGui.Separator();
@@ -629,8 +1103,12 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.SameLine();
             ImGui.SetNextItemWidth(200f);
             ImGui.SliderFloat("光环半径", ref _auraRadius, 10f, 150f, "%.0f m");
+            if (_autoKillAura && !canAutoAction && !string.IsNullOrEmpty(autoBlockReason))
+                ImGui.TextColored(ColorWarn, $"自动清怪已暂停: {autoBlockReason}");
+            ImGui.BeginDisabled(!canServerWrite);
             if (ImGui.Button("立即清理周围怪 [F3]"))
                 _server.KillNearbyFireAndForget(_auraRadius, 100, true);
+            ImGui.EndDisabled();
 
             if (online && serverSnap.State?.Player?.Team is { Count: > 0 } team)
             {
@@ -670,12 +1148,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private void RenderMovementAndBridgeTab()
     {
         var bridgeState = _bridge.State;
+        var canBridgeWrite = CanSendBridgeWrites(out var bridgeWriteBlockReason);
 
         if (ImGui.BeginChild("BridgeScroll", new Vector2(0f, -6f), ImGuiChildFlags.None))
         {
             if (bridgeState.IsConnected)
             {
-                ImGui.TextColored(ColorOnline, $"[OK] 客户端桥接已连接  (127.0.0.1:{_bridge.Port}, {bridgeState.LastLatencyMs:0.#} ms)");
+                ImGui.TextColored(ColorOnline, $"[OK] 客户端桥接已连接  (127.0.0.1:{_bridge.Port}, PID={bridgeState.RemotePid}, {bridgeState.LastLatencyMs:0.#} ms)");
                 if (!string.IsNullOrWhiteSpace(bridgeState.LastStatus))
                     ImGui.TextColored(ColorMuted, $"状态回复: {bridgeState.LastStatus}");
             }
@@ -687,10 +1166,14 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     ImGui.TextColored(ColorMuted, $"详情: {bridgeState.LastError}");
             }
 
+            if (!canBridgeWrite && !string.IsNullOrEmpty(bridgeWriteBlockReason))
+                TextWrappedColored(ColorWarn, $"桥接写入已禁用: {bridgeWriteBlockReason}");
+
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.TextColored(AccentGold, "移动与本地战斗开关");
 
+            ImGui.BeginDisabled(!canBridgeWrite);
             if (ImGui.Checkbox("自由飞行 / 穿墙 (WASD + Space/Ctrl) [F2]", ref _flyEnabled))
             {
                 _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
@@ -829,6 +1312,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 500;
                 _bridge.SendCommandFireAndForget("RESET");
             }
+            ImGui.EndDisabled();
             ImGui.SameLine();
             if (ImGui.Button("立即探针 (STATUS)"))
                 _bridge.SendCommandFireAndForget("STATUS");
@@ -908,7 +1392,8 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         ImGui.Separator();
         var espResp = _server.EspSnapshot;
-        var totalMarkers = espResp?.Entities.Count ?? 0;
+        var canServerWrite = _server.TryGetValidatedTargetUid(out _, out _);
+        var totalMarkers = espResp?.Entities?.Count ?? 0;
         var countText = espResp is null
             ? "暂无数据 (请开启透视总开关)"
             : $"当前渲染: {EspRenderer.LastRenderedCount} / {totalMarkers}  |  匹配: {espResp.ReturnedCount} / {espResp.TotalMatched} ({espResp.SceneId})";
@@ -916,7 +1401,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         if (ImGui.BeginChild("EspList", new Vector2(0f, -6f), ImGuiChildFlags.Borders))
         {
-            if (espResp is { Entities.Count: > 0 })
+            if (espResp?.Entities is { Count: > 0 } espEntities)
             {
                 if (ImGui.BeginTable("EspTable", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))
                 {
@@ -927,8 +1412,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     ImGui.TableHeadersRow();
 
                     var shown = 0;
-                    foreach (var entity in espResp.Entities)
+                    foreach (var entity in espEntities)
                     {
+                        if (entity is null)
+                            continue;
                         if (shown >= 120)
                             break;
                         if (!_esp.IsCategoryEnabled(entity.Category))
@@ -950,6 +1437,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
                         ImGui.TableNextColumn();
                         ImGui.PushID(entity.Id);
+                        ImGui.BeginDisabled(!canServerWrite);
                         if (ImGui.SmallButton("传送"))
                         {
                             if (!string.IsNullOrEmpty(entity.TpPosId))
@@ -960,6 +1448,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                                     sceneId: string.IsNullOrEmpty(espResp.SceneId) ? null : espResp.SceneId,
                                     x: entity.X, y: entity.Y, z: entity.Z);
                         }
+                        ImGui.EndDisabled();
                         ImGui.PopID();
                     }
                     ImGui.EndTable();
@@ -977,10 +1466,16 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     {
         var stateResp = _server.StateSnapshot.State;
         var player = stateResp?.Player;
+        var canServerWrite = _server.TryGetValidatedTargetUid(out var validatedUid, out var serverWriteBlockReason);
+        var canBridgeWrite = CanSendBridgeWrites(out var bridgeWriteBlockReason);
 
         if (ImGui.BeginChild("TpMissionScroll", new Vector2(0f, -6f), ImGuiChildFlags.None))
         {
             ImGui.TextColored(AccentGold, "任务与进度快捷操作");
+            if (!canServerWrite && !string.IsNullOrEmpty(serverWriteBlockReason))
+                ImGui.TextColored(ColorWarn, $"写操作已锁定: {serverWriteBlockReason}");
+
+            ImGui.BeginDisabled(!canServerWrite);
             if (ImGui.Button("一键跳过当前任务 [F4]"))
                 _server.SkipMissionFireAndForget(null, "mission");
             ImGui.SameLine();
@@ -991,10 +1486,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 _server.SkipMissionFireAndForget(null, "all_active");
 
             if (ImGui.Button("预设: Endgame (Lv60/WL7)"))
-                _server.RunGmCommandFireAndForget(stateResp?.Uid, "preset endgame");
+                _server.RunGmCommandFireAndForget(validatedUid, "preset endgame");
             ImGui.SameLine();
             if (ImGui.Button("预设: Story (剧情进度)"))
-                _server.RunGmCommandFireAndForget(stateResp?.Uid, "preset story");
+                _server.RunGmCommandFireAndForget(validatedUid, "preset story");
 
             if (player is { ActiveMissions.Count: > 0 })
             {
@@ -1011,6 +1506,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     ImGui.PopID();
                 }
             }
+            ImGui.EndDisabled();
 
             ImGui.Spacing();
             ImGui.Separator();
@@ -1038,16 +1534,22 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 }
             }
 
+            ImGui.BeginDisabled(!canServerWrite);
             if (ImGui.Button("服务端跨图安全传送"))
                 _server.TeleportFireAndForget(
                     sceneNumId: player?.SceneNumId > 0 ? player.SceneNumId : null,
                     sceneId: string.IsNullOrEmpty(player?.SceneId) ? null : player.SceneId,
                     x: _customX, y: _customY, z: _customZ);
+            ImGui.EndDisabled();
             ImGui.SameLine();
+            ImGui.BeginDisabled(!canBridgeWrite);
             if (ImGui.Button("客户端同图瞬移"))
                 _bridge.SendCommandFireAndForget(
                     FormattableString.Invariant($"TP {_customX:0.###} {_customY:0.###} {_customZ:0.###}"),
                     allowRetry: false);
+            ImGui.EndDisabled();
+            if (!canBridgeWrite && !string.IsNullOrEmpty(bridgeWriteBlockReason))
+                ImGui.TextColored(ColorMuted, $"客户端瞬移不可用: {bridgeWriteBlockReason}");
 
             ImGui.Spacing();
             ImGui.Separator();
@@ -1064,7 +1566,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             var tpResp = _server.TeleportsSnapshot;
             if (ImGui.BeginChild("TpList", new Vector2(0f, 200f), ImGuiChildFlags.Borders))
             {
-                if (tpResp is { Teleports.Count: > 0 })
+                if (tpResp?.Teleports is { Count: > 0 } teleports)
                 {
                     if (ImGui.BeginTable("TpTable", 4, ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY))
                     {
@@ -1076,8 +1578,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
                         var filter = _teleportSearch.Trim();
                         var shown = 0;
-                        foreach (var tp in tpResp.Teleports)
+                        foreach (var tp in teleports)
                         {
+                            if (tp is null)
+                                continue;
                             if (shown >= 200)
                                 break;
 
@@ -1099,8 +1603,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                             ImGui.TextUnformatted(tp.Dist.HasValue ? $"{tp.Dist.Value:0} m" : "-");
                             ImGui.TableNextColumn();
                             ImGui.PushID($"tp_{tp.TpPosId}");
+                            ImGui.BeginDisabled(!canServerWrite);
                             if (ImGui.SmallButton("传送"))
                                 _server.TeleportFireAndForget(tpPosId: tp.TpPosId);
+                            ImGui.EndDisabled();
                             ImGui.PopID();
                         }
                         ImGui.EndTable();
@@ -1146,7 +1652,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 if (ImGui.Selectable("自动 (首个在线)", string.IsNullOrEmpty(_server.SelectedUid)))
                     _server.SetSelectedUid("");
 
-                if (state?.OnlineUids is { Count: > 0 } uids)
+                var uids = _server.KnownOnlineUids.Count > 0
+                    ? _server.KnownOnlineUids
+                    : (IReadOnlyList<string>)(state?.OnlineUids ?? []);
+                if (uids.Count > 0)
                 {
                     foreach (var uid in uids)
                     {
@@ -1157,6 +1666,9 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 }
                 ImGui.EndCombo();
             }
+
+            var stateAgeMs = _server.StateAgeMs;
+            ImGui.TextUnformatted($"状态快照年龄: {(stateAgeMs >= 0 ? $"{stateAgeMs} ms" : "未同步")}  |  代次: #{_server.SelectionGeneration}");
 
             if (state?.Player is { } player)
             {
@@ -1172,10 +1684,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.TextUnformatted($"TCP 控制端口: 127.0.0.1:{_bridge.Port}");
             ImGui.TextColored(bridgeState.IsConnected ? ColorOnline : ColorOffline,
                 bridgeState.IsConnected
-                    ? $"状态: 在线  (延迟 {bridgeState.LastLatencyMs:0.#} ms, 回复 {bridgeState.LastStatus})"
+                    ? $"状态: 在线  (PID={bridgeState.RemotePid}, 延迟 {bridgeState.LastLatencyMs:0.#} ms, 回复 {bridgeState.LastStatus})"
                     : $"状态: 离线  ({bridgeState.LastError})");
 
-            ImGui.TextUnformatted($"共享内存: {BridgeSnapshot.MapName} ({(_shm.IsOpen ? "已映射" : "未打开")} | {_shm.LastStatus})");
+            ImGui.TextUnformatted($"共享内存: {BridgeSnapshot.MapName} ({(_shm.IsOpen ? "已映射" : "未打开")} | {_shm.LastStatus} | 帧龄 {(_shm.LastFrameAgeMs >= 0 ? $"{_shm.LastFrameAgeMs}ms" : "-")})");
             if (_hasSnap)
             {
                 fixed (float* cp = _lastSnap.CamPos)
@@ -1221,14 +1733,25 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
             var selfElev = _attach.SelfElevation;
             var targetElev = _attach.TargetElevation;
-            var targetElevText = _attach.Pid == 0
+            var targetElevText = _attach.Pid == 0 && _attach.BlockedCandidateCount == 0
                 ? "未附着"
                 : targetElev.QuerySucceeded
                     ? $"Elevated={targetElev.IsElevated}, {targetElev.IntegrityLabel}"
                     : $"查询失败(Win32={targetElev.Win32Error})";
+            var uipiLabel = _attach.UipiStatus switch
+            {
+                UipiStatus.Ok => "正常",
+                UipiStatus.Mismatch => "不匹配",
+                UipiStatus.Unverified => $"无法验证(Win32={targetElev.Win32Error})",
+                _ => "未知",
+            };
+            var uipiColor = _attach.UipiStatus is UipiStatus.Mismatch or UipiStatus.Unverified ? ColorWarn : ColorMuted;
             ImGui.TextColored(
-                _attach.UipiMismatch ? ColorWarn : ColorMuted,
-                $"权限 / UIPI: 自身(Elevated={selfElev.IsElevated}, {selfElev.IntegrityLabel}) | 目标({targetElevText}) | UIPI={(_attach.UipiMismatch ? "不匹配" : "正常")}");
+                uipiColor,
+                $"权限 / UIPI: 自身(Elevated={selfElev.IsElevated}, {selfElev.IntegrityLabel}) | 目标({targetElevText}) | UIPI={uipiLabel}");
+            ImGui.TextUnformatted($"中文字体: {(_cjkFontLoaded ? (string.IsNullOrEmpty(_loadedFontPath) ? "已加载" : _loadedFontPath) : "未加载 (回退默认字体)")}");
+            if (!string.IsNullOrEmpty(_lastRenderError))
+                ImGui.TextColored(ColorWarn, $"最近渲染提示: {_lastRenderError}");
 
             ImGui.Spacing();
             if (ImGui.Button("关闭悬浮窗"))

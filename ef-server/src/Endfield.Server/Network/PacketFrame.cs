@@ -51,6 +51,8 @@ public readonly record struct PacketFrame(CSHead Head, byte[] Body);
 /// </summary>
 public static class PacketFrameCodec
 {
+    public const int MaxBodyBytes = ushort.MaxValue;
+
     public static byte[] Encode(int msgId, ulong upSeqId, ulong downSeqId, IMessage bodyMessage)
     {
         var bodyBytes = bodyMessage.ToByteArray();

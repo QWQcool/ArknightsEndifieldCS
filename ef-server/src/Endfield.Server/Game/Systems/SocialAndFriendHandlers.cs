@@ -62,6 +62,8 @@ public sealed class SocialAndFriendHandlers
         return msg;
     }
 
+    public const int MaxChatMessagesPerThread = 500;
+
     public static async Task<SC_FRIEND_BLACK_LIST_SYNC> BuildBlackListSyncAsync(
         PlayerSaveData player,
         IPlayerStore store,
@@ -71,8 +73,9 @@ public sealed class SocialAndFriendHandlers
     {
         var msg = new SC_FRIEND_BLACK_LIST_SYNC();
         var seen = new HashSet<ulong>();
+        var blackListSnapshot = player.Social.BlackList.ToList();
 
-        foreach (var roleId in player.Social.BlackList)
+        foreach (var roleId in blackListSnapshot)
         {
             if (roleId == 0 || !seen.Add(roleId))
                 continue;
@@ -96,10 +99,30 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_LIST_SIMPLE_SYNC _,
         CancellationToken ct)
     {
-        var resp = new SC_FRIEND_LIST_SIMPLE_SYNC();
-        var selfRoleId = ctx.Player.Base.RoleId;
+        ulong selfRoleId;
+        List<FriendEntryRecord> friendEntries;
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            selfRoleId = ctx.Player.Base.RoleId;
+            friendEntries = ctx.Player.Social.Friends.Values
+                .OrderBy(f => f.CreateTime)
+                .ThenBy(f => f.RoleId)
+                .Select(f => new FriendEntryRecord
+                {
+                    RoleId = f.RoleId,
+                    CreateTime = f.CreateTime,
+                    RemarkName = f.RemarkName
+                })
+                .ToList();
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
 
-        foreach (var entry in ctx.Player.Social.Friends.Values.OrderBy(f => f.CreateTime).ThenBy(f => f.RoleId))
+        var resp = new SC_FRIEND_LIST_SIMPLE_SYNC();
+        foreach (var entry in friendEntries)
         {
             var (target, isOnline) = await ResolvePlayerSnapshotAsync(entry.RoleId, _store, _sessions, _assets, ct);
             resp.FriendList.Add(BuildFriendSimpleInfo(entry, target, selfRoleId, isOnline));
@@ -113,19 +136,38 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_LIST_QUERY req,
         CancellationToken ct)
     {
-        var resp = new SC_FRIEND_LIST_QUERY();
-        var selfRoleId = ctx.Player.Base.RoleId;
-        var seen = new HashSet<ulong>();
-
-        foreach (var roleId in req.RoleIdList)
+        ulong selfRoleId;
+        var matchedEntries = new List<FriendEntryRecord>();
+        await ctx.StateLock.WaitAsync(ct);
+        try
         {
-            if (roleId == 0 || !seen.Add(roleId))
-                continue;
+            selfRoleId = ctx.Player.Base.RoleId;
+            var seen = new HashSet<ulong>();
+            foreach (var roleId in req.RoleIdList)
+            {
+                if (roleId == 0 || !seen.Add(roleId))
+                    continue;
 
-            if (!ctx.Player.Social.Friends.TryGetValue(roleId, out var entry))
-                continue;
+                if (ctx.Player.Social.Friends.TryGetValue(roleId, out var entry))
+                {
+                    matchedEntries.Add(new FriendEntryRecord
+                    {
+                        RoleId = entry.RoleId,
+                        CreateTime = entry.CreateTime,
+                        RemarkName = entry.RemarkName
+                    });
+                }
+            }
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
 
-            var (target, isOnline) = await ResolvePlayerSnapshotAsync(roleId, _store, _sessions, _assets, ct);
+        var resp = new SC_FRIEND_LIST_QUERY();
+        foreach (var entry in matchedEntries)
+        {
+            var (target, isOnline) = await ResolvePlayerSnapshotAsync(entry.RoleId, _store, _sessions, _assets, ct);
             if (target is null)
                 continue;
 
@@ -140,10 +182,30 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_REQUEST_LIST_SIMPLE_SYNC _,
         CancellationToken ct)
     {
+        List<FriendRequestRecord> requests;
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            requests = ctx.Player.Social.IncomingRequests
+                .OrderByDescending(r => r.CreateTime)
+                .Select(r => new FriendRequestRecord
+                {
+                    RoleId = r.RoleId,
+                    CreateTime = r.CreateTime,
+                    ApplyPhaseId = r.ApplyPhaseId,
+                    ApplyPanelId = r.ApplyPanelId,
+                    SocialBuildingTemplateId = r.SocialBuildingTemplateId
+                })
+                .ToList();
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
+
         var resp = new SC_FRIEND_REQUEST_LIST_SIMPLE_SYNC();
         var seen = new HashSet<ulong>();
-
-        foreach (var request in ctx.Player.Social.IncomingRequests.OrderByDescending(r => r.CreateTime))
+        foreach (var request in requests)
         {
             if (request.RoleId == 0 || !seen.Add(request.RoleId))
                 continue;
@@ -160,19 +222,39 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_REQUEST_LIST_QUERY req,
         CancellationToken ct)
     {
-        var resp = new SC_FRIEND_REQUEST_LIST_QUERY();
-        var seen = new HashSet<ulong>();
-
-        foreach (var roleId in req.RoleIdList)
+        var matchedRequests = new List<FriendRequestRecord>();
+        await ctx.StateLock.WaitAsync(ct);
+        try
         {
-            if (roleId == 0 || !seen.Add(roleId))
-                continue;
+            var seen = new HashSet<ulong>();
+            foreach (var roleId in req.RoleIdList)
+            {
+                if (roleId == 0 || !seen.Add(roleId))
+                    continue;
 
-            var request = ctx.Player.Social.IncomingRequests.FirstOrDefault(r => r.RoleId == roleId);
-            if (request is null)
-                continue;
+                var request = ctx.Player.Social.IncomingRequests.FirstOrDefault(r => r.RoleId == roleId);
+                if (request is not null)
+                {
+                    matchedRequests.Add(new FriendRequestRecord
+                    {
+                        RoleId = request.RoleId,
+                        CreateTime = request.CreateTime,
+                        ApplyPhaseId = request.ApplyPhaseId,
+                        ApplyPanelId = request.ApplyPanelId,
+                        SocialBuildingTemplateId = request.SocialBuildingTemplateId
+                    });
+                }
+            }
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
 
-            var (target, isOnline) = await ResolvePlayerSnapshotAsync(roleId, _store, _sessions, _assets, ct);
+        var resp = new SC_FRIEND_REQUEST_LIST_QUERY();
+        foreach (var request in matchedRequests)
+        {
+            var (target, isOnline) = await ResolvePlayerSnapshotAsync(request.RoleId, _store, _sessions, _assets, ct);
             if (target is null)
                 continue;
 
@@ -187,7 +269,31 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_BLACK_LIST_SYNC _,
         CancellationToken ct)
     {
-        var msg = await BuildBlackListSyncAsync(ctx.Player, _store, _sessions, _assets, ct);
+        List<ulong> blackListSnapshot;
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            blackListSnapshot = ctx.Player.Social.BlackList.ToList();
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
+
+        var msg = new SC_FRIEND_BLACK_LIST_SYNC();
+        var seen = new HashSet<ulong>();
+        foreach (var roleId in blackListSnapshot)
+        {
+            if (roleId == 0 || !seen.Add(roleId))
+                continue;
+
+            var (target, isOnline) = await ResolvePlayerSnapshotAsync(roleId, _store, _sessions, _assets, ct);
+            if (target is null)
+                continue;
+
+            msg.BlackList.Add(BuildBlackListInfo(target, isOnline));
+        }
+
         await ctx.SendAsync(msg, ct);
     }
 
@@ -196,9 +302,29 @@ public sealed class SocialAndFriendHandlers
         CS_SOCIAL_USER_LIST_QUERY req,
         CancellationToken ct)
     {
+        ulong selfRoleId;
+        HashSet<ulong> blackListSet;
+        Dictionary<ulong, FriendEntryRecord> friendsSnapshot;
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            selfRoleId = ctx.Player.Base.RoleId;
+            blackListSet = new HashSet<ulong>(ctx.Player.Social.BlackList);
+            friendsSnapshot = ctx.Player.Social.Friends.ToDictionary(
+                kv => kv.Key,
+                kv => new FriendEntryRecord
+                {
+                    RoleId = kv.Value.RoleId,
+                    CreateTime = kv.Value.CreateTime,
+                    RemarkName = kv.Value.RemarkName
+                });
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
+
         var resp = new SC_SOCIAL_USER_LIST_QUERY();
-        var social = ctx.Player.Social;
-        var selfRoleId = ctx.Player.Base.RoleId;
         var seen = new HashSet<ulong>();
 
         foreach (var roleId in req.RoleIdList)
@@ -210,7 +336,7 @@ public sealed class SocialAndFriendHandlers
             if (target is null)
                 continue;
 
-            if (social.BlackList.Contains(roleId))
+            if (blackListSet.Contains(roleId))
             {
                 resp.UserList.Add(new SCD_SOCIAL_USER_INFO
                 {
@@ -218,7 +344,7 @@ public sealed class SocialAndFriendHandlers
                     BlackData = BuildBlackListInfo(target, isOnline)
                 });
             }
-            else if (social.Friends.TryGetValue(roleId, out var friendEntry))
+            else if (friendsSnapshot.TryGetValue(roleId, out var friendEntry))
             {
                 resp.UserList.Add(new SCD_SOCIAL_USER_INFO
                 {
@@ -365,17 +491,29 @@ public sealed class SocialAndFriendHandlers
         CS_FRIEND_STRANGER_RECOMMEND_QUERY _,
         CancellationToken ct)
     {
+        ulong selfRoleId;
+        HashSet<ulong> friendIds;
+        HashSet<ulong> blackListIds;
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            selfRoleId = ctx.Player.Base.RoleId;
+            friendIds = new HashSet<ulong>(ctx.Player.Social.Friends.Keys);
+            blackListIds = new HashSet<ulong>(ctx.Player.Social.BlackList);
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
+
         var resp = new SC_FRIEND_STRANGER_RECOMMEND_QUERY();
-        var selfRoleId = ctx.Player.Base.RoleId;
-        var friends = ctx.Player.Social.Friends;
-        var blackList = ctx.Player.Social.BlackList;
         var players = await LoadAllPlayersPreferOnlineAsync(ct);
 
         var candidates = players
             .Where(entry =>
                 entry.Player.Base.RoleId != selfRoleId &&
-                !friends.ContainsKey(entry.Player.Base.RoleId) &&
-                !blackList.Contains(entry.Player.Base.RoleId))
+                !friendIds.Contains(entry.Player.Base.RoleId) &&
+                !blackListIds.Contains(entry.Player.Base.RoleId))
             .OrderByDescending(entry => entry.IsOnline)
             .ThenByDescending(entry => entry.Player.Adventure.Level)
             .ThenBy(entry => entry.Player.Base.RoleId)
@@ -419,41 +557,89 @@ public sealed class SocialAndFriendHandlers
             return;
         }
 
-        if (ctx.Player.Social.BlackList.Contains(req.RoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInBlackList, $"Role {req.RoleId} is already blacklisted.", ct);
-            return;
-        }
-
-        var loaded = await LoadPlayerByRoleIdAsync(req.RoleId, ct);
-        if (loaded is null)
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.RoleId, ct);
+        if (string.IsNullOrWhiteSpace(targetUid))
         {
             await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
             return;
         }
 
-        var (target, targetCtx) = loaded.Value;
-        var social = ctx.Player.Social;
-        social.BlackList.Add(req.RoleId);
-        social.Friends.Remove(req.RoleId);
-        social.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
-        social.OutgoingRequests.RemoveAll(id => id == req.RoleId);
+        CODE? errorCode = null;
+        var errorMsg = "";
+        FRIEND_BLACK_LIST_INFO? blackListInfo = null;
+        PlayerSessionContext? pushTargetCtx = null;
+        var targetRemovedFriend = false;
 
-        var targetRemovedFriend = target.Social.Friends.Remove(selfRoleId);
-        var targetChanged = targetRemovedFriend;
-        targetChanged |= target.Social.IncomingRequests.RemoveAll(r => r.RoleId == selfRoleId) > 0;
-        targetChanged |= target.Social.OutgoingRequests.RemoveAll(id => id == selfRoleId) > 0;
+        var committed = await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
+        {
+            if (ctx.IsSuperseded)
+                return false;
 
-        await ctx.SaveAsync(ct);
-        if (targetChanged)
-            await SaveTargetAsync(target, targetCtx, ct);
+            _sessions.TryGet(targetUid, out var targetCtx);
+            if (targetCtx?.IsSuperseded == true)
+                targetCtx = null;
+            pushTargetCtx = targetCtx;
+
+            var myDirtyVer = ctx.CaptureDirtyVersion();
+            var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
+
+            var saved = await _store.MutateTwoPlayersAsync(
+                ctx.Uid,
+                targetUid,
+                _assets,
+                ctx.Player,
+                targetCtx?.Player,
+                (myPlayer, targetPlayer) =>
+                {
+                    var social = myPlayer.Social;
+                    if (social.BlackList.Contains(req.RoleId))
+                    {
+                        errorCode = CODE.ErrFriendInBlackList;
+                        errorMsg = $"Role {req.RoleId} is already blacklisted.";
+                        return Task.FromResult(false);
+                    }
+
+                    social.BlackList.Add(req.RoleId);
+                    social.Friends.Remove(req.RoleId);
+                    social.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
+                    social.OutgoingRequests.RemoveAll(id => id == req.RoleId);
+
+                    targetRemovedFriend = targetPlayer.Social.Friends.Remove(selfRoleId);
+                    targetPlayer.Social.IncomingRequests.RemoveAll(r => r.RoleId == selfRoleId);
+                    targetPlayer.Social.OutgoingRequests.RemoveAll(id => id == selfRoleId);
+
+                    blackListInfo = BuildBlackListInfo(targetPlayer, targetCtx is not null && !targetCtx.IsSuperseded);
+                    return Task.FromResult(true);
+                },
+                ct);
+
+            if (saved)
+            {
+                ctx.NotifySavedExternally(myDirtyVer);
+                targetCtx?.NotifySavedExternally(targetDirtyVer);
+            }
+
+            return saved;
+        }, ct);
+
+        if (errorCode is not null)
+        {
+            await SendErrorCodeAsync(ctx, errorCode.Value, errorMsg, ct);
+            return;
+        }
+        if (!committed || blackListInfo is null)
+        {
+            if (!ctx.IsSuperseded)
+                await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
+            return;
+        }
 
         var resp = new SC_FRIEND_BLACK_LIST_MODIFY();
-        resp.AddList.Add(BuildBlackListInfo(target, targetCtx is not null && !targetCtx.IsSuperseded));
+        resp.AddList.Add(blackListInfo);
         await ctx.SendAsync(resp, ct);
 
         if (targetRemovedFriend)
-            await TryPushAsync(targetCtx, new SC_FRIEND_DELETE { RoleId = selfRoleId }, ct);
+            await TryPushAsync(pushTargetCtx, new SC_FRIEND_DELETE { RoleId = selfRoleId }, ct);
     }
 
     public async Task OnFriendBlackListDeleteAsync(
@@ -492,69 +678,128 @@ public sealed class SocialAndFriendHandlers
             return;
         }
 
-        var loaded = await LoadPlayerByRoleIdAsync(req.RoleId, ct);
-        if (loaded is null)
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.RoleId, ct);
+        if (string.IsNullOrWhiteSpace(targetUid))
         {
             await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
             return;
         }
 
-        var (target, targetCtx) = loaded.Value;
-        var mySocial = ctx.Player.Social;
-        var targetSocial = target.Social;
+        CODE? errorCode = null;
+        var errorMsg = "";
+        var dailySubmitCnt = 0;
+        FRIEND_REQUEST_INFO? requestInfoForTarget = null;
+        PlayerSessionContext? pushTargetCtx = null;
 
-        if (mySocial.Friends.ContainsKey(req.RoleId) || targetSocial.Friends.ContainsKey(selfRoleId))
+        var committed = await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
         {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInFriendList, $"Role {req.RoleId} is already a friend.", ct);
+            if (ctx.IsSuperseded)
+                return false;
+
+            _sessions.TryGet(targetUid, out var targetCtx);
+            if (targetCtx?.IsSuperseded == true)
+                targetCtx = null;
+            pushTargetCtx = targetCtx;
+
+            var myDirtyVer = ctx.CaptureDirtyVersion();
+            var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
+
+            var saved = await _store.MutateTwoPlayersAsync(
+                ctx.Uid,
+                targetUid,
+                _assets,
+                ctx.Player,
+                targetCtx?.Player,
+                (myPlayer, targetPlayer) =>
+                {
+                    var mySocial = myPlayer.Social;
+                    var targetSocial = targetPlayer.Social;
+
+                    if (mySocial.Friends.ContainsKey(req.RoleId) || targetSocial.Friends.ContainsKey(selfRoleId))
+                    {
+                        errorCode = CODE.ErrFriendInFriendList;
+                        errorMsg = $"Role {req.RoleId} is already a friend.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (mySocial.BlackList.Contains(req.RoleId))
+                    {
+                        errorCode = CODE.ErrFriendInBlackList;
+                        errorMsg = $"Role {req.RoleId} is in blacklist.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (targetSocial.BlackList.Contains(selfRoleId))
+                    {
+                        errorCode = CODE.ErrFriendInTargetBlackList;
+                        errorMsg = "Target has blacklisted you.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (mySocial.OutgoingRequests.Contains(req.RoleId) ||
+                        targetSocial.IncomingRequests.Any(r => r.RoleId == selfRoleId))
+                    {
+                        errorCode = CODE.ErrFriendRepeatedSubmit;
+                        errorMsg = $"Friend request to {req.RoleId} already sent.";
+                        return Task.FromResult(false);
+                    }
+
+                    var nowSec = PlayerSessionContext.ServerTimeSec();
+                    mySocial.OutgoingRequests.Add(req.RoleId);
+                    mySocial.DailySubmitRequestCnt++;
+                    dailySubmitCnt = mySocial.DailySubmitRequestCnt;
+
+                    var record = new FriendRequestRecord
+                    {
+                        RoleId = selfRoleId,
+                        CreateTime = nowSec,
+                        ApplyPhaseId = req.ApplyPhaseId ?? "",
+                        ApplyPanelId = req.ApplyPanelId ?? "",
+                        SocialBuildingTemplateId = req.SocialBuildingTemplateId ?? ""
+                    };
+                    targetSocial.IncomingRequests.Add(record);
+
+                    if (targetCtx is not null)
+                        requestInfoForTarget = BuildRequestInfo(record, myPlayer, _assets, isOnline: true);
+
+                    return Task.FromResult(true);
+                },
+                ct);
+
+            if (saved)
+            {
+                ctx.NotifySavedExternally(myDirtyVer);
+                targetCtx?.NotifySavedExternally(targetDirtyVer);
+            }
+
+            return saved;
+        }, ct);
+
+        if (errorCode is not null)
+        {
+            await SendErrorCodeAsync(ctx, errorCode.Value, errorMsg, ct);
             return;
         }
-
-        if (mySocial.BlackList.Contains(req.RoleId))
+        if (!committed)
         {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInBlackList, $"Role {req.RoleId} is in blacklist.", ct);
+            if (!ctx.IsSuperseded)
+                await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
             return;
         }
-
-        if (targetSocial.BlackList.Contains(selfRoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInTargetBlackList, "Target has blacklisted you.", ct);
-            return;
-        }
-
-        if (mySocial.OutgoingRequests.Contains(req.RoleId) ||
-            targetSocial.IncomingRequests.Any(r => r.RoleId == selfRoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendRepeatedSubmit, $"Friend request to {req.RoleId} already sent.", ct);
-            return;
-        }
-
-        var nowSec = PlayerSessionContext.ServerTimeSec();
-        mySocial.OutgoingRequests.Add(req.RoleId);
-        mySocial.DailySubmitRequestCnt++;
-
-        var record = new FriendRequestRecord
-        {
-            RoleId = selfRoleId,
-            CreateTime = nowSec,
-            ApplyPhaseId = req.ApplyPhaseId ?? "",
-            ApplyPanelId = req.ApplyPanelId ?? "",
-            SocialBuildingTemplateId = req.SocialBuildingTemplateId ?? ""
-        };
-        targetSocial.IncomingRequests.Add(record);
-
-        await ctx.SaveAsync(ct);
-        await SaveTargetAsync(target, targetCtx, ct);
 
         await ctx.SendAsync(new SC_FRIEND_REQUEST_SUBMIT { RoleId = req.RoleId }, ct);
         await ctx.SendAsync(new SC_FRIEND_DAILY_SUBMIT_REQUEST_CNT_MODIFY
         {
-            Cnt = mySocial.DailySubmitRequestCnt
+            Cnt = dailySubmitCnt
         }, ct);
 
-        await TryPushAsync(targetCtx, new SC_FRIEND_REQUEST_ADD_NOTIFY
+        if (requestInfoForTarget is not null)
         {
-            FriendRequestInfo = BuildRequestInfo(record, ctx.Player, _assets, isOnline: true)
-        }, ct);
+            await TryPushAsync(pushTargetCtx, new SC_FRIEND_REQUEST_ADD_NOTIFY
+            {
+                FriendRequestInfo = requestInfoForTarget
+            }, ct);
+        }
     }
 
     public async Task OnFriendRequestAcceptAsync(
@@ -563,89 +808,150 @@ public sealed class SocialAndFriendHandlers
         CancellationToken ct)
     {
         var selfRoleId = ctx.Player.Base.RoleId;
-        var loaded = await LoadPlayerByRoleIdAsync(req.RoleId, ct);
-        if (loaded is null)
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.RoleId, ct);
+        if (string.IsNullOrWhiteSpace(targetUid))
         {
             await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
             return;
         }
 
-        var (target, targetCtx) = loaded.Value;
-        var mySocial = ctx.Player.Social;
-        var targetSocial = target.Social;
+        CODE? errorCode = null;
+        var errorMsg = "";
+        FRIEND_FRIEND_INFO? friendInfoForSelf = null;
+        FRIEND_FRIEND_INFO? friendInfoForTarget = null;
+        PlayerSessionContext? pushTargetCtx = null;
 
-        var pendingIndex = mySocial.IncomingRequests.FindIndex(r => r.RoleId == req.RoleId);
-        if (pendingIndex < 0)
+        var committed = await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
         {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendNotInRequestList, $"No pending request from {req.RoleId}.", ct);
-            return;
-        }
+            if (ctx.IsSuperseded)
+                return false;
 
-        if (mySocial.BlackList.Contains(req.RoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInBlackList, $"Role {req.RoleId} is in blacklist.", ct);
-            return;
-        }
+            _sessions.TryGet(targetUid, out var targetCtx);
+            if (targetCtx?.IsSuperseded == true)
+                targetCtx = null;
+            pushTargetCtx = targetCtx;
 
-        if (targetSocial.BlackList.Contains(selfRoleId))
-        {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendInTargetBlackList, "Target has blacklisted you.", ct);
-            return;
-        }
+            var myDirtyVer = ctx.CaptureDirtyVersion();
+            var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
 
-        var nowSec = PlayerSessionContext.ServerTimeSec();
-        mySocial.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
-        mySocial.OutgoingRequests.RemoveAll(id => id == req.RoleId);
-        targetSocial.OutgoingRequests.RemoveAll(id => id == selfRoleId);
-        targetSocial.IncomingRequests.RemoveAll(r => r.RoleId == selfRoleId);
+            var saved = await _store.MutateTwoPlayersAsync(
+                ctx.Uid,
+                targetUid,
+                _assets,
+                ctx.Player,
+                targetCtx?.Player,
+                (myPlayer, targetPlayer) =>
+                {
+                    var mySocial = myPlayer.Social;
+                    var targetSocial = targetPlayer.Social;
 
-        if (!mySocial.Friends.TryGetValue(req.RoleId, out var myEntry))
-        {
-            myEntry = new FriendEntryRecord
+                    var pendingIndex = mySocial.IncomingRequests.FindIndex(r => r.RoleId == req.RoleId);
+                    if (pendingIndex < 0)
+                    {
+                        errorCode = CODE.ErrFriendNotInRequestList;
+                        errorMsg = $"No pending request from {req.RoleId}.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (mySocial.BlackList.Contains(req.RoleId))
+                    {
+                        errorCode = CODE.ErrFriendInBlackList;
+                        errorMsg = $"Role {req.RoleId} is in blacklist.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (targetSocial.BlackList.Contains(selfRoleId))
+                    {
+                        errorCode = CODE.ErrFriendInTargetBlackList;
+                        errorMsg = "Target has blacklisted you.";
+                        return Task.FromResult(false);
+                    }
+
+                    var nowSec = PlayerSessionContext.ServerTimeSec();
+                    mySocial.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
+                    mySocial.OutgoingRequests.RemoveAll(id => id == req.RoleId);
+                    targetSocial.OutgoingRequests.RemoveAll(id => id == selfRoleId);
+                    targetSocial.IncomingRequests.RemoveAll(r => r.RoleId == selfRoleId);
+
+                    if (!mySocial.Friends.TryGetValue(req.RoleId, out var myEntry))
+                    {
+                        myEntry = new FriendEntryRecord
+                        {
+                            RoleId = req.RoleId,
+                            CreateTime = nowSec,
+                            RemarkName = ""
+                        };
+                        mySocial.Friends[req.RoleId] = myEntry;
+                    }
+
+                    if (!targetSocial.Friends.TryGetValue(selfRoleId, out var targetEntry))
+                    {
+                        targetEntry = new FriendEntryRecord
+                        {
+                            RoleId = selfRoleId,
+                            CreateTime = nowSec,
+                            RemarkName = ""
+                        };
+                        targetSocial.Friends[selfRoleId] = targetEntry;
+                    }
+
+                    var targetOnline = targetCtx is not null && !targetCtx.IsSuperseded;
+                    friendInfoForSelf = BuildFriendInfo(
+                        targetPlayer,
+                        myEntry,
+                        selfRoleId,
+                        _assets,
+                        targetOnline,
+                        FRIEND_USER_INFO_TYPE.SpaceshipDefault);
+
+                    if (targetOnline)
+                    {
+                        friendInfoForTarget = BuildFriendInfo(
+                            myPlayer,
+                            targetEntry,
+                            targetPlayer.Base.RoleId,
+                            _assets,
+                            isOnline: true,
+                            FRIEND_USER_INFO_TYPE.SpaceshipDefault);
+                    }
+
+                    return Task.FromResult(true);
+                },
+                ct);
+
+            if (saved)
             {
-                RoleId = req.RoleId,
-                CreateTime = nowSec,
-                RemarkName = ""
-            };
-            mySocial.Friends[req.RoleId] = myEntry;
-        }
+                ctx.NotifySavedExternally(myDirtyVer);
+                targetCtx?.NotifySavedExternally(targetDirtyVer);
+            }
 
-        if (!targetSocial.Friends.TryGetValue(selfRoleId, out var targetEntry))
+            return saved;
+        }, ct);
+
+        if (errorCode is not null)
         {
-            targetEntry = new FriendEntryRecord
-            {
-                RoleId = selfRoleId,
-                CreateTime = nowSec,
-                RemarkName = ""
-            };
-            targetSocial.Friends[selfRoleId] = targetEntry;
+            await SendErrorCodeAsync(ctx, errorCode.Value, errorMsg, ct);
+            return;
+        }
+        if (!committed || friendInfoForSelf is null)
+        {
+            if (!ctx.IsSuperseded)
+                await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.RoleId} not found.", ct);
+            return;
         }
 
-        await ctx.SaveAsync(ct);
-        await SaveTargetAsync(target, targetCtx, ct);
-
-        var targetOnline = targetCtx is not null && !targetCtx.IsSuperseded;
         await ctx.SendAsync(new SC_FRIEND_REQUEST_ACCEPT
         {
-            FriendInfo = BuildFriendInfo(
-                target,
-                myEntry,
-                selfRoleId,
-                _assets,
-                targetOnline,
-                FRIEND_USER_INFO_TYPE.SpaceshipDefault)
+            FriendInfo = friendInfoForSelf
         }, ct);
 
-        await TryPushAsync(targetCtx, new SC_FRIEND_ADD_NOTIFY
+        if (friendInfoForTarget is not null)
         {
-            FriendInfo = BuildFriendInfo(
-                ctx.Player,
-                targetEntry,
-                target.Base.RoleId,
-                _assets,
-                isOnline: true,
-                FRIEND_USER_INFO_TYPE.SpaceshipDefault)
-        }, ct);
+            await TryPushAsync(pushTargetCtx, new SC_FRIEND_ADD_NOTIFY
+            {
+                FriendInfo = friendInfoForTarget
+            }, ct);
+        }
     }
 
     public async Task OnFriendRequestRejectAsync(
@@ -654,25 +960,68 @@ public sealed class SocialAndFriendHandlers
         CancellationToken ct)
     {
         var selfRoleId = ctx.Player.Base.RoleId;
-        var myRemoved = ctx.Player.Social.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
-        var loaded = await LoadPlayerByRoleIdAsync(req.RoleId, ct);
-        var targetRemoved = 0;
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.RoleId, ct);
+        var anyRemoved = false;
+        PlayerSessionContext? pushTargetCtx = null;
 
-        if (loaded is not null)
+        if (!string.IsNullOrWhiteSpace(targetUid) &&
+            !string.Equals(targetUid, ctx.Uid, StringComparison.OrdinalIgnoreCase))
         {
-            var (target, targetCtx) = loaded.Value;
-            targetRemoved = target.Social.OutgoingRequests.RemoveAll(id => id == selfRoleId);
-            if (targetRemoved > 0)
-                await SaveTargetAsync(target, targetCtx, ct);
-        }
+            await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
+            {
+                if (ctx.IsSuperseded)
+                    return;
 
-        if (myRemoved > 0)
-            await ctx.SaveAsync(ct);
+                _sessions.TryGet(targetUid, out var targetCtx);
+                if (targetCtx?.IsSuperseded == true)
+                    targetCtx = null;
+                pushTargetCtx = targetCtx;
+
+                var myDirtyVer = ctx.CaptureDirtyVersion();
+                var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
+
+                var saved = await _store.MutateTwoPlayersAsync(
+                    ctx.Uid,
+                    targetUid,
+                    _assets,
+                    ctx.Player,
+                    targetCtx?.Player,
+                    (myPlayer, targetPlayer) =>
+                    {
+                        var myRemoved = myPlayer.Social.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
+                        var targetRemoved = targetPlayer.Social.OutgoingRequests.RemoveAll(id => id == selfRoleId);
+                        anyRemoved = myRemoved > 0 || targetRemoved > 0;
+                        return Task.FromResult(anyRemoved);
+                    },
+                    ct);
+
+                if (saved)
+                {
+                    ctx.NotifySavedExternally(myDirtyVer);
+                    targetCtx?.NotifySavedExternally(targetDirtyVer);
+                }
+            }, ct);
+        }
+        else
+        {
+            await _sessions.RunWithPlayerLockAsync(ctx.Uid, async () =>
+            {
+                if (ctx.IsSuperseded)
+                    return;
+
+                var myRemoved = ctx.Player.Social.IncomingRequests.RemoveAll(r => r.RoleId == req.RoleId);
+                if (myRemoved > 0)
+                {
+                    anyRemoved = true;
+                    await ctx.SaveAsync(ct);
+                }
+            }, ct);
+        }
 
         await ctx.SendAsync(new SC_FRIEND_REQUEST_REJECT { RoleId = req.RoleId }, ct);
 
-        if (loaded is not null && (myRemoved > 0 || targetRemoved > 0))
-            await TryPushAsync(loaded.Value.OnlineCtx, new SC_FRIEND_REQUEST_REJECTED_NOTIFY { RoleId = selfRoleId }, ct);
+        if (pushTargetCtx is not null && anyRemoved)
+            await TryPushAsync(pushTargetCtx, new SC_FRIEND_REQUEST_REJECTED_NOTIFY { RoleId = selfRoleId }, ct);
     }
 
     public async Task OnFriendDeleteAsync(
@@ -681,25 +1030,67 @@ public sealed class SocialAndFriendHandlers
         CancellationToken ct)
     {
         var selfRoleId = ctx.Player.Base.RoleId;
-        var myRemoved = ctx.Player.Social.Friends.Remove(req.RoleId);
-        var loaded = await LoadPlayerByRoleIdAsync(req.RoleId, ct);
-        var targetRemoved = false;
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.RoleId, ct);
+        var anyRemoved = false;
+        PlayerSessionContext? pushTargetCtx = null;
 
-        if (loaded is not null)
+        if (!string.IsNullOrWhiteSpace(targetUid) &&
+            !string.Equals(targetUid, ctx.Uid, StringComparison.OrdinalIgnoreCase))
         {
-            var (target, targetCtx) = loaded.Value;
-            targetRemoved = target.Social.Friends.Remove(selfRoleId);
-            if (targetRemoved)
-                await SaveTargetAsync(target, targetCtx, ct);
-        }
+            await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
+            {
+                if (ctx.IsSuperseded)
+                    return;
 
-        if (myRemoved)
-            await ctx.SaveAsync(ct);
+                _sessions.TryGet(targetUid, out var targetCtx);
+                if (targetCtx?.IsSuperseded == true)
+                    targetCtx = null;
+                pushTargetCtx = targetCtx;
+
+                var myDirtyVer = ctx.CaptureDirtyVersion();
+                var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
+
+                var saved = await _store.MutateTwoPlayersAsync(
+                    ctx.Uid,
+                    targetUid,
+                    _assets,
+                    ctx.Player,
+                    targetCtx?.Player,
+                    (myPlayer, targetPlayer) =>
+                    {
+                        var myRemoved = myPlayer.Social.Friends.Remove(req.RoleId);
+                        var targetRemoved = targetPlayer.Social.Friends.Remove(selfRoleId);
+                        anyRemoved = myRemoved || targetRemoved;
+                        return Task.FromResult(anyRemoved);
+                    },
+                    ct);
+
+                if (saved)
+                {
+                    ctx.NotifySavedExternally(myDirtyVer);
+                    targetCtx?.NotifySavedExternally(targetDirtyVer);
+                }
+            }, ct);
+        }
+        else
+        {
+            await _sessions.RunWithPlayerLockAsync(ctx.Uid, async () =>
+            {
+                if (ctx.IsSuperseded)
+                    return;
+
+                if (ctx.Player.Social.Friends.Remove(req.RoleId))
+                {
+                    anyRemoved = true;
+                    await ctx.SaveAsync(ct);
+                }
+            }, ct);
+        }
 
         await ctx.SendAsync(new SC_FRIEND_DELETE { RoleId = req.RoleId }, ct);
 
-        if (loaded is not null && (myRemoved || targetRemoved))
-            await TryPushAsync(loaded.Value.OnlineCtx, new SC_FRIEND_DELETE { RoleId = selfRoleId }, ct);
+        if (pushTargetCtx is not null && anyRemoved)
+            await TryPushAsync(pushTargetCtx, new SC_FRIEND_DELETE { RoleId = selfRoleId }, ct);
     }
 
     public Task OnFriendReportUserAsync(
@@ -724,13 +1115,31 @@ public sealed class SocialAndFriendHandlers
         CancellationToken ct)
     {
         var uniqueId = req.UniqueId ?? "";
+        ulong selfRoleId;
+        long selfScore;
+        int selfAdvLv;
+        List<ulong> friendRoleIds;
+
+        await ctx.StateLock.WaitAsync(ct);
+        try
+        {
+            selfRoleId = ctx.Player.Base.RoleId;
+            selfScore = ComputeRankScore(ctx.Player, uniqueId);
+            selfAdvLv = ctx.Player.Adventure.Level;
+            friendRoleIds = ctx.Player.Social.Friends.Keys.ToList();
+        }
+        finally
+        {
+            ctx.StateLock.Release();
+        }
+
         var entries = new List<(ulong RoleId, long Value, int AdventureLevel)>
         {
-            (ctx.Player.Base.RoleId, ComputeRankScore(ctx.Player, uniqueId), ctx.Player.Adventure.Level)
+            (selfRoleId, selfScore, selfAdvLv)
         };
 
-        var seen = new HashSet<ulong> { ctx.Player.Base.RoleId };
-        foreach (var friendRoleId in ctx.Player.Social.Friends.Keys)
+        var seen = new HashSet<ulong> { selfRoleId };
+        foreach (var friendRoleId in friendRoleIds)
         {
             if (friendRoleId == 0 || !seen.Add(friendRoleId))
                 continue;
@@ -781,6 +1190,11 @@ public sealed class SocialAndFriendHandlers
             .ThenBy(t => t.PeerRoleId))
         {
             resp.DataList.Add(BuildChatListData(thread));
+            if (resp.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+            {
+                resp.DataList.RemoveAt(resp.DataList.Count - 1);
+                break;
+            }
         }
 
         return ctx.SendAsync(resp, ct);
@@ -841,14 +1255,41 @@ public sealed class SocialAndFriendHandlers
 
         if (ctx.Player.Social.ChatThreads.TryGetValue(req.TargetRoleId, out var thread))
         {
-            IEnumerable<FriendChatMsgRecord> query = req.All
-                ? thread.Messages
-                : thread.Messages.Where(m =>
+            if (req.All)
+            {
+                // Keep the most recent messages that fit safely inside the 64KB wire frame limit, in ascending order.
+                var selected = new List<SCD_FRIEND_CHAT_MSG>();
+                var probe = new SC_FRIEND_CHAT_MSG_QUERY { TargetRoleId = req.TargetRoleId };
+                foreach (var msg in thread.Messages.OrderByDescending(m => m.MsgIndex))
+                {
+                    var proto = BuildChatMsgProto(msg);
+                    probe.MsgList.Add(proto);
+                    if (probe.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+                    {
+                        probe.MsgList.RemoveAt(probe.MsgList.Count - 1);
+                        break;
+                    }
+                    selected.Add(proto);
+                }
+                selected.Reverse();
+                resp.MsgList.AddRange(selected);
+            }
+            else
+            {
+                var query = thread.Messages.Where(m =>
                     m.MsgIndex >= req.StartIndex &&
                     (req.EndIndex == 0 || m.MsgIndex <= req.EndIndex));
 
-            foreach (var msg in query.OrderBy(m => m.MsgIndex))
-                resp.MsgList.Add(BuildChatMsgProto(msg));
+                foreach (var msg in query.OrderBy(m => m.MsgIndex))
+                {
+                    resp.MsgList.Add(BuildChatMsgProto(msg));
+                    if (resp.CalculateSize() > LoginSyncService.MaxSafeFrameBodyBytes)
+                    {
+                        resp.MsgList.RemoveAt(resp.MsgList.Count - 1);
+                        break;
+                    }
+                }
+            }
         }
 
         return ctx.SendAsync(resp, ct);
@@ -891,97 +1332,127 @@ public sealed class SocialAndFriendHandlers
             return;
         }
 
-        var targetUid = await _store.FindUidByRoleIdAsync(req.TargetRoleId, ct);
+        var targetUid = await ResolveTargetUidByRoleIdAsync(req.TargetRoleId, ct);
         if (string.IsNullOrWhiteSpace(targetUid))
         {
             await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.TargetRoleId} not found.", ct);
             return;
         }
 
-        _sessions.TryGet(targetUid, out var targetCtx);
         var nowSec = PlayerSessionContext.ServerTimeSec();
         uint msgIndex = 0;
         var socialBuildingShared = false;
         var bluePrintShared = false;
+        var dailySocialBuildingCnt = 0;
+        var dailyBluePrintCnt = 0;
         CODE? errorCode = null;
         string errorMsg = "";
+        PlayerSessionContext? pushTargetCtx = null;
 
-        var committed = await _store.MutateTwoPlayersAsync(
-            ctx.Uid,
-            targetUid,
-            _assets,
-            ctx.Player,
-            targetCtx?.Player,
-            (sender, target) =>
+        var committed = await _sessions.RunWithTwoPlayerLocksAsync(ctx.Uid, targetUid, async () =>
+        {
+            if (ctx.IsSuperseded)
+                return false;
+
+            _sessions.TryGet(targetUid, out var targetCtx);
+            if (targetCtx?.IsSuperseded == true)
+                targetCtx = null;
+            pushTargetCtx = targetCtx;
+
+            var myDirtyVer = ctx.CaptureDirtyVersion();
+            var targetDirtyVer = targetCtx?.CaptureDirtyVersion() ?? 0L;
+
+            var saved = await _store.MutateTwoPlayersAsync(
+                ctx.Uid,
+                targetUid,
+                _assets,
+                ctx.Player,
+                targetCtx?.Player,
+                (sender, target) =>
+                {
+                    if (sender.Social.BlackList.Contains(req.TargetRoleId))
+                    {
+                        errorCode = CODE.ErrFriendInBlackList;
+                        errorMsg = $"Role {req.TargetRoleId} is in blacklist.";
+                        return Task.FromResult(false);
+                    }
+
+                    if (target.Social.BlackList.Contains(selfRoleId))
+                    {
+                        errorCode = CODE.ErrFriendInTargetBlackList;
+                        errorMsg = "Target has blacklisted you.";
+                        return Task.FromResult(false);
+                    }
+
+                    var senderThread = GetOrCreateChatThread(sender.Social, req.TargetRoleId);
+                    var targetThread = GetOrCreateChatThread(target.Social, selfRoleId);
+                    msgIndex = Math.Max(senderThread.NewestIndex, targetThread.NewestIndex) + 1;
+
+                    var msg = new FriendChatMsgRecord
+                    {
+                        MsgIndex = msgIndex,
+                        OwnerId = selfRoleId,
+                        Ts = nowSec,
+                        Type = (int)req.Type,
+                        ExtraFlag = (int)req.ExtraFlag
+                    };
+
+                    switch (req.Type)
+                    {
+                        case FRIEND_CHAT_MSG_TYPE.PresetText:
+                            msg.PresetOrEmojiNumId = req.PresetTextData?.NumId ?? 0;
+                            break;
+
+                        case FRIEND_CHAT_MSG_TYPE.Emoji:
+                            msg.PresetOrEmojiNumId = req.EmojiData?.NumId ?? 0;
+                            break;
+
+                        case FRIEND_CHAT_MSG_TYPE.SocialBuilding:
+                            PopulateSocialBuildingMsg(sender, req.SocialBuildingData, msg);
+                            sender.Social.DailySocialBuildingShareCnt++;
+                            dailySocialBuildingCnt = sender.Social.DailySocialBuildingShareCnt;
+                            socialBuildingShared = true;
+                            break;
+
+                        case FRIEND_CHAT_MSG_TYPE.BluePrint:
+                            msg.SharedCode = req.BluePrintData?.SharedCode ?? "";
+                            sender.Social.DailyBluePrintShareCnt++;
+                            dailyBluePrintCnt = sender.Social.DailyBluePrintShareCnt;
+                            bluePrintShared = true;
+                            break;
+
+                        case FRIEND_CHAT_MSG_TYPE.MatchRoomInvite:
+                            msg.GameId = req.MatchRoomInviteData?.GameId ?? 0;
+                            msg.IsMatchRoom = req.MatchRoomInviteData?.IsMatchRoom ?? false;
+                            msg.RoomShareCode = req.MatchRoomInviteData?.RoomShareCode ?? "";
+                            msg.RoomStrId = req.MatchRoomInviteData?.RoomStrId ?? "";
+                            break;
+                    }
+
+                    senderThread.IsOpen = true;
+                    senderThread.NewestIndex = msgIndex;
+                    senderThread.ReadIndex = msgIndex;
+                    senderThread.Messages.Add(CloneChatMsg(msg));
+                    if (senderThread.Messages.Count > MaxChatMessagesPerThread)
+                        senderThread.Messages.RemoveRange(0, senderThread.Messages.Count - MaxChatMessagesPerThread);
+
+                    targetThread.IsOpen = true;
+                    targetThread.NewestIndex = msgIndex;
+                    targetThread.Messages.Add(CloneChatMsg(msg));
+                    if (targetThread.Messages.Count > MaxChatMessagesPerThread)
+                        targetThread.Messages.RemoveRange(0, targetThread.Messages.Count - MaxChatMessagesPerThread);
+                    return Task.FromResult(true);
+                },
+                ct);
+
+            if (saved)
             {
-                if (sender.Social.BlackList.Contains(req.TargetRoleId))
-                {
-                    errorCode = CODE.ErrFriendInBlackList;
-                    errorMsg = $"Role {req.TargetRoleId} is in blacklist.";
-                    return Task.FromResult(false);
-                }
+                ctx.NotifySavedExternally(myDirtyVer);
+                targetCtx?.NotifySavedExternally(targetDirtyVer);
+            }
 
-                if (target.Social.BlackList.Contains(selfRoleId))
-                {
-                    errorCode = CODE.ErrFriendInTargetBlackList;
-                    errorMsg = "Target has blacklisted you.";
-                    return Task.FromResult(false);
-                }
-
-                var senderThread = GetOrCreateChatThread(sender.Social, req.TargetRoleId);
-                var targetThread = GetOrCreateChatThread(target.Social, selfRoleId);
-                msgIndex = Math.Max(senderThread.NewestIndex, targetThread.NewestIndex) + 1;
-
-                var msg = new FriendChatMsgRecord
-                {
-                    MsgIndex = msgIndex,
-                    OwnerId = selfRoleId,
-                    Ts = nowSec,
-                    Type = (int)req.Type,
-                    ExtraFlag = (int)req.ExtraFlag
-                };
-
-                switch (req.Type)
-                {
-                    case FRIEND_CHAT_MSG_TYPE.PresetText:
-                        msg.PresetOrEmojiNumId = req.PresetTextData?.NumId ?? 0;
-                        break;
-
-                    case FRIEND_CHAT_MSG_TYPE.Emoji:
-                        msg.PresetOrEmojiNumId = req.EmojiData?.NumId ?? 0;
-                        break;
-
-                    case FRIEND_CHAT_MSG_TYPE.SocialBuilding:
-                        PopulateSocialBuildingMsg(sender, req.SocialBuildingData, msg);
-                        sender.Social.DailySocialBuildingShareCnt++;
-                        socialBuildingShared = true;
-                        break;
-
-                    case FRIEND_CHAT_MSG_TYPE.BluePrint:
-                        msg.SharedCode = req.BluePrintData?.SharedCode ?? "";
-                        sender.Social.DailyBluePrintShareCnt++;
-                        bluePrintShared = true;
-                        break;
-
-                    case FRIEND_CHAT_MSG_TYPE.MatchRoomInvite:
-                        msg.GameId = req.MatchRoomInviteData?.GameId ?? 0;
-                        msg.IsMatchRoom = req.MatchRoomInviteData?.IsMatchRoom ?? false;
-                        msg.RoomShareCode = req.MatchRoomInviteData?.RoomShareCode ?? "";
-                        msg.RoomStrId = req.MatchRoomInviteData?.RoomStrId ?? "";
-                        break;
-                }
-
-                senderThread.IsOpen = true;
-                senderThread.NewestIndex = msgIndex;
-                senderThread.ReadIndex = msgIndex;
-                senderThread.Messages.Add(CloneChatMsg(msg));
-
-                targetThread.IsOpen = true;
-                targetThread.NewestIndex = msgIndex;
-                targetThread.Messages.Add(CloneChatMsg(msg));
-                return Task.FromResult(true);
-            },
-            ct);
+            return saved;
+        }, ct);
 
         if (errorCode is not null)
         {
@@ -990,7 +1461,8 @@ public sealed class SocialAndFriendHandlers
         }
         if (!committed)
         {
-            await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.TargetRoleId} not found.", ct);
+            if (!ctx.IsSuperseded)
+                await SendErrorCodeAsync(ctx, CODE.ErrFriendTargetNotExist, $"Role {req.TargetRoleId} not found.", ct);
             return;
         }
 
@@ -1007,7 +1479,7 @@ public sealed class SocialAndFriendHandlers
         {
             await ctx.SendAsync(new SC_FRIEND_CHAT_DAILY_SOCIAL_BUILDING_SHARE_CNT_MODIFY
             {
-                Cnt = ctx.Player.Social.DailySocialBuildingShareCnt
+                Cnt = dailySocialBuildingCnt
             }, ct);
         }
 
@@ -1015,18 +1487,18 @@ public sealed class SocialAndFriendHandlers
         {
             await ctx.SendAsync(new SC_FRIEND_CHAT_DAILY_BLUE_PRINT_SHARE_CNT_MODIFY
             {
-                Cnt = ctx.Player.Social.DailyBluePrintShareCnt
+                Cnt = dailyBluePrintCnt
             }, ct);
         }
 
-        await TryPushAsync(targetCtx, new SC_FRIEND_CHAT_MSG_RECEIVE_NOTIFY
+        await TryPushAsync(pushTargetCtx, new SC_FRIEND_CHAT_MSG_RECEIVE_NOTIFY
         {
             TargetRoleId = selfRoleId,
             NewestIndex = msgIndex,
             ExtraFlag = req.ExtraFlag,
             FromSelf = false
         }, ct);
-        await TryPushAsync(targetCtx, new SC_FRIEND_CHAT_LIST_TOP { RoleId = selfRoleId }, ct);
+        await TryPushAsync(pushTargetCtx, new SC_FRIEND_CHAT_LIST_TOP { RoleId = selfRoleId }, ct);
     }
 
     public async Task OnFriendChatMsgInstantInfoQueryAsync(
@@ -1274,6 +1746,17 @@ public sealed class SocialAndFriendHandlers
     // -------------------------------------------------------------------------
     // Internal Helpers
     // -------------------------------------------------------------------------
+
+    private async Task<string?> ResolveTargetUidByRoleIdAsync(ulong roleId, CancellationToken ct)
+    {
+        if (roleId == 0)
+            return null;
+
+        if (_sessions.TryGetByRoleId(roleId, out var onlineCtx) && onlineCtx is not null && !onlineCtx.IsSuperseded)
+            return onlineCtx.Uid;
+
+        return await _store.FindUidByRoleIdAsync(roleId, ct);
+    }
 
     private async Task<(PlayerSaveData Player, PlayerSessionContext? OnlineCtx)?> LoadPlayerByRoleIdAsync(
         ulong roleId,

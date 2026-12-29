@@ -75,7 +75,8 @@ public sealed class BattleAndDungeonHandlers
             return;
 
         var maxSeqId = -1;
-        var dirty = false;
+        var dirtyImmediate = false;
+        var dirtyThrottled = false;
         var diedEntitiesInBatch = new HashSet<ulong>();
         var trainer = _trainers.GetOrDefault(ctx.Uid);
 
@@ -98,13 +99,14 @@ public sealed class BattleAndDungeonHandlers
                     var ch = ctx.Player.CharBag.FindByObjId(entityId);
                     if (ch is not null)
                     {
+                        var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                        ch.UltimateSp = SanitizeSp(ch.UltimateSp, 0f, maxSp);
                         if (trainer.GodMode)
                         {
-                            var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
                             ch.IsDead = false;
                             ch.Hp = maxHp;
                             SyncLevelCharHp(ctx, ch);
-                            dirty = true;
+                            dirtyImmediate = true;
                             await SendCharPropertyChangeAsync(ctx, ch, ct);
                             await SendCharSyncStatusAsync(ctx, ch, ct);
                         }
@@ -113,7 +115,7 @@ public sealed class BattleAndDungeonHandlers
                             ch.Hp = 0.0;
                             ch.IsDead = true;
                             SyncLevelCharHp(ctx, ch);
-                            dirty = true;
+                            dirtyImmediate = true;
 
                             await ctx.SendAsync(new SC_CHAR_SYNC_STATUS
                             {
@@ -130,7 +132,7 @@ public sealed class BattleAndDungeonHandlers
                     else
                     {
                         await HandleEnemyDieAsync(ctx, entityId, ct);
-                        dirty = true;
+                        dirtyImmediate = true;
                     }
                     break;
                 }
@@ -146,8 +148,20 @@ public sealed class BattleAndDungeonHandlers
                         break;
 
                     var (maxHp, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
+                    ch.Hp = SanitizeHp(ch.Hp, ch.IsDead ? 0.0 : maxHp, maxHp);
+                    ch.UltimateSp = SanitizeSp(ch.UltimateSp, 0f, maxSp);
+
                     if (mod.ModifyType == VALUE_MODIFY_TYPE.Hp)
                     {
+                        if (!double.IsFinite(mod.Value) || !double.IsFinite(mod.DeltaValue))
+                        {
+                            _logger.LogWarning(
+                                "UID {Uid}: ignoring non-finite HP battle op for char {CharObjId} (value={Value}, delta={Delta}).",
+                                ctx.Uid, ch.ObjId, mod.Value, mod.DeltaValue);
+                            break;
+                        }
+
+                        var wasDead = ch.IsDead;
                         var godBlocked = false;
                         if (trainer.GodMode && (mod.IsReduce || mod.DeltaValue < 0.0 || (mod.Value > 0.0 && mod.Value < ch.Hp)))
                         {
@@ -157,12 +171,12 @@ public sealed class BattleAndDungeonHandlers
                         }
                         else if (mod.Value > 0.0)
                         {
-                            ch.Hp = Math.Clamp(mod.Value, 0.0, maxHp);
+                            ch.Hp = SanitizeHp(mod.Value, ch.Hp, maxHp);
                         }
                         else if (mod.DeltaValue != 0.0)
                         {
                             var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
-                            ch.Hp = Math.Clamp(ch.Hp + delta, 0.0, maxHp);
+                            ch.Hp = SanitizeHp(ch.Hp + delta, ch.Hp, maxHp);
                         }
                         else if (mod.IsReduce)
                         {
@@ -171,7 +185,10 @@ public sealed class BattleAndDungeonHandlers
 
                         ch.IsDead = ch.Hp <= 0.0;
                         SyncLevelCharHp(ctx, ch);
-                        dirty = true;
+                        if (ch.IsDead != wasDead)
+                            dirtyImmediate = true;
+                        else
+                            dirtyThrottled = true;
 
                         await SendCharPropertyChangeAsync(ctx, ch, ct);
                         if (ch.IsDead || godBlocked)
@@ -182,27 +199,35 @@ public sealed class BattleAndDungeonHandlers
                         if (trainer.InfiniteUltimateSp)
                         {
                             ch.UltimateSp = Math.Max(maxSp, 300f);
-                            dirty = true;
+                            dirtyThrottled = true;
                             await SendCharPropertyChangeAsync(ctx, ch, ct);
                             await SendCharSyncStatusAsync(ctx, ch, ct);
                         }
                         else
                         {
+                            if (!double.IsFinite(mod.Value) || !double.IsFinite(mod.DeltaValue))
+                            {
+                                _logger.LogWarning(
+                                    "UID {Uid}: ignoring non-finite USP battle op for char {CharObjId} (value={Value}, delta={Delta}).",
+                                    ctx.Uid, ch.ObjId, mod.Value, mod.DeltaValue);
+                                break;
+                            }
+
                             if (mod.Value > 0.0)
                             {
-                                ch.UltimateSp = (float)Math.Clamp(mod.Value, 0.0, maxSp);
+                                ch.UltimateSp = SanitizeSp(mod.Value, ch.UltimateSp, maxSp);
                             }
                             else if (mod.DeltaValue != 0.0)
                             {
                                 var delta = mod.IsReduce ? -Math.Abs(mod.DeltaValue) : mod.DeltaValue;
-                                ch.UltimateSp = (float)Math.Clamp(ch.UltimateSp + delta, 0.0, maxSp);
+                                ch.UltimateSp = SanitizeSp(ch.UltimateSp + delta, ch.UltimateSp, maxSp);
                             }
                             else if (mod.IsReduce)
                             {
                                 ch.UltimateSp = 0f;
                             }
 
-                            dirty = true;
+                            dirtyThrottled = true;
                             await SendCharPropertyChangeAsync(ctx, ch, ct);
                         }
                     }
@@ -218,10 +243,23 @@ public sealed class BattleAndDungeonHandlers
                     if (ch is null) break;
 
                     var (_, maxSp) = GetCharMaxVitals(ctx.Assets, ch);
-                    ch.UltimateSp = trainer.InfiniteUltimateSp
-                        ? Math.Max(maxSp, 300f)
-                        : Math.Clamp(usp.UspValue, 0f, maxSp);
-                    dirty = true;
+                    ch.UltimateSp = SanitizeSp(ch.UltimateSp, 0f, maxSp);
+                    if (trainer.InfiniteUltimateSp)
+                    {
+                        ch.UltimateSp = Math.Max(maxSp, 300f);
+                    }
+                    else
+                    {
+                        if (!float.IsFinite(usp.UspValue))
+                        {
+                            _logger.LogWarning(
+                                "UID {Uid}: ignoring non-finite background USP op for char {CharObjId} (value={Value}).",
+                                ctx.Uid, ch.ObjId, usp.UspValue);
+                            break;
+                        }
+                        ch.UltimateSp = SanitizeSp(usp.UspValue, ch.UltimateSp, maxSp);
+                    }
+                    dirtyThrottled = true;
 
                     await SendCharPropertyChangeAsync(ctx, ch, ct);
                     break;
@@ -237,34 +275,47 @@ public sealed class BattleAndDungeonHandlers
                     {
                         foreach (var detail in action.DamageAction.Details)
                         {
+                            if (!double.IsFinite(detail.Value) || !double.IsFinite(detail.CurHp))
+                            {
+                                _logger.LogWarning(
+                                    "UID {Uid}: ignoring non-finite DamageAction detail for target {TargetId} (value={Value}, curHp={CurHp}).",
+                                    ctx.Uid, detail.TargetId, detail.Value, detail.CurHp);
+                                continue;
+                            }
+
                             var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
                             if (ch is null)
                             {
                                 if (trainer.OneHitKill && detail.Value > 0.0 && detail.TargetId != 0 && diedEntitiesInBatch.Add(detail.TargetId))
                                 {
                                     await HandleEnemyDieAsync(ctx, detail.TargetId, ct);
-                                    dirty = true;
+                                    dirtyImmediate = true;
                                 }
                                 continue;
                             }
 
                             var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            ch.Hp = SanitizeHp(ch.Hp, ch.IsDead ? 0.0 : maxHp, maxHp);
                             if (trainer.GodMode)
                             {
                                 ch.Hp = maxHp;
                                 ch.IsDead = false;
                                 SyncLevelCharHp(ctx, ch);
-                                dirty = true;
+                                dirtyThrottled = true;
                                 await SendCharPropertyChangeAsync(ctx, ch, ct);
                                 continue;
                             }
 
+                            var wasDead = ch.IsDead;
                             ch.Hp = detail.CurHp > 0.0
-                                ? Math.Clamp(detail.CurHp, 0.0, maxHp)
-                                : Math.Clamp(ch.Hp - Math.Max(0.0, detail.Value), 0.0, maxHp);
+                                ? SanitizeHp(detail.CurHp, ch.Hp, maxHp)
+                                : SanitizeHp(ch.Hp - Math.Max(0.0, detail.Value), ch.Hp, maxHp);
                             ch.IsDead = ch.Hp <= 0.0;
                             SyncLevelCharHp(ctx, ch);
-                            dirty = true;
+                            if (ch.IsDead != wasDead)
+                                dirtyImmediate = true;
+                            else
+                                dirtyThrottled = true;
 
                             await SendCharPropertyChangeAsync(ctx, ch, ct);
                             if (ch.IsDead)
@@ -276,17 +327,30 @@ public sealed class BattleAndDungeonHandlers
                     {
                         foreach (var detail in action.HealAction.Details)
                         {
+                            if (!double.IsFinite(detail.Value) || !double.IsFinite(detail.CurHp))
+                            {
+                                _logger.LogWarning(
+                                    "UID {Uid}: ignoring non-finite HealAction detail for target {TargetId} (value={Value}, curHp={CurHp}).",
+                                    ctx.Uid, detail.TargetId, detail.Value, detail.CurHp);
+                                continue;
+                            }
+
                             var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
                             if (ch is null) continue;
 
                             var (maxHp, _) = GetCharMaxVitals(ctx.Assets, ch);
+                            ch.Hp = SanitizeHp(ch.Hp, ch.IsDead ? 0.0 : maxHp, maxHp);
+                            var wasDead = ch.IsDead;
                             ch.Hp = detail.CurHp > 0.0
-                                ? Math.Clamp(detail.CurHp, 0.0, maxHp)
-                                : Math.Clamp(ch.Hp + Math.Max(0.0, detail.Value), 0.0, maxHp);
+                                ? SanitizeHp(detail.CurHp, ch.Hp, maxHp)
+                                : SanitizeHp(ch.Hp + Math.Max(0.0, detail.Value), ch.Hp, maxHp);
                             if (ch.Hp > 0.0)
                                 ch.IsDead = false;
                             SyncLevelCharHp(ctx, ch);
-                            dirty = true;
+                            if (ch.IsDead != wasDead)
+                                dirtyImmediate = true;
+                            else
+                                dirtyThrottled = true;
 
                             await SendCharPropertyChangeAsync(ctx, ch, ct);
                         }
@@ -316,8 +380,10 @@ public sealed class BattleAndDungeonHandlers
             }, ct);
         }
 
-        if (dirty)
+        if (dirtyImmediate)
             await ctx.SaveAsync(ct);
+        else if (dirtyThrottled)
+            await ctx.SaveThrottledAsync(ct, logger: _logger, reason: "battle");
     }
 
     public async Task OnSceneRevivalAsync(
@@ -453,6 +519,7 @@ public sealed class BattleAndDungeonHandlers
             GameId = req.DungeonId,
             GameInstId = instId,
             GameUniqueId = uniqueId,
+            SessionGeneration = ctx.SessionGeneration,
             IsTrain = false,
             EnterTs = nowSec
         });
@@ -497,24 +564,46 @@ public sealed class BattleAndDungeonHandlers
         var nowSec = PlayerSessionContext.ServerTimeSec();
         var expireTs = nowSec + DefaultChallengeDurationSec;
 
-        var session = _activeDungeons.GetOrAdd(ctx.Uid, _ =>
+        ActiveDungeonInstance nextSession;
+        if (_activeDungeons.TryGetForSession(ctx, out var existing) &&
+            existing is not null &&
+            string.Equals(existing.GameId, gameId, StringComparison.Ordinal))
+        {
+            nextSession = new ActiveDungeonInstance
+            {
+                GameId = existing.GameId,
+                GameInstId = existing.GameInstId,
+                GameUniqueId = existing.GameUniqueId,
+                SessionGeneration = ctx.SessionGeneration,
+                IsTrain = existing.IsTrain,
+                EnterTs = existing.EnterTs,
+                ChallengeStartTs = nowSec,
+                ChallengeExpireTs = expireTs,
+                IsCompleted = false,
+                IsPass = false,
+                PassTime = 0
+            };
+        }
+        else
         {
             var uid = Interlocked.Increment(ref _nextGameUniqueId);
-            return new ActiveDungeonInstance
+            nextSession = new ActiveDungeonInstance
             {
                 GameId = gameId,
                 GameInstId = $"inst_{gameId}_{uid}",
                 GameUniqueId = uid,
+                SessionGeneration = ctx.SessionGeneration,
                 IsTrain = false,
-                EnterTs = nowSec
+                EnterTs = nowSec,
+                ChallengeStartTs = nowSec,
+                ChallengeExpireTs = expireTs,
+                IsCompleted = false,
+                IsPass = false,
+                PassTime = 0
             };
-        });
+        }
 
-        session.GameId = gameId;
-        session.ChallengeStartTs = nowSec;
-        session.ChallengeExpireTs = expireTs;
-        session.IsCompleted = false;
-        session.IsPass = false;
+        _activeDungeons.Set(ctx.Uid, nextSession);
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_START
         {
@@ -539,13 +628,26 @@ public sealed class BattleAndDungeonHandlers
         var nowSec = PlayerSessionContext.ServerTimeSec();
         var passTime = 1;
 
-        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
+        if (_activeDungeons.TryGetForSession(ctx, out var session) &&
+            session is not null &&
+            string.Equals(session.GameId, gameId, StringComparison.Ordinal))
         {
             if (session.ChallengeStartTs > 0)
                 passTime = (int)Math.Clamp(nowSec - session.ChallengeStartTs, 1, 3600);
-            session.IsCompleted = true;
-            session.IsPass = req.IsPass;
-            session.PassTime = passTime;
+            _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
+            {
+                GameId = session.GameId,
+                GameInstId = session.GameInstId,
+                GameUniqueId = session.GameUniqueId,
+                SessionGeneration = ctx.SessionGeneration,
+                IsTrain = session.IsTrain,
+                EnterTs = session.EnterTs,
+                ChallengeStartTs = session.ChallengeStartTs,
+                ChallengeExpireTs = session.ChallengeExpireTs,
+                IsCompleted = true,
+                IsPass = req.IsPass,
+                PassTime = passTime
+            });
         }
 
         var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
@@ -692,11 +794,22 @@ public sealed class BattleAndDungeonHandlers
         var healedChars = HealActiveTeam(ctx, restoreSp: true, alsoHealDeadRoster: true);
         _sceneService.RespawnCharTeam(ctx);
 
-        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
+        if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
         {
-            session.ChallengeStartTs = 0;
-            session.IsCompleted = false;
-            session.IsPass = false;
+            _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
+            {
+                GameId = session.GameId,
+                GameInstId = session.GameInstId,
+                GameUniqueId = session.GameUniqueId,
+                SessionGeneration = ctx.SessionGeneration,
+                IsTrain = session.IsTrain,
+                EnterTs = session.EnterTs,
+                ChallengeStartTs = 0,
+                ChallengeExpireTs = 0,
+                IsCompleted = false,
+                IsPass = false,
+                PassTime = 0
+            });
         }
 
         await ctx.SendAsync(new SC_RESTART_DUNGEON_BEGIN
@@ -726,7 +839,7 @@ public sealed class BattleAndDungeonHandlers
             ? req.DungeonId
             : dungeonData.ActiveDungeonId;
 
-        _activeDungeons.TryRemove(ctx.Uid, out var session);
+        _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out var session);
 
         if (dungeonData.ReturnLevelId > 0)
         {
@@ -1060,7 +1173,10 @@ public sealed class BattleAndDungeonHandlers
 
             ch.Hp = maxHp;
             if (restoreSp)
-                ch.UltimateSp = Math.Max(ch.UltimateSp, Math.Max(maxSp, 300f));
+            {
+                var safeSp = float.IsFinite(ch.UltimateSp) ? ch.UltimateSp : 0f;
+                ch.UltimateSp = Math.Max(safeSp, Math.Max(maxSp, 300f));
+            }
 
             SyncLevelCharHp(ctx, ch);
             healedCount++;
@@ -1185,7 +1301,7 @@ public sealed class BattleAndDungeonHandlers
                 ch.IsDead = false;
                 ch.Hp = maxHp;
                 if (restoreSp)
-                    ch.UltimateSp = Math.Max(ch.UltimateSp, maxSp);
+                    ch.UltimateSp = Math.Max(float.IsFinite(ch.UltimateSp) ? ch.UltimateSp : 0f, maxSp);
                 healed.Add(ch);
             }
         }
@@ -1201,7 +1317,7 @@ public sealed class BattleAndDungeonHandlers
                 ch.IsDead = false;
                 ch.Hp = maxHp;
                 if (restoreSp)
-                    ch.UltimateSp = Math.Max(ch.UltimateSp, maxSp);
+                    ch.UltimateSp = Math.Max(float.IsFinite(ch.UltimateSp) ? ch.UltimateSp : 0f, maxSp);
                 healed.Add(ch);
             }
         }
@@ -1209,16 +1325,21 @@ public sealed class BattleAndDungeonHandlers
         return healed;
     }
 
-    private static void SyncLevelCharHp(PlayerSessionContext ctx, CharRecord ch)
+    private static void SyncLevelCharHp(PlayerSessionContext ctx, CharRecord ch) =>
+        ctx.Level.TryUpdateHp(ch.ObjId, ch.Hp);
+
+    private static double SanitizeHp(double candidate, double fallback, double maxHp)
     {
-        foreach (var obj in ctx.Level.Objects)
-        {
-            if (obj.CharObjId == ch.ObjId || obj.NetId == ch.ObjId)
-            {
-                obj.Hp = ch.Hp;
-                break;
-            }
-        }
+        var safeMax = double.IsFinite(maxHp) && maxHp > 0.0 ? maxHp : 100.0;
+        var safeFallback = double.IsFinite(fallback) ? Math.Clamp(fallback, 0.0, safeMax) : safeMax;
+        return double.IsFinite(candidate) ? Math.Clamp(candidate, 0.0, safeMax) : safeFallback;
+    }
+
+    private static float SanitizeSp(double candidate, float fallback, float maxSp)
+    {
+        var safeMax = float.IsFinite(maxSp) && maxSp > 0f ? maxSp : 100f;
+        var safeFallback = float.IsFinite(fallback) ? Math.Clamp(fallback, 0f, safeMax) : 0f;
+        return double.IsFinite(candidate) ? (float)Math.Clamp(candidate, 0.0, safeMax) : safeFallback;
     }
 
     private static (double MaxHp, float MaxSp) GetCharMaxVitals(AssetManager assets, CharRecord ch)
@@ -1233,9 +1354,9 @@ public sealed class BattleAndDungeonHandlers
             var idx = Math.Clamp(ch.Level - 1, 0, charData.Attributes.Count - 1);
             foreach (var attr in charData.Attributes[idx].Attribute.Attrs)
             {
-                if (attr.AttrType == EndfieldConstants.AttrMaxHp && attr.AttrValue > 0)
+                if (attr.AttrType == EndfieldConstants.AttrMaxHp && double.IsFinite(attr.AttrValue) && attr.AttrValue > 0)
                     hp = attr.AttrValue;
-                else if (attr.AttrType == EndfieldConstants.AttrMaxUltimateSp && attr.AttrValue > 0)
+                else if (attr.AttrType == EndfieldConstants.AttrMaxUltimateSp && double.IsFinite(attr.AttrValue) && attr.AttrValue > 0)
                     sp = (float)attr.AttrValue;
             }
         }

@@ -648,8 +648,23 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             return;
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        if (_activeDungeons.TryGet(ctx.Uid, out var session) && session is not null)
-            session.ChallengeStartTs = nowSec;
+        if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
+        {
+            _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
+            {
+                GameId = session.GameId,
+                GameInstId = session.GameInstId,
+                GameUniqueId = session.GameUniqueId,
+                SessionGeneration = ctx.SessionGeneration,
+                IsTrain = session.IsTrain,
+                EnterTs = session.EnterTs,
+                ChallengeStartTs = nowSec,
+                ChallengeExpireTs = nowSec + DefaultChallengeDurationSec,
+                IsCompleted = session.IsCompleted,
+                IsPass = session.IsPass,
+                PassTime = session.PassTime
+            });
+        }
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_START
         {
@@ -687,7 +702,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             return;
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var passTime = ComputeSessionPassTime(ctx.Uid, nowSec);
+        var passTime = ComputeSessionPassTime(ctx, nowSec);
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
@@ -705,7 +720,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         CancellationToken ct)
     {
         var gameId = ResolveGameId(ctx, req.GameId);
-        _activeDungeons.TryRemove(ctx.Uid, out var session);
+        _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out var session);
         if (string.IsNullOrWhiteSpace(gameId) && session is not null)
             gameId = session.GameId;
 
@@ -736,7 +751,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         var nowSec = req.ChallengeCompleteTs > 0
             ? req.ChallengeCompleteTs
             : PlayerSessionContext.ServerTimeSec();
-        var passTime = ComputeSessionPassTime(ctx.Uid, nowSec);
+        var passTime = ComputeSessionPassTime(ctx, nowSec);
 
         var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
         if (record.LastEnterTs == 0)
@@ -923,6 +938,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             GameId = req.DungeonId,
             GameInstId = instId,
             GameUniqueId = uniqueId,
+            SessionGeneration = ctx.SessionGeneration,
             IsTrain = true,
             EnterTs = nowSec
         });
@@ -1133,9 +1149,9 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         return true;
     }
 
-    private int ComputeSessionPassTime(string uid, long nowSec)
+    private int ComputeSessionPassTime(PlayerSessionContext ctx, long nowSec)
     {
-        if (_activeDungeons.TryGet(uid, out var session) && session is not null)
+        if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
         {
             var startTs = session.ChallengeStartTs > 0 ? session.ChallengeStartTs : session.EnterTs;
             if (startTs > 0)

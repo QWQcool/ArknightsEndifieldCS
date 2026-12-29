@@ -8,11 +8,14 @@ namespace Endfield.Server.Game;
 
 public sealed class PlayerSessionContext
 {
+    public const long DefaultThrottledSaveIntervalMs = 3000;
+
     public GameSession Session { get; }
     public PlayerSaveData Player { get; }
     public LevelState Level { get; } = new();
     public AssetManager Assets { get; }
     public IPlayerStore Store { get; }
+    public SemaphoreSlim StateLock { get; }
     public ulong LastClientTs { get; set; }
     public ulong ActiveVisitHostRoleId { get; set; }
     public bool ExternalRoleMoveEnabled { get; set; }
@@ -32,13 +35,18 @@ public sealed class PlayerSessionContext
         internal set => _isSuperseded = value;
     }
 
+    private int _finalizeClaimed;
+    private readonly TaskCompletionSource _finalizeCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private long _lastSaveTickMs = -1;
     private long _moveDirtyVersion;
     private long _moveSavedVersion;
 
     public bool HasPendingMoveSave => Volatile.Read(ref _moveDirtyVersion) > Volatile.Read(ref _moveSavedVersion);
+    public bool HasPendingDeferredSave => HasPendingMoveSave;
 
     public void MarkMoveSavePending() => Interlocked.Increment(ref _moveDirtyVersion);
+    public void MarkDeferredSavePending() => MarkMoveSavePending();
 
     public bool ShouldPersistMoveNow(long minIntervalMs)
     {
@@ -46,18 +54,28 @@ public sealed class PlayerSessionContext
         return last < 0 || Environment.TickCount64 - last >= minIntervalMs;
     }
 
+    public bool ShouldPersistDeferredNow(long minIntervalMs = DefaultThrottledSaveIntervalMs) =>
+        ShouldPersistMoveNow(minIntervalMs);
+
     public void DeferMoveSaveRetry() => Volatile.Write(ref _lastSaveTickMs, Environment.TickCount64);
+    public void DeferSaveRetry() => DeferMoveSaveRetry();
+
+    internal bool TryClaimFinalize() => Interlocked.CompareExchange(ref _finalizeClaimed, 1, 0) == 0;
+    internal void MarkFinalizeCompleted() => _finalizeCompleted.TrySetResult();
+    internal Task WaitForFinalizeCompletedAsync() => _finalizeCompleted.Task;
 
     public PlayerSessionContext(
         GameSession session,
         PlayerSaveData player,
         AssetManager assets,
-        IPlayerStore store)
+        IPlayerStore store,
+        SemaphoreSlim? stateLock = null)
     {
         Session = session;
         Player = player;
         Assets = assets;
         Store = store;
+        StateLock = stateLock ?? new SemaphoreSlim(1, 1);
     }
 
     public string Uid => Player.Uid;
@@ -73,6 +91,52 @@ public sealed class PlayerSessionContext
         if (IsSuperseded)
             return;
 
+        await SaveCoreAsync(ct);
+    }
+
+    /// <summary>
+    /// Explicit final save used during disconnect or duplicate-login handoff BEFORE marking the session superseded.
+    /// </summary>
+    internal Task SaveForFinalizeAsync(CancellationToken ct) => SaveCoreAsync(ct);
+
+    public async Task SaveThrottledAsync(
+        CancellationToken ct,
+        long minIntervalMs = DefaultThrottledSaveIntervalMs,
+        ILogger? logger = null,
+        string? reason = null)
+    {
+        if (IsSuperseded)
+            return;
+
+        MarkDeferredSavePending();
+        if (!ShouldPersistDeferredNow(minIntervalMs))
+            return;
+
+        try
+        {
+            await SaveAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DeferSaveRetry();
+            logger?.LogWarning(
+                ex,
+                "UID {Uid}: transient throttled save failure ({Reason}); keeping session alive and retrying later.",
+                Uid,
+                reason ?? "state");
+        }
+    }
+
+    internal void NotifySavedExternally(long capturedVersion)
+    {
+        Volatile.Write(ref _lastSaveTickMs, Environment.TickCount64);
+        AdvanceSavedMoveVersion(capturedVersion);
+    }
+
+    internal long CaptureDirtyVersion() => Volatile.Read(ref _moveDirtyVersion);
+
+    private async Task SaveCoreAsync(CancellationToken ct)
+    {
         var capturedMoveVersion = Volatile.Read(ref _moveDirtyVersion);
         await Store.SaveAsync(Player, ct);
         Volatile.Write(ref _lastSaveTickMs, Environment.TickCount64);

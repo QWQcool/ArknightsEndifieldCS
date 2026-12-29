@@ -1357,4 +1357,5 @@ public sealed class PlayerSocialData
     [JsonPropertyName("lastLogoutTime")] public long LastLogoutTime { get; set; }
     [JsonPropertyName("cardGameCharTemplateId")] public string CardGameCharTemplateId { get; set; } = "";
     [JsonPropertyName("newbieGuideDoneGameIds")] public List<int> NewbieGuideDoneGameIds { get; set; } = [];
+    [JsonPropertyName("settledMultiplayerRoomIds")] public List<string> SettledMultiplayerRoomIds { get; set; } = [];
 }

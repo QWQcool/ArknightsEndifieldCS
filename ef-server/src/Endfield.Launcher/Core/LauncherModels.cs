@@ -153,10 +153,14 @@ public sealed class LauncherConfig
 public sealed class ProcessStatusSnapshot
 {
     public bool ServerRunning { get; set; }
+    public bool ServerManaged { get; set; }
+    public bool ServerExternal { get; set; }
     public int? ServerPid { get; set; }
     public bool ConfListening { get; set; }
     public bool GameListening { get; set; }
     public bool AdminListening { get; set; }
+    public bool PortConflict { get; set; }
+    public string PortConflictDetail { get; set; } = "";
     public string ConfAddr { get; set; } = "127.0.0.1:10001";
     public string GameAddr { get; set; } = "127.0.0.1:30000";
     public string AdminAddr { get; set; } = "127.0.0.1:10080";
@@ -164,9 +168,10 @@ public sealed class ProcessStatusSnapshot
     public bool GameRunning { get; set; }
     public int? GamePid { get; set; }
     public bool OverlayRunning { get; set; }
+    public bool OverlayManaged { get; set; }
     public int? OverlayPid { get; set; }
     public bool BridgeConnected { get; set; }
-    public bool IsRunning => ServerRunning || ConfListening || GameListening;
+    public bool IsRunning => ServerManaged || ServerExternal;
     public bool Busy { get; set; }
     public string? BusyTask { get; set; }
 }
@@ -181,6 +186,7 @@ public sealed class ClientInspectionSnapshot
     public string TargetDllPath { get; set; } = "";
     public string BackupDllPath { get; set; } = "";
     public bool HasBackup { get; set; }
+    public bool TargetEscapesGameDir { get; set; }
     public string PatchState { get; set; } = "missing";
     public string CurrentDllSha256 { get; set; } = "";
     public string OriginalSha256 { get; set; } = "";

@@ -217,11 +217,13 @@
       ctaBusySub: "请稍候 · 日志实时同步中",
       statusReady: "私服就绪 · v{ver}",
       statusRunning: "运行中 · :10001 / :30000",
+      statusPortConflict: "端口冲突 · {detail}",
       statusNeedClient: "未配置 Endfield.exe · 点击设置客户端",
       statusNeedPatch: "补丁待部署 · 启动时将自动完成",
       statusBusy: "正在执行：{task}",
       valReady: "就绪",
       valRunning: "运行中",
+      valConflict: "端口冲突",
       valMissing: "未就绪",
       valPatched: "已就绪",
       valStale: "需更新",
@@ -273,6 +275,10 @@
       toastWebGmOpened: "已在浏览器打开 Web GM 控制台",
       toastFolderOpened: "已打开目录：{target}",
       toastError: "操作失败：{msg}",
+      toastInitFailed: "加载配置失败，已禁止自动覆写：{msg}",
+      toastConfigNotLoaded: "启动器配置尚未加载成功，请先点击刷新重试",
+      toastPatchCancelled: "已取消强制部署补丁",
+      confirmForcePatch: "备份 / 原版 DLL 校验未通过：\n\n{reason}\n\n强行覆盖前将自动留存时间戳备份。\n确认已核对客户端版本并继续强制部署补丁吗？",
       cloneNeedDirs: "请先填写源目录与目标目录",
       taskStarting: "启动私服与游戏",
       taskStopping: "停止全部进程",
@@ -467,11 +473,13 @@
       ctaBusySub: "Please wait · Streaming live logs",
       statusReady: "Private Server Ready · v{ver}",
       statusRunning: "Running · :10001 / :30000",
+      statusPortConflict: "Port Conflict · {detail}",
       statusNeedClient: "Endfield.exe not configured · Open Settings",
       statusNeedPatch: "Patch pending · Auto-deploys on Launch",
       statusBusy: "Running: {task}",
       valReady: "Ready",
       valRunning: "Running",
+      valConflict: "Conflict",
       valMissing: "Missing",
       valPatched: "Ready",
       valStale: "Update",
@@ -523,6 +531,10 @@
       toastWebGmOpened: "Opened Web GM console in browser",
       toastFolderOpened: "Opened folder: {target}",
       toastError: "Action failed: {msg}",
+      toastInitFailed: "Failed to load config (writes locked to prevent overwrite): {msg}",
+      toastConfigNotLoaded: "Launcher configuration is not loaded yet; click refresh to retry first",
+      toastPatchCancelled: "Force patch deployment cancelled",
+      confirmForcePatch: "Backup / original DLL verification failed:\n\n{reason}\n\nA timestamped backup will be saved before overwriting.\nHave you verified your client version and want to force-deploy the patch?",
       cloneNeedDirs: "Please select both source and target directories",
       taskStarting: "Starting Server & Game",
       taskStopping: "Stopping Services",
@@ -594,6 +606,114 @@
   /* ========================================================================
    * 3. STANDALONE MOCK STORE (Enables Live Browser & Headless Edge QA)
    * ======================================================================== */
+  function createEmptyHostConfig() {
+    return {
+      exePath: "",
+      region: "Auto",
+      confAddr: "127.0.0.1:10001",
+      gameAddr: "127.0.0.1:30000",
+      adminAddr: "127.0.0.1:10080",
+      publicHost: "",
+      remoteConfUrl: "",
+      renderer: "auto",
+      launchOverlay: true,
+      enableEfmiMods: false,
+      efmiDir: "",
+      noAdmin: false,
+      autoOpenGm: false,
+      theme: "dark",
+      lang: BOOT.lang || "zh",
+      selectedCharacterId: BOOT.charId || "",
+      selectedSceneId: BOOT.sceneId || "",
+      glassTone: BOOT.glassPref || "dark",
+      heroPopout: true,
+      heroParallax: true,
+      particlesEnabled: true,
+      heroX: 0,
+      heroY: 0,
+      heroScale: 100,
+      bgBlur: 0,
+      bgBrightness: 96,
+      hideHero: false,
+      customHeroUrl: "",
+      customBgUrl: "",
+      customBgIsVideo: false,
+      voiceEnabled: true,
+      voiceLang: "auto",
+      voiceVolume: 85
+    };
+  }
+
+  function createEmptyHostProcesses() {
+    return {
+      serverRunning: false,
+      serverManaged: false,
+      serverExternal: false,
+      serverPid: null,
+      confListening: false,
+      gameListening: false,
+      adminListening: false,
+      portConflict: false,
+      portConflictDetail: "",
+      confAddr: "127.0.0.1:10001",
+      gameAddr: "127.0.0.1:30000",
+      adminAddr: "127.0.0.1:10080",
+      adminUrl: "http://127.0.0.1:10080",
+      gameRunning: false,
+      gamePid: null,
+      overlayRunning: false,
+      overlayManaged: false,
+      overlayPid: null,
+      bridgeConnected: false,
+      isRunning: false,
+      busy: false,
+      busyTask: null
+    };
+  }
+
+  function createEmptyHostClient() {
+    return {
+      exePath: "",
+      exeExists: false,
+      gameDir: "",
+      region: "Unknown",
+      dllName: "",
+      targetDllPath: "",
+      backupDllPath: "",
+      hasBackup: false,
+      targetEscapesGameDir: false,
+      patchState: "missing",
+      currentDllSha256: "",
+      originalSha256: "",
+      builtPatchSha256: "",
+      isOfficialDir: false,
+      hasD3d11: false,
+      hasD3dxIni: false,
+      efmiDetected: false,
+      efmiDir: "",
+      efmiModsDir: "",
+      effectiveRenderer: "default",
+      effectiveGameArgs: [],
+      clientVersion: "1.7.2",
+      resVersion: "",
+      customServerUrl: ""
+    };
+  }
+
+  function createEmptyHostWorkspace() {
+    return {
+      rootDir: "",
+      serverDllExists: false,
+      serverDllBuiltUtc: null,
+      serverDllVersion: null,
+      overlayExeExists: false,
+      patchDllExists: false,
+      patchDllSha256: "",
+      assetsReady: false,
+      launcherVersion: "1.7.2"
+    };
+  }
+
   function createDefaultConfig() {
     return {
       exePath: "D:\\ArknightsEndifieldClient_1.7.2\\Endfield.exe",
@@ -953,7 +1073,7 @@
         mockStore.client.isOfficialDir = false;
         mockPushLog("success", "patch", `Cloned client via NTFS Junction -> ${mockStore.config.exePath}`);
         mockEmitStatus();
-        return { ok: true, client: { ...mockStore.client } };
+        return { ok: true, exePath: mockStore.config.exePath, config: { ...mockStore.config }, client: { ...mockStore.client } };
       case "browseExe":
         return { cancelled: true };
       case "browseEfmiDir":
@@ -1100,11 +1220,14 @@
    * ======================================================================== */
   const state = {
     lang: BOOT.lang === "en" ? "en" : "zh",
-    config: createDefaultConfig(),
-    processes: { ...mockStore.processes },
-    client: { ...mockStore.client },
-    workspace: { ...mockStore.workspace },
-    modsResult: buildMockModsResult(),
+    hostConfigLoaded: !HAS_WEBVIEW,
+    config: HAS_WEBVIEW ? createEmptyHostConfig() : createDefaultConfig(),
+    processes: HAS_WEBVIEW ? createEmptyHostProcesses() : { ...mockStore.processes },
+    client: HAS_WEBVIEW ? createEmptyHostClient() : { ...mockStore.client },
+    workspace: HAS_WEBVIEW ? createEmptyHostWorkspace() : { ...mockStore.workspace },
+    modsResult: HAS_WEBVIEW
+      ? { modsDir: "", efmiDir: "", efmiDetected: false, hasD3d11: false, hasD3dxIni: false, enabledCount: 0, totalCount: 0, mods: [] }
+      : buildMockModsResult(),
     preflight: null,
     logs: [],
     catalog: normalizeCatalog(FALLBACK_CATALOG),
@@ -1123,6 +1246,15 @@
 
   let particleEngine = null;
   let configSaveTimer = 0;
+  let pendingConfigPatch = {};
+  const NETWORK_INPUT_IDS = [
+    "input-public-host",
+    "input-remote-conf",
+    "input-conf-addr",
+    "input-game-addr",
+    "input-admin-addr"
+  ];
+  const dirtyNetworkFields = new Set();
   let dragEnterDepth = 0;
   let isHeroDragging = false;
   let transformHudTimer = 0;
@@ -1277,7 +1409,13 @@
   }
 
   function queueSaveConfig(patch, immediate) {
+    if (HAS_WEBVIEW && !state.hostConfigLoaded) {
+      showToast(t("toastConfigNotLoaded"), "warn");
+      return;
+    }
+
     Object.assign(state.config, patch);
+    Object.assign(pendingConfigPatch, patch);
     try {
       if (patch.lang) localStorage.setItem("ef_launcher_v2_lang", patch.lang);
       if (patch.glassTone) localStorage.setItem("ef_launcher_v2_glass", patch.glassTone);
@@ -1285,9 +1423,18 @@
 
     clearTimeout(configSaveTimer);
     const send = () => {
-      invokeHost("saveConfig", { ...state.config }).catch((err) => {
-        showToast(t("toastError", { msg: err.message }), "err");
-      });
+      const delta = pendingConfigPatch;
+      pendingConfigPatch = {};
+      if (!delta || Object.keys(delta).length === 0) return;
+      invokeHost("saveConfig", delta)
+        .then((updated) => {
+          if (updated && typeof updated === "object") {
+            Object.assign(state.config, updated);
+          }
+        })
+        .catch((err) => {
+          showToast(t("toastError", { msg: err.message }), "err");
+        });
     };
     if (immediate) send();
     else configSaveTimer = setTimeout(send, 180);
@@ -2019,7 +2166,10 @@
 
     const isBusy = Boolean(proc.busy || state.localBusyTask);
     const busyTask = state.localBusyTask || proc.busyTask || "";
-    const isRunning = Boolean(proc.isRunning || proc.serverRunning || proc.gameRunning);
+    const hasPortConflict = Boolean(proc.portConflict && !proc.serverRunning);
+    const hasManagedServer = Boolean(proc.serverManaged);
+    const isRunning = Boolean(hasManagedServer || (proc.serverRunning && !proc.serverExternal) || proc.gameRunning);
+    const serverActive = Boolean(proc.serverRunning);
 
     // Floating Busy Pill
     const busyPill = $("stage-busy-pill");
@@ -2038,7 +2188,9 @@
     let healthTone = "ok";
     if (isBusy) {
       healthTone = "busy";
-    } else if (isRunning) {
+    } else if (hasPortConflict) {
+      healthTone = "warn";
+    } else if (serverActive || proc.gameRunning) {
       healthTone = "ok";
     } else if (!cli.exeExists || cli.patchState !== "patched") {
       healthTone = "warn";
@@ -2050,7 +2202,9 @@
       statusDot.className = "status-dot is-" + healthTone;
       if (isBusy) {
         statusText.textContent = t("statusBusy", { task: formatBusyTaskLabel(busyTask) });
-      } else if (isRunning) {
+      } else if (hasPortConflict) {
+        statusText.textContent = t("statusPortConflict", { detail: proc.portConflictDetail || proc.confAddr || ":10001" });
+      } else if (serverActive || proc.gameRunning) {
         statusText.textContent = t("statusRunning");
       } else if (!cli.exeExists) {
         statusText.textContent = t("statusNeedClient");
@@ -2086,8 +2240,10 @@
       setEnv("dot-env-patch", "val-env-patch", "", t("valMissing"));
     }
 
-    if (proc.serverRunning || proc.gameListening) {
+    if (serverActive) {
       setEnv("dot-env-server", "val-env-server", "ok", t("valRunning"));
+    } else if (hasPortConflict) {
+      setEnv("dot-env-server", "val-env-server", "warn", t("valConflict"));
     } else if (ws.serverDllExists) {
       setEnv("dot-env-server", "val-env-server", "ok", t("valReady"));
     } else {
@@ -2149,7 +2305,7 @@
     }
 
     // Tier 2 Quick Tools live indicators
-    if ($("btn-quick-server")) $("btn-quick-server").classList.toggle("is-active", Boolean(proc.serverRunning || proc.gameListening));
+    if ($("btn-quick-server")) $("btn-quick-server").classList.toggle("is-active", serverActive);
     if ($("btn-quick-overlay")) $("btn-quick-overlay").classList.toggle("is-active", Boolean(proc.overlayRunning));
     if ($("btn-quick-logs")) $("btn-quick-logs").classList.toggle("is-active", Boolean(state.logOpen));
     if ($("quick-logs-label")) $("quick-logs-label").textContent = state.logOpen ? t("quickLogsClose") : t("quickLogsOpen");
@@ -2238,10 +2394,12 @@
     if ($("hash-backup")) $("hash-backup").textContent = cli.hasBackup ? shortHash(cli.originalSha256 || "verified") : "—";
     if ($("hash-built")) $("hash-built").textContent = shortHash(cli.builtPatchSha256 || (state.workspace && state.workspace.patchDllSha256));
 
-    // Network sub-page (avoid stomping user typing if focused)
+    // Network sub-page (never overwrite focused or unsaved dirty inputs during background refreshes)
     const setIfIdle = (id, val) => {
       const el = $(id);
-      if (el && document.activeElement !== el) el.value = val || "";
+      if (el && document.activeElement !== el && !dirtyNetworkFields.has(id)) {
+        el.value = val || "";
+      }
     };
     const regSeg = $("region-seg");
     if (regSeg) {
@@ -2887,7 +3045,10 @@
             invokeHost("listMods", {}).catch(() => null)
           ]);
           if (hostState) {
-            if (hostState.config) Object.assign(state.config, hostState.config);
+            if (hostState.config) {
+              Object.assign(state.config, hostState.config);
+              state.hostConfigLoaded = true;
+            }
             if (hostState.processes) state.processes = hostState.processes;
             if (hostState.client) state.client = hostState.client;
             if (hostState.workspace) state.workspace = hostState.workspace;
@@ -2965,8 +3126,9 @@
     // Flagship Launch / Stop CTA
     if ($("btn-launch")) {
       $("btn-launch").addEventListener("click", () => {
-        const isRunning = Boolean(state.processes.isRunning || state.processes.serverRunning || state.processes.gameRunning);
-        if (isRunning) {
+        const proc = state.processes || {};
+        const canStop = Boolean(proc.serverManaged || (proc.serverRunning && !proc.serverExternal) || proc.gameRunning);
+        if (canStop) {
           runBusyAction("stopping", () => invokeHost("stopAll", {}, 60000), "toastStopped");
         } else {
           runBusyAction("starting", () => invokeHost("startAll", {}, 120000), "toastStarted");
@@ -3282,12 +3444,48 @@
           showToast(t("cloneNeedDirs"), "warn");
           return;
         }
-        runBusyAction("clone", () => invokeHost("cloneClient", { sourceDir, targetDir, junction, force: true }, 300000), "toastCloneDone");
+        runBusyAction("clone", async () => {
+          const res = await invokeHost("cloneClient", { sourceDir, targetDir, junction, force: true }, 300000);
+          if (res) {
+            if (res.config && typeof res.config === "object") {
+              Object.assign(state.config, res.config);
+            } else if (res.exePath) {
+              state.config.exePath = res.exePath;
+            }
+            if (res.client) state.client = res.client;
+            renderStatusAndDeck();
+          }
+          return res;
+        }, "toastCloneDone");
       });
     }
     if ($("btn-apply-patch")) {
       $("btn-apply-patch").addEventListener("click", () => {
-        runBusyAction("patch", () => invokeHost("applyPatch", { force: true }, 120000), "toastPatchApplied");
+        runBusyAction("patch", async () => {
+          try {
+            const res = await invokeHost("applyPatch", { force: false }, 120000);
+            if (res && res.client) state.client = res.client;
+            showToast(t("toastPatchApplied"), "ok");
+            return res;
+          } catch (err) {
+            const msg = err && err.message ? err.message : String(err);
+            const needsForceConfirm = /BACKUP_CHECK_FAILED|SHA256 mismatch|may be stale|Pass -Force/i.test(msg);
+            if (!needsForceConfirm) throw err;
+
+            showToast(t("toastError", { msg }), "err");
+            const confirmed = typeof window.confirm === "function" &&
+              window.confirm(t("confirmForcePatch", { reason: msg }));
+            if (!confirmed) {
+              showToast(t("toastPatchCancelled"), "warn");
+              return null;
+            }
+
+            const forcedRes = await invokeHost("applyPatch", { force: true }, 120000);
+            if (forcedRes && forcedRes.client) state.client = forcedRes.client;
+            showToast(t("toastPatchApplied"), "ok");
+            return forcedRes;
+          }
+        });
       });
     }
     if ($("btn-restore-patch")) {
@@ -3388,17 +3586,40 @@
         queueSaveConfig({ noAdmin: Boolean(ev.target.checked) }, true);
       });
     }
+    NETWORK_INPUT_IDS.forEach((id) => {
+      const el = $(id);
+      if (el) {
+        el.addEventListener("input", () => {
+          dirtyNetworkFields.add(id);
+        });
+      }
+    });
     if ($("btn-save-network")) {
-      $("btn-save-network").addEventListener("click", () => {
-        queueSaveConfig({
+      $("btn-save-network").addEventListener("click", async () => {
+        if (HAS_WEBVIEW && !state.hostConfigLoaded) {
+          showToast(t("toastConfigNotLoaded"), "warn");
+          return;
+        }
+        const networkPatch = {
           publicHost: ($("input-public-host") && $("input-public-host").value.trim()) || "",
           remoteConfUrl: ($("input-remote-conf") && $("input-remote-conf").value.trim()) || "",
           confAddr: ($("input-conf-addr") && $("input-conf-addr").value.trim()) || "127.0.0.1:10001",
           gameAddr: ($("input-game-addr") && $("input-game-addr").value.trim()) || "127.0.0.1:30000",
           adminAddr: ($("input-admin-addr") && $("input-admin-addr").value.trim()) || "127.0.0.1:10080"
-        }, true);
-        renderStatusAndDeck();
-        showToast(t("toastSaved"), "ok");
+        };
+        try {
+          const updated = await invokeHost("saveConfig", networkPatch);
+          if (updated && typeof updated === "object") {
+            Object.assign(state.config, updated);
+          } else {
+            Object.assign(state.config, networkPatch);
+          }
+          dirtyNetworkFields.clear();
+          renderStatusAndDeck();
+          showToast(t("toastSaved"), "ok");
+        } catch (err) {
+          showToast(t("toastError", { msg: err && err.message ? err.message : String(err) }), "err");
+        }
       });
     }
 
@@ -3524,14 +3745,22 @@
         invokeHost("listMods", {}).catch(() => null)
       ]);
       if (hostState) {
-        if (hostState.config) Object.assign(state.config, hostState.config);
+        if (hostState.config) {
+          Object.assign(state.config, hostState.config);
+          state.hostConfigLoaded = true;
+        }
         if (hostState.processes) state.processes = hostState.processes;
         if (hostState.client) state.client = hostState.client;
         if (hostState.workspace) state.workspace = hostState.workspace;
         if (Array.isArray(hostState.recentLogs)) state.logs = hostState.recentLogs;
       }
       if (modsRes) state.modsResult = modsRes;
-    } catch (_) {}
+    } catch (err) {
+      if (HAS_WEBVIEW) {
+        state.hostConfigLoaded = false;
+        showToast(t("toastInitFailed", { msg: err && err.message ? err.message : String(err) }), "err");
+      }
+    }
 
     // Apply URL query overrides cleanly (always wins for QA preview!)
     const sp = new URLSearchParams(window.location.search);

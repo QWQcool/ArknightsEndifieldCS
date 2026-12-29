@@ -1,7 +1,9 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Endfield.Launcher.Core;
@@ -11,6 +13,12 @@ namespace Endfield.Launcher.Services;
 public sealed class LauncherHostService : IAsyncDisposable
 {
     private const int BridgeTcpPort = 10081;
+    private const uint ProcessQueryLimitedInformation = 0x1000;
+
+    private static readonly HttpClient ProbeHttp = new()
+    {
+        Timeout = Timeout.InfiniteTimeSpan,
+    };
 
     private readonly LauncherConfigStore _configStore;
     private readonly LauncherLogBuffer _logs = new(capacity: 600);
@@ -23,13 +31,28 @@ public sealed class LauncherHostService : IAsyncDisposable
     private readonly SemaphoreSlim _taskGate = new(1, 1);
     private readonly object _procLock = new();
     private readonly CancellationTokenSource _monitorCts = new();
+    private readonly CancellationTokenSource _shutdownCts = new();
+    private readonly HashSet<Process> _activeHiddenProcesses = [];
 
     private Process? _serverProcess;
+    private string? _managedServerAdminUrl;
     private Process? _overlayProcess;
     private Task? _monitorTask;
+    private Task? _shutdownTask;
     private volatile bool _busy;
     private volatile string? _busyTask;
     private volatile bool _disposed;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, int processId);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(nint hProcess, uint dwFlags, StringBuilder lpExeName, ref uint lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(nint hObject);
 
     public string WorkspaceRoot { get; }
     public string UserMediaDir { get; }
@@ -138,15 +161,22 @@ public sealed class LauncherHostService : IAsyncDisposable
         };
     }
 
-    public async Task ShutdownAsync()
+    public Task ShutdownAsync()
     {
-        if (_disposed)
-            return;
+        lock (_procLock)
+        {
+            _shutdownTask ??= ShutdownCoreAsync();
+            return _shutdownTask;
+        }
+    }
 
+    private async Task ShutdownCoreAsync()
+    {
         _disposed = true;
         try
         {
             _monitorCts.Cancel();
+            _shutdownCts.Cancel();
             if (_monitorTask is not null)
                 await Task.WhenAny(_monitorTask, Task.Delay(500));
         }
@@ -155,6 +185,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             // Ignore shutdown monitor cancellation
         }
 
+        await TerminateTrackedHiddenProcessesAsync();
         await StopManagedOverlayAsync();
         await StopManagedServerAsync();
     }
@@ -163,6 +194,7 @@ public sealed class LauncherHostService : IAsyncDisposable
     {
         await ShutdownAsync();
         _monitorCts.Dispose();
+        _shutdownCts.Dispose();
         _taskGate.Dispose();
     }
 
@@ -186,19 +218,25 @@ public sealed class LauncherHostService : IAsyncDisposable
     private async Task<LauncherConfig> SaveConfigAsync(JsonElement payload)
     {
         var previous = _configStore.Load();
+        var candidate = previous.Clone();
+        LauncherConfigStore.ApplyPatch(candidate, payload);
+
+        var remoteUrlRequested = HasPropertyIgnoreCase(payload, "remoteConfUrl") ||
+                                 !string.Equals(previous.RemoteConfUrl, candidate.RemoteConfUrl, StringComparison.Ordinal);
+        if (remoteUrlRequested)
+        {
+            var gameDir = TryGetGameDir(candidate.ExePath);
+            if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
+            {
+                // Synchronize lrc_server.txt BEFORE committing launcher_config.json so a locked/invalid file never leaves stale state
+                LaunchArgsBuilder.SyncLrcServerFile(gameDir, candidate.RemoteConfUrl, removeWhenEmpty: true);
+            }
+        }
+
         var updated = _configStore.Update(payload);
 
         var efmiChanged = !string.Equals(previous.EfmiDir, updated.EfmiDir, StringComparison.OrdinalIgnoreCase) ||
                           !string.Equals(previous.ExePath, updated.ExePath, StringComparison.OrdinalIgnoreCase);
-
-        if (!string.Equals(previous.RemoteConfUrl, updated.RemoteConfUrl, StringComparison.Ordinal))
-        {
-            var gameDir = TryGetGameDir(updated.ExePath);
-            if (!string.IsNullOrEmpty(gameDir))
-            {
-                LaunchArgsBuilder.SyncLrcServerFile(gameDir, updated.RemoteConfUrl, removeWhenEmpty: true);
-            }
-        }
 
         await PushStatusAsync(updated);
         if (efmiChanged)
@@ -262,17 +300,18 @@ public sealed class LauncherHostService : IAsyncDisposable
             if (force) args.Add("-Force");
 
             _logs.Append("patch", "info", $"Cloning client ({(junction ? "NTFS Junction" : "Full Copy")}): {sourceDir} -> {targetDir}");
-            var exitCode = await RunPowerShellScriptAsync(scriptPath, args, "patch");
-            if (exitCode != 0)
-                throw new InvalidOperationException($"clone-client.ps1 exited with code {exitCode}.");
+            var runResult = await RunPowerShellScriptDetailedAsync(scriptPath, args, "patch");
+            if (runResult.ExitCode != 0)
+                throw new InvalidOperationException(FormatScriptFailure("clone-client.ps1", runResult));
 
             var clonedExe = Path.Combine(Path.GetFullPath(targetDir.Trim()), "Endfield.exe");
             var config = _configStore.Load();
             if (File.Exists(clonedExe))
             {
                 config.ExePath = clonedExe;
-                _configStore.Save(config);
+                config = _configStore.Save(config);
                 _logs.Append("patch", "success", $"Switched active client to cloned executable: {clonedExe}");
+                EmitEvent("mods", ListModsForConfig(config));
             }
 
             await PushStatusAsync(config);
@@ -281,6 +320,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                 ok = true,
                 targetDir = Path.GetFullPath(targetDir.Trim()),
                 exePath = File.Exists(clonedExe) ? clonedExe : "",
+                config,
                 client = ClientPatchInspector.Inspect(WorkspaceRoot, config),
             };
         });
@@ -317,6 +357,27 @@ public sealed class LauncherHostService : IAsyncDisposable
             var region = GetOptionalString(payload, "region");
             if (string.IsNullOrWhiteSpace(region))
                 region = config.Region;
+            var force = GetOptionalBool(payload, "force", defaultValue: false);
+
+            if (!string.IsNullOrWhiteSpace(exePath))
+            {
+                var gameDir = TryGetGameDir(exePath);
+                if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
+                {
+                    var sdk = ClientPatchInspector.FindSdkDll(gameDir, region);
+                    if (sdk is not null)
+                    {
+                        var targetDll = sdk.Value.FullPath;
+                        var backupDll = targetDll + ".bak";
+                        if (ClientPatchInspector.PathEscapesRootViaReparse(targetDll, gameDir) ||
+                            ClientPatchInspector.PathEscapesRootViaReparse(backupDll, gameDir))
+                        {
+                            throw new UnauthorizedAccessException(
+                                $"Refusing to restore '{targetDll}': path escapes game directory '{gameDir}' via junction/symlink.");
+                        }
+                    }
+                }
+            }
 
             var scriptPath = Path.Combine(WorkspaceRoot, "scripts", "restore-pc.ps1");
             var args = new List<string> { "-Region", LauncherConfig.NormalizeRegion(region) };
@@ -325,11 +386,15 @@ public sealed class LauncherHostService : IAsyncDisposable
                 args.Add("-ExePath");
                 args.Add(exePath);
             }
+            if (force)
+            {
+                args.Add("-Force");
+            }
 
             _logs.Append("patch", "info", "Restoring original client SDK DLL from verified .bak backup...");
-            var exitCode = await RunPowerShellScriptAsync(scriptPath, args, "patch");
-            if (exitCode != 0)
-                throw new InvalidOperationException($"restore-pc.ps1 exited with code {exitCode}.");
+            var runResult = await RunPowerShellScriptDetailedAsync(scriptPath, args, "patch");
+            if (runResult.ExitCode != 0)
+                throw new InvalidOperationException(FormatScriptFailure("restore-pc.ps1", runResult));
 
             var updatedClient = ClientPatchInspector.Inspect(WorkspaceRoot, config);
             await PushStatusAsync(config);
@@ -436,11 +501,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                 throw new InvalidOperationException("Could not locate hgsdk.dll or gfsdk.dll inside the selected game directory.");
             }
 
-            if (!string.IsNullOrWhiteSpace(config.RemoteConfUrl) && !string.IsNullOrEmpty(client.GameDir))
-            {
-                LaunchArgsBuilder.SyncLrcServerFile(client.GameDir, config.RemoteConfUrl, removeWhenEmpty: false);
-                _logs.Append("launcher", "info", $"Synced lrc_server.txt -> {config.RemoteConfUrl}");
-            }
+            ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
 
             await EnsureServerRunningAsync(config);
             LaunchGameCore(config, client);
@@ -492,8 +553,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                 throw new FileNotFoundException("Endfield.exe not found. Configure a valid game path first.");
 
             var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-            if (!string.IsNullOrWhiteSpace(config.RemoteConfUrl) && !string.IsNullOrEmpty(client.GameDir))
-                LaunchArgsBuilder.SyncLrcServerFile(client.GameDir, config.RemoteConfUrl, removeWhenEmpty: false);
+            ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
 
             var plan = LaunchGameCore(config, client);
             var processes = await CaptureProcessStatusAsync(config);
@@ -510,23 +570,30 @@ public sealed class LauncherHostService : IAsyncDisposable
         RunSerializedTaskAsync("overlay", async () =>
         {
             var config = _configStore.Load();
-            var existing = FindRunningOverlayProcess();
-            if (existing is not null)
+            var hasManaged = false;
+            lock (_procLock)
+            {
+                hasManaged = IsProcessAlive(_overlayProcess);
+            }
+
+            var workspaceOverlays = FindWorkspaceOverlayProcesses();
+            if (hasManaged || workspaceOverlays.Count > 0)
             {
                 await StopManagedOverlayAsync();
-                try
+                foreach (var proc in workspaceOverlays)
                 {
-                    if (!existing.HasExited)
-                        existing.Kill(entireProcessTree: true);
+                    await TerminateProcessSafelyAsync(proc);
                 }
-                catch
+
+                // Verify workspace overlay instances actually exited before reporting success
+                var survivors = FindWorkspaceOverlayProcesses();
+                if (survivors.Count > 0)
                 {
-                    // Ignore already exited
+                    var pids = string.Join(", ", survivors.Select(p => TryGetProcessId(p)?.ToString() ?? "?"));
+                    foreach (var s in survivors) s.Dispose();
+                    throw new InvalidOperationException($"Failed to stop Endfield.Overlay (still running PID: {pids}).");
                 }
-                finally
-                {
-                    existing.Dispose();
-                }
+
                 _logs.Append("overlay", "info", "Stopped Endfield.Overlay.");
             }
             else
@@ -791,8 +858,49 @@ public sealed class LauncherHostService : IAsyncDisposable
             return (object)catalog;
         });
 
+    private void ReconcileLrcServerFileBeforeLaunch(LauncherConfig config, string? gameDir)
+    {
+        if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
+            return;
+
+        var desired = (config.RemoteConfUrl ?? "").Trim();
+        var lrcPath = Path.Combine(gameDir, "lrc_server.txt");
+        var actual = LaunchArgsBuilder.ReadLrcServerUrl(gameDir);
+
+        if (!string.IsNullOrEmpty(desired))
+        {
+            if (!File.Exists(lrcPath) || !string.Equals(actual, desired, StringComparison.Ordinal))
+            {
+                LaunchArgsBuilder.SyncLrcServerFile(gameDir, desired, removeWhenEmpty: false);
+                _logs.Append("launcher", "info", $"Synced lrc_server.txt -> {desired}");
+            }
+        }
+        else if (File.Exists(lrcPath))
+        {
+            LaunchArgsBuilder.SyncLrcServerFile(gameDir, "", removeWhenEmpty: true);
+            _logs.Append("launcher", "info", "Removed stale lrc_server.txt (remoteConfUrl is empty).");
+        }
+    }
+
     private async Task ApplyPatchCoreAsync(string exePath, string region, bool force)
     {
+        var gameDir = TryGetGameDir(exePath);
+        if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
+        {
+            var sdk = ClientPatchInspector.FindSdkDll(gameDir, region);
+            if (sdk is not null)
+            {
+                var targetDll = sdk.Value.FullPath;
+                var backupDll = targetDll + ".bak";
+                if (ClientPatchInspector.PathEscapesRootViaReparse(targetDll, gameDir) ||
+                    ClientPatchInspector.PathEscapesRootViaReparse(backupDll, gameDir))
+                {
+                    throw new UnauthorizedAccessException(
+                        $"Refusing to patch '{targetDll}': path escapes game directory '{gameDir}' via junction/symlink.");
+                }
+            }
+        }
+
         var scriptPath = Path.Combine(WorkspaceRoot, "scripts", "setup-pc.ps1");
         var args = new List<string>
         {
@@ -802,16 +910,17 @@ public sealed class LauncherHostService : IAsyncDisposable
         if (force)
             args.Add("-Force");
 
-        _logs.Append("patch", "info", $"Deploying LR/C patch DLL to {exePath} (Region={region})...");
-        var exitCode = await RunPowerShellScriptAsync(scriptPath, args, "patch");
-        if (exitCode != 0)
-            throw new InvalidOperationException($"setup-pc.ps1 exited with code {exitCode}.");
+        _logs.Append("patch", "info", $"Deploying LR/C patch DLL to {exePath} (Region={region}, Force={force})...");
+        var runResult = await RunPowerShellScriptDetailedAsync(scriptPath, args, "patch");
+        if (runResult.ExitCode != 0)
+            throw new InvalidOperationException(FormatScriptFailure("setup-pc.ps1", runResult));
     }
 
     private async Task EnsureServerRunningAsync(LauncherConfig config)
     {
         var gameEp = LaunchArgsBuilder.ParseHostPort(config.GameAddr);
         var confEp = LaunchArgsBuilder.ParseHostPort(config.ConfAddr);
+        var adminEp = LaunchArgsBuilder.ParseHostPort(config.AdminAddr);
 
         lock (_procLock)
         {
@@ -822,11 +931,25 @@ public sealed class LauncherHostService : IAsyncDisposable
             }
         }
 
-        if (await IsTcpPortListeningAsync(gameEp.Host, gameEp.Port) &&
-            await IsTcpPortListeningAsync(confEp.Host, confEp.Port))
+        var confListening = await IsTcpPortListeningAsync(confEp.Host, confEp.Port, timeoutMs: 250);
+        var gameListening = await IsTcpPortListeningAsync(gameEp.Host, gameEp.Port, timeoutMs: 250);
+        var adminListening = !config.NoAdmin && await IsTcpPortListeningAsync(adminEp.Host, adminEp.Port, timeoutMs: 250);
+
+        if (confListening && gameListening &&
+            await ProbeEndfieldServerHealthAsync(confEp.Host, confEp.Port, gameEp.Port, timeoutMs: 500))
         {
-            _logs.Append("server", "warn", $"External server already listening on {config.ConfAddr} / {config.GameAddr}; reusing active instance.");
+            _logs.Append("server", "warn", $"Verified external Endfield.Server already listening on {config.ConfAddr} / {config.GameAddr}; reusing active instance.");
             return;
+        }
+
+        if (confListening || gameListening || adminListening)
+        {
+            var occupied = new List<string>();
+            if (confListening) occupied.Add($"Conf ({config.ConfAddr})");
+            if (gameListening) occupied.Add($"Game ({config.GameAddr})");
+            if (adminListening) occupied.Add($"Admin ({config.AdminAddr})");
+            throw new InvalidOperationException(
+                $"Port conflict detected on {string.Join(", ", occupied)} (not a healthy Endfield.Server). Free the port or update Network settings.");
         }
 
         var serverDll = GetServerDllPath();
@@ -876,7 +999,8 @@ public sealed class LauncherHostService : IAsyncDisposable
             int? exitCode = null;
             try { exitCode = proc.ExitCode; } catch { }
             _logs.Append("server", exitCode is 0 or null ? "info" : "warn", $"Endfield.Server exited (code {exitCode?.ToString() ?? "?"}).");
-            _ = PushStatusAsync(_configStore.Load());
+            if (_configStore.TryLoadReadOnly(out var latestCfg, out _) && latestCfg is not null)
+                _ = PushStatusAsync(latestCfg);
         };
 
         if (!proc.Start())
@@ -888,20 +1012,43 @@ public sealed class LauncherHostService : IAsyncDisposable
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
 
+        var adminUrl = config.NoAdmin ? null : LaunchArgsBuilder.BuildAdminHttpUrl(config.AdminAddr);
         lock (_procLock)
         {
             _serverProcess = proc;
+            _managedServerAdminUrl = adminUrl;
         }
 
-        _logs.Append("server", "info", $"Started Endfield.Server (PID {proc.Id}); waiting for TCP {config.GameAddr}...");
+        _logs.Append("server", "info", $"Started Endfield.Server (PID {proc.Id}); waiting for HTTP /health ({config.ConfAddr}) & TCP ({config.GameAddr})...");
 
         var deadline = DateTime.UtcNow.AddSeconds(25);
         while (DateTime.UtcNow < deadline)
         {
-            if (proc.HasExited)
-                throw new InvalidOperationException($"Endfield.Server exited prematurely with code {proc.ExitCode}. Check Logs tab for details.");
+            if (_shutdownCts.IsCancellationRequested)
+            {
+                await StopManagedServerAsync();
+                throw new OperationCanceledException("Launcher is shutting down.");
+            }
 
-            if (await IsTcpPortListeningAsync(gameEp.Host, gameEp.Port, timeoutMs: 250))
+            if (proc.HasExited)
+            {
+                lock (_procLock)
+                {
+                    if (ReferenceEquals(_serverProcess, proc))
+                    {
+                        _serverProcess = null;
+                        _managedServerAdminUrl = null;
+                    }
+                }
+                var exitCode = proc.ExitCode;
+                proc.Dispose();
+                throw new InvalidOperationException($"Endfield.Server exited prematurely with code {exitCode}. Check Logs tab for details.");
+            }
+
+            var gameUp = await IsTcpPortListeningAsync(gameEp.Host, gameEp.Port, timeoutMs: 250);
+            var healthUp = gameUp && await ProbeEndfieldServerHealthAsync(confEp.Host, confEp.Port, gameEp.Port, timeoutMs: 350);
+            var adminUp = config.NoAdmin || (healthUp && await IsTcpPortListeningAsync(adminEp.Host, adminEp.Port, timeoutMs: 200));
+            if (gameUp && healthUp && adminUp)
             {
                 _logs.Append("server", "success", $"Endfield.Server ready on conf={config.ConfAddr}, game={config.GameAddr}.");
                 return;
@@ -910,7 +1057,9 @@ public sealed class LauncherHostService : IAsyncDisposable
             await Task.Delay(200);
         }
 
-        throw new TimeoutException($"Timed out waiting for Endfield.Server TCP port {config.GameAddr} after 25s.");
+        _logs.Append("server", "error", $"Timed out waiting for Endfield.Server readiness after 25s; cleaning up started process (PID {TryGetProcessId(proc)?.ToString() ?? "?"}).");
+        await StopManagedServerAsync();
+        throw new TimeoutException($"Timed out waiting for Endfield.Server readiness on {config.ConfAddr} / {config.GameAddr} after 25s.");
     }
 
     private GameLaunchPlan LaunchGameCore(LauncherConfig config, ClientInspectionSnapshot client)
@@ -990,13 +1139,19 @@ public sealed class LauncherHostService : IAsyncDisposable
             }
         }
 
-        var existing = FindRunningOverlayProcess();
-        if (existing is not null)
+        var existing = FindWorkspaceOverlayProcesses();
+        if (existing.Count > 0)
         {
-            var pid = TryGetProcessId(existing);
-            existing.Dispose();
+            var pid = TryGetProcessId(existing[0]);
+            foreach (var p in existing) p.Dispose();
             _logs.Append("overlay", "info", $"Endfield.Overlay already running (PID {pid?.ToString() ?? "?"}).");
             return;
+        }
+
+        var foreignOverlayCount = CountForeignOverlayProcesses();
+        if (foreignOverlayCount > 0)
+        {
+            _logs.Append("overlay", "warn", $"Detected {foreignOverlayCount} external Endfield.Overlay process(es) from another directory; leaving them untouched.");
         }
 
         var overlayExe = GetOverlayExePath();
@@ -1037,13 +1192,68 @@ public sealed class LauncherHostService : IAsyncDisposable
     private async Task StopManagedServerAsync()
     {
         Process? proc;
+        string? adminUrl;
         lock (_procLock)
         {
             proc = _serverProcess;
+            adminUrl = _managedServerAdminUrl;
             _serverProcess = null;
+            _managedServerAdminUrl = null;
         }
 
-        await TerminateProcessSafelyAsync(proc);
+        if (proc is null)
+            return;
+
+        try
+        {
+            if (!proc.HasExited)
+            {
+                if (!string.IsNullOrWhiteSpace(adminUrl))
+                {
+                    var shutdownEndpoint = $"{adminUrl.TrimEnd('/')}/api/admin/shutdown";
+                    _logs.Append("server", "info", $"Requesting graceful server shutdown via {shutdownEndpoint}...");
+                    try
+                    {
+                        using var httpCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                        using var req = new HttpRequestMessage(HttpMethod.Post, shutdownEndpoint);
+                        using var resp = await ProbeHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, httpCts.Token);
+                    }
+                    catch
+                    {
+                        // Server may close the HTTP connection while shutting down, or Admin endpoint may not respond yet
+                    }
+
+                    using var exitCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                    try
+                    {
+                        await proc.WaitForExitAsync(exitCts.Token);
+                    }
+                    catch
+                    {
+                        // Fall through to check HasExited below
+                    }
+
+                    if (proc.HasExited)
+                    {
+                        _logs.Append("server", "success", "Endfield.Server stopped gracefully (online sessions saved).");
+                        return;
+                    }
+
+                    _logs.Append("server", "warn", "Graceful server shutdown timed out after 3s; falling back to forced termination (unsaved session state may be lost).");
+                }
+                else
+                {
+                    _logs.Append("server", "warn", "Admin HTTP endpoint disabled (--no-admin); forcing Endfield.Server process tree termination.");
+                }
+            }
+
+            await TerminateProcessSafelyAsync(proc);
+            proc = null;
+        }
+        finally
+        {
+            proc?.Dispose();
+        }
     }
 
     private async Task StopManagedOverlayAsync()
@@ -1056,6 +1266,32 @@ public sealed class LauncherHostService : IAsyncDisposable
         }
 
         await TerminateProcessSafelyAsync(proc);
+    }
+
+    private async Task TerminateTrackedHiddenProcessesAsync()
+    {
+        List<Process> snapshot;
+        lock (_procLock)
+        {
+            snapshot = [.. _activeHiddenProcesses];
+        }
+
+        foreach (var proc in snapshot)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { }
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try { await proc.WaitForExitAsync(cts.Token); } catch { }
+                }
+            }
+            catch
+            {
+                // Process may already have exited or been disposed
+            }
+        }
     }
 
     private static async Task TerminateProcessSafelyAsync(Process? proc)
@@ -1100,7 +1336,8 @@ public sealed class LauncherHostService : IAsyncDisposable
 
         _busy = true;
         _busyTask = taskName;
-        await PushStatusAsync(_configStore.Load());
+        if (_configStore.TryLoadReadOnly(out var startCfg, out _) && startCfg is not null)
+            await PushStatusAsync(startCfg);
         try
         {
             return await work();
@@ -1110,11 +1347,24 @@ public sealed class LauncherHostService : IAsyncDisposable
             _busy = false;
             _busyTask = null;
             _taskGate.Release();
-            await PushStatusAsync(_configStore.Load());
+            if (_configStore.TryLoadReadOnly(out var endCfg, out _) && endCfg is not null)
+                await PushStatusAsync(endCfg);
         }
     }
 
-    private Task<int> RunPowerShellScriptAsync(string scriptPath, IReadOnlyList<string> scriptArgs, string logSource)
+    private readonly record struct ProcessRunResult(int ExitCode, string ErrorSummary);
+
+    private static string FormatScriptFailure(string scriptName, ProcessRunResult result)
+    {
+        if (!string.IsNullOrWhiteSpace(result.ErrorSummary))
+            return result.ErrorSummary;
+        return $"{scriptName} exited with code {result.ExitCode}.";
+    }
+
+    private async Task<int> RunPowerShellScriptAsync(string scriptPath, IReadOnlyList<string> scriptArgs, string logSource) =>
+        (await RunPowerShellScriptDetailedAsync(scriptPath, scriptArgs, logSource)).ExitCode;
+
+    private Task<ProcessRunResult> RunPowerShellScriptDetailedAsync(string scriptPath, IReadOnlyList<string> scriptArgs, string logSource)
     {
         if (!File.Exists(scriptPath))
             throw new FileNotFoundException($"PowerShell script not found: {scriptPath}");
@@ -1128,15 +1378,25 @@ public sealed class LauncherHostService : IAsyncDisposable
         };
         args.AddRange(scriptArgs);
 
-        return RunHiddenProcessAsync("powershell.exe", args, WorkspaceRoot, logSource);
+        return RunHiddenProcessDetailedAsync("powershell.exe", args, WorkspaceRoot, logSource);
     }
 
     private async Task<int> RunHiddenProcessAsync(
         string fileName,
         IReadOnlyList<string> arguments,
         string workingDirectory,
+        string logSource) =>
+        (await RunHiddenProcessDetailedAsync(fileName, arguments, workingDirectory, logSource)).ExitCode;
+
+    private async Task<ProcessRunResult> RunHiddenProcessDetailedAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        string workingDirectory,
         string logSource)
     {
+        if (_disposed || _shutdownCts.IsCancellationRequested)
+            throw new OperationCanceledException("Launcher is shutting down.");
+
         var psi = new ProcessStartInfo(fileName)
         {
             WorkingDirectory = workingDirectory,
@@ -1150,6 +1410,9 @@ public sealed class LauncherHostService : IAsyncDisposable
         foreach (var arg in arguments)
             psi.ArgumentList.Add(arg);
 
+        var errLines = new List<string>();
+        var errLock = new object();
+
         using var proc = new Process { StartInfo = psi };
         proc.OutputDataReceived += (_, e) =>
         {
@@ -1159,16 +1422,62 @@ public sealed class LauncherHostService : IAsyncDisposable
         proc.ErrorDataReceived += (_, e) =>
         {
             if (!string.IsNullOrEmpty(e.Data))
+            {
                 _logs.Append(logSource, LauncherLogBuffer.InferLevelFromLine(e.Data, isStderr: true), e.Data);
+                lock (errLock)
+                {
+                    if (errLines.Count < 8)
+                        errLines.Add(e.Data.Trim());
+                }
+            }
         };
 
         if (!proc.Start())
             throw new InvalidOperationException($"Failed to start process: {fileName}");
 
-        proc.BeginOutputReadLine();
-        proc.BeginErrorReadLine();
-        await proc.WaitForExitAsync();
-        return proc.ExitCode;
+        lock (_procLock)
+        {
+            _activeHiddenProcesses.Add(proc);
+        }
+
+        try
+        {
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+            await proc.WaitForExitAsync(_shutdownCts.Token);
+            string summary;
+            lock (errLock)
+            {
+                summary = string.Join(" ", errLines.Where(static l =>
+                    !string.IsNullOrWhiteSpace(l) &&
+                    !l.StartsWith("At ", StringComparison.OrdinalIgnoreCase) &&
+                    !l.StartsWith("+ ", StringComparison.Ordinal) &&
+                    !l.StartsWith("CategoryInfo", StringComparison.OrdinalIgnoreCase) &&
+                    !l.StartsWith("FullyQualifiedErrorId", StringComparison.OrdinalIgnoreCase)));
+                if (string.IsNullOrWhiteSpace(summary) && errLines.Count > 0)
+                    summary = errLines[0];
+            }
+            return new ProcessRunResult(proc.ExitCode, summary);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                if (!proc.HasExited)
+                    proc.Kill(entireProcessTree: true);
+            }
+            catch { }
+            using var waitCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try { await proc.WaitForExitAsync(waitCts.Token); } catch { }
+            throw;
+        }
+        finally
+        {
+            lock (_procLock)
+            {
+                _activeHiddenProcesses.Remove(proc);
+            }
+        }
     }
 
     private async Task MonitorLoopAsync()
@@ -1178,7 +1487,8 @@ public sealed class LauncherHostService : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(_monitorCts.Token))
             {
-                await PushStatusAsync(_configStore.Load());
+                if (_configStore.TryLoadReadOnly(out var cfg, out _) && cfg is not null)
+                    await PushStatusAsync(cfg);
             }
         }
         catch (OperationCanceledException)
@@ -1221,34 +1531,72 @@ public sealed class LauncherHostService : IAsyncDisposable
         await Task.WhenAll(confTask, gameTask, adminTask, bridgeTask);
 
         int? serverPid = null;
-        var serverRunning = false;
+        var serverManaged = false;
+        var serverExternal = false;
+        var portConflict = false;
+        var portConflictDetail = "";
+
         lock (_procLock)
         {
             if (_serverProcess is { HasExited: false })
             {
-                serverRunning = true;
+                serverManaged = true;
                 serverPid = _serverProcess.Id;
             }
         }
-        if (!serverRunning && (confTask.Result || gameTask.Result))
-            serverRunning = true;
+
+        if (!serverManaged)
+        {
+            if (confTask.Result && gameTask.Result &&
+                await ProbeEndfieldServerHealthAsync(confHost, confPort, gamePort, timeoutMs: 350))
+            {
+                serverExternal = true;
+            }
+            else if (confTask.Result || gameTask.Result || (!config.NoAdmin && adminTask.Result))
+            {
+                portConflict = true;
+                var occupied = new List<string>();
+                if (confTask.Result) occupied.Add($"Conf {config.ConfAddr}");
+                if (gameTask.Result) occupied.Add($"Game {config.GameAddr}");
+                if (!config.NoAdmin && adminTask.Result) occupied.Add($"Admin {config.AdminAddr}");
+                portConflictDetail = string.Join(", ", occupied);
+            }
+        }
+
+        var serverRunning = serverManaged || serverExternal;
 
         var gamePid = FindFirstProcessId("Endfield");
         int? overlayPid = null;
+        var overlayManaged = false;
         lock (_procLock)
         {
             if (IsProcessAlive(_overlayProcess))
+            {
                 overlayPid = TryGetProcessId(_overlayProcess);
+                overlayManaged = overlayPid.HasValue;
+            }
         }
-        overlayPid ??= FindFirstProcessId("Endfield.Overlay");
+        if (!overlayPid.HasValue)
+        {
+            var workspaceOverlays = FindWorkspaceOverlayProcesses();
+            if (workspaceOverlays.Count > 0)
+            {
+                overlayPid = TryGetProcessId(workspaceOverlays[0]);
+                foreach (var p in workspaceOverlays) p.Dispose();
+            }
+        }
 
         return new ProcessStatusSnapshot
         {
             ServerRunning = serverRunning,
+            ServerManaged = serverManaged,
+            ServerExternal = serverExternal,
             ServerPid = serverPid,
             ConfListening = confTask.Result,
             GameListening = gameTask.Result,
             AdminListening = adminTask.Result,
+            PortConflict = portConflict,
+            PortConflictDetail = portConflictDetail,
             ConfAddr = config.ConfAddr,
             GameAddr = config.GameAddr,
             AdminAddr = config.AdminAddr,
@@ -1256,6 +1604,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             GameRunning = gamePid.HasValue,
             GamePid = gamePid,
             OverlayRunning = overlayPid.HasValue,
+            OverlayManaged = overlayManaged,
             OverlayPid = overlayPid,
             BridgeConnected = bridgeTask.Result,
             Busy = _busy,
@@ -1458,22 +1807,167 @@ public sealed class LauncherHostService : IAsyncDisposable
         return pid;
     }
 
-    private static Process? FindRunningOverlayProcess()
+    private List<Process> FindWorkspaceOverlayProcesses()
     {
-        var procs = Process.GetProcessesByName("Endfield.Overlay");
-        Process? first = null;
-        foreach (var p in procs)
+        var expectedPath = Path.GetFullPath(GetOverlayExePath());
+        var matches = new List<Process>();
+        foreach (var p in Process.GetProcessesByName("Endfield.Overlay"))
         {
-            if (first is null)
+            var matched = false;
+            try
             {
-                first = p;
+                if (!p.HasExited)
+                {
+                    var exePath = TryGetProcessExecutablePath(p);
+                    if (!string.IsNullOrWhiteSpace(exePath) &&
+                        string.Equals(Path.GetFullPath(exePath), expectedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matches.Add(p);
+                        matched = true;
+                    }
+                }
             }
-            else
+            catch
+            {
+                // Ignore inaccessible or already-exited processes
+            }
+            finally
+            {
+                if (!matched)
+                    p.Dispose();
+            }
+        }
+        return matches;
+    }
+
+    private int CountForeignOverlayProcesses()
+    {
+        var expectedPath = Path.GetFullPath(GetOverlayExePath());
+        var count = 0;
+        foreach (var p in Process.GetProcessesByName("Endfield.Overlay"))
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    var exePath = TryGetProcessExecutablePath(p);
+                    if (string.IsNullOrWhiteSpace(exePath) ||
+                        !string.Equals(Path.GetFullPath(exePath), expectedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        count++;
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore process access errors
+            }
+            finally
             {
                 p.Dispose();
             }
         }
-        return first;
+        return count;
+    }
+
+    private static string? TryGetProcessExecutablePath(Process proc)
+    {
+        try
+        {
+            var handle = OpenProcess(ProcessQueryLimitedInformation, inheritHandle: false, proc.Id);
+            if (handle != nint.Zero)
+            {
+                try
+                {
+                    var sb = new StringBuilder(1024);
+                    var len = (uint)sb.Capacity;
+                    if (QueryFullProcessImageNameW(handle, 0, sb, ref len) && len > 0)
+                        return sb.ToString(0, (int)len);
+                }
+                finally
+                {
+                    CloseHandle(handle);
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to MainModule
+        }
+
+        try
+        {
+            return proc.MainModule?.FileName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<bool> ProbeEndfieldServerHealthAsync(
+        string confHost,
+        int confPort,
+        int expectedGamePort,
+        int timeoutMs = 450)
+    {
+        var probeHost = LaunchArgsBuilder.ConvertToProbeHost(confHost);
+        var url = $"http://{probeHost}:{confPort}/health";
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try
+        {
+            using var resp = await ProbeHttp.GetAsync(url, HttpCompletionOption.ResponseContentRead, cts.Token);
+            if (!resp.IsSuccessStatusCode)
+                return false;
+
+            var body = await resp.Content.ReadAsStringAsync(cts.Token);
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+
+            var status = GetOptionalString(root, "status");
+            var gameAddr = GetOptionalString(root, "game");
+            var confAddr = GetOptionalString(root, "conf");
+            if (!string.Equals(status, "ok", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(gameAddr) ||
+                string.IsNullOrWhiteSpace(confAddr))
+            {
+                return false;
+            }
+
+            if (expectedGamePort > 0)
+            {
+                try
+                {
+                    var (_, reportedGamePort) = LaunchArgsBuilder.ParseHostPort(gameAddr);
+                    if (reportedGamePort != expectedGamePort)
+                        return false;
+                }
+                catch
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool HasPropertyIgnoreCase(JsonElement obj, string name)
+    {
+        if (obj.ValueKind != JsonValueKind.Object)
+            return false;
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     private static (string Host, int Port) TryParseEndpoint(string? endpoint, string fallbackHost, int fallbackPort)

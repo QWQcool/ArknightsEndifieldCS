@@ -127,33 +127,41 @@ public static class TrainerEndpoints
 
     public static void MapTrainerEndpoints(this RouteGroupBuilder admin)
     {
-        admin.MapGet("/api/admin/trainer/state", (
+        admin.MapGet("/api/admin/trainer/state", async (
             HttpRequest req,
             AssetManager assets,
             SessionRegistry sessions,
-            TrainerStateStore trainers) =>
+            TrainerStateStore trainers,
+            CancellationToken ct) =>
         {
             var onlineUids = GetSortedOnlineUids(sessions);
             var (ok, targetUid, error) = ResolveTargetUid(req.Query["uid"].ToString(), onlineUids);
             if (!ok)
                 return Results.Json(new { ok = false, error }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
 
-            PlayerSessionContext? liveCtx = null;
-            if (!string.IsNullOrEmpty(targetUid))
-                sessions.TryGet(targetUid, out liveCtx);
-
             var trainer = string.IsNullOrEmpty(targetUid)
                 ? new PlayerTrainerState()
                 : trainers.GetOrDefault(targetUid).Clone();
 
             object? playerPayload = null;
-            if (liveCtx is not null)
-                playerPayload = BuildLivePlayerPayload(liveCtx, assets);
+            var isOnline = false;
+            if (!string.IsNullOrEmpty(targetUid))
+            {
+                await sessions.RunWithPlayerLockAsync(targetUid, () =>
+                {
+                    if (sessions.TryGet(targetUid, out var liveCtx) && liveCtx is not null && !liveCtx.IsSuperseded)
+                    {
+                        isOnline = true;
+                        playerPayload = BuildLivePlayerPayload(liveCtx, assets);
+                    }
+                    return true;
+                }, ct);
+            }
 
             return Results.Json(new
             {
                 ok = true,
-                online = liveCtx is not null,
+                online = isOnline,
                 uid = targetUid,
                 onlineUids,
                 trainer,
@@ -228,10 +236,14 @@ public static class TrainerEndpoints
                 infiniteStaminaNewlyEnabled = !prevInfStamina && snapshot.InfiniteStamina;
             }
 
-            sessions.TryGet(targetUid, out var liveCtx);
+            var isOnline = false;
             var syncedLive = false;
-            if (liveCtx is not null)
+            await sessions.RunWithPlayerLockAsync(targetUid, async () =>
             {
+                if (!sessions.TryGet(targetUid, out var liveCtx) || liveCtx is null || liveCtx.IsSuperseded)
+                    return;
+
+                isOnline = true;
                 var revived = 0;
                 if (infiniteUltNewlyEnabled)
                 {
@@ -279,13 +291,13 @@ public static class TrainerEndpoints
                     await liveCtx.SaveAsync(ct);
                     syncedLive = true;
                 }
-            }
+            }, ct);
 
             return Results.Json(new
             {
                 ok = true,
                 uid = targetUid,
-                online = liveCtx is not null,
+                online = isOnline,
                 syncedLive,
                 trainer = snapshot
             }, PrettyJsonOpts);
@@ -360,13 +372,24 @@ public static class TrainerEndpoints
             var maxCount = Math.Clamp(req.MaxCount ?? 100, 1, 500);
             var grantDrops = req.GrantDrops ?? true;
 
-            var (killedCount, killedIds, goldGranted, advExpGranted) =
-                await battle.KillNearbyEnemiesAsync(liveCtx, radius, maxCount, grantDrops, ct);
+            var targetUid = liveCtx.Uid;
+            var (foundOnline, killedCount, killedIds, goldGranted, advExpGranted) =
+                await sessions.RunWithPlayerLockAsync(targetUid, async () =>
+                {
+                    if (!sessions.TryGet(targetUid, out var currentCtx) || currentCtx is null || currentCtx.IsSuperseded)
+                        return (false, 0, new List<ulong>(), 0L, 0L);
+
+                    var res = await battle.KillNearbyEnemiesAsync(currentCtx, radius, maxCount, grantDrops, ct);
+                    return (true, res.KilledCount, res.KilledIds, res.GoldGranted, res.AdvExpGranted);
+                }, ct);
+
+            if (!foundOnline)
+                return Results.Json(new { ok = false, error = $"Player '{targetUid}' is not online." }, PrettyJsonOpts, statusCode: StatusCodes.Status404NotFound);
 
             return Results.Json(new
             {
                 ok = true,
-                uid = liveCtx.Uid,
+                uid = targetUid,
                 radius,
                 maxCount,
                 grantDrops,
@@ -402,13 +425,24 @@ public static class TrainerEndpoints
                     statusCode: StatusCodes.Status400BadRequest);
             }
 
-            var (completedMissions, completedQuests, nextQuestId, rewards) =
-                await missions.ForceSkipMissionAsync(liveCtx, req.MissionId, mode, ct);
+            var targetUid = liveCtx.Uid;
+            var (foundOnline, completedMissions, completedQuests, nextQuestId, rewards) =
+                await sessions.RunWithPlayerLockAsync(targetUid, async () =>
+                {
+                    if (!sessions.TryGet(targetUid, out var currentCtx) || currentCtx is null || currentCtx.IsSuperseded)
+                        return (false, new List<string>(), new List<string>(), (string?)null, new List<(string Id, long Count)>());
+
+                    var res = await missions.ForceSkipMissionAsync(currentCtx, req.MissionId, mode, ct);
+                    return (true, res.CompletedMissions, res.CompletedQuests, res.NextQuestId, res.Rewards);
+                }, ct);
+
+            if (!foundOnline)
+                return Results.Json(new { ok = false, error = $"Player '{targetUid}' is not online." }, PrettyJsonOpts, statusCode: StatusCodes.Status404NotFound);
 
             return Results.Json(new
             {
                 ok = true,
-                uid = liveCtx.Uid,
+                uid = targetUid,
                 mode,
                 completedMissions,
                 completedQuests,
@@ -417,19 +451,16 @@ public static class TrainerEndpoints
             }, PrettyJsonOpts);
         });
 
-        admin.MapGet("/api/admin/trainer/esp-entities", (
+        admin.MapGet("/api/admin/trainer/esp-entities", async (
             HttpRequest req,
             AssetManager assets,
-            SessionRegistry sessions) =>
+            SessionRegistry sessions,
+            CancellationToken ct) =>
         {
             var onlineUids = GetSortedOnlineUids(sessions);
             var (uidOk, targetUid, uidErr) = ResolveTargetUid(req.Query["uid"].ToString(), onlineUids);
             if (!uidOk)
                 return Results.Json(new { ok = false, error = uidErr }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
-
-            PlayerSessionContext? liveCtx = null;
-            if (!string.IsNullOrEmpty(targetUid))
-                sessions.TryGet(targetUid, out liveCtx);
 
             var sceneNumId = 0;
             var sceneNumRaw = req.Query["sceneNumId"].ToString().Trim();
@@ -438,9 +469,32 @@ public static class TrainerEndpoints
                 if (!int.TryParse(sceneNumRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out sceneNumId) || sceneNumId <= 0)
                     return Results.Json(new { ok = false, error = $"Invalid sceneNumId '{sceneNumRaw}'." }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
             }
-            else if (liveCtx is not null)
+
+            var isOnline = false;
+            var liveSceneNumId = 0;
+            var hasPlayerPos = false;
+            var playerPos = new Vec3(0f, 0f, 0f);
+            HashSet<ulong>? killedEnemies = null;
+
+            if (!string.IsNullOrEmpty(targetUid))
             {
-                sceneNumId = liveCtx.Player.Scene.LevelId;
+                await sessions.RunWithPlayerLockAsync(targetUid, () =>
+                {
+                    if (sessions.TryGet(targetUid, out var liveCtx) && liveCtx is not null && !liveCtx.IsSuperseded)
+                    {
+                        isOnline = true;
+                        liveSceneNumId = liveCtx.Player.Scene.LevelId;
+                        if (sceneNumId <= 0)
+                            sceneNumId = liveSceneNumId;
+                        if (sceneNumId > 0 && liveSceneNumId == sceneNumId)
+                        {
+                            hasPlayerPos = true;
+                            playerPos = SceneService.GetLiveLeaderPosition(liveCtx);
+                            killedEnemies = liveCtx.Level.GetKilledEnemiesSnapshot();
+                        }
+                    }
+                    return true;
+                }, ct);
             }
 
             var sceneId = sceneNumId > 0 && assets.LevelsByNumId.TryGetValue(sceneNumId, out var lv) ? lv.Id : "";
@@ -464,9 +518,6 @@ public static class TrainerEndpoints
             }
 
             var categories = ParseEspCategories(req.Query["categories"].ToString());
-
-            var hasPlayerPos = liveCtx is not null && sceneNumId > 0 && liveCtx.Player.Scene.LevelId == sceneNumId;
-            var playerPos = hasPlayerPos ? SceneService.GetLiveLeaderPosition(liveCtx!) : new Vec3(0f, 0f, 0f);
 
             var rows = new List<EspEntityRow>();
             var seenEntityIds = new HashSet<ulong>();
@@ -584,7 +635,7 @@ public static class TrainerEndpoints
                 {
                     foreach (var (entityId, info) in enemies)
                     {
-                        if (liveCtx is not null && liveCtx.Player.Scene.LevelId == sceneNumId && liveCtx.Level.IsEnemyKilled(entityId))
+                        if (killedEnemies is not null && killedEnemies.Contains(entityId))
                             continue;
 
                         var detailId = info.DetailId ?? "";
@@ -634,7 +685,7 @@ public static class TrainerEndpoints
             {
                 ok = true,
                 uid = targetUid,
-                online = liveCtx is not null,
+                online = isOnline,
                 sceneNumId,
                 sceneId,
                 domain,
@@ -660,24 +711,37 @@ public static class TrainerEndpoints
             if (!uidOk)
                 return Results.Json(new { ok = false, error = uidErr }, PrettyJsonOpts, statusCode: StatusCodes.Status400BadRequest);
 
-            PlayerSessionContext? liveCtx = null;
-            PlayerSaveData? player = null;
+            var isOnline = false;
+            var currentSceneNumId = 0;
+            var hasPlayerPos = false;
+            var playerPos = new Vec3(0f, 0f, 0f);
+            List<SceneBookmarkRecord> bookmarks = [];
+
             if (!string.IsNullOrEmpty(targetUid))
             {
-                sessions.TryGet(targetUid, out liveCtx);
-                if (liveCtx is not null)
-                    player = liveCtx.Player;
-                else if (await store.ExistsAsync(targetUid, ct))
-                    player = await store.LoadOrCreateAsync(targetUid, assets, ct);
+                await sessions.RunWithPlayerLockAsync(targetUid, async () =>
+                {
+                    if (sessions.TryGet(targetUid, out var liveCtx) && liveCtx is not null && !liveCtx.IsSuperseded)
+                    {
+                        isOnline = true;
+                        currentSceneNumId = liveCtx.Player.Scene.LevelId;
+                        hasPlayerPos = currentSceneNumId > 0;
+                        if (hasPlayerPos)
+                            playerPos = SceneService.GetLiveLeaderPosition(liveCtx);
+                        bookmarks = CloneBookmarks(liveCtx.Player.Sandbox?.Bookmarks);
+                    }
+                    else if (await store.ExistsAsync(targetUid, ct))
+                    {
+                        var offline = await store.LoadOrCreateAsync(targetUid, assets, ct);
+                        currentSceneNumId = offline.Scene.LevelId;
+                        bookmarks = CloneBookmarks(offline.Sandbox?.Bookmarks);
+                    }
+                }, ct);
             }
 
-            var currentSceneNumId = player?.Scene.LevelId ?? 0;
             var currentSceneId = currentSceneNumId > 0 && assets.LevelsByNumId.TryGetValue(currentSceneNumId, out var curLv)
                 ? curLv.Id
                 : "";
-
-            var hasPlayerPos = liveCtx is not null && currentSceneNumId > 0;
-            var playerPos = hasPlayerPos ? SceneService.GetLiveLeaderPosition(liveCtx!) : new Vec3(0f, 0f, 0f);
 
             var includeAll = ParseBoolQuery(req.Query["includeAll"].ToString());
             var query = req.Query["q"].ToString().Trim();
@@ -780,13 +844,11 @@ public static class TrainerEndpoints
                 })
                 .ToList();
 
-            var bookmarks = player?.Sandbox?.Bookmarks ?? [];
-
             return Results.Json(new
             {
                 ok = true,
                 uid = targetUid,
-                online = liveCtx is not null,
+                online = isOnline,
                 currentSceneNumId,
                 currentSceneId,
                 includeAll,
@@ -810,12 +872,22 @@ public static class TrainerEndpoints
                 return Results.Json(new { ok = false, error }, PrettyJsonOpts, statusCode: statusCode);
 
             var allChars = req.AllChars ?? false;
-            var refilledCount = await battle.RefillUltimateSpAsync(liveCtx, allChars, ct);
+            var targetUid = liveCtx.Uid;
+            var (foundOnline, refilledCount) = await sessions.RunWithPlayerLockAsync(targetUid, async () =>
+            {
+                if (!sessions.TryGet(targetUid, out var currentCtx) || currentCtx is null || currentCtx.IsSuperseded)
+                    return (false, 0);
+                var count = await battle.RefillUltimateSpAsync(currentCtx, allChars, ct);
+                return (true, count);
+            }, ct);
+
+            if (!foundOnline)
+                return Results.Json(new { ok = false, error = $"Player '{targetUid}' is not online." }, PrettyJsonOpts, statusCode: StatusCodes.Status404NotFound);
 
             return Results.Json(new
             {
                 ok = true,
-                uid = liveCtx.Uid,
+                uid = targetUid,
                 allChars,
                 refilledCount
             }, PrettyJsonOpts);
@@ -838,23 +910,54 @@ public static class TrainerEndpoints
 
             var restoreSp = req.RestoreSp ?? true;
             var allChars = req.AllChars ?? true;
-            var (healedCount, revivedCount) = await battle.HealAndReviveAllAsync(liveCtx, restoreSp, allChars, ct);
-            if (revivedCount > 0)
+            var targetUid = liveCtx.Uid;
+            var (foundOnline, healedCount, revivedCount) = await sessions.RunWithPlayerLockAsync(targetUid, async () =>
             {
-                sceneService.RespawnCharTeam(liveCtx);
-                await sceneService.SyncSelfSceneAsync(liveCtx, SELF_INFO_REASON_TYPE.SlrReviveDead, ct);
-            }
+                if (!sessions.TryGet(targetUid, out var currentCtx) || currentCtx is null || currentCtx.IsSuperseded)
+                    return (false, 0, 0);
+
+                var (healed, revived) = await battle.HealAndReviveAllAsync(currentCtx, restoreSp, allChars, ct);
+                if (revived > 0)
+                {
+                    sceneService.RespawnCharTeam(currentCtx);
+                    await sceneService.SyncSelfSceneAsync(currentCtx, SELF_INFO_REASON_TYPE.SlrReviveDead, ct);
+                }
+                return (true, healed, revived);
+            }, ct);
+
+            if (!foundOnline)
+                return Results.Json(new { ok = false, error = $"Player '{targetUid}' is not online." }, PrettyJsonOpts, statusCode: StatusCodes.Status404NotFound);
 
             return Results.Json(new
             {
                 ok = true,
-                uid = liveCtx.Uid,
+                uid = targetUid,
                 restoreSp,
                 allChars,
                 healedCount,
                 revivedCount
             }, PrettyJsonOpts);
         });
+    }
+
+    private static List<SceneBookmarkRecord> CloneBookmarks(List<SceneBookmarkRecord>? source)
+    {
+        if (source is null || source.Count == 0)
+            return [];
+
+        return source
+            .Where(b => b is not null)
+            .Select(b => new SceneBookmarkRecord
+            {
+                Name = b.Name,
+                LevelId = b.LevelId,
+                SceneId = b.SceneId,
+                X = b.X,
+                Y = b.Y,
+                Z = b.Z,
+                CreatedTs = b.CreatedTs
+            })
+            .ToList();
     }
 
     private static List<string> GetSortedOnlineUids(SessionRegistry sessions) =>

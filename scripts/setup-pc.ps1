@@ -67,59 +67,145 @@ $effectiveAllowOfficial = $true
 $sdk = Find-EndfieldSdkDll -GameDir $GameDir -Region $Region
 $TargetDll = $sdk.FullPath
 $BackupDll = "$TargetDll.bak"
+$deployTmp = "$TargetDll.deploy.tmp"
+$rollbackTmp = "$TargetDll.rollback.tmp"
 
-if (Test-PathEscapesRootViaReparse -TargetPath $TargetDll -RootDir $GameDir) {
-    throw "Refusing to patch '$TargetDll': parent directory traverses a junction/symlink outside '$GameDir' (protecting shared official data)."
+foreach ($candidatePath in @($TargetDll, $BackupDll, $deployTmp, $rollbackTmp)) {
+    if (Test-PathEscapesRootViaReparse -TargetPath $candidatePath -RootDir $GameDir) {
+        throw "Refusing to patch '$TargetDll': path '$candidatePath' traverses a junction/symlink outside '$GameDir' (protecting shared official data)."
+    }
 }
 
 $patchSha = Get-FileSha256 -Path $PatchDll
+Add-KnownPatchHash -Sha256 $patchSha
 $currentTargetSha = Get-FileSha256 -Path $TargetDll
+
+$extraKnownPatches = @()
+if ($prevState) {
+    if ($prevState.patchedSha256) { $extraKnownPatches += [string]$prevState.patchedSha256 }
+    if ($prevState.knownPatchSha256s) { $extraKnownPatches += @($prevState.knownPatchSha256s | ForEach-Object { [string]$_ }) }
+}
+
+$targetIsKnownPatch = Test-IsKnownPatchDll -FilePath $TargetDll -FileSha256 $currentTargetSha -BuiltPatchSha256 $patchSha -ExtraKnownPatchHashes $extraKnownPatches
+
 $originalSha = ""
+$createdBackup = $false
+$timestamp = (Get-Date).ToUniversalTime().ToString("yyyyMMdd_HHmmss")
+
 if (-not (Test-Path -LiteralPath $BackupDll -PathType Leaf)) {
-    if ($currentTargetSha -ieq $patchSha) {
-        throw "Target DLL already matches patch DLL and no backup exists at $BackupDll. Refusing to create a bogus backup."
+    if ($targetIsKnownPatch) {
+        throw "Target DLL ($TargetDll, SHA256=$currentTargetSha) appears to be an existing or older LR/C patch DLL and no .bak backup exists at $BackupDll. Refusing to back up a patch DLL as original. Restore or verify the official SDK DLL first."
     }
     Write-Host "==> Backing up original $($sdk.DllName) -> $BackupDll" -ForegroundColor Cyan
     Copy-Item -LiteralPath $TargetDll -Destination $BackupDll -Force
     $originalSha = Get-FileSha256 -Path $BackupDll
+    if ($originalSha -ine $currentTargetSha) {
+        Remove-Item -LiteralPath $BackupDll -Force -ErrorAction SilentlyContinue
+        throw "Backup SHA256 verification failed after copying $TargetDll -> $BackupDll."
+    }
+    $createdBackup = $true
 } else {
     $originalSha = Get-FileSha256 -Path $BackupDll
-    if ($prevState -and
+    $backupIsKnownPatch = Test-IsKnownPatchDll -FilePath $BackupDll -FileSha256 $originalSha -BuiltPatchSha256 $patchSha -ExtraKnownPatchHashes $extraKnownPatches
+    if ($backupIsKnownPatch -and (-not $Force)) {
+        throw "[BACKUP_CHECK_FAILED] Existing backup $BackupDll (SHA256=$originalSha) appears to be a patch DLL rather than an official SDK backup. Verify your official SDK files before passing -Force."
+    }
+
+    $backupStateMismatch = (
+        $prevState -and
         $prevState.targetDllPath -and
         ([string]$prevState.targetDllPath -ieq $TargetDll) -and
         $prevState.originalSha256 -and
-        ($originalSha -ine [string]$prevState.originalSha256) -and
-        (-not $Force)) {
-        throw "Existing backup SHA256 mismatch at $BackupDll (expected $($prevState.originalSha256), got $originalSha). Pass -Force to override."
+        ($originalSha -ine [string]$prevState.originalSha256)
+    )
+    if ($backupStateMismatch -and (-not $Force)) {
+        throw "[BACKUP_CHECK_FAILED] Existing backup SHA256 mismatch at $BackupDll (expected $($prevState.originalSha256), got $originalSha). Pass -Force after verifying client files."
     }
-    if (($currentTargetSha -ine $originalSha) -and
-        ($currentTargetSha -ine $patchSha) -and
-        (-not ($prevState -and $prevState.patchedSha256 -and ($currentTargetSha -ieq [string]$prevState.patchedSha256))) -and
-        (-not $Force)) {
-        throw "Existing backup $BackupDll may be stale: target DLL SHA256 ($currentTargetSha) matches neither backup nor previous patch. Pass -Force after verifying client version."
+
+    $targetChangedExternally = (
+        ($currentTargetSha -ine $originalSha) -and
+        (-not $targetIsKnownPatch)
+    )
+    if ($targetChangedExternally -and (-not $Force)) {
+        throw "[BACKUP_CHECK_FAILED] Existing backup $BackupDll may be stale: target DLL SHA256 ($currentTargetSha) matches neither backup ($originalSha) nor any known patch ($patchSha). Client may have updated; verify version before passing -Force."
     }
-    Write-Host "==> Preserving verified backup: $BackupDll" -ForegroundColor DarkGray
+
+    if ($Force -and ($backupStateMismatch -or $targetChangedExternally -or $backupIsKnownPatch)) {
+        $archivedBak = "$BackupDll.pre_force_$timestamp.bak"
+        Write-Host "[WARN] -Force specified with backup/target mismatch; archiving prior backup -> $archivedBak" -ForegroundColor Yellow
+        Copy-Item -LiteralPath $BackupDll -Destination $archivedBak -Force
+
+        if ($targetChangedExternally -and (-not $targetIsKnownPatch)) {
+            $archivedTarget = "$TargetDll.pre_force_$timestamp.bak"
+            Write-Host "[WARN] Saving current non-patch target DLL -> $archivedTarget and refreshing verified .bak" -ForegroundColor Yellow
+            Copy-Item -LiteralPath $TargetDll -Destination $archivedTarget -Force
+            Copy-Item -LiteralPath $TargetDll -Destination $BackupDll -Force
+            $originalSha = Get-FileSha256 -Path $BackupDll
+        }
+    } else {
+        Write-Host "==> Preserving verified backup: $BackupDll" -ForegroundColor DarkGray
+    }
 }
 
 Write-Host "==> Deploying open-source LR/C patch as $($sdk.Region) $($sdk.DllName)..." -ForegroundColor Cyan
-$deployTmp = "$TargetDll.deploy.tmp"
-Copy-Item -LiteralPath $PatchDll -Destination $deployTmp -Force
-Move-Item -LiteralPath $deployTmp -Destination $TargetDll -Force
-$patchedSha = Get-FileSha256 -Path $TargetDll
+$targetReplaced = $false
+try {
+    Copy-Item -LiteralPath $TargetDll -Destination $rollbackTmp -Force
+    Copy-Item -LiteralPath $PatchDll -Destination $deployTmp -Force
+    $stagedSha = Get-FileSha256 -Path $deployTmp
+    if ($stagedSha -ine $patchSha) {
+        throw "Staged patch DLL SHA256 verification failed (expected $patchSha, got $stagedSha)."
+    }
 
-$state = [ordered]@{
-    exePath          = $ResolvedExe
-    gameDir          = $GameDir
-    region           = $sdk.Region
-    dllName          = $sdk.DllName
-    targetDllPath    = $TargetDll
-    backupDllPath    = $BackupDll
-    originalSha256   = $originalSha
-    patchedSha256    = $patchedSha
-    allowOfficialDir = $effectiveAllowOfficial
-    patchedAtUtc     = (Get-Date).ToUniversalTime().ToString("o")
+    Move-Item -LiteralPath $deployTmp -Destination $TargetDll -Force
+    $targetReplaced = $true
+    $patchedSha = Get-FileSha256 -Path $TargetDll
+    if ($patchedSha -ine $patchSha) {
+        throw "Deployed patch DLL SHA256 verification failed (expected $patchSha, got $patchedSha)."
+    }
+
+    $knownHashSet = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($kh in $extraKnownPatches) {
+        if ($kh) { $null = $knownHashSet.Add($kh.ToUpperInvariant()) }
+    }
+    $null = $knownHashSet.Add($patchedSha.ToUpperInvariant())
+
+    $state = [ordered]@{
+        exePath          = $ResolvedExe
+        gameDir          = $GameDir
+        region           = $sdk.Region
+        dllName          = $sdk.DllName
+        targetDllPath    = $TargetDll
+        backupDllPath    = $BackupDll
+        originalSha256   = $originalSha
+        patchedSha256    = $patchedSha
+        knownPatchSha256s = @($knownHashSet | Sort-Object)
+        allowOfficialDir = $effectiveAllowOfficial
+        patchedAtUtc     = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    Write-JsonFileAtomic -Path $statePath -Data $state -Depth 4
+    Add-KnownPatchHash -Sha256 $patchedSha
+} catch {
+    $deployErr = $_
+    if ($targetReplaced -and (Test-Path -LiteralPath $rollbackTmp -PathType Leaf)) {
+        Write-Host "[WARN] Deployment/state persistence failed; rolling back target DLL..." -ForegroundColor Yellow
+        try {
+            Move-Item -LiteralPath $rollbackTmp -Destination $TargetDll -Force
+            if ($createdBackup -and (Test-Path -LiteralPath $BackupDll -PathType Leaf)) {
+                Remove-Item -LiteralPath $BackupDll -Force -ErrorAction SilentlyContinue
+            }
+        } catch {
+            Write-Host "[ERROR] Rollback of $TargetDll failed: $($_.Exception.Message)" -ForegroundColor Red
+        }
+    }
+    throw $deployErr
+} finally {
+    foreach ($tmp in @($deployTmp, $rollbackTmp)) {
+        if (Test-Path -LiteralPath $tmp -PathType Leaf) {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
-$state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -Encoding UTF8
 
 Write-Host ""
 Write-Host "==> Client patch installed!" -ForegroundColor Green

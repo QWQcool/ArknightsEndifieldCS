@@ -13,11 +13,16 @@ public sealed class LoginSyncService
 {
     private readonly SceneService _sceneService;
     private readonly SessionRegistry _sessions;
+    private readonly ILogger<LoginSyncService>? _logger;
 
-    public LoginSyncService(SceneService sceneService, SessionRegistry sessions)
+    public LoginSyncService(
+        SceneService sceneService,
+        SessionRegistry sessions,
+        ILogger<LoginSyncService>? logger = null)
     {
         _sceneService = sceneService;
         _sessions = sessions;
+        _logger = logger;
     }
 
     public async Task SyncOnLoginAsync(PlayerSessionContext ctx, CancellationToken ct)
@@ -75,18 +80,69 @@ public sealed class LoginSyncService
 
     public static ValueTask SyncGameVarsAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
-        var msg = new SC_SYNC_ALL_GAME_VAR();
-        foreach (var (k, v) in ctx.Player.GameVars.ServerVars)
-            msg.ServerVars[k] = v;
-        foreach (var (k, v) in ctx.Player.GameVars.ClientVars)
-            msg.ClientVars[k] = v;
+        var msg = BuildSafeGameVarsSync(ctx.Player, out var omittedCount);
+        if (omittedCount > 0)
+        {
+            Console.Error.WriteLine(
+                $"[LoginSyncService] UID '{ctx.Uid}': truncated {omittedCount} oversized GameVar entries to keep SC_SYNC_ALL_GAME_VAR within {MaxSafeFrameBodyBytes} bytes.");
+        }
         return ctx.SendAsync(msg, ct);
+    }
+
+    public static SC_SYNC_ALL_GAME_VAR BuildSafeGameVarsSync(PlayerSaveData player, out int omittedCount)
+    {
+        omittedCount = 0;
+        var msg = new SC_SYNC_ALL_GAME_VAR();
+        foreach (var (k, v) in player.GameVars.ServerVars)
+            msg.ServerVars[k] = v;
+        foreach (var (k, v) in player.GameVars.ClientVars)
+            msg.ClientVars[k] = v;
+
+        if (msg.CalculateSize() <= MaxSafeFrameBodyBytes)
+            return msg;
+
+        // Rebuild within MaxSafeFrameBodyBytes: preserve ServerVars first, then ClientVars in deterministic key order.
+        var bounded = new SC_SYNC_ALL_GAME_VAR();
+        foreach (var (k, v) in player.GameVars.ServerVars.OrderBy(kv => kv.Key))
+        {
+            bounded.ServerVars[k] = v;
+            if (bounded.CalculateSize() > MaxSafeFrameBodyBytes)
+            {
+                bounded.ServerVars.Remove(k);
+                omittedCount++;
+            }
+        }
+
+        foreach (var (k, v) in player.GameVars.ClientVars.OrderBy(kv => kv.Key))
+        {
+            bounded.ClientVars[k] = v;
+            if (bounded.CalculateSize() > MaxSafeFrameBodyBytes)
+            {
+                bounded.ClientVars.Remove(k);
+                omittedCount++;
+            }
+        }
+
+        return bounded;
     }
 
     public static ValueTask SyncUnlockAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var msg = new SC_SYNC_ALL_UNLOCK();
         msg.UnlockSystems.AddRange(ctx.Player.UnlockedSystems);
+        if (msg.CalculateSize() > MaxSafeFrameBodyBytes)
+        {
+            msg = new SC_SYNC_ALL_UNLOCK();
+            foreach (var sysId in ctx.Player.UnlockedSystems)
+            {
+                msg.UnlockSystems.Add(sysId);
+                if (msg.CalculateSize() > MaxSafeFrameBodyBytes)
+                {
+                    msg.UnlockSystems.RemoveAt(msg.UnlockSystems.Count - 1);
+                    break;
+                }
+            }
+        }
         return ctx.SendAsync(msg, ct);
     }
 
@@ -330,9 +386,10 @@ public sealed class LoginSyncService
 
     public static ValueTask SyncBitsetAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
+        const int maxSafeBitIndex = 65_535;
         var maxType = Math.Max(
             DefaultPlayerFactory.BitsetTypeCount,
-            ctx.Player.Bitset.Keys.DefaultIfEmpty(0).Max());
+            ctx.Player.Bitset.Keys.Where(k => k > 0 && k <= 256).DefaultIfEmpty(0).Max());
         var defaultWordCount = (DefaultPlayerFactory.BitsetMaxValue + 64) / 64;
         var msg = new SC_SYNC_ALL_BITSET();
 
@@ -344,7 +401,7 @@ public sealed class LoginSyncService
                 var maxBit = 0;
                 foreach (var bit in bits)
                 {
-                    if (bit > maxBit)
+                    if (bit >= 0 && bit <= maxSafeBitIndex && bit > maxBit)
                         maxBit = bit;
                 }
 
@@ -352,7 +409,7 @@ public sealed class LoginSyncService
                 masks = new ulong[wordCount];
                 foreach (var bit in bits)
                 {
-                    if (bit >= 0)
+                    if (bit >= 0 && bit <= maxSafeBitIndex)
                         masks[bit >> 6] |= 1UL << (bit & 63);
                 }
             }
@@ -364,6 +421,11 @@ public sealed class LoginSyncService
             var data = new BITSET_DATA { Type = bitsetType };
             data.Value.AddRange(masks);
             msg.Bitset.Add(data);
+            if (msg.CalculateSize() > MaxSafeFrameBodyBytes)
+            {
+                msg.Bitset.RemoveAt(msg.Bitset.Count - 1);
+                break;
+            }
         }
 
         return ctx.SendAsync(msg, ct);
@@ -1233,6 +1295,24 @@ public sealed class LoginSyncService
             }
         }
 
+        if (msg.CalculateSize() > MaxSafeFrameBodyBytes)
+        {
+            // Keep active missions and active quests intact; trim completed overflow missions if a save is bloated.
+            var removableMissionIds = msg.Missions
+                .Where(kv => kv.Value.MissionState != 2 && !string.Equals(kv.Key, mData.TrackMissionId, StringComparison.Ordinal))
+                .Select(kv => kv.Key)
+                .OrderByDescending(k => k, StringComparer.Ordinal)
+                .ToList();
+            foreach (var mid in removableMissionIds)
+            {
+                msg.Missions.Remove(mid);
+                if (msg.CalculateSize() <= MaxSafeFrameBodyBytes)
+                    break;
+            }
+            while (msg.NewMissionTags.Count > 0 && msg.CalculateSize() > MaxSafeFrameBodyBytes)
+                msg.NewMissionTags.RemoveAt(msg.NewMissionTags.Count - 1);
+        }
+
         return ctx.SendAsync(msg, ct);
     }
 
@@ -1245,6 +1325,11 @@ public sealed class LoginSyncService
             item.OptionIds.AddRange(dlg.OptionIds);
             item.FinishNums.AddRange(dlg.FinishNums);
             dlgMsg.DialogList.Add(item);
+            if (dlgMsg.CalculateSize() > MaxSafeFrameBodyBytes)
+            {
+                dlgMsg.DialogList.RemoveAt(dlgMsg.DialogList.Count - 1);
+                break;
+            }
         }
         await ctx.SendAsync(dlgMsg, ct);
 
@@ -1256,6 +1341,11 @@ public sealed class LoginSyncService
                 GuideGroupId = gid,
                 GuideState = 3
             });
+            if (guideMsg.CalculateSize() > MaxSafeFrameBodyBytes)
+            {
+                guideMsg.GuideGroupList.RemoveAt(guideMsg.GuideGroupList.Count - 1);
+                break;
+            }
         }
         await ctx.SendAsync(guideMsg, ct);
     }

@@ -14,7 +14,9 @@ public sealed class LauncherConfigStore
     };
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    private static readonly int[] TransientRetryDelaysMs = [30, 60, 120, 200, 300];
     private readonly object _sync = new();
+    private LauncherConfig? _lastKnownGood;
 
     public string WorkspaceRoot { get; }
     public string LocalDir { get; }
@@ -36,21 +38,35 @@ public sealed class LauncherConfigStore
     {
         lock (_sync)
         {
-            LauncherConfig? config = null;
+            LauncherConfig config;
             if (File.Exists(ConfigPath))
             {
+                var raw = ReadAllTextWithRetry(ConfigPath);
+                LauncherConfig? deserialized;
                 try
                 {
-                    var raw = File.ReadAllText(ConfigPath, Encoding.UTF8);
-                    config = JsonSerializer.Deserialize<LauncherConfig>(raw, JsonOptions);
+                    deserialized = JsonSerializer.Deserialize<LauncherConfig>(raw, JsonOptions);
                 }
-                catch
+                catch (JsonException ex)
                 {
-                    config = null;
+                    throw new InvalidDataException(
+                        $"Launcher configuration file '{ConfigPath}' contains invalid JSON and was not overwritten.",
+                        ex);
                 }
+
+                if (deserialized is null)
+                {
+                    throw new InvalidDataException(
+                        $"Launcher configuration file '{ConfigPath}' deserialized to null and was not overwritten.");
+                }
+
+                config = deserialized;
+            }
+            else
+            {
+                config = new LauncherConfig();
             }
 
-            config ??= new LauncherConfig();
             if (string.IsNullOrWhiteSpace(config.ExePath))
             {
                 var fallbackExe = TryReadClientStateExePath();
@@ -59,7 +75,27 @@ public sealed class LauncherConfigStore
             }
 
             config.Normalize();
+            _lastKnownGood = config.Clone();
             return config;
+        }
+    }
+
+    public bool TryLoadReadOnly(out LauncherConfig? config, out Exception? error)
+    {
+        try
+        {
+            config = Load();
+            error = null;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            lock (_sync)
+            {
+                config = _lastKnownGood?.Clone();
+            }
+            error = ex;
+            return false;
         }
     }
 
@@ -77,8 +113,8 @@ public sealed class LauncherConfigStore
             var tmpPath = Path.Combine(LocalDir, $"launcher_config.{Guid.NewGuid():N}.tmp");
             try
             {
-                File.WriteAllText(tmpPath, json, Utf8NoBom);
-                File.Move(tmpPath, ConfigPath, overwrite: true);
+                ExecuteIoWithRetry(() => File.WriteAllText(tmpPath, json, Utf8NoBom));
+                ExecuteIoWithRetry(() => File.Move(tmpPath, ConfigPath, overwrite: true));
             }
             finally
             {
@@ -88,6 +124,7 @@ public sealed class LauncherConfigStore
                 }
             }
 
+            _lastKnownGood = normalized.Clone();
             return normalized;
         }
     }
@@ -193,7 +230,7 @@ public sealed class LauncherConfigStore
 
         try
         {
-            var raw = File.ReadAllText(ClientStatePath, Encoding.UTF8);
+            var raw = ReadAllTextWithRetry(ClientStatePath);
             using var doc = JsonDocument.Parse(raw);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
                 return null;
@@ -264,4 +301,44 @@ public sealed class LauncherConfigStore
         value = 0;
         return false;
     }
+
+    private static string ReadAllTextWithRetry(string path) =>
+        ExecuteIoWithRetry(() =>
+        {
+            using var fs = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        });
+
+    private static void ExecuteIoWithRetry(Action action)
+    {
+        ExecuteIoWithRetry<int>(() =>
+        {
+            action();
+            return 0;
+        });
+    }
+
+    private static T ExecuteIoWithRetry<T>(Func<T> func)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return func();
+            }
+            catch (Exception ex) when (IsTransientFileLockException(ex) && attempt < TransientRetryDelaysMs.Length)
+            {
+                Thread.Sleep(TransientRetryDelaysMs[attempt]);
+            }
+        }
+    }
+
+    private static bool IsTransientFileLockException(Exception ex) =>
+        ex is IOException and not FileNotFoundException and not DirectoryNotFoundException
+        || ex is UnauthorizedAccessException;
 }
