@@ -14,9 +14,11 @@ STATIC_CONFIG_FILES: tuple[str, ...] = (
 )
 
 
-def copy_if_needed(src: Path, dst: Path, force: bool) -> bool:
+def copy_if_needed(src: Path, dst: Path, force: bool, preserve_existing: bool = False) -> bool:
     dst.parent.mkdir(parents=True, exist_ok=True)
     if not force and dst.exists():
+        if preserve_existing:
+            return False
         src_stat = src.stat()
         dst_stat = dst.stat()
         if src_stat.st_size == dst_stat.st_size and int(src_stat.st_mtime) <= int(dst_stat.st_mtime):
@@ -132,7 +134,7 @@ def main() -> int:
     copied = 0
     skipped = 0
 
-    if copy_if_needed(src_proto, dst_proto, args.force):
+    if copy_if_needed(src_proto, dst_proto, args.force, preserve_existing=True):
         copied += 1
     else:
         skipped += 1
@@ -146,12 +148,12 @@ def main() -> int:
         for src_file in sorted(src_dir.rglob("*.json")):
             rel = src_file.relative_to(src_dir)
             dst_file = dst_dir / rel
-            if copy_if_needed(src_file, dst_file, args.force):
+            if copy_if_needed(src_file, dst_file, args.force, preserve_existing=True):
                 copied += 1
             else:
                 skipped += 1
 
-    print(f"[sync-assets] Done: {copied} copied, {skipped} up-to-date (from {src_root})")
+    print(f"[sync-assets] Done: {copied} copied, {skipped} preserved/up-to-date (from {src_root})")
     return 0
 
 
