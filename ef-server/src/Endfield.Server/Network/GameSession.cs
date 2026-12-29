@@ -716,18 +716,26 @@ public sealed class GameSession : IAsyncDisposable
                 }
                 else
                 {
-                    // Normal cold login: evict any prior reconnect ticket and finalize any existing active session.
-                    _registry.InvalidateReconnectRecord(loginReq.Uid);
-                    RecordProcessedClientSeqId(firstFrame.Head.UpSeqid);
+                    // Normal cold login: pre-kick any live session outside PlayerLock so an in-flight
+                    // socket write holding PlayerLock unblocks immediately before we acquire PlayerLock.
+                    if (_registry.TryGet(loginReq.Uid, out var preExistingCtx) && preExistingCtx is not null)
+                        preExistingCtx.Session?.Kick("Duplicate login");
 
-                    if (_registry.TryGet(loginReq.Uid, out var existingCtx) && existingCtx is not null)
+                    PlayerSessionContext? supersededCtx = null;
+                    var claimedFinalize = false;
+
+                    // Serialize against any in-flight disconnect finalization (SaveForFinalizeAsync + Unregister)
+                    // and reconnect-ticket writes under PlayerLock before loading from disk.
+                    await _registry.RunWithPlayerLockAsync(loginReq.Uid, async () =>
                     {
-                        // Stop old session from reading new packets or blocking on socket I/O before draining its state lock.
-                        existingCtx.Session?.Kick("Duplicate login");
+                        _registry.InvalidateReconnectRecord(loginReq.Uid);
+                        RecordProcessedClientSeqId(firstFrame.Head.UpSeqid);
 
-                        var claimedFinalize = false;
-                        await _registry.RunWithPlayerLockAsync(existingCtx.Uid, async () =>
+                        if (_registry.TryGet(loginReq.Uid, out var existingCtx) && existingCtx is not null)
                         {
+                            supersededCtx = existingCtx;
+                            existingCtx.Session?.Kick("Duplicate login");
+
                             if (existingCtx.TryClaimFinalize())
                             {
                                 claimedFinalize = true;
@@ -748,26 +756,32 @@ public sealed class GameSession : IAsyncDisposable
 
                             existingCtx.IsSuperseded = true;
                             _registry.Unregister(existingCtx);
-                        }, CancellationToken.None);
+                        }
+                    }, CancellationToken.None);
 
+                    if (supersededCtx is not null)
+                    {
                         if (claimedFinalize)
                         {
                             try
                             {
-                                await _registry.InvokeDisconnectHooksAsync(existingCtx, _logger);
+                                await _registry.InvokeDisconnectHooksAsync(supersededCtx, _logger);
                             }
                             finally
                             {
-                                existingCtx.MarkFinalizeCompleted();
+                                supersededCtx.MarkFinalizeCompleted();
                             }
                         }
                         else
                         {
-                            await existingCtx.WaitForFinalizeCompletedAsync();
+                            await supersededCtx.WaitForFinalizeCompletedAsync();
                         }
                     }
 
-                    var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+                    var player = await _registry.RunWithPlayerLockAsync(
+                        loginReq.Uid,
+                        () => _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken),
+                        sessionToken);
                     var reconnectToken = Guid.NewGuid().ToString("N");
 
                     await SendAsync(new SC_LOGIN
@@ -874,34 +888,41 @@ public sealed class GameSession : IAsyncDisposable
                 var claimedFinalize = false;
                 await _registry.RunWithPlayerLockAsync(ctx.Uid, async () =>
                 {
-                    var wasRemoved = _registry.Unregister(ctx);
-                    if (ctx.TryClaimFinalize())
+                    try
                     {
-                        claimedFinalize = true;
-                        if (wasRemoved && !ctx.IsSuperseded)
+                        var isCurrent = _registry.IsCurrent(ctx);
+                        if (ctx.TryClaimFinalize())
                         {
-                            if (!ctx.IsExplicitLogout &&
-                                !serverShutdownToken.IsCancellationRequested &&
-                                !string.IsNullOrWhiteSpace(ctx.ReconnectToken))
+                            claimedFinalize = true;
+                            if (isCurrent && !ctx.IsSuperseded)
                             {
-                                _registry.SaveReconnectRecord(BuildReconnectRecord(ctx));
-                            }
-                            else
-                            {
-                                _registry.InvalidateReconnectRecord(ctx.Uid);
-                            }
+                                if (!ctx.IsExplicitLogout &&
+                                    !serverShutdownToken.IsCancellationRequested &&
+                                    !string.IsNullOrWhiteSpace(ctx.ReconnectToken))
+                                {
+                                    _registry.SaveReconnectRecord(BuildReconnectRecord(ctx));
+                                }
+                                else
+                                {
+                                    _registry.InvalidateReconnectRecord(ctx.Uid);
+                                }
 
-                            try
-                            {
-                                ctx.Player.Social ??= new PlayerSocialData();
-                                ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
-                                await ctx.SaveForFinalizeAsync(CancellationToken.None);
-                            }
-                            catch (Exception ex)
-                            {
-                                _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                                try
+                                {
+                                    ctx.Player.Social ??= new PlayerSocialData();
+                                    ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
+                                    await ctx.SaveForFinalizeAsync(CancellationToken.None);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                                }
                             }
                         }
+                    }
+                    finally
+                    {
+                        _registry.Unregister(ctx);
                     }
                 }, CancellationToken.None);
 
