@@ -1,0 +1,4688 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EndfieldCS // 终末地本地私服启动器</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='5,1 27,1 31,5 31,27 27,31 5,31 1,27 1,5' fill='%23111215' stroke='%23FFE600' stroke-width='1.5'/%3E%3Cpath d='M7 10H23L19 15H11L7 10Z' fill='%23FFE600'/%3E%3Cpath d='M9 17H25L20.5 22H9V17Z' fill='%23FFE600'/%3E%3C/svg%3E" />
+<script>
+(() => {
+  const doc = document.documentElement;
+  let theme = 'light';
+  let lang = 'zh';
+  let initTab = 'launch';
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const qt = sp.get('theme');
+    if (qt === 'dark' || qt === 'light') {
+      theme = qt;
+    } else {
+      const st = localStorage.getItem('ef_launcher_theme_v1');
+      if (st === 'dark' || st === 'light') theme = st;
+    }
+    const ql = sp.get('lang');
+    if (ql === 'zh' || ql === 'en') {
+      lang = ql;
+    } else {
+      const sl = localStorage.getItem('ef_launcher_lang_v1');
+      if (sl === 'zh' || sl === 'en') lang = sl;
+    }
+    const qtab = sp.get('tab');
+    if (qtab === 'launch' || qtab === 'client' || qtab === 'mods' || qtab === 'logs') {
+      initTab = qtab;
+    }
+  } catch {}
+  doc.setAttribute('data-theme', theme);
+  doc.setAttribute('data-lang', lang);
+  doc.setAttribute('lang', lang === 'en' ? 'en' : 'zh-CN');
+  window.__efInitState = { theme, lang, tab: initTab };
+})();
+</script>
+<style>
+  :root, [data-theme="light"] {
+    color-scheme: light;
+    --bg: #EFEFED;
+    --surface-1: #FFFFFF;
+    --surface-2: #F6F6F3;
+    --surface-3: #EAEAE4;
+    --surface-well: #F8F8F5;
+    --hdr-bg: rgba(255, 255, 255, 0.94);
+    --slab-bg: #111215;
+    --slab-bg-2: #191B20;
+    --slab-border: #282B34;
+    --slab-ink: #F5F5F2;
+    --slab-muted: #939AA8;
+    --border: #D6D6D0;
+    --border-strong: #B4B4AC;
+    --border-ink: #111215;
+    --border-subtle: rgba(17, 18, 21, 0.08);
+    --text: #111215;
+    --text-2: #434750;
+    --muted: #666B75;
+    --accent: #FFE600;
+    --accent-hover: #F2DA00;
+    --accent-ink: #111215;
+    --accent-ochre: #786000;
+    --accent-soft: rgba(255, 230, 0, 0.22);
+    --ok: #0E8F5B;
+    --ok-dim: rgba(14, 143, 91, 0.11);
+    --info: #0369A1;
+    --info-dim: rgba(3, 105, 161, 0.10);
+    --err: #D91E46;
+    --err-hover: #BA163A;
+    --err-dim: rgba(217, 30, 70, 0.10);
+    --warn-ink: #6A5200;
+    --warn-bg: #FFF3B8;
+    --warn-border: #C49B00;
+    --term-bg: #131417;
+    --term-bar: #1B1D22;
+    --term-foot: #0E1013;
+    --term-text: #ECEEF0;
+    --term-muted: #848B99;
+    --term-border: #292C35;
+    --ref-empty: #E4E4DE;
+    --btn-dark-bg: #111215;
+    --btn-dark-ink: #FFFFFF;
+    --btn-dark-border: #111215;
+    --shadow-card: 0 1px 2px rgba(17, 18, 21, 0.04);
+    --shadow-slab: 4px 4px 0 rgba(17, 18, 21, 0.07);
+    --shadow-pop: 0 14px 32px rgba(17, 18, 21, 0.16), 3px 3px 0 rgba(17, 18, 21, 0.08);
+    --row-hover: #FAF9EE;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23111215' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");
+    --topo-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23111215'%3E%3Cpath d='M0 24h240M0 48h240M0 72h240M0 96h240M0 120h240M0 144h240M0 168h240M0 192h240M0 216h240M24 0v240M48 0v240M72 0v240M96 0v240M120 0v240M144 0v240M168 0v240M192 0v240M216 0v240' stroke-opacity='0.042' stroke-width='0.5'/%3E%3Cpath d='M44 48h8M48 44v8M164 144h8M168 140v8M212 24h8M216 20v8' stroke-opacity='0.14' stroke-width='0.9'/%3E%3Cpath d='M-20 82 C44 48, 102 114, 166 76 S226 36, 264 68' stroke-opacity='0.05' stroke-width='1'/%3E%3Cpath d='M-20 184 C54 146, 124 218, 190 176 S230 156, 262 184' stroke-opacity='0.045' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E");
+    --sans: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0D0E11;
+    --surface-1: #16181D;
+    --surface-2: #1D2027;
+    --surface-3: #252932;
+    --surface-well: #101216;
+    --hdr-bg: rgba(16, 18, 22, 0.95);
+    --slab-bg: #090A0D;
+    --slab-bg-2: #121419;
+    --slab-border: #2A2E38;
+    --slab-ink: #F3F4F1;
+    --slab-muted: #868D9B;
+    --border: #262A33;
+    --border-strong: #3A404D;
+    --border-ink: #FFE600;
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --text: #F2F3EF;
+    --text-2: #A6ADB9;
+    --muted: #7C8494;
+    --accent: #FFE600;
+    --accent-hover: #FFF04D;
+    --accent-ink: #0D0E11;
+    --accent-ochre: #FFE600;
+    --accent-soft: rgba(255, 230, 0, 0.12);
+    --ok: #22D38A;
+    --ok-dim: rgba(34, 211, 138, 0.13);
+    --info: #38BDF8;
+    --info-dim: rgba(56, 189, 248, 0.13);
+    --err: #FB4766;
+    --err-hover: #E12F4F;
+    --err-dim: rgba(251, 71, 102, 0.14);
+    --warn-ink: #FFE600;
+    --warn-bg: rgba(255, 230, 0, 0.14);
+    --warn-border: rgba(255, 230, 0, 0.55);
+    --term-bg: #090A0D;
+    --term-bar: #121419;
+    --term-foot: #0C0D10;
+    --term-text: #ECEEF0;
+    --term-muted: #848B99;
+    --term-border: #262A33;
+    --ref-empty: #2A2E38;
+    --btn-dark-bg: #242832;
+    --btn-dark-ink: #F2F3EF;
+    --btn-dark-border: #404656;
+    --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
+    --shadow-slab: 0 4px 16px rgba(0, 0, 0, 0.42);
+    --shadow-pop: 0 16px 38px rgba(0, 0, 0, 0.65);
+    --row-hover: #1D2028;
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23A6ADB9' stroke-width='1.5' stroke-linecap='square'/%3E%3C/svg%3E");
+    --topo-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23FFFFFF'%3E%3Cpath d='M0 24h240M0 48h240M0 72h240M0 96h240M0 120h240M0 144h240M0 168h240M0 192h240M0 216h240M24 0v240M48 0v240M72 0v240M96 0v240M120 0v240M144 0v240M168 0v240M192 0v240M216 0v240' stroke-opacity='0.032' stroke-width='0.5'/%3E%3Cpath d='M44 48h8M48 44v8M164 144h8M168 140v8M212 24h8M216 20v8' stroke-opacity='0.10' stroke-width='0.9'/%3E%3Cpath d='M-20 82 C44 48, 102 114, 166 76 S226 36, 264 68' stroke-opacity='0.045' stroke-width='1'/%3E%3Cpath d='M-20 184 C54 146, 124 218, 190 176 S230 156, 262 184' stroke-opacity='0.04' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.45;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image: var(--topo-bg);
+    background-size: 240px 240px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 0; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
+  .mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =========================================================
+     1. TOP 2PX RAZOR RULE & 60PX ARCHITECTURAL HEADER
+     ========================================================= */
+  .top-razor {
+    position: sticky;
+    top: 0;
+    z-index: 70;
+    height: 2px;
+    flex-shrink: 0;
+    background: linear-gradient(90deg, #FFE600 0 190px, var(--border-ink) 190px 100%);
+  }
+
+  header.proto-header {
+    position: sticky;
+    top: 2px;
+    z-index: 60;
+    height: 60px;
+    flex-shrink: 0;
+    background: var(--hdr-bg);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+  }
+
+  .hdr-inner {
+    max-width: 1320px;
+    height: 100%;
+    margin: 0 auto;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    display: block;
+  }
+
+  .brand-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    line-height: 1.1;
+    min-width: 0;
+  }
+
+  .brand-kicker {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .micro-hazard {
+    display: inline-block;
+    width: 22px;
+    height: 5px;
+    flex-shrink: 0;
+    background: repeating-linear-gradient(-45deg, #FFE600 0 3px, #111215 3px 6px);
+  }
+
+  [data-theme="dark"] .micro-hazard {
+    background: repeating-linear-gradient(-45deg, #FFE600 0 3px, transparent 3px 6px);
+  }
+
+  .brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 3px;
+  }
+
+  .brand-title {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .ver-chip {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    background: var(--slab-bg);
+    color: #FFE600;
+    border: 1px solid var(--slab-bg);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  [data-theme="dark"] .ver-chip {
+    border-color: rgba(255, 230, 0, 0.45);
+  }
+
+  .hdr-status-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .hdr-status-dot.is-live {
+    background: var(--ok-dim);
+    border-color: var(--ok);
+    color: var(--ok);
+  }
+
+  .hdr-status-dot.is-busy {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+    color: var(--warn-ink);
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  .dot.online {
+    background: var(--ok);
+    box-shadow: 0 0 0 2px var(--ok-dim);
+    animation: efPulse 2.2s ease-in-out infinite;
+  }
+
+  .dot.busy {
+    background: #D4A100;
+    animation: efPulse 1.0s ease-in-out infinite;
+  }
+
+  @keyframes efPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
+  /* Center 4 Blade Tabs */
+  nav.tabs {
+    display: flex;
+    align-items: stretch;
+    height: 60px;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    padding: 0 12px;
+    background: transparent;
+    border: none;
+    border-bottom: 3px solid transparent;
+    color: var(--text-2);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.14s, background 0.14s, border-color 0.14s;
+  }
+
+  .tab:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+
+  .tab:active { transform: none; }
+
+  .tab-idx {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 5px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--surface-3);
+    letter-spacing: 0.04em;
+    transition: background 0.14s, color 0.14s;
+  }
+
+  .tab-count {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    background: var(--surface-3);
+    color: var(--text-2);
+    border: 1px solid var(--border);
+  }
+
+  .tab.active {
+    color: var(--text);
+    font-weight: 800;
+    border-bottom-color: #FFE600;
+    background: transparent;
+  }
+
+  .tab.active .tab-idx {
+    background: #111215;
+    color: #FFE600;
+  }
+
+  [data-theme="dark"] .tab.active .tab-idx {
+    background: #FFE600;
+    color: #0D0E11;
+  }
+
+  /* Right Utility Cluster */
+  .hdr-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hdr-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 9px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.14s, background 0.14s, color 0.14s;
+  }
+
+  .hdr-btn:hover {
+    background: var(--btn-dark-bg);
+    border-color: var(--btn-dark-border);
+    color: var(--btn-dark-ink);
+  }
+
+  [data-theme="dark"] .hdr-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--surface-3);
+  }
+
+  .hdr-btn.icon-only {
+    width: 32px;
+    padding: 0;
+  }
+
+  .hdr-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  .hdr-btn.spinning svg {
+    animation: efSpin 0.65s linear infinite;
+  }
+
+  @keyframes efSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .icon-sun { display: block; }
+  .icon-moon { display: none; }
+  [data-theme="dark"] .icon-sun { display: none; }
+  [data-theme="dark"] .icon-moon { display: block; }
+
+  .hdr-btn.lang-btn {
+    padding: 2px;
+    gap: 2px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+  }
+
+  .hdr-btn.lang-btn:hover {
+    background: var(--surface-2);
+    border-color: var(--border-ink);
+    color: var(--text);
+  }
+
+  [data-theme="dark"] .hdr-btn.lang-btn:hover {
+    background: var(--surface-3);
+    border-color: #FFE600;
+    color: var(--text);
+  }
+
+  .lang-pill-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    height: 100%;
+  }
+
+  .lang-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    min-width: 24px;
+    padding: 0 6px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    transition: background 0.14s, color 0.14s;
+  }
+
+  [data-lang="zh"] .lang-opt-zh,
+  [data-lang="en"] .lang-opt-en {
+    background: #111215;
+    color: #FFE600;
+  }
+
+  [data-theme="dark"][data-lang="zh"] .lang-opt-zh,
+  [data-theme="dark"][data-lang="en"] .lang-opt-en {
+    background: #FFE600;
+    color: #0D0E11;
+  }
+
+  /* =========================================================
+     2. MAIN WORKSPACE CANVAS & SHARED PRIMITIVES
+     ========================================================= */
+  main.canvas {
+    position: relative;
+    z-index: 1;
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 14px 20px 12px;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .tab-pane {
+    display: none;
+    min-width: 0;
+  }
+
+  .tab-pane.active {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1 1 auto;
+  }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    position: relative;
+    min-width: 0;
+  }
+
+  .card-corner::before {
+    content: "";
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    width: 9px;
+    height: 9px;
+    border-top: 2px solid var(--border-ink);
+    border-left: 2px solid var(--border-ink);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .card-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--surface-1);
+    border-bottom: 1px solid var(--border);
+    min-width: 0;
+  }
+
+  .card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .idx-prefix {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+  }
+
+  .slash {
+    font-family: var(--mono);
+    font-weight: 800;
+    color: var(--accent-ochre);
+  }
+
+  .slab-slash {
+    font-family: var(--mono);
+    font-weight: 800;
+    color: #FFE600;
+  }
+
+  /* Form Controls */
+  input, select {
+    background: var(--surface-well);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    padding: 6px 10px;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    line-height: 1.35;
+    outline: none;
+    border-radius: 0;
+    min-width: 0;
+    transition: border-color 0.14s, background 0.14s;
+  }
+
+  input::placeholder {
+    color: var(--muted);
+    font-family: var(--sans);
+    font-size: 11.5px;
+  }
+
+  input:focus, select:focus {
+    border-color: var(--border-ink);
+    background: var(--surface-1);
+  }
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 26px;
+    font-weight: 700;
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    background-size: 10px 6px;
+    cursor: pointer;
+  }
+
+  select option {
+    background: var(--surface-1);
+    color: var(--text);
+  }
+
+  /* Buttons */
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: var(--surface-1);
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    padding: 7px 13px;
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    border-radius: 0;
+    white-space: nowrap;
+    transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.08s;
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--btn-dark-bg);
+    border-color: var(--btn-dark-border);
+    color: var(--btn-dark-ink);
+  }
+
+  [data-theme="dark"] button:hover:not(:disabled) {
+    background: var(--surface-3);
+    border-color: #FFE600;
+    color: #FFE600;
+  }
+
+  button:active:not(:disabled) { transform: translateY(1px); }
+
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  button svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  button.primary {
+    background: #FFE600;
+    color: #111215;
+    border: none;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+    padding: 8px 18px;
+  }
+
+  button.primary:hover:not(:disabled) {
+    background: #FFF04D;
+    color: #111215;
+  }
+
+  button.primary.sm {
+    padding: 6px 14px;
+    font-size: 11.5px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+  }
+
+  button.btn-dark {
+    background: #111215;
+    color: #FFFFFF;
+    border: 1px solid #111215;
+    font-weight: 700;
+  }
+
+  [data-theme="dark"] button.btn-dark {
+    background: #242832;
+    border-color: #404656;
+    color: #F2F3EF;
+  }
+
+  button.btn-dark:hover:not(:disabled) {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: #111215;
+  }
+
+  button.btn-danger-outline {
+    background: var(--surface-1);
+    color: var(--err);
+    border: 1px solid var(--err);
+    font-weight: 700;
+  }
+
+  button.btn-danger-outline:hover:not(:disabled) {
+    background: var(--err);
+    border-color: var(--err);
+    color: #FFFFFF;
+  }
+
+  button.slab-btn {
+    background: #1B1E25;
+    color: #ECEEF0;
+    border: 1px solid #343947;
+    padding: 7px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  button.slab-btn:hover:not(:disabled) {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: #111215;
+  }
+
+  button.slab-btn.is-active {
+    background: rgba(34, 211, 138, 0.16);
+    border-color: #22D38A;
+    color: #22D38A;
+  }
+
+  button.slab-btn.is-active:hover:not(:disabled) {
+    background: #22D38A;
+    color: #0D0E11;
+  }
+
+  button.quiet {
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 10px;
+  }
+
+  /* Segmented Controls */
+  .seg-group {
+    display: inline-flex;
+    align-items: stretch;
+  }
+
+  .seg-group button {
+    margin-left: -1px;
+    position: relative;
+    background: var(--surface-2);
+    color: var(--text-2);
+    border: 1px solid var(--border-strong);
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .seg-group button:first-child { margin-left: 0; }
+  .seg-group button:hover:not(:disabled) { z-index: 2; }
+
+  .seg-group button.active {
+    background: #111215;
+    color: #FFE600;
+    border-color: #111215;
+    font-weight: 800;
+    z-index: 1;
+  }
+
+  [data-theme="dark"] .seg-group button.active {
+    background: #FFE600;
+    color: #0D0E11;
+    border-color: #FFE600;
+  }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 800;
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text-2);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .badge.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-dim); }
+  .badge.warn { border-color: #111215; color: #111215; background: #FFE600; }
+  [data-theme="dark"] .badge.warn { border-color: rgba(255, 230, 0, 0.55); color: #FFE600; background: rgba(255, 230, 0, 0.14); }
+  .badge.err { border-color: var(--err); color: var(--err); background: var(--err-dim); }
+  .badge.info { border-color: var(--info); color: var(--info); background: var(--info-dim); }
+
+  /* Dark-slab Badges (safe high-contrast on #111215) */
+  .slab-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    border: 1px solid #353946;
+    background: #1B1E25;
+    color: #CBD1DC;
+    white-space: nowrap;
+  }
+
+  .slab-badge.ok { border-color: rgba(34, 211, 138, 0.55); background: rgba(34, 211, 138, 0.14); color: #22D38A; }
+  .slab-badge.warn { border-color: #FFE600; background: #FFE600; color: #111215; }
+  .slab-badge.err { border-color: rgba(251, 71, 102, 0.55); background: rgba(251, 71, 102, 0.16); color: #FB637E; }
+  .slab-badge.info { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.14); color: #38BDF8; }
+
+  /* Endfield Square Toggle Switch */
+  .ef-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ef-switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    pointer-events: none;
+  }
+
+  .ef-switch-track {
+    position: relative;
+    width: 44px;
+    height: 22px;
+    background: var(--ref-empty);
+    border: 1.5px solid var(--border-strong);
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .ef-switch-thumb {
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: 14px;
+    height: 14px;
+    background: var(--muted);
+    transition: transform 0.15s, background 0.15s;
+  }
+
+  .ef-switch input:checked + .ef-switch-track {
+    background: #FFE600;
+    border-color: #111215;
+  }
+
+  [data-theme="dark"] .ef-switch input:checked + .ef-switch-track {
+    border-color: #FFE600;
+  }
+
+  .ef-switch input:checked + .ef-switch-track .ef-switch-thumb {
+    transform: translateX(22px);
+    background: #111215;
+  }
+
+  .ef-switch.lg .ef-switch-track {
+    width: 50px;
+    height: 26px;
+  }
+
+  .ef-switch.lg .ef-switch-thumb {
+    top: 3px;
+    left: 3px;
+    width: 17px;
+    height: 17px;
+  }
+
+  .ef-switch.lg input:checked + .ef-switch-track .ef-switch-thumb {
+    transform: translateX(24px);
+  }
+
+  .ef-switch.sm .ef-switch-track {
+    width: 36px;
+    height: 18px;
+  }
+
+  .ef-switch.sm .ef-switch-thumb {
+    top: 2px;
+    left: 2px;
+    width: 11px;
+    height: 11px;
+  }
+
+  .ef-switch.sm input:checked + .ef-switch-track .ef-switch-thumb {
+    transform: translateX(18px);
+  }
+
+  /* =========================================================
+     3. TAB 1 — 01 LAUNCH CONTROL DECK
+     ========================================================= */
+  .hero-band {
+    display: grid;
+    grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+    border: 1px solid var(--border-ink);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-slab);
+    min-height: 234px;
+  }
+
+  [data-theme="dark"] .hero-band {
+    border-color: var(--border-strong);
+  }
+
+  /* Left Pitch-Black Monolith */
+  .hero-slab {
+    position: relative;
+    background: var(--slab-bg);
+    color: var(--slab-ink);
+    border-left: 4px solid #FFE600;
+    padding: 16px 20px 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 11px;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  .hero-slab > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .hero-slab::after {
+    content: "TL-II // LAUNCHER";
+    position: absolute;
+    right: 20px;
+    top: 48px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    color: rgba(147, 154, 168, 0.34);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.13em;
+    color: var(--slab-muted);
+    text-transform: uppercase;
+  }
+
+  .hero-hazard {
+    display: inline-block;
+    width: 30px;
+    height: 6px;
+    flex-shrink: 0;
+    background: repeating-linear-gradient(-45deg, #FFE600 0 3px, transparent 3px 6px);
+  }
+
+  .hero-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .hero-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+  }
+
+  .hero-title {
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    line-height: 1.15;
+    color: #F7F7F4;
+  }
+
+  .hero-path-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    background: var(--slab-bg-2);
+    border: 1px solid var(--slab-border);
+    min-width: 0;
+  }
+
+  .hero-path-tag {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    background: rgba(255, 230, 0, 0.14);
+    color: #FFE600;
+    border: 1px solid rgba(255, 230, 0, 0.35);
+    flex-shrink: 0;
+  }
+
+  .hero-path-val {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #D4D9E3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .hero-path-btn {
+    background: transparent;
+    border: 1px solid #353A48;
+    color: #9DA5B5;
+    padding: 2px 7px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .hero-path-btn:hover:not(:disabled) {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: #111215;
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hero-cta-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .hero-cta {
+    flex: 1 1 auto;
+    min-height: 46px;
+    padding: 10px 22px;
+    background: #FFE600;
+    color: #111215;
+    border: none;
+    font-family: var(--sans);
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+    justify-content: center;
+    gap: 9px;
+  }
+
+  .hero-cta svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .hero-cta:hover:not(:disabled) {
+    background: #FFF159;
+    color: #111215;
+  }
+
+  .hero-cta.is-stop {
+    background: #D91E46;
+    color: #FFFFFF;
+  }
+
+  .hero-cta.is-stop:hover:not(:disabled) {
+    background: #F02854;
+    color: #FFFFFF;
+  }
+
+  .hero-sub-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .hero-sub-actions .slab-btn {
+    padding: 6px 8px;
+    font-size: 11px;
+    justify-content: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Right Pristine White 5-Cell Live Telemetry Matrix */
+  .hero-telem {
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-1);
+    min-width: 0;
+  }
+
+  .telem-hd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: var(--surface-2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .telem-hd-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: var(--text-2);
+    text-transform: uppercase;
+  }
+
+  .telem-list {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+  }
+
+  .telem-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    min-height: 32px;
+    transition: background 0.12s;
+  }
+
+  .telem-row:last-child { border-bottom: none; }
+  .telem-row:hover { background: var(--row-hover); }
+
+  .telem-led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--border-strong);
+    justify-self: center;
+  }
+
+  .telem-led.on {
+    background: var(--ok);
+    box-shadow: 0 0 0 3px var(--ok-dim);
+    animation: efPulse 2.2s ease-in-out infinite;
+  }
+
+  .telem-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .telem-ep {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .telem-state {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    min-width: 58px;
+    text-align: center;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .telem-state.on {
+    border-color: var(--ok);
+    background: var(--ok-dim);
+    color: var(--ok);
+  }
+
+  .telem-folders {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .folder-btn {
+    border: none;
+    border-right: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-2);
+    padding: 7px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    gap: 5px;
+  }
+
+  .folder-btn:last-child { border-right: none; }
+
+  .folder-btn:hover:not(:disabled) {
+    background: #111215;
+    color: #FFE600;
+  }
+
+  [data-theme="dark"] .folder-btn:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: #FFE600;
+  }
+
+  /* Below-Hero 2-Column Workspace (55% / 45%) */
+  .launch-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+    gap: 16px;
+    flex: 1 1 auto;
+    min-height: 368px;
+    align-items: stretch;
+  }
+
+  .cfg-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cfg-body {
+    padding: 14px 16px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1 1 auto;
+  }
+
+  .cfg-section {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .cfg-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cfg-label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+    text-transform: uppercase;
+  }
+
+  .args-preview {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .renderer-seg {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .renderer-seg button {
+    justify-content: center;
+    padding: 7px 8px;
+  }
+
+  .toggle-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .toggle-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .toggle-item:last-child { border-bottom: none; }
+
+  .toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .toggle-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .toggle-desc {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .cfg-net-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-top: auto;
+  }
+
+  .field-box {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .field-box label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--text-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .field-box input, .field-box select {
+    width: 100%;
+    height: 32px;
+  }
+
+  .save-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ok);
+    background: var(--ok-dim);
+    border: 1px solid var(--ok);
+    padding: 2px 7px;
+  }
+
+  /* Right: Mini Live Console Chassis */
+  .mini-term {
+    background: var(--term-bg);
+    border: 1px solid var(--border-ink);
+    box-shadow: var(--shadow-slab);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  [data-theme="dark"] .mini-term {
+    border-color: var(--border-strong);
+  }
+
+  .term-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    background: var(--term-bar);
+    border-bottom: 1px solid var(--term-border);
+    flex-shrink: 0;
+  }
+
+  .term-bar-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: var(--term-text);
+    text-transform: uppercase;
+  }
+
+  .term-link-btn {
+    background: #23262E;
+    border: 1px solid #353945;
+    color: #FFE600;
+    padding: 3px 9px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .term-link-btn:hover:not(:disabled) {
+    background: #FFE600;
+    border-color: #FFE600;
+    color: #111215;
+  }
+
+  .mini-log-list {
+    flex: 1 1 auto;
+    padding: 10px 14px;
+    overflow-y: auto;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.52;
+    color: var(--term-text);
+    max-height: 318px;
+  }
+
+  .log-line {
+    display: grid;
+    grid-template-columns: 60px 48px minmax(0, 1fr);
+    gap: 7px;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    align-items: baseline;
+  }
+
+  .log-line:last-child { border-bottom: none; }
+
+  .log-ts {
+    color: var(--term-muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+
+  .log-src {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0 4px;
+    text-align: center;
+    border: 1px solid #303542;
+    background: #1B1E25;
+    color: #A7B0C0;
+    white-space: nowrap;
+  }
+
+  .log-src.src-server { border-color: rgba(56, 189, 248, 0.45); color: #38BDF8; }
+  .log-src.src-launcher { border-color: rgba(255, 230, 0, 0.45); color: #FFE600; }
+  .log-src.src-patch { border-color: rgba(34, 211, 138, 0.45); color: #22D38A; }
+  .log-src.src-bridge { border-color: rgba(167, 139, 250, 0.45); color: #A78BFA; }
+
+  .log-msg {
+    word-break: break-word;
+    color: #DCE2EA;
+  }
+
+  .log-line.lvl-ok .log-msg { color: #22D38A; }
+  .log-line.lvl-warn .log-msg { color: #FFE600; }
+  .log-line.lvl-error .log-msg { color: #FB637E; }
+
+  .term-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 14px;
+    background: var(--term-foot);
+    border-top: 1px solid var(--term-border);
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--term-muted);
+    flex-shrink: 0;
+  }
+
+  .term-foot-ep {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .term-foot-ep strong { color: #FFE600; }
+
+  /* =========================================================
+     4. TAB 2 — 02 CLIENT & PATCH + PREFLIGHT
+     ========================================================= */
+  .client-body {
+    padding: 13px 16px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .path-bar-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .path-display {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 11px;
+    background: var(--surface-well);
+    border: 1px solid var(--border-strong);
+    height: 36px;
+  }
+
+  .path-display-k {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    background: #111215;
+    color: #FFE600;
+    flex-shrink: 0;
+  }
+
+  [data-theme="dark"] .path-display-k {
+    background: #FFE600;
+    color: #0D0E11;
+  }
+
+  .path-display-v {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1 1 auto;
+  }
+
+  .official-warn {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    background: var(--err-dim);
+    border: 1px solid var(--err);
+    color: var(--err);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  .official-warn.show { display: flex; }
+
+  /* Collapsible Junction Clone Drawer */
+  .clone-drawer {
+    display: none;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-left: 3px solid #FFE600;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .clone-drawer.open { display: flex; }
+
+  .clone-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .clone-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* SHA256 3-Cell Telemetry Comparison Strip */
+  .hash-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border: 1px solid var(--border);
+    background: var(--border);
+    gap: 1px;
+  }
+
+  .hash-cell {
+    background: var(--surface-well);
+    padding: 9px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .hash-cell-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .hash-k {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--text-2);
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .hash-v {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hash-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .patch-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+
+  /* Bottom 5-Check Preflight Panel */
+  .preflight-wrap {
+    border: 1px solid var(--border-ink);
+    background: var(--surface-1);
+    box-shadow: var(--shadow-slab);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  [data-theme="dark"] .preflight-wrap {
+    border-color: var(--border-strong);
+  }
+
+  .preflight-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 11px 16px;
+    background: var(--slab-bg);
+    color: var(--slab-ink);
+    border-bottom: 2px solid #FFE600;
+    flex-wrap: wrap;
+  }
+
+  .preflight-kpis {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .pf-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 18px;
+    border-right: 1px solid #2A2E38;
+  }
+
+  .pf-kpi:last-child { border-right: none; padding-right: 0; }
+
+  .pf-kpi-k {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.10em;
+    color: var(--slab-muted);
+    text-transform: uppercase;
+  }
+
+  .pf-kpi-v {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 800;
+    color: #F7F7F4;
+    white-space: nowrap;
+  }
+
+  .pf-kpi-v.ok { color: #22D38A; }
+  .pf-kpi-v.warn { color: #FFE600; }
+  .pf-kpi-v.err { color: #FB637E; }
+
+  .preflight-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pf-row {
+    display: grid;
+    grid-template-columns: 36px 210px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    transition: background 0.12s;
+  }
+
+  .pf-row:last-child { border-bottom: none; }
+  .pf-row:hover { background: var(--row-hover); }
+
+  .pf-idx {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--muted);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    text-align: center;
+  }
+
+  .pf-name {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pf-summary {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* =========================================================
+     5. TAB 3 — 03 EFMI / XXMI SKIN & MOD MANAGER
+     ========================================================= */
+  .efmi-banner {
+    border: 1px solid var(--border-ink);
+    background: var(--slab-bg);
+    color: var(--slab-ink);
+    box-shadow: var(--shadow-slab);
+    overflow: hidden;
+  }
+
+  [data-theme="dark"] .efmi-banner {
+    border-color: var(--border-strong);
+  }
+
+  .efmi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+
+  .efmi-stats {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .efmi-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-right: 16px;
+    border-right: 1px solid #2A2E38;
+    min-width: 0;
+  }
+
+  .efmi-stat:last-child { border-right: none; padding-right: 0; }
+
+  .efmi-stat-k {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.10em;
+    color: var(--slab-muted);
+    text-transform: uppercase;
+  }
+
+  .efmi-stat-v {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 800;
+    color: #F5F5F2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+
+  .efmi-stat-v.ok { color: #22D38A; }
+  .efmi-stat-v.volt { color: #FFE600; }
+  .efmi-stat-v.dim { color: #8A91A0; }
+
+  .efmi-dir-val {
+    max-width: 390px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    color: #D2D8E2;
+  }
+
+  .efmi-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+
+  .efmi-tip-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 16px;
+    background: var(--slab-bg-2);
+    border-top: 1px solid var(--slab-border);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: #B4BCCB;
+    flex-wrap: wrap;
+  }
+
+  .efmi-tip-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #FFE600;
+    font-weight: 700;
+  }
+
+  .mods-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    flex-wrap: wrap;
+  }
+
+  .mods-search-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 240px;
+    max-width: 380px;
+    position: relative;
+  }
+
+  .mods-search-wrap input {
+    width: 100%;
+    height: 32px;
+    padding-left: 30px;
+  }
+
+  .mods-search-ico {
+    position: absolute;
+    left: 9px;
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .mods-hint {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .mods-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .mod-card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--border-strong);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transition: border-color 0.14s, transform 0.12s, box-shadow 0.14s;
+    min-width: 0;
+  }
+
+  .mod-card.is-enabled {
+    border-top-color: #FFE600;
+  }
+
+  .mod-card:hover {
+    border-color: var(--border-ink);
+    box-shadow: var(--shadow-slab);
+  }
+
+  [data-theme="dark"] .mod-card:hover {
+    border-color: #FFE600;
+  }
+
+  .mod-card.is-disabled .mod-thumb img,
+  .mod-card.is-disabled .mod-thumb svg {
+    filter: grayscale(0.75) opacity(0.72);
+  }
+
+  .mod-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #13151B;
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .mod-thumb img, .mod-thumb svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: filter 0.16s;
+  }
+
+  .mod-cat-tag {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    background: rgba(17, 18, 21, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #F5F5F2;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .mod-state-tag {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 2px 7px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    background: rgba(17, 18, 21, 0.88);
+    color: #9DA5B5;
+    border: 1px solid rgba(157, 165, 181, 0.45);
+  }
+
+  .mod-card.is-enabled .mod-state-tag {
+    background: #FFE600;
+    color: #111215;
+    border-color: #111215;
+  }
+
+  .mod-body {
+    padding: 11px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .mod-name {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mod-folder {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mod-meta-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    flex-wrap: wrap;
+  }
+
+  .mod-chip {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+  }
+
+  .mod-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 14px;
+    background: var(--surface-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .mod-foot-status {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mod-card.is-enabled .mod-foot-status {
+    color: var(--ok);
+  }
+
+  .mods-empty {
+    grid-column: 1 / -1;
+    padding: 36px 20px;
+    background: var(--surface-1);
+    border: 1px dashed var(--border-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+  }
+
+  .mods-empty-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .mods-empty-desc {
+    font-size: 12px;
+    color: var(--muted);
+    max-width: 460px;
+  }
+
+  /* =========================================================
+     6. TAB 4 — 04 LIVE LOGS CONSOLE
+     ========================================================= */
+  .logs-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    flex-wrap: wrap;
+  }
+
+  .logs-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .logs-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .logs-search {
+    width: 190px;
+    height: 30px;
+  }
+
+  .full-term {
+    flex: 1 1 auto;
+    min-height: 440px;
+    height: calc(100vh - 208px);
+    background: var(--term-bg);
+    border: 1px solid var(--border-ink);
+    box-shadow: var(--shadow-slab);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  [data-theme="dark"] .full-term {
+    border-color: var(--border-strong);
+  }
+
+  .full-log-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 12px 16px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.56;
+    color: var(--term-text);
+  }
+
+  .full-log-body .log-line {
+    grid-template-columns: 72px 62px 46px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .log-lvl-tag {
+    font-size: 9.5px;
+    font-weight: 800;
+    text-align: center;
+    padding: 0 4px;
+    color: #939AA8;
+    background: #1B1E25;
+  }
+
+  .log-line.lvl-ok .log-lvl-tag { color: #22D38A; background: rgba(34, 211, 138, 0.12); }
+  .log-line.lvl-warn .log-lvl-tag { color: #FFE600; background: rgba(255, 230, 0, 0.14); }
+  .log-line.lvl-error .log-lvl-tag { color: #FB637E; background: rgba(251, 71, 102, 0.16); }
+
+  /* =========================================================
+     7. MINIMALIST BLUEPRINT FOOTER & TOAST
+     ========================================================= */
+  footer.blueprint-footer {
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+    min-height: 34px;
+    background: var(--surface-1);
+    border-top: 2px solid var(--border-ink);
+  }
+
+  [data-theme="dark"] footer.blueprint-footer {
+    border-top-color: var(--border-strong);
+  }
+
+  .footer-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 5px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .bp-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-2);
+    min-width: 0;
+  }
+
+  .bp-ws-path {
+    max-width: 440px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bp-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .artifact-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .artifact-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--border-strong);
+  }
+
+  .artifact-dot.ready { background: var(--ok); }
+
+  .bp-ver {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 800;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+
+  /* Toast Notification */
+  .toast-host {
+    position: fixed;
+    right: 20px;
+    bottom: 46px;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    pointer-events: none;
+    max-width: 360px;
+  }
+
+  .toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 13px;
+    background: #111215;
+    color: #F5F5F2;
+    border: 1px solid #353946;
+    border-left: 4px solid #FFE600;
+    box-shadow: var(--shadow-pop);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 600;
+    animation: efToastIn 0.16s ease-out;
+  }
+
+  .toast.ok { border-left-color: #22D38A; }
+  .toast.err { border-left-color: #FB4766; }
+
+  @keyframes efToastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* =========================================================
+     8. RESPONSIVE INTEGRITY (1280x800 -> 1024x680)
+     ========================================================= */
+  @media (max-width: 1180px) {
+    .hdr-inner { padding: 0 12px; gap: 8px; }
+    main.canvas { padding: 12px 14px 10px; }
+    .footer-inner { padding: 5px 14px; }
+    .brand-kicker { display: none; }
+    .brand-mark { width: 26px; height: 26px; }
+    .brand-title { font-size: 12px; }
+    .tab { padding: 0 8px; font-size: 11px; gap: 5px; }
+    .tab-idx { padding: 1px 4px; font-size: 9.5px; }
+    .tab-count { display: none; }
+    .hdr-btn { padding: 0 7px; font-size: 10px; }
+    .hero-title { font-size: 21px; }
+    .hero-cta { font-size: 13.5px; min-height: 42px; }
+    .hero-band { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+    .launch-workspace { grid-template-columns: minmax(0, 54fr) minmax(0, 46fr); gap: 12px; }
+    .mods-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pf-row { grid-template-columns: 34px 175px minmax(0, 1fr) auto; gap: 8px; }
+    .efmi-dir-val { max-width: 170px; }
+    .bp-ws-path { max-width: 280px; }
+  }
+
+  @media (max-width: 1050px) {
+    .hdr-status-dot .status-txt { display: none; }
+    .theme-lbl { display: none; }
+    .mods-hint { display: none; }
+    .logs-search { width: 150px; }
+  }
+</style>
+</head>
+<body>
+<div class="top-razor"></div>
+
+<header class="proto-header">
+  <div class="hdr-inner">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <polygon points="5,1 27,1 31,5 31,27 27,31 5,31 1,27 1,5" fill="#111215" stroke="#111215" stroke-width="1.2"/>
+        <path d="M7 9.5H23L19 14.5H11L7 9.5Z" fill="#FFE600"/>
+        <path d="M9 16.5H25L20.5 22H9V16.5Z" fill="#FFE600"/>
+        <path d="M5 13V19M27 13V19M13 4H19M13 28H19" stroke="#F5F5F2" stroke-width="1" opacity="0.45"/>
+      </svg>
+      <div class="brand-stack">
+        <div class="brand-kicker">
+          <span class="micro-hazard"></span>
+          <span data-i18n="brand.kicker">终末地工业 // 塔卫二桌面控制中心</span>
+        </div>
+        <div class="brand-title-row">
+          <span class="brand-title" data-i18n="brand.title">终末地工业 // 启动器</span>
+          <span class="ver-chip" id="hdrVerChip">v1.7.2</span>
+          <span class="hdr-status-dot" id="hdrStatusPill"><span class="dot" id="hdrStatusDot"></span><span class="status-txt" id="hdrStatusText" data-i18n="status.standby">就绪待机</span></span>
+        </div>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" data-i18n-aria="nav.aria" aria-label="启动器主导航">
+      <button type="button" class="tab active" data-tab="launch" role="tab" aria-selected="true">
+        <span class="tab-idx">01</span><span data-i18n="tab.launch">启动总控</span>
+      </button>
+      <button type="button" class="tab" data-tab="client" role="tab" aria-selected="false">
+        <span class="tab-idx">02</span><span data-i18n="tab.client">客户端与补丁</span>
+      </button>
+      <button type="button" class="tab" data-tab="mods" role="tab" aria-selected="false">
+        <span class="tab-idx">03</span><span data-i18n="tab.mods">皮肤与 Mod</span><span class="tab-count" id="tabModCount">2/3</span>
+      </button>
+      <button type="button" class="tab" data-tab="logs" role="tab" aria-selected="false">
+        <span class="tab-idx">04</span><span data-i18n="tab.logs">实时日志</span>
+      </button>
+    </nav>
+
+    <div class="hdr-right">
+      <button type="button" class="hdr-btn lang-btn" id="btnLangToggle" data-i18n-title="hdr.langTitle" title="切换界面语言 (中文 / English)">
+        <span class="lang-pill-wrap">
+          <span class="lang-opt lang-opt-zh">中</span>
+          <span class="lang-opt lang-opt-en">EN</span>
+        </span>
+      </button>
+      <button type="button" class="hdr-btn" id="btnThemeToggle" data-i18n-title="hdr.themeTitle" title="切换日间工程纸 / 战术暗黑主题">
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+        </svg>
+        <span class="theme-lbl" id="themeToggleLabel" data-i18n="hdr.themeLight">日间</span>
+      </button>
+      <button type="button" class="hdr-btn icon-only" id="btnRefreshAll" data-i18n-title="hdr.refreshTitle" title="刷新状态与 Mod 列表" data-i18n-aria="hdr.refreshTitle" aria-label="刷新状态与 Mod 列表">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/>
+          <path d="M21 3v5h-5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="canvas">
+  <!-- =======================================================
+       TAB 1: 01 启动总控 (LAUNCH)
+       ======================================================= -->
+  <section class="tab-pane active" id="pane-launch" role="tabpanel">
+    <div class="hero-band">
+      <div class="hero-slab">
+        <div class="hero-top">
+          <span class="hero-kicker"><span class="hero-hazard"></span><span data-i18n="hero.kicker">PROTOCOL LAUNCHER // LOCAL PRIVATE SERVER</span></span>
+          <div class="hero-badges">
+            <span class="slab-badge ok" id="heroPatchBadge" data-i18n="patch.patched">补丁已就绪</span>
+            <span class="slab-badge info" id="heroEfmiBadge" data-i18n="efmi.badgeReady">EFMI DX11 就绪</span>
+          </div>
+        </div>
+
+        <div class="hero-title-block">
+          <h1 class="hero-title" data-i18n="hero.title">终末地本地私服启动器</h1>
+          <div class="hero-path-pill">
+            <span class="hero-path-tag">EXE</span>
+            <span class="hero-path-val" id="heroExePath" title="">D:\ArknightsEndifieldClient_1.7.2\Endfield.exe</span>
+            <button type="button" class="hero-path-btn" id="btnHeroChangeExe" data-i18n="hero.changeExe">切换</button>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <div class="hero-cta-row">
+            <button type="button" class="hero-cta" id="btnPrimaryLaunch">
+              <svg id="heroCtaIconPlay" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+              <svg id="heroCtaIconStop" viewBox="0 0 24 24" fill="currentColor" style="display:none" aria-hidden="true"><rect x="5" y="5" width="14" height="14"/></svg>
+              <span id="heroCtaText" data-i18n="hero.startAll">一键启动私服并进入游戏</span>
+            </button>
+          </div>
+          <div class="hero-sub-actions">
+            <button type="button" class="slab-btn" id="btnStartServerOnly">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="6"/><rect x="3" y="14" width="18" height="6"/><path d="M7 7h.01M7 17h.01"/></svg>
+              <span id="btnStartServerLabel" data-i18n="hero.serverOnly">仅启服务端</span>
+            </button>
+            <button type="button" class="slab-btn" id="btnToggleOverlay">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18"/><path d="M9 3v18M3 9h18"/></svg>
+              <span id="btnOverlayLabel" data-i18n="hero.overlayOnly">仅启悬浮窗</span>
+            </button>
+            <button type="button" class="slab-btn" id="btnOpenWebGm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 13v6H5V6h6"/><path d="M15 3h6v6M10 14L21 3"/></svg>
+              <span data-i18n="hero.openGm">打开 Web GM :10080</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-telem">
+        <div class="telem-hd">
+          <span class="telem-hd-title"><span class="idx-prefix">01</span> <span class="slash">//</span> <span data-i18n="telem.title">实时服务遥测矩阵</span></span>
+          <span class="badge" id="telemSummaryBadge">0 / 5</span>
+        </div>
+        <div class="telem-list" id="telemList">
+          <div class="telem-row" data-svc="conf">
+            <span class="telem-led" id="ledConf"></span>
+            <span class="telem-name" data-i18n="telem.conf">HTTP 配置服</span>
+            <span class="telem-ep" id="epConf">:10001</span>
+            <span class="telem-state" id="stConf">待机</span>
+          </div>
+          <div class="telem-row" data-svc="game">
+            <span class="telem-led" id="ledGame"></span>
+            <span class="telem-name" data-i18n="telem.game">TCP 游戏服</span>
+            <span class="telem-ep" id="epGame">:30000</span>
+            <span class="telem-state" id="stGame">待机</span>
+          </div>
+          <div class="telem-row" data-svc="admin">
+            <span class="telem-led" id="ledAdmin"></span>
+            <span class="telem-name" data-i18n="telem.admin">Web GM 控制台</span>
+            <span class="telem-ep" id="epAdmin">:10080</span>
+            <span class="telem-state" id="stAdmin">待机</span>
+          </div>
+          <div class="telem-row" data-svc="client">
+            <span class="telem-led" id="ledClient"></span>
+            <span class="telem-name" data-i18n="telem.client">游戏客户端</span>
+            <span class="telem-ep" id="epClient">Endfield.exe</span>
+            <span class="telem-state" id="stClient">未运行</span>
+          </div>
+          <div class="telem-row" data-svc="overlay">
+            <span class="telem-led" id="ledOverlay"></span>
+            <span class="telem-name" data-i18n="telem.overlay">悬浮修改器</span>
+            <span class="telem-ep" id="epOverlay">Overlay</span>
+            <span class="telem-state" id="stOverlay">未运行</span>
+          </div>
+        </div>
+        <div class="telem-folders">
+          <button type="button" class="folder-btn" data-open-folder="game">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>
+            <span data-i18n="folder.game">游戏目录</span>
+          </button>
+          <button type="button" class="folder-btn" data-open-folder="store">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>
+            <span data-i18n="folder.store">存档目录</span>
+          </button>
+          <button type="button" class="folder-btn" data-open-folder="logs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6v20h12V8z"/><path d="M14 2v6h6M9 13h6M9 17h4"/></svg>
+            <span data-i18n="folder.logs">日志目录</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="launch-workspace">
+      <div class="card card-corner cfg-card">
+        <div class="card-hd">
+          <span class="card-title"><span class="idx-prefix">02</span> <span class="slash">//</span> <span data-i18n="cfg.title">启动与渲染配置</span></span>
+          <span class="save-indicator" id="cfgSaveIndicator" data-i18n="cfg.autoSaved">配置已自动保存</span>
+        </div>
+        <div class="cfg-body">
+          <div class="cfg-section">
+            <div class="cfg-label-row">
+              <span class="cfg-label" data-i18n="cfg.renderer">渲染后端 (Graphics API)</span>
+              <span class="args-preview" id="effectiveArgsChip">ARGS: -force-d3d11</span>
+            </div>
+            <div class="seg-group renderer-seg" id="rendererSeg" role="group">
+              <button type="button" data-renderer="auto" data-i18n="cfg.renderAuto">自动</button>
+              <button type="button" data-renderer="d3d11" class="active" data-i18n="cfg.renderDx11">DX11 (EFMI)</button>
+              <button type="button" data-renderer="vulkan" data-i18n="cfg.renderVulkan">Vulkan</button>
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <div class="toggle-item">
+              <div class="toggle-text">
+                <span class="toggle-title" data-i18n="cfg.overlayTitle">同时启动悬浮修改器 (Overlay)</span>
+                <span class="toggle-desc" data-i18n="cfg.overlayDesc">随游戏自动附加 Endfield.Overlay.exe，支持 3D 透视与去虚化 (按 Insert 唤出)</span>
+              </div>
+              <label class="ef-switch">
+                <input type="checkbox" id="chkLaunchOverlay" checked />
+                <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+              </label>
+            </div>
+
+            <div class="toggle-item">
+              <div class="toggle-text">
+                <span class="toggle-title" data-i18n="cfg.efmiTitle">启用 EFMI 皮肤 Mod 兼容 (自动 -force-d3d11)</span>
+                <span class="toggle-desc" data-i18n="cfg.efmiDesc">强制 DX11 后端并启用 d3d11.dll 共存保护，避免 3DMigoto 钩子冲突</span>
+              </div>
+              <label class="ef-switch">
+                <input type="checkbox" id="chkEnableEfmi" checked />
+                <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+              </label>
+            </div>
+
+            <div class="toggle-item">
+              <div class="toggle-text">
+                <span class="toggle-title" data-i18n="cfg.autoGmTitle">启动后自动打开 Web GM</span>
+                <span class="toggle-desc" data-i18n="cfg.autoGmDesc">本地服务端监听就绪后自动在默认浏览器打开 :10080 协议终端</span>
+              </div>
+              <label class="ef-switch">
+                <input type="checkbox" id="chkAutoOpenGm" />
+                <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="cfg-net-grid">
+            <div class="field-box">
+              <label for="inpPublicHost" data-i18n="cfg.publicHost">联机公网地址 (--public-host)</label>
+              <input type="text" id="inpPublicHost" data-i18n-placeholder="cfg.publicHostPh" placeholder="留空仅本机 127.0.0.1（联机填局域网/公网 IP）" />
+            </div>
+            <div class="field-box">
+              <label for="selRegion" data-i18n="cfg.region">大区模式 (Region)</label>
+              <select id="selRegion">
+                <option value="Auto" data-i18n="cfg.regionAuto">Auto (自动识别)</option>
+                <option value="CN" data-i18n="cfg.regionCn">CN (国服 / 官服)</option>
+                <option value="Global" data-i18n="cfg.regionGlobal">Global (国际服)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mini-term">
+        <div class="term-bar">
+          <span class="term-bar-title">
+            <span class="dot online"></span>
+            <span class="slab-slash">//</span>
+            <span data-i18n="miniLog.title">实时运行摘要</span>
+          </span>
+          <button type="button" class="term-link-btn" id="btnJumpFullLogs" data-i18n="miniLog.viewAll">查看完整日志 →</button>
+        </div>
+        <div class="mini-log-list" id="miniLogList"></div>
+        <div class="term-foot">
+          <span class="term-foot-ep" id="miniTermFooter">ENDPOINTS: <strong>:10001</strong> / <strong>:30000</strong> / <strong>:10080</strong></span>
+          <button type="button" class="hero-path-btn" id="btnLaunchGameOnly" data-i18n="miniLog.launchGameOnly">仅启动游戏</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =======================================================
+       TAB 2: 02 客户端与补丁 (CLIENT)
+       ======================================================= -->
+  <section class="tab-pane" id="pane-client" role="tabpanel">
+    <div class="card card-corner">
+      <div class="card-hd">
+        <span class="card-title"><span class="idx-prefix">01</span> <span class="slash">//</span> <span data-i18n="client.title">客户端目录与补丁控制</span></span>
+        <span class="badge ok" id="clientPatchBadge" data-i18n="patch.patched">补丁已就绪</span>
+      </div>
+      <div class="client-body">
+        <div class="path-bar-row">
+          <div class="path-display">
+            <span class="path-display-k">ENDFIELD.EXE</span>
+            <span class="path-display-v" id="clientExeDisplay">D:\ArknightsEndifieldClient_1.7.2\Endfield.exe</span>
+          </div>
+          <button type="button" class="btn-dark" id="btnBrowseExe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg>
+            <span data-i18n="client.browse">浏览选择</span>
+          </button>
+          <button type="button" id="btnToggleCloneDrawer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12"/><path d="M5 15H3V3h12v2"/></svg>
+            <span data-i18n="client.cloneToggle">新建隔离副本 (NTFS Junction 零空间)</span>
+          </button>
+        </div>
+
+        <div class="official-warn" id="officialDirWarn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true"><path d="M12 3L2 20h20L12 3zM12 10v4M12 17h.01"/></svg>
+          <span data-i18n="client.officialWarn">检测到当前指向官方启动器目录，建议先创建 NTFS Junction 零空间隔离副本，避免污染官服文件。</span>
+        </div>
+
+        <div class="clone-drawer" id="cloneDrawer">
+          <div class="clone-grid">
+            <div class="field-box">
+              <label for="inpCloneSource" data-i18n="client.cloneSource">源客户端目录 (官服/母本)</label>
+              <input type="text" id="inpCloneSource" placeholder="D:\Hypergryph Launcher\games\Arknights Endfield" />
+            </div>
+            <div class="field-box">
+              <label for="inpCloneTarget" data-i18n="client.cloneTarget">隔离副本目标目录</label>
+              <input type="text" id="inpCloneTarget" placeholder="D:\ArknightsEndifieldClient_1.7.2" />
+            </div>
+          </div>
+          <div class="clone-foot">
+            <label class="ef-switch sm">
+              <input type="checkbox" id="chkCloneJunction" checked />
+              <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+              <span style="font-size:12px;font-weight:700" data-i18n="client.cloneJunction">使用 NTFS Junction 符号链接 (零磁盘占用，秒级创建)</span>
+            </label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="primary sm" id="btnRunClone" data-i18n="client.cloneStart">开始创建隔离副本</button>
+              <button type="button" class="quiet" id="btnCloseCloneDrawer" data-i18n="common.collapse">收起</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hash-grid">
+          <div class="hash-cell">
+            <div class="hash-cell-top">
+              <span class="hash-k" id="hashDeployedLabel" data-i18n="client.hashDeployed">已部署 hgsdk.dll</span>
+              <span class="badge ok" id="hashMatchBadge" data-i18n="client.hashSynced">与最新编译一致</span>
+            </div>
+            <div class="hash-v" id="hashDeployedVal">--</div>
+            <div class="hash-sub" id="hashDeployedSub">SHA256</div>
+          </div>
+          <div class="hash-cell">
+            <div class="hash-cell-top">
+              <span class="hash-k" data-i18n="client.hashBackup">原始官服备份 (.bak)</span>
+              <span class="badge ok" id="hashBackupBadge" data-i18n="client.backupReady">已安全备份</span>
+            </div>
+            <div class="hash-v" id="hashBackupVal">--</div>
+            <div class="hash-sub" id="hashBackupSub">hgsdk.dll.bak</div>
+          </div>
+          <div class="hash-cell">
+            <div class="hash-cell-top">
+              <span class="hash-k" data-i18n="client.hashBuilt">最新编译 gfsdk.dll</span>
+              <span class="badge info" id="hashBuiltBadge">Zig ReleaseSafe</span>
+            </div>
+            <div class="hash-v" id="hashBuiltVal">--</div>
+            <div class="hash-sub" id="hashBuiltSub">client/zig-out/bin/gfsdk.dll</div>
+          </div>
+        </div>
+
+        <div class="patch-actions-row">
+          <button type="button" class="primary" id="btnApplyPatch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+            <span data-i18n="client.applyPatch">部署 / 刷新补丁</span>
+          </button>
+          <button type="button" class="btn-danger-outline" id="btnRestorePatch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span data-i18n="client.restorePatch">安全还原官服</span>
+          </button>
+          <button type="button" id="btnRebuildAll">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg>
+            <span data-i18n="client.rebuildAll">重编服务端与 gfsdk.dll</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="preflight-wrap">
+      <div class="preflight-bar">
+        <div class="preflight-kpis">
+          <div class="pf-kpi">
+            <span class="pf-kpi-k" data-i18n="pf.clientVer">客户端版本</span>
+            <span class="pf-kpi-v" id="pfClientVer">1.7.2</span>
+          </div>
+          <div class="pf-kpi">
+            <span class="pf-kpi-k" data-i18n="pf.resVer">资源版本</span>
+            <span class="pf-kpi-v" id="pfResVer">initial_12641590-7_main_12641590-7</span>
+          </div>
+          <div class="pf-kpi">
+            <span class="pf-kpi-k" data-i18n="pf.passed">兼容性体检通过项</span>
+            <span class="pf-kpi-v ok" id="pfPassCount">5 / 5 PASS</span>
+          </div>
+        </div>
+        <button type="button" class="primary sm" id="btnRunPreflight">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/></svg>
+          <span data-i18n="pf.runNow">立即体检</span>
+        </button>
+      </div>
+      <div class="preflight-list" id="preflightList"></div>
+    </div>
+  </section>
+
+  <!-- =======================================================
+       TAB 3: 03 皮肤与 Mod (EFMI MODS)
+       ======================================================= -->
+  <section class="tab-pane" id="pane-mods" role="tabpanel">
+    <div class="efmi-banner">
+      <div class="efmi-top">
+        <div class="efmi-stats">
+          <div class="efmi-stat">
+            <span class="efmi-stat-k">d3d11.dll</span>
+            <span class="efmi-stat-v ok" id="efmiD3d11State">已检测</span>
+          </div>
+          <div class="efmi-stat">
+            <span class="efmi-stat-k">d3dx.ini</span>
+            <span class="efmi-stat-v ok" id="efmiD3dxState">已就绪</span>
+          </div>
+          <div class="efmi-stat">
+            <span class="efmi-stat-k" data-i18n="mods.statCount">Mod 启用状态</span>
+            <span class="efmi-stat-v volt" id="efmiCountState">已启用 2 / 共 3</span>
+          </div>
+          <div class="efmi-stat">
+            <span class="efmi-stat-k" data-i18n="mods.statDir">EFMI / Mods 目录</span>
+            <span class="efmi-stat-v"><span class="efmi-dir-val" id="efmiDirDisplay" title="">D:\ArknightsEndifieldClient_1.7.2\Mods</span></span>
+          </div>
+        </div>
+        <div class="efmi-actions">
+          <button type="button" class="slab-btn" id="btnBrowseEfmi" data-i18n="mods.browseDir">切换目录</button>
+          <button type="button" class="slab-btn" id="btnOpenModsDir" data-i18n="mods.openDir">打开 Mods 目录</button>
+          <button type="button" class="slab-btn" id="btnRefreshMods" data-i18n="common.refresh">刷新</button>
+        </div>
+      </div>
+      <div class="efmi-tip-strip">
+        <span class="efmi-tip-pill">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="13" height="13" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span data-i18n="mods.tipMain">游戏内按 F10 热重载皮肤 · 自动附加 -force-d3d11</span>
+        </span>
+        <span data-i18n="mods.tipSub">3DMigoto / XXMI / EFMI 共存保护已开启：检测到 d3d11.dll 时自动跳过进程内注入</span>
+      </div>
+    </div>
+
+    <div class="mods-toolbar">
+      <div class="mods-search-wrap">
+        <svg class="mods-search-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        <input type="text" id="inpModSearch" data-i18n-placeholder="mods.searchPh" placeholder="搜索 Mod 名称、目录或角色标签..." />
+      </div>
+      <div class="seg-group" id="modFilterSeg" role="group">
+        <button type="button" class="active" data-mod-filter="all" id="btnModFilterAll">全部 (3)</button>
+        <button type="button" data-mod-filter="enabled" id="btnModFilterEnabled">已启用 (2)</button>
+        <button type="button" data-mod-filter="disabled" id="btnModFilterDisabled">已禁用 (1)</button>
+      </div>
+      <span class="mods-hint" data-i18n="mods.prefixHint">开关即时重命名 DISABLED_ 前缀</span>
+    </div>
+
+    <div class="mods-grid" id="modsGrid"></div>
+  </section>
+
+  <!-- =======================================================
+       TAB 4: 04 实时日志 (LOGS)
+       ======================================================= -->
+  <section class="tab-pane" id="pane-logs" role="tabpanel">
+    <div class="logs-toolbar">
+      <div class="logs-filters">
+        <div class="seg-group" id="logSourceSeg" role="group">
+          <button type="button" class="active" data-log-src="all" data-i18n="logs.srcAll">全部</button>
+          <button type="button" data-log-src="server" data-i18n="logs.srcServer">服务端</button>
+          <button type="button" data-log-src="launcher" data-i18n="logs.srcLauncher">启动器</button>
+          <button type="button" data-log-src="patch" data-i18n="logs.srcPatch">补丁</button>
+          <button type="button" data-log-src="bridge" data-i18n="logs.srcBridge">桥接</button>
+        </div>
+        <div class="seg-group" id="logLevelSeg" role="group">
+          <button type="button" class="active" data-log-lvl="all" data-i18n="logs.lvlAll">全部</button>
+          <button type="button" data-log-lvl="warn" data-i18n="logs.lvlWarn">警告</button>
+          <button type="button" data-log-lvl="error" data-i18n="logs.lvlError">错误</button>
+        </div>
+      </div>
+
+      <div class="logs-actions">
+        <input type="text" class="logs-search" id="inpLogSearch" data-i18n-placeholder="logs.searchPh" placeholder="搜索日志关键字..." />
+        <label class="ef-switch sm">
+          <input type="checkbox" id="chkAutoScroll" checked />
+          <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+          <span style="font-size:11.5px;font-weight:700" data-i18n="logs.autoScroll">自动滚动</span>
+        </label>
+        <button type="button" class="quiet" id="btnCopyLogs" data-i18n="logs.copy">复制</button>
+        <button type="button" class="quiet" id="btnClearLogs" data-i18n="logs.clear">清空</button>
+      </div>
+    </div>
+
+    <div class="full-term">
+      <div class="term-bar">
+        <span class="term-bar-title">
+          <span class="dot online"></span>
+          <span class="slab-slash">//</span>
+          <span data-i18n="logs.streamTitle">ENDFIELD LAUNCHER UNIFIED CONSOLE</span>
+        </span>
+        <span class="mono" style="font-size:10.5px;color:#939AA8" id="logCountBadge">0 / 0</span>
+      </div>
+      <div class="full-log-body" id="fullLogList"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="blueprint-footer">
+  <div class="footer-inner">
+    <div class="bp-left">
+      <span class="micro-hazard"></span>
+      <span data-i18n="footer.workspace">工作区</span>
+      <span class="slash">//</span>
+      <span class="bp-ws-path" id="footerWsPath" title="">D:\ArknightsEndifieldCS</span>
+    </div>
+    <div class="bp-right">
+      <span class="artifact-chip"><span class="artifact-dot ready" id="artDotServer"></span>Endfield.Server</span>
+      <span class="artifact-chip"><span class="artifact-dot ready" id="artDotOverlay"></span>Endfield.Overlay</span>
+      <span class="artifact-chip"><span class="artifact-dot ready" id="artDotPatch"></span>gfsdk.dll</span>
+      <span class="bp-ver" id="footerVersion">ENDFIELD LAUNCHER // v1.7.2</span>
+    </div>
+  </div>
+</footer>
+
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. SYMMETRIC BILINGUAL I18N DICTIONARY (ZH DEFAULT + EN)
+     ========================================================= */
+  const I18N = {
+    zh: {
+      'brand.kicker': '终末地工业 // 塔卫二桌面控制中心',
+      'brand.title': '终末地工业 // 启动器',
+      'nav.aria': '启动器主导航',
+      'tab.launch': '启动总控',
+      'tab.client': '客户端与补丁',
+      'tab.mods': '皮肤与 Mod',
+      'tab.logs': '实时日志',
+      'hdr.langTitle': '切换界面语言 (中文 / English)',
+      'hdr.themeTitle': '切换日间工程纸 / 战术暗黑主题',
+      'hdr.themeLight': '日间',
+      'hdr.themeDark': '暗黑',
+      'hdr.refreshTitle': '刷新状态与 Mod 列表',
+      'status.standby': '就绪待机',
+      'status.running': '服务运行中',
+      'status.busy': '执行任务中',
+      'hero.kicker': 'PROTOCOL LAUNCHER // LOCAL PRIVATE SERVER',
+      'hero.title': '终末地本地私服启动器',
+      'hero.changeExe': '切换',
+      'hero.startAll': '一键启动私服并进入游戏',
+      'hero.stopAll': '停止全部服务',
+      'hero.busyWorking': '正在执行操作，请稍候...',
+      'hero.serverOnly': '仅启服务端',
+      'hero.stopServer': '停止服务端',
+      'hero.overlayOnly': '仅启悬浮窗',
+      'hero.overlayRunning': '关闭悬浮窗',
+      'hero.openGm': '打开 Web GM :10080',
+      'patch.patched': '补丁已就绪',
+      'patch.stale': '补丁需更新',
+      'patch.unpatched': '补丁未安装',
+      'patch.missing': '未选择客户端',
+      'efmi.badgeReady': 'EFMI DX11 就绪',
+      'efmi.badgeNone': '未检测 EFMI',
+      'telem.title': '实时服务遥测矩阵',
+      'telem.conf': 'HTTP 配置服',
+      'telem.game': 'TCP 游戏服',
+      'telem.admin': 'Web GM 控制台',
+      'telem.client': '游戏客户端',
+      'telem.overlay': '悬浮修改器',
+      'telem.online': '运行中',
+      'telem.standby': '就绪待机',
+      'telem.stopped': '未运行',
+      'telem.summary': '{on} / 5 运行中',
+      'telem.summaryIdle': '就绪待机 · 0 / 5',
+      'folder.game': '游戏目录',
+      'folder.store': '存档目录',
+      'folder.logs': '日志目录',
+      'cfg.title': '启动与渲染配置',
+      'cfg.autoSaved': '配置已自动保存',
+      'cfg.saving': '正在保存...',
+      'cfg.renderer': '渲染后端 (Graphics API)',
+      'cfg.renderAuto': '自动',
+      'cfg.renderDx11': 'DX11 (EFMI)',
+      'cfg.renderVulkan': 'Vulkan',
+      'cfg.argsPrefix': '生效参数',
+      'cfg.argsDefault': '默认参数 (自动)',
+      'cfg.overlayTitle': '同时启动悬浮修改器 (Overlay)',
+      'cfg.overlayDesc': '随游戏自动附加 Endfield.Overlay.exe，支持 3D 透视与去虚化 (按 Insert 唤出)',
+      'cfg.efmiTitle': '启用 EFMI 皮肤 Mod 兼容 (自动 -force-d3d11)',
+      'cfg.efmiDesc': '强制 DX11 后端并启用 d3d11.dll 共存保护，避免 3DMigoto 钩子冲突',
+      'cfg.autoGmTitle': '启动后自动打开 Web GM',
+      'cfg.autoGmDesc': '本地服务端监听就绪后自动在默认浏览器打开 :10080 协议终端',
+      'cfg.publicHost': '联机公网地址 (--public-host)',
+      'cfg.publicHostPh': '留空仅本机 127.0.0.1（联机填局域网/公网 IP）',
+      'cfg.region': '大区模式 (Region)',
+      'cfg.regionAuto': 'Auto (自动识别)',
+      'cfg.regionCn': 'CN (国服 / 官服)',
+      'cfg.regionGlobal': 'Global (国际服)',
+      'miniLog.title': '实时运行摘要',
+      'miniLog.viewAll': '查看完整日志 →',
+      'miniLog.launchGameOnly': '仅启动游戏',
+      'miniLog.empty': '暂无运行日志，点击左侧主按钮即可一键启动本地私服与游戏。',
+      'client.title': '客户端目录与补丁控制',
+      'client.browse': '浏览选择',
+      'client.cloneToggle': '新建隔离副本 (NTFS Junction 零空间)',
+      'client.officialWarn': '检测到当前指向官方启动器目录，建议先创建 NTFS Junction 零空间隔离副本，避免污染官服文件。',
+      'client.cloneSource': '源客户端目录 (官服/母本)',
+      'client.cloneTarget': '隔离副本目标目录',
+      'client.cloneJunction': '使用 NTFS Junction 符号链接 (零磁盘占用，秒级创建)',
+      'client.cloneStart': '开始创建隔离副本',
+      'client.hashDeployed': '已部署 {dll}',
+      'client.hashBackup': '原始官服备份 (.bak)',
+      'client.hashBuilt': '最新编译 gfsdk.dll',
+      'client.hashSynced': '与最新编译一致',
+      'client.hashOutdated': '可刷新至新版',
+      'client.hashOriginal': '当前为官服原版',
+      'client.hashMissing': '文件缺失',
+      'client.backupReady': '已安全备份',
+      'client.backupNone': '暂无备份',
+      'client.builtReady': '已就绪',
+      'client.builtMissing': '待编译',
+      'client.applyPatch': '部署 / 刷新补丁',
+      'client.restorePatch': '安全还原官服',
+      'client.rebuildAll': '重编服务端与 gfsdk.dll',
+      'pf.clientVer': '客户端版本',
+      'pf.resVer': '资源版本',
+      'pf.passed': '兼容性体检通过项',
+      'pf.runNow': '立即体检',
+      'pf.running': '体检中...',
+      'pf.passFmt': '{ok} / {total} 通过',
+      'pf.c1': 'SDK 导出校验',
+      'pf.c2': 'OneChannelLC Hook',
+      'pf.c3': 'GameAssembly IL2CPP',
+      'pf.c4': '元数据 Hook 符号',
+      'pf.c5': 'VFS 加密目录',
+      'mods.statCount': 'Mod 启用状态',
+      'mods.statDir': 'EFMI / Mods 目录',
+      'mods.detected': '已检测',
+      'mods.ready': '已就绪',
+      'mods.missing': '未检测',
+      'mods.countFmt': '已启用 {on} / 共 {total}',
+      'mods.browseDir': '切换目录',
+      'mods.openDir': '打开 Mods 目录',
+      'mods.tipMain': '游戏内按 F10 热重载皮肤 · 自动附加 -force-d3d11',
+      'mods.tipSub': '3DMigoto / XXMI / EFMI 共存保护已开启：检测到 d3d11.dll 时自动跳过进程内注入',
+      'mods.searchPh': '搜索 Mod 名称、目录或角色标签...',
+      'mods.filterAll': '全部 ({n})',
+      'mods.filterOn': '已启用 ({n})',
+      'mods.filterOff': '已禁用 ({n})',
+      'mods.prefixHint': '开关即时重命名 DISABLED_ 前缀',
+      'mods.badgeOn': '已启用',
+      'mods.badgeOff': '已禁用',
+      'mods.footOn': '已启用 · 游戏内加载',
+      'mods.footOff': '已禁用 · DISABLED_',
+      'mods.filesUnit': '{n} 文件',
+      'mods.emptyTitle': '未找到匹配的皮肤 Mod',
+      'mods.emptyDesc': '请将 EFMI / XXMI 皮肤 Mod 文件夹放入 Mods 目录，或点击上方「切换目录」定位您的 EFMI 路径。',
+      'mods.emptyFilterTitle': '当前筛选条件下暂无 Mod',
+      'mods.emptyFilterDesc': '尝试清空搜索词或切换回「全部」视图。',
+      'mods.clearFilter': '重置筛选',
+      'logs.srcAll': '全部',
+      'logs.srcServer': '服务端',
+      'logs.srcLauncher': '启动器',
+      'logs.srcPatch': '补丁',
+      'logs.srcBridge': '桥接',
+      'logs.lvlAll': '全部',
+      'logs.lvlWarn': '警告',
+      'logs.lvlError': '错误',
+      'logs.searchPh': '搜索日志关键字...',
+      'logs.autoScroll': '自动滚动',
+      'logs.copy': '复制',
+      'logs.clear': '清空',
+      'logs.streamTitle': 'ENDFIELD LAUNCHER 统一运行控制台',
+      'logs.countFmt': '显示 {shown} / 共 {total} 条',
+      'logs.empty': '当前过滤条件下没有日志输出。',
+      'footer.workspace': '工作区',
+      'common.refresh': '刷新',
+      'common.collapse': '收起',
+      'toast.refreshed': '状态与 Mod 列表已刷新',
+      'toast.configSaved': '启动配置已保存',
+      'toast.copied': '已复制 {n} 条日志到剪贴板',
+      'toast.cleared': '日志缓冲区已清空',
+      'toast.modEnabled': '已启用 Mod：{name}',
+      'toast.modDisabled': '已禁用 Mod：{name}',
+      'toast.startedAll': '本地私服、游戏客户端与悬浮窗启动流程已触发',
+      'toast.stoppedAll': '已安全停止全部本地服务与进程',
+      'toast.serverStarted': '本地服务端已启动 (:10001 / :30000 / :10080)',
+      'toast.overlayOn': '悬浮修改器 Endfield.Overlay.exe 已启动',
+      'toast.overlayOff': '悬浮修改器已关闭',
+      'toast.gameLaunched': '已启动游戏客户端 Endfield.exe',
+      'toast.webGmOpened': '已在默认浏览器打开 Web GM 控制台',
+      'toast.folderOpened': '已在资源管理器打开目录',
+      'toast.patchApplied': '客户端补丁已部署并完成 SHA256 校验',
+      'toast.patchRestored': '已从 .bak 备份安全还原官服 SDK',
+      'toast.rebuilt': '服务端与 gfsdk.dll 重编完成',
+      'toast.cloned': 'NTFS Junction 隔离副本创建完成',
+      'toast.preflightDone': '5 项兼容性体检完成 ({ok}/{total} 通过)',
+      'toast.errPrefix': '操作失败：',
+      'toast.needClonePaths': '请先填写源客户端目录与目标隔离目录'
+    },
+    en: {
+      'brand.kicker': 'ENDFIELD INDUSTRIES // TALOS-II DESKTOP',
+      'brand.title': 'ENDFIELD // LAUNCHER',
+      'nav.aria': 'Launcher primary navigation',
+      'tab.launch': 'LAUNCH',
+      'tab.client': 'CLIENT',
+      'tab.mods': 'EFMI MODS',
+      'tab.logs': 'LOGS',
+      'hdr.langTitle': 'Switch Language (中文 / English)',
+      'hdr.themeTitle': 'Switch Daylight Paper / Tactical Dark Theme',
+      'hdr.themeLight': 'LIGHT',
+      'hdr.themeDark': 'DARK',
+      'hdr.refreshTitle': 'Refresh Status & Mod List',
+      'status.standby': 'READY',
+      'status.running': 'RUNNING',
+      'status.busy': 'WORKING',
+      'hero.kicker': 'PROTOCOL LAUNCHER // LOCAL PRIVATE SERVER',
+      'hero.title': 'Endfield Local Server Launcher',
+      'hero.changeExe': 'CHANGE',
+      'hero.startAll': 'Launch Server & Enter Game',
+      'hero.stopAll': 'Stop All Services',
+      'hero.busyWorking': 'Executing task, please wait...',
+      'hero.serverOnly': 'Server Only',
+      'hero.stopServer': 'Stop Server',
+      'hero.overlayOnly': 'Overlay Only',
+      'hero.overlayRunning': 'Stop Overlay',
+      'hero.openGm': 'Open Web GM :10080',
+      'patch.patched': 'PATCH READY',
+      'patch.stale': 'UPDATE AVAIL',
+      'patch.unpatched': 'UNPATCHED',
+      'patch.missing': 'NO CLIENT',
+      'efmi.badgeReady': 'EFMI DX11 READY',
+      'efmi.badgeNone': 'NO EFMI',
+      'telem.title': 'LIVE TELEMETRY MATRIX',
+      'telem.conf': 'HTTP Config Server',
+      'telem.game': 'TCP Game Server',
+      'telem.admin': 'Web GM Console',
+      'telem.client': 'Game Client',
+      'telem.overlay': 'Trainer Overlay',
+      'telem.online': 'ONLINE',
+      'telem.standby': 'READY',
+      'telem.stopped': 'IDLE',
+      'telem.summary': '{on} / 5 ONLINE',
+      'telem.summaryIdle': 'STANDBY · 0 / 5',
+      'folder.game': 'Game Dir',
+      'folder.store': 'Save Store',
+      'folder.logs': 'Logs Dir',
+      'cfg.title': 'LAUNCH & RENDER CONFIG',
+      'cfg.autoSaved': 'AUTO-SAVED',
+      'cfg.saving': 'SAVING...',
+      'cfg.renderer': 'Graphics Backend (API)',
+      'cfg.renderAuto': 'Auto',
+      'cfg.renderDx11': 'DX11 (EFMI)',
+      'cfg.renderVulkan': 'Vulkan',
+      'cfg.argsPrefix': 'ARGS',
+      'cfg.argsDefault': 'Default (Auto)',
+      'cfg.overlayTitle': 'Launch Trainer Overlay Together',
+      'cfg.overlayDesc': 'Attach Endfield.Overlay.exe automatically for 3D ESP & anti-dither (Insert key)',
+      'cfg.efmiTitle': 'Enable EFMI Skin Mod Compatibility (-force-d3d11)',
+      'cfg.efmiDesc': 'Enforce DX11 backend with d3d11.dll coexistence guard to prevent 3DMigoto conflicts',
+      'cfg.autoGmTitle': 'Auto-Open Web GM After Boot',
+      'cfg.autoGmDesc': 'Open the :10080 protocol admin console in your browser once server is ready',
+      'cfg.publicHost': 'Co-op Public Host (--public-host)',
+      'cfg.publicHostPh': 'Leave blank for 127.0.0.1 (or enter LAN/WAN IP)',
+      'cfg.region': 'Client Region',
+      'cfg.regionAuto': 'Auto (Detect)',
+      'cfg.regionCn': 'CN (Mainland)',
+      'cfg.regionGlobal': 'Global',
+      'miniLog.title': 'LIVE BOOT SUMMARY',
+      'miniLog.viewAll': 'Full Logs →',
+      'miniLog.launchGameOnly': 'Game Only',
+      'miniLog.empty': 'No logs yet. Click the primary action button to launch the local server and game.',
+      'client.title': 'CLIENT DIRECTORY & PATCH CONTROL',
+      'client.browse': 'Browse...',
+      'client.cloneToggle': 'Clone Isolated Copy (NTFS Junction)',
+      'client.officialWarn': 'Official launcher folder detected. Clone an isolated NTFS Junction copy first to keep official files clean.',
+      'client.cloneSource': 'Source Client Dir (Official)',
+      'client.cloneTarget': 'Target Isolated Dir',
+      'client.cloneJunction': 'Use NTFS Junction symlinks (zero extra disk space, instant)',
+      'client.cloneStart': 'Create Isolated Clone',
+      'client.hashDeployed': 'Deployed {dll}',
+      'client.hashBackup': 'Official Backup (.bak)',
+      'client.hashBuilt': 'Latest Built gfsdk.dll',
+      'client.hashSynced': 'SYNCED',
+      'client.hashOutdated': 'UPDATE READY',
+      'client.hashOriginal': 'OFFICIAL STOCK',
+      'client.hashMissing': 'MISSING',
+      'client.backupReady': 'BACKED UP',
+      'client.backupNone': 'NO BACKUP',
+      'client.builtReady': 'READY',
+      'client.builtMissing': 'NOT BUILT',
+      'client.applyPatch': 'Apply / Refresh Patch',
+      'client.restorePatch': 'Restore Official',
+      'client.rebuildAll': 'Rebuild Server & gfsdk.dll',
+      'pf.clientVer': 'Client Version',
+      'pf.resVer': 'Resource Version',
+      'pf.passed': 'Preflight Checks',
+      'pf.runNow': 'Run Preflight',
+      'pf.running': 'Inspecting...',
+      'pf.passFmt': '{ok} / {total} PASS',
+      'pf.c1': 'SDK PE Export Parity',
+      'pf.c2': 'OneChannelLC Hook',
+      'pf.c3': 'GameAssembly IL2CPP',
+      'pf.c4': 'Metadata Hook Symbols',
+      'pf.c5': 'VFS Encrypted Assets',
+      'mods.statCount': 'Active Mods',
+      'mods.statDir': 'EFMI / Mods Directory',
+      'mods.detected': 'DETECTED',
+      'mods.ready': 'READY',
+      'mods.missing': 'NOT FOUND',
+      'mods.countFmt': '{on} Active / {total} Total',
+      'mods.browseDir': 'Change Dir',
+      'mods.openDir': 'Open Mods Dir',
+      'mods.tipMain': 'Press F10 in-game to hot-reload skins · Auto -force-d3d11',
+      'mods.tipSub': '3DMigoto / XXMI / EFMI coexistence guard active: skips in-process DLL when d3d11.dll is present',
+      'mods.searchPh': 'Search mod name, folder or tag...',
+      'mods.filterAll': 'All ({n})',
+      'mods.filterOn': 'Enabled ({n})',
+      'mods.filterOff': 'Disabled ({n})',
+      'mods.prefixHint': 'Toggle renames DISABLED_ prefix live',
+      'mods.badgeOn': 'ENABLED',
+      'mods.badgeOff': 'DISABLED',
+      'mods.footOn': 'Active · Loaded in-game',
+      'mods.footOff': 'Disabled · DISABLED_',
+      'mods.filesUnit': '{n} files',
+      'mods.emptyTitle': 'No Skin Mods Found',
+      'mods.emptyDesc': 'Drop EFMI / XXMI mod folders into your Mods directory or click "Change Dir" above.',
+      'mods.emptyFilterTitle': 'No Mods Match Current Filter',
+      'mods.emptyFilterDesc': 'Clear the search box or switch back to the All filter.',
+      'mods.clearFilter': 'Reset Filter',
+      'logs.srcAll': 'All',
+      'logs.srcServer': 'Server',
+      'logs.srcLauncher': 'Launcher',
+      'logs.srcPatch': 'Patch',
+      'logs.srcBridge': 'Bridge',
+      'logs.lvlAll': 'All',
+      'logs.lvlWarn': 'Warn',
+      'logs.lvlError': 'Error',
+      'logs.searchPh': 'Filter log keywords...',
+      'logs.autoScroll': 'Auto-scroll',
+      'logs.copy': 'Copy',
+      'logs.clear': 'Clear',
+      'logs.streamTitle': 'ENDFIELD LAUNCHER UNIFIED CONSOLE',
+      'logs.countFmt': 'Showing {shown} / {total}',
+      'logs.empty': 'No log lines match the active filters.',
+      'footer.workspace': 'WORKSPACE',
+      'common.refresh': 'Refresh',
+      'common.collapse': 'Collapse',
+      'toast.refreshed': 'Status & Mod list refreshed',
+      'toast.configSaved': 'Launch config saved',
+      'toast.copied': 'Copied {n} log lines to clipboard',
+      'toast.cleared': 'Log buffer cleared',
+      'toast.modEnabled': 'Enabled Mod: {name}',
+      'toast.modDisabled': 'Disabled Mod: {name}',
+      'toast.startedAll': 'Local server, game client & overlay launch initiated',
+      'toast.stoppedAll': 'All managed local services stopped safely',
+      'toast.serverStarted': 'Local server online (:10001 / :30000 / :10080)',
+      'toast.overlayOn': 'Endfield.Overlay.exe launched',
+      'toast.overlayOff': 'Overlay stopped',
+      'toast.gameLaunched': 'Endfield.exe launched',
+      'toast.webGmOpened': 'Opened Web GM Console in browser',
+      'toast.folderOpened': 'Opened directory in File Explorer',
+      'toast.patchApplied': 'Client patch deployed & verified via SHA256',
+      'toast.patchRestored': 'Restored official SDK from .bak backup',
+      'toast.rebuilt': 'Server & gfsdk.dll rebuild complete',
+      'toast.cloned': 'NTFS Junction isolated clone created',
+      'toast.preflightDone': '5-point preflight complete ({ok}/{total} PASS)',
+      'toast.errPrefix': 'Action failed: ',
+      'toast.needClonePaths': 'Please enter both source and target directories'
+    }
+  };
+
+  /* =========================================================
+     2. INLINE SVG MOD ARTWORK GENERATOR (100% OFFLINE)
+     ========================================================= */
+  function makeModPreviewSvg(code, subtitle, accentHex, styleIdx) {
+    const patterns = [
+      `<path d="M34 128 L92 32 L134 32 L76 128 Z" fill="${accentHex}" fill-opacity="0.16" stroke="${accentHex}" stroke-width="1.5"/>`
+      + `<path d="M122 128 L180 32 L212 32 L154 128 Z" fill="${accentHex}" fill-opacity="0.88"/>`
+      + `<path d="M188 128 L242 42 L280 42 L226 128 Z" fill="none" stroke="#F5F5F2" stroke-opacity="0.32" stroke-width="1.2"/>`,
+      `<polygon points="160,22 246,56 246,104 160,130 74,104 74,56" fill="${accentHex}" fill-opacity="0.11" stroke="${accentHex}" stroke-width="1.6"/>`
+      + `<polygon points="160,38 222,62 222,96 160,114 98,96 98,62" fill="none" stroke="#F5F5F2" stroke-opacity="0.35" stroke-width="1.1"/>`
+      + `<path d="M160 22 V130 M74 56 L246 104 M246 56 L74 104" stroke="${accentHex}" stroke-opacity="0.32" stroke-width="1"/>`,
+      `<rect x="46" y="28" width="228" height="98" fill="none" stroke="${accentHex}" stroke-opacity="0.45" stroke-width="1.2" stroke-dasharray="6 4"/>`
+      + `<circle cx="160" cy="77" r="39" fill="${accentHex}" fill-opacity="0.14" stroke="${accentHex}" stroke-width="1.8"/>`
+      + `<circle cx="160" cy="77" r="20" fill="none" stroke="#F5F5F2" stroke-opacity="0.45" stroke-width="1.2"/>`
+      + `<path d="M108 77 H212 M160 28 V126" stroke="${accentHex}" stroke-opacity="0.55" stroke-width="1"/>`
+    ];
+    const shape = patterns[styleIdx % patterns.length];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">`
+      + `<rect width="320" height="180" fill="#111318"/>`
+      + `<g stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="0.6">`
+      + `<path d="M0 30h320M0 60h320M0 90h320M0 120h320M0 150h320M40 0v180M80 0v180M120 0v180M160 0v180M200 0v180M240 0v180M280 0v180"/>`
+      + `</g>`
+      + shape
+      + `<rect x="14" y="142" width="12" height="22" fill="${accentHex}"/>`
+      + `<text x="34" y="154" fill="#F5F5F2" font-family="Consolas,monospace" font-size="11" font-weight="700" letter-spacing="1.4">${code}</text>`
+      + `<text x="34" y="166" fill="#939AA8" font-family="Consolas,monospace" font-size="8.5" letter-spacing="1">${subtitle}</text>`
+      + `<path d="M286 154h18M295 145v18" stroke="${accentHex}" stroke-opacity="0.7" stroke-width="1.2"/>`
+      + `</svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+
+  /* =========================================================
+     3. STANDALONE PREVIEW MOCK BACKEND (100% INTERACTIVE)
+     ========================================================= */
+  const hasWebView = Boolean(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function');
+
+  const mockStore = {
+    nextLogId: 10,
+    config: {
+      exePath: 'D:\\ArknightsEndifieldClient_1.7.2\\Endfield.exe',
+      region: 'Auto',
+      confAddr: '127.0.0.1:10001',
+      gameAddr: '127.0.0.1:30000',
+      adminAddr: '127.0.0.1:10080',
+      publicHost: '',
+      renderer: 'd3d11',
+      launchOverlay: true,
+      enableEfmiMods: true,
+      efmiDir: 'D:\\ArknightsEndifieldClient_1.7.2',
+      noAdmin: false,
+      autoOpenGm: false,
+      theme: window.__efInitState.theme,
+      lang: window.__efInitState.lang
+    },
+    processes: {
+      serverRunning: false,
+      serverPid: null,
+      confListening: false,
+      gameListening: false,
+      adminListening: false,
+      gameRunning: false,
+      gamePid: null,
+      overlayRunning: false,
+      overlayPid: null,
+      bridgeConnected: false,
+      busy: false,
+      busyTask: ''
+    },
+    client: {
+      exePath: 'D:\\ArknightsEndifieldClient_1.7.2\\Endfield.exe',
+      exeExists: true,
+      gameDir: 'D:\\ArknightsEndifieldClient_1.7.2',
+      region: 'CN',
+      dllName: 'hgsdk.dll',
+      targetDllPath: 'D:\\ArknightsEndifieldClient_1.7.2\\hgsdk.dll',
+      backupDllPath: 'D:\\ArknightsEndifieldClient_1.7.2\\hgsdk.dll.bak',
+      hasBackup: true,
+      patchState: 'patched',
+      currentDllSha256: '8F42A9C1D0B4E73A5519F2C81A046B7D92E3C014F7E6A9B2118D3C50A1F4E71B',
+      originalSha256: '3C19E7B42A88F0159D6E4271B3A0C8D52194F6A7E2B80C419D37E5F0A82C94A2',
+      builtPatchSha256: '8F42A9C1D0B4E73A5519F2C81A046B7D92E3C014F7E6A9B2118D3C50A1F4E71B',
+      isOfficialDir: false,
+      hasD3d11: true,
+      hasD3dxIni: true,
+      efmiDetected: true,
+      efmiDir: 'D:\\ArknightsEndifieldClient_1.7.2',
+      efmiModsDir: 'D:\\ArknightsEndifieldClient_1.7.2\\Mods',
+      effectiveRenderer: 'd3d11',
+      effectiveGameArgs: ['-force-d3d11'],
+      clientVersion: '1.7.2',
+      resVersion: 'initial_12641590-7_main_12641590-7'
+    },
+    workspace: {
+      rootDir: 'D:\\ArknightsEndifieldCS',
+      serverDllExists: true,
+      serverDllBuiltUtc: '2026-12-29T02:35:00Z',
+      serverDllVersion: '1.7.2',
+      overlayExeExists: true,
+      patchDllExists: true,
+      patchDllSha256: '8F42A9C1D0B4E73A5519F2C81A046B7D92E3C014F7E6A9B2118D3C50A1F4E71B',
+      assetsReady: true
+    },
+    preflight: {
+      overall: 'PASS',
+      fatalCount: 0,
+      warnCount: 0,
+      elapsedSeconds: 0.84,
+      clientVersion: '1.7.2',
+      resVersion: 'initial_12641590-7_main_12641590-7',
+      checks: [
+        { id: 1, name: 'SDK PE Export Parity', status: 'PASS', summary: 'hgsdk.dll IAT parity 100% verified (CN appId=3, backup intact)', elapsedMs: 42 },
+        { id: 2, name: 'OneChannelLC Hook', status: 'PASS', summary: 'Ordinals #1/#2 intact · x86-64 prologue steal_length=14 >= 12', elapsedMs: 18 },
+        { id: 3, name: 'GameAssembly IL2CPP', status: 'PASS', summary: 'All 34/34 required il2cpp_* C exports present', elapsedMs: 65 },
+        { id: 4, name: 'Metadata Hook Symbols', status: 'PASS', summary: '6/6 critical + 13/13 trainer + 4/4 anti-dither CameraMono symbols resolved', elapsedMs: 510 },
+        { id: 5, name: 'VFS ChaCha20 Assets', status: 'PASS', summary: '42A8FCA6 & 775A31D1 BLC probes decrypted cleanly (1.7.2 tables ready)', elapsedMs: 195 }
+      ]
+    },
+    mods: [
+      {
+        id: 'mod-perlica',
+        folderName: 'Perlica_Tactical_Coat_V2',
+        displayName: '佩丽卡 · 协议战术风衣 V2',
+        enabled: true,
+        category: '干员外观',
+        iniCount: 3,
+        fileCount: 24,
+        sizeBytes: 19293798,
+        previewDataUrl: makeModPreviewSvg('OP // PERLICA-V2', 'EFMI SKIN // TACTICAL COAT', '#FFE600', 0),
+        relativePath: 'Perlica_Tactical_Coat_V2'
+      },
+      {
+        id: 'mod-admin',
+        folderName: 'Endministrator_Obsidian_Armor',
+        displayName: '管理员 · 曜石协议外骨骼',
+        enabled: true,
+        category: '干员外观',
+        iniCount: 2,
+        fileCount: 16,
+        sizeBytes: 13212057,
+        previewDataUrl: makeModPreviewSvg('ADMIN // MK-IV', 'EFMI SKIN // OBSIDIAN SHELL', '#38BDF8', 1),
+        relativePath: 'Endministrator_Obsidian_Armor'
+      },
+      {
+        id: 'mod-chen',
+        folderName: 'DISABLED_Chen_Tactical_Visor',
+        displayName: '陈千语 · 战术目镜材质增强',
+        enabled: false,
+        category: '材质增强',
+        iniCount: 1,
+        fileCount: 9,
+        sizeBytes: 7130316,
+        previewDataUrl: makeModPreviewSvg('MAT // VISOR-FX', 'EFMI SHADER // DISABLED_', '#FB637E', 2),
+        relativePath: 'DISABLED_Chen_Tactical_Visor'
+      }
+    ],
+    logs: [
+      { id: 1, timestamp: '10:40:02', level: 'info', source: 'launcher', message: 'Workspace detected: D:\\ArknightsEndifieldCS (Endfield.Server + Overlay + gfsdk.dll ready)' },
+      { id: 2, timestamp: '10:40:02', level: 'ok', source: 'patch', message: 'hgsdk.dll SHA256 matches built client/zig-out/bin/gfsdk.dll (8F42A9C1...E71B)' },
+      { id: 3, timestamp: '10:40:03', level: 'info', source: 'patch', message: 'd3d11.dll + d3dx.ini detected in client dir -> EFMI coexistence guard active (-force-d3d11)' },
+      { id: 4, timestamp: '10:40:03', level: 'ok', source: 'launcher', message: 'EFMI Mods scan complete: 2 active / 3 total in D:\\ArknightsEndifieldClient_1.7.2\\Mods' },
+      { id: 5, timestamp: '10:40:04', level: 'info', source: 'bridge', message: 'Bridge v4 anti-dither symbols verified (CameraMono pitch/trace/ECS + ForceClearDither)' },
+      { id: 6, timestamp: '10:40:04', level: 'ok', source: 'server', message: 'Assets precheck PASS: ClientVersion 1.7.2 (initial_12641590-7_main_12641590-7) loaded' },
+      { id: 7, timestamp: '10:40:05', level: 'info', source: 'launcher', message: 'Standing by — ready to launch HTTP :10001, TCP :30000 & Web GM :10080.' }
+    ]
+  };
+
+  function computeEffectiveArgs(cfg, efmiDetected) {
+    if (cfg.renderer === 'vulkan') return ['-force-vulkan'];
+    if (cfg.renderer === 'd3d11' || cfg.enableEfmiMods || (cfg.renderer === 'auto' && efmiDetected)) {
+      return ['-force-d3d11'];
+    }
+    return [];
+  }
+
+  function mockTimeNow() {
+    const d = new Date();
+    return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':');
+  }
+
+  function mockPushLog(level, source, message) {
+    const entry = { id: mockStore.nextLogId++, timestamp: mockTimeNow(), level, source, message };
+    mockStore.logs.push(entry);
+    handleHostEvent({ type: 'log', data: entry });
+  }
+
+  function mockBuildModsReply() {
+    const enabledCount = mockStore.mods.filter((m) => m.enabled).length;
+    return {
+      modsDir: mockStore.client.efmiModsDir,
+      efmiDir: mockStore.client.efmiDir,
+      efmiDetected: mockStore.client.efmiDetected,
+      hasD3d11: mockStore.client.hasD3d11,
+      hasD3dxIni: mockStore.client.hasD3dxIni,
+      enabledCount,
+      totalCount: mockStore.mods.length,
+      mods: mockStore.mods.map((m) => ({ ...m }))
+    };
+  }
+
+  function mockEmitStatus() {
+    mockStore.client.effectiveGameArgs = computeEffectiveArgs(mockStore.config, mockStore.client.efmiDetected);
+    mockStore.client.effectiveRenderer = mockStore.client.effectiveGameArgs.includes('-force-d3d11')
+      ? 'd3d11'
+      : (mockStore.client.effectiveGameArgs.includes('-force-vulkan') ? 'vulkan' : 'auto');
+    handleHostEvent({
+      type: 'status',
+      data: {
+        processes: { ...mockStore.processes },
+        client: { ...mockStore.client },
+        workspace: { ...mockStore.workspace }
+      }
+    });
+  }
+
+  async function invokeMock(action, payload = {}) {
+    switch (action) {
+      case 'getState':
+        mockStore.client.effectiveGameArgs = computeEffectiveArgs(mockStore.config, mockStore.client.efmiDetected);
+        return {
+          config: { ...mockStore.config },
+          processes: { ...mockStore.processes },
+          client: { ...mockStore.client },
+          workspace: { ...mockStore.workspace },
+          recentLogs: mockStore.logs.slice()
+        };
+      case 'saveConfig':
+        Object.assign(mockStore.config, payload || {});
+        if (payload && typeof payload.exePath === 'string' && payload.exePath.trim()) {
+          mockStore.client.exePath = payload.exePath.trim();
+          mockStore.client.gameDir = mockStore.client.exePath.replace(/[\\/][^\\/]+$/, '');
+        }
+        if (payload && typeof payload.efmiDir === 'string' && payload.efmiDir.trim()) {
+          mockStore.client.efmiDir = payload.efmiDir.trim();
+          mockStore.client.efmiModsDir = payload.efmiDir.trim().replace(/[\\/]$/, '') + '\\Mods';
+        }
+        mockEmitStatus();
+        return { ...mockStore.config };
+      case 'browseExe':
+        return { path: mockStore.config.exePath, cancelled: false };
+      case 'browseEfmiDir':
+        return { path: mockStore.client.efmiDir, cancelled: false };
+      case 'listMods':
+        return mockBuildModsReply();
+      case 'toggleMod': {
+        const target = mockStore.mods.find((m) => m.relativePath === payload.relativePath);
+        if (target) {
+          target.enabled = Boolean(payload.enabled);
+          const cleanName = target.folderName.replace(/^DISABLED[_\s]+/i, '');
+          target.folderName = target.enabled ? cleanName : 'DISABLED_' + cleanName;
+          target.relativePath = target.folderName;
+          mockPushLog('ok', 'launcher', `EFMI Mod ${target.enabled ? 'enabled' : 'disabled'}: ${target.folderName}`);
+        }
+        const res = mockBuildModsReply();
+        handleHostEvent({ type: 'mods', data: res });
+        return res;
+      }
+      case 'runPreflight':
+        mockPushLog('info', 'patch', 'Running inspect-client.py 5-point preflight on 1.7.2...');
+        mockPushLog('ok', 'patch', 'Preflight PASS (5/5 checks, 0 warnings, 0.84s)');
+        return { ...mockStore.preflight, checks: mockStore.preflight.checks.map((c) => ({ ...c })) };
+      case 'applyPatch':
+        mockStore.client.patchState = 'patched';
+        mockStore.client.hasBackup = true;
+        mockStore.client.currentDllSha256 = mockStore.client.builtPatchSha256;
+        mockPushLog('ok', 'patch', 'Deployed gfsdk.dll -> hgsdk.dll (SHA256 verified, original backed up to hgsdk.dll.bak)');
+        mockEmitStatus();
+        return { ok: true };
+      case 'restorePatch':
+        mockStore.client.patchState = 'unpatched';
+        mockStore.client.currentDllSha256 = mockStore.client.originalSha256;
+        mockPushLog('warn', 'patch', 'Restored official hgsdk.dll from hgsdk.dll.bak');
+        mockEmitStatus();
+        return { ok: true };
+      case 'rebuildAll':
+        mockPushLog('info', 'launcher', 'Rebuilding Endfield.Server, Endfield.Overlay & client/zig-out/bin/gfsdk.dll...');
+        mockPushLog('ok', 'launcher', 'Rebuild complete (0 warnings, 0 errors)');
+        mockEmitStatus();
+        return { ok: true };
+      case 'cloneClient':
+        mockPushLog('info', 'launcher', `Cloning isolated client via ${payload.junction ? 'NTFS Junction' : 'Copy'} -> ${payload.targetDir}`);
+        mockPushLog('ok', 'launcher', 'Isolated client clone ready; zero extra disk space used.');
+        return { ok: true };
+      case 'startAll':
+        mockStore.processes.serverRunning = true;
+        mockStore.processes.serverPid = 18420;
+        mockStore.processes.confListening = true;
+        mockStore.processes.gameListening = true;
+        mockStore.processes.adminListening = true;
+        mockStore.processes.gameRunning = true;
+        mockStore.processes.gamePid = 22196;
+        mockStore.processes.overlayRunning = Boolean(mockStore.config.launchOverlay);
+        mockStore.processes.overlayPid = mockStore.config.launchOverlay ? 24012 : null;
+        mockStore.processes.bridgeConnected = true;
+        mockPushLog('ok', 'server', 'Endfield.Server listening on HTTP :10001, TCP :30000, Web GM :10080 (PID 18420)');
+        mockPushLog('ok', 'launcher', `Launched Endfield.exe ${mockStore.client.effectiveGameArgs.join(' ')} (PID 22196)`);
+        if (mockStore.config.launchOverlay) {
+          mockPushLog('ok', 'bridge', 'Endfield.Overlay.exe attached · Trainer Bridge v4 connected (no_dither=1)');
+        }
+        mockEmitStatus();
+        return { ok: true };
+      case 'stopAll':
+        mockStore.processes.serverRunning = false;
+        mockStore.processes.serverPid = null;
+        mockStore.processes.confListening = false;
+        mockStore.processes.gameListening = false;
+        mockStore.processes.adminListening = false;
+        mockStore.processes.gameRunning = false;
+        mockStore.processes.gamePid = null;
+        mockStore.processes.overlayRunning = false;
+        mockStore.processes.overlayPid = null;
+        mockStore.processes.bridgeConnected = false;
+        mockPushLog('warn', 'launcher', 'Stopped all managed processes cleanly.');
+        mockEmitStatus();
+        return { ok: true };
+      case 'startServerOnly':
+        if (mockStore.processes.serverRunning) {
+          mockStore.processes.serverRunning = false;
+          mockStore.processes.serverPid = null;
+          mockStore.processes.confListening = false;
+          mockStore.processes.gameListening = false;
+          mockStore.processes.adminListening = false;
+          mockPushLog('warn', 'server', 'Stopped Endfield.Server.');
+        } else {
+          mockStore.processes.serverRunning = true;
+          mockStore.processes.serverPid = 18420;
+          mockStore.processes.confListening = true;
+          mockStore.processes.gameListening = true;
+          mockStore.processes.adminListening = true;
+          mockPushLog('ok', 'server', 'Endfield.Server started on :10001 / :30000 / :10080 (PID 18420)');
+        }
+        mockEmitStatus();
+        return { ok: true };
+      case 'launchGameOnly':
+        mockStore.processes.gameRunning = true;
+        mockStore.processes.gamePid = 22196;
+        mockPushLog('ok', 'launcher', `Launched Endfield.exe ${mockStore.client.effectiveGameArgs.join(' ')} (PID 22196)`);
+        mockEmitStatus();
+        return { ok: true };
+      case 'toggleOverlay':
+        mockStore.processes.overlayRunning = !mockStore.processes.overlayRunning;
+        mockStore.processes.overlayPid = mockStore.processes.overlayRunning ? 24012 : null;
+        mockPushLog(mockStore.processes.overlayRunning ? 'ok' : 'warn', 'bridge',
+          mockStore.processes.overlayRunning ? 'Endfield.Overlay.exe started (PID 24012)' : 'Endfield.Overlay.exe stopped');
+        mockEmitStatus();
+        return { running: mockStore.processes.overlayRunning };
+      case 'openWebGm':
+        mockPushLog('info', 'launcher', 'Requested browser open for Web GM console (:10080)');
+        return { ok: true };
+      case 'openFolder':
+        mockPushLog('info', 'launcher', `Requested File Explorer open for target: ${payload.target || 'workspace'}`);
+        return { ok: true };
+      case 'clearLogs':
+        mockStore.logs = [];
+        return { ok: true };
+      default:
+        return { ok: true };
+    }
+  }
+
+  /* =========================================================
+     4. WEBVIEW2 JSON-RPC BRIDGE CLIENT
+     ========================================================= */
+  let rpcSeq = 1;
+  const pendingRpc = new Map();
+
+  function settleBridgeReply(raw) {
+    let msg = raw;
+    if (typeof msg === 'string') {
+      try { msg = JSON.parse(msg); } catch { return; }
+    }
+    if (!msg || typeof msg !== 'object') return;
+    const entry = pendingRpc.get(msg.id);
+    if (!entry) return;
+    pendingRpc.delete(msg.id);
+    clearTimeout(entry.timer);
+    if (msg.ok) {
+      entry.resolve(msg.data);
+    } else {
+      entry.reject(new Error(msg.error || 'Unknown host error'));
+    }
+  }
+
+  window.__efBridgeReply = settleBridgeReply;
+  window.__efBridgeEvent = (raw) => {
+    let evt = raw;
+    if (typeof evt === 'string') {
+      try { evt = JSON.parse(evt); } catch { return; }
+    }
+    if (evt && typeof evt === 'object') {
+      handleHostEvent(evt);
+    }
+  };
+
+  if (hasWebView && typeof window.chrome.webview.addEventListener === 'function') {
+    window.chrome.webview.addEventListener('message', (ev) => {
+      const data = ev && ev.data;
+      if (!data) return;
+      let parsed = data;
+      if (typeof parsed === 'string') {
+        try { parsed = JSON.parse(parsed); } catch { return; }
+      }
+      if (parsed && typeof parsed === 'object') {
+        if ('id' in parsed && 'ok' in parsed) settleBridgeReply(parsed);
+        else if ('type' in parsed) handleHostEvent(parsed);
+      }
+    });
+  }
+
+  function invokeHost(action, payload = {}, timeoutMs = 45000) {
+    if (!hasWebView) {
+      return invokeMock(action, payload);
+    }
+    return new Promise((resolve, reject) => {
+      const id = 'rpc_' + (rpcSeq++);
+      const timer = setTimeout(() => {
+        if (pendingRpc.has(id)) {
+          pendingRpc.delete(id);
+          reject(new Error(`Host timeout on action "${action}"`));
+        }
+      }, timeoutMs);
+      pendingRpc.set(id, { resolve, reject, timer });
+      try {
+        window.chrome.webview.postMessage({ id, action, payload });
+      } catch (err) {
+        pendingRpc.delete(id);
+        clearTimeout(timer);
+        reject(err);
+      }
+    });
+  }
+
+  /* =========================================================
+     5. APPLICATION STATE & HELPERS
+     ========================================================= */
+  const state = {
+    lang: window.__efInitState.lang,
+    theme: window.__efInitState.theme,
+    tab: window.__efInitState.tab,
+    config: { ...mockStore.config },
+    processes: { ...mockStore.processes },
+    client: { ...mockStore.client },
+    workspace: { ...mockStore.workspace },
+    preflight: { ...mockStore.preflight },
+    modsData: mockBuildModsReply(),
+    logs: [],
+    modFilter: 'all',
+    modSearch: '',
+    logSource: 'all',
+    logLevel: 'all',
+    logSearch: '',
+    autoScroll: true,
+    busyLocal: false
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.zh;
+    let str = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key] : (I18N.zh[key] || key);
+    if (vars) {
+      for (const k of Object.keys(vars)) {
+        str = str.replaceAll('{' + k + '}', String(vars[k]));
+      }
+    }
+    return str;
+  }
+
+  function escHtml(s) {
+    return String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function shortHash(h) {
+    if (!h || typeof h !== 'string') return '--';
+    const clean = h.trim().toUpperCase();
+    if (clean.length <= 16) return clean;
+    return clean.slice(0, 10) + '...' + clean.slice(-8);
+  }
+
+  function formatBytes(bytes) {
+    const n = Number(bytes) || 0;
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function normalizeLogEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    return {
+      id: raw.id ?? Date.now() + Math.random(),
+      timestamp: raw.timestamp || mockTimeNow(),
+      level: String(raw.level || 'info').toLowerCase(),
+      source: String(raw.source || 'launcher').toLowerCase(),
+      message: String(raw.message || '')
+    };
+  }
+
+  function toast(msg, kind = 'info') {
+    const host = $('toastHost');
+    if (!host) return;
+    const el = document.createElement('div');
+    el.className = 'toast' + (kind === 'ok' ? ' ok' : (kind === 'err' ? ' err' : ''));
+    el.textContent = msg;
+    host.appendChild(el);
+    while (host.children.length > 3) host.removeChild(host.firstChild);
+    setTimeout(() => {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }, 3200);
+  }
+
+  /* =========================================================
+     6. THEME, LANGUAGE & TAB SWITCHING
+     ========================================================= */
+  function applyI18nStatic() {
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const k = el.getAttribute('data-i18n');
+      if (k) el.textContent = t(k);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-placeholder');
+      if (k) el.setAttribute('placeholder', t(k));
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-title');
+      if (k) el.setAttribute('title', t(k));
+    });
+    document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+      const k = el.getAttribute('data-i18n-aria');
+      if (k) el.setAttribute('aria-label', t(k));
+    });
+    const themeLbl = $('themeToggleLabel');
+    if (themeLbl) {
+      themeLbl.textContent = state.theme === 'dark' ? t('hdr.themeDark') : t('hdr.themeLight');
+    }
+  }
+
+  function setLang(nextLang, persistHost = true) {
+    const normalized = nextLang === 'en' ? 'en' : 'zh';
+    state.lang = normalized;
+    document.documentElement.setAttribute('data-lang', normalized);
+    document.documentElement.setAttribute('lang', normalized === 'en' ? 'en' : 'zh-CN');
+    try { localStorage.setItem('ef_launcher_lang_v1', normalized); } catch {}
+    applyI18nStatic();
+    renderAll();
+    if (persistHost) {
+      persistConfigPatch({ lang: normalized }, true);
+    }
+  }
+
+  function setTheme(nextTheme, persistHost = true) {
+    const normalized = nextTheme === 'dark' ? 'dark' : 'light';
+    state.theme = normalized;
+    document.documentElement.setAttribute('data-theme', normalized);
+    try { localStorage.setItem('ef_launcher_theme_v1', normalized); } catch {}
+    const themeLbl = $('themeToggleLabel');
+    if (themeLbl) {
+      themeLbl.textContent = normalized === 'dark' ? t('hdr.themeDark') : t('hdr.themeLight');
+    }
+    if (persistHost) {
+      persistConfigPatch({ theme: normalized }, true);
+    }
+  }
+
+  function setTab(nextTab) {
+    const valid = ['launch', 'client', 'mods', 'logs'];
+    const target = valid.includes(nextTab) ? nextTab : 'launch';
+    state.tab = target;
+    document.querySelectorAll('nav.tabs .tab').forEach((btn) => {
+      const on = btn.getAttribute('data-tab') === target;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.tab-pane').forEach((pane) => {
+      pane.classList.toggle('active', pane.id === 'pane-' + target);
+    });
+    if (target === 'logs' && state.autoScroll) {
+      const body = $('fullLogList');
+      if (body) body.scrollTop = body.scrollHeight;
+    }
+  }
+
+  /* =========================================================
+     7. RENDERERS FOR ALL 4 TABS + HEADER + FOOTER
+     ========================================================= */
+  function renderHeaderAndFooter() {
+    const ver = (state.client && state.client.clientVersion) || (state.workspace && state.workspace.serverDllVersion) || '1.7.2';
+    $('hdrVerChip').textContent = ver.startsWith('v') ? ver : ('v' + ver);
+    $('footerVersion').textContent = 'ENDFIELD LAUNCHER // ' + (ver.startsWith('v') ? ver : ('v' + ver));
+
+    const p = state.processes || {};
+    const anyRun = Boolean(p.serverRunning || p.gameRunning || p.overlayRunning);
+    const busy = Boolean(p.busy || state.busyLocal);
+
+    const pill = $('hdrStatusPill');
+    const dot = $('hdrStatusDot');
+    const txt = $('hdrStatusText');
+    pill.classList.toggle('is-live', anyRun && !busy);
+    pill.classList.toggle('is-busy', busy);
+    dot.className = 'dot' + (busy ? ' busy' : (anyRun ? ' online' : ''));
+    txt.textContent = busy ? t('status.busy') : (anyRun ? t('status.running') : t('status.standby'));
+
+    const ws = state.workspace || {};
+    const wsPath = ws.rootDir || 'D:\\ArknightsEndifieldCS';
+    const wsEl = $('footerWsPath');
+    wsEl.textContent = wsPath;
+    wsEl.title = wsPath;
+    $('artDotServer').classList.toggle('ready', Boolean(ws.serverDllExists));
+    $('artDotOverlay').classList.toggle('ready', Boolean(ws.overlayExeExists));
+    $('artDotPatch').classList.toggle('ready', Boolean(ws.patchDllExists));
+  }
+
+  function renderLaunchTab() {
+    const p = state.processes || {};
+    const c = state.client || {};
+    const cfg = state.config || {};
+    const anyRun = Boolean(p.serverRunning || p.gameRunning);
+    const busy = Boolean(p.busy || state.busyLocal);
+
+    // Hero path
+    const exePath = c.exePath || cfg.exePath || '';
+    const exeEl = $('heroExePath');
+    exeEl.textContent = exePath || t('patch.missing');
+    exeEl.title = exePath;
+
+    // Patch status pill
+    const patchState = String(c.patchState || 'missing').toLowerCase();
+    const heroPatch = $('heroPatchBadge');
+    heroPatch.className = 'slab-badge ' + (patchState === 'patched' ? 'ok' : (patchState === 'stale' ? 'warn' : 'err'));
+    heroPatch.textContent = t('patch.' + (['patched', 'stale', 'unpatched', 'missing'].includes(patchState) ? patchState : 'missing'));
+
+    // EFMI badge
+    const efmiDetected = Boolean(c.efmiDetected || (state.modsData && state.modsData.efmiDetected));
+    const efmiBadge = $('heroEfmiBadge');
+    efmiBadge.className = 'slab-badge ' + (efmiDetected ? 'info' : '');
+    efmiBadge.textContent = efmiDetected ? t('efmi.badgeReady') : t('efmi.badgeNone');
+
+    // Primary CTA
+    const cta = $('btnPrimaryLaunch');
+    cta.disabled = busy;
+    cta.classList.toggle('is-stop', anyRun && !busy);
+    $('heroCtaIconPlay').style.display = anyRun ? 'none' : '';
+    $('heroCtaIconStop').style.display = anyRun ? '' : 'none';
+    $('heroCtaText').textContent = busy
+      ? (p.busyTask || t('hero.busyWorking'))
+      : (anyRun ? t('hero.stopAll') : t('hero.startAll'));
+
+    // Secondary buttons
+    const srvBtn = $('btnStartServerOnly');
+    srvBtn.disabled = busy;
+    srvBtn.classList.toggle('is-active', Boolean(p.serverRunning));
+    $('btnStartServerLabel').textContent = p.serverRunning ? t('hero.stopServer') : t('hero.serverOnly');
+
+    const ovrBtn = $('btnToggleOverlay');
+    ovrBtn.disabled = busy;
+    ovrBtn.classList.toggle('is-active', Boolean(p.overlayRunning));
+    $('btnOverlayLabel').textContent = p.overlayRunning ? t('hero.overlayRunning') : t('hero.overlayOnly');
+
+    // 5-cell Live Telemetry Matrix
+    const confPort = ':' + ((cfg.confAddr || '127.0.0.1:10001').split(':').pop() || '10001');
+    const gamePort = ':' + ((cfg.gameAddr || '127.0.0.1:30000').split(':').pop() || '30000');
+    const adminPort = ':' + ((cfg.adminAddr || '127.0.0.1:10080').split(':').pop() || '10080');
+    $('epConf').textContent = confPort;
+    $('epGame').textContent = gamePort;
+    $('epAdmin').textContent = adminPort;
+    $('epClient').textContent = p.gamePid ? ('PID ' + p.gamePid) : 'Endfield.exe';
+    $('epOverlay').textContent = p.overlayPid ? ('PID ' + p.overlayPid) : (p.bridgeConnected ? 'Bridge v4' : 'Overlay');
+
+    const services = [
+      { led: 'ledConf', st: 'stConf', on: Boolean(p.confListening || p.serverRunning), idleKey: 'telem.standby' },
+      { led: 'ledGame', st: 'stGame', on: Boolean(p.gameListening || p.serverRunning), idleKey: 'telem.standby' },
+      { led: 'ledAdmin', st: 'stAdmin', on: Boolean(p.adminListening || p.serverRunning), idleKey: 'telem.standby' },
+      { led: 'ledClient', st: 'stClient', on: Boolean(p.gameRunning), idleKey: 'telem.stopped' },
+      { led: 'ledOverlay', st: 'stOverlay', on: Boolean(p.overlayRunning), idleKey: 'telem.stopped' }
+    ];
+    let activeCount = 0;
+    for (const s of services) {
+      if (s.on) activeCount++;
+      $(s.led).classList.toggle('on', s.on);
+      const stEl = $(s.st);
+      stEl.classList.toggle('on', s.on);
+      stEl.textContent = s.on ? t('telem.online') : t(s.idleKey);
+    }
+    const sumBadge = $('telemSummaryBadge');
+    sumBadge.className = 'badge' + (activeCount > 0 ? ' ok' : '');
+    sumBadge.textContent = activeCount > 0
+      ? t('telem.summary', { on: activeCount })
+      : t('telem.summaryIdle');
+
+    // Config controls sync
+    const renderer = (cfg.renderer || 'auto').toLowerCase();
+    document.querySelectorAll('#rendererSeg button').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-renderer') === renderer);
+    });
+    const effArgs = Array.isArray(c.effectiveGameArgs) && c.effectiveGameArgs.length
+      ? c.effectiveGameArgs
+      : computeEffectiveArgs(cfg, efmiDetected);
+    $('effectiveArgsChip').textContent = t('cfg.argsPrefix') + ': ' + (effArgs.length ? effArgs.join(' ') : t('cfg.argsDefault'));
+
+    $('chkLaunchOverlay').checked = Boolean(cfg.launchOverlay);
+    $('chkEnableEfmi').checked = Boolean(cfg.enableEfmiMods);
+    $('chkAutoOpenGm').checked = Boolean(cfg.autoOpenGm);
+    if (document.activeElement !== $('inpPublicHost')) {
+      $('inpPublicHost').value = cfg.publicHost || '';
+    }
+    $('selRegion').value = cfg.region || 'Auto';
+
+    $('miniTermFooter').innerHTML = `ENDPOINTS: <strong>${escHtml(confPort)}</strong> / <strong>${escHtml(gamePort)}</strong> / <strong>${escHtml(adminPort)}</strong>`;
+  }
+
+  function renderClientTab() {
+    const c = state.client || {};
+    const cfg = state.config || {};
+    const patchState = String(c.patchState || 'missing').toLowerCase();
+    const dllName = c.dllName || 'hgsdk.dll';
+
+    $('clientExeDisplay').textContent = c.exePath || cfg.exePath || t('patch.missing');
+    $('clientExeDisplay').title = c.exePath || cfg.exePath || '';
+
+    const pBadge = $('clientPatchBadge');
+    pBadge.className = 'badge ' + (patchState === 'patched' ? 'ok' : (patchState === 'stale' ? 'warn' : 'err'));
+    pBadge.textContent = t('patch.' + (['patched', 'stale', 'unpatched', 'missing'].includes(patchState) ? patchState : 'missing'));
+
+    $('officialDirWarn').classList.toggle('show', Boolean(c.isOfficialDir));
+
+    // Hash cells
+    $('hashDeployedLabel').textContent = t('client.hashDeployed', { dll: dllName });
+    $('hashDeployedVal').textContent = shortHash(c.currentDllSha256);
+    $('hashDeployedVal').title = c.currentDllSha256 || '';
+    $('hashDeployedSub').textContent = c.targetDllPath ? dllName : 'SHA256';
+
+    const matchBadge = $('hashMatchBadge');
+    if (patchState === 'patched') {
+      matchBadge.className = 'badge ok';
+      matchBadge.textContent = t('client.hashSynced');
+    } else if (patchState === 'stale') {
+      matchBadge.className = 'badge warn';
+      matchBadge.textContent = t('client.hashOutdated');
+    } else if (patchState === 'unpatched') {
+      matchBadge.className = 'badge info';
+      matchBadge.textContent = t('client.hashOriginal');
+    } else {
+      matchBadge.className = 'badge err';
+      matchBadge.textContent = t('client.hashMissing');
+    }
+
+    $('hashBackupVal').textContent = c.hasBackup ? shortHash(c.originalSha256) : '--';
+    $('hashBackupVal').title = c.originalSha256 || '';
+    $('hashBackupSub').textContent = dllName + '.bak';
+    const bakBadge = $('hashBackupBadge');
+    bakBadge.className = 'badge ' + (c.hasBackup ? 'ok' : 'warn');
+    bakBadge.textContent = c.hasBackup ? t('client.backupReady') : t('client.backupNone');
+
+    const builtSha = c.builtPatchSha256 || (state.workspace && state.workspace.patchDllSha256) || '';
+    $('hashBuiltVal').textContent = shortHash(builtSha);
+    $('hashBuiltVal').title = builtSha;
+    const builtReady = Boolean(builtSha || (state.workspace && state.workspace.patchDllExists));
+    const builtBadge = $('hashBuiltBadge');
+    builtBadge.className = 'badge ' + (builtReady ? 'info' : 'err');
+    builtBadge.textContent = builtReady ? t('client.builtReady') : t('client.builtMissing');
+
+    // Preflight 5-check panel
+    const pf = state.preflight || {};
+    const checks = Array.isArray(pf.checks) ? pf.checks : [];
+    const passed = checks.filter((x) => String(x.status || '').toUpperCase() === 'PASS').length;
+    const total = checks.length || 5;
+    $('pfClientVer').textContent = pf.clientVersion || c.clientVersion || '1.7.2';
+    $('pfResVer').textContent = pf.resVersion || c.resVersion || '--';
+    const passEl = $('pfPassCount');
+    passEl.textContent = t('pf.passFmt', { ok: passed, total });
+    const hasFail = checks.some((x) => String(x.status || '').toUpperCase() === 'FAIL');
+    const hasWarn = checks.some((x) => String(x.status || '').toUpperCase() === 'WARN');
+    passEl.className = 'pf-kpi-v ' + (hasFail ? 'err' : (hasWarn ? 'warn' : 'ok'));
+
+    const nameKeys = ['pf.c1', 'pf.c2', 'pf.c3', 'pf.c4', 'pf.c5'];
+    const listEl = $('preflightList');
+    listEl.innerHTML = checks.map((chk, idx) => {
+      const st = String(chk.status || 'PASS').toUpperCase();
+      const cls = st === 'PASS' ? 'ok' : (st === 'WARN' ? 'warn' : 'err');
+      const localizedTitle = nameKeys[idx] ? t(nameKeys[idx]) : (chk.name || ('Check #' + (idx + 1)));
+      return `<div class="pf-row">
+        <span class="pf-idx">[${escHtml(chk.id ?? (idx + 1))}]</span>
+        <span class="pf-name" title="${escHtml(localizedTitle)}">${escHtml(localizedTitle)}</span>
+        <span class="pf-summary" title="${escHtml(chk.summary || '')}">${escHtml(chk.summary || '')}</span>
+        <span class="badge ${cls}">${escHtml(st)}</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderModsTab() {
+    const md = state.modsData || { mods: [] };
+    const mods = Array.isArray(md.mods) ? md.mods : [];
+    const enabledCount = mods.filter((m) => m.enabled).length;
+    const disabledCount = mods.length - enabledCount;
+
+    $('tabModCount').textContent = `${enabledCount}/${mods.length}`;
+
+    const d3dEl = $('efmiD3d11State');
+    d3dEl.textContent = md.hasD3d11 ? t('mods.detected') : t('mods.missing');
+    d3dEl.className = 'efmi-stat-v ' + (md.hasD3d11 ? 'ok' : 'dim');
+
+    const iniEl = $('efmiD3dxState');
+    iniEl.textContent = md.hasD3dxIni ? t('mods.ready') : t('mods.missing');
+    iniEl.className = 'efmi-stat-v ' + (md.hasD3dxIni ? 'ok' : 'dim');
+
+    $('efmiCountState').textContent = t('mods.countFmt', { on: enabledCount, total: mods.length });
+    const dirTxt = md.modsDir || md.efmiDir || state.client.efmiModsDir || '--';
+    $('efmiDirDisplay').textContent = dirTxt;
+    $('efmiDirDisplay').title = dirTxt;
+
+    $('btnModFilterAll').textContent = t('mods.filterAll', { n: mods.length });
+    $('btnModFilterEnabled').textContent = t('mods.filterOn', { n: enabledCount });
+    $('btnModFilterDisabled').textContent = t('mods.filterOff', { n: disabledCount });
+    document.querySelectorAll('#modFilterSeg button').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-mod-filter') === state.modFilter);
+    });
+
+    const q = state.modSearch.trim().toLowerCase();
+    const filtered = mods.filter((m) => {
+      if (state.modFilter === 'enabled' && !m.enabled) return false;
+      if (state.modFilter === 'disabled' && m.enabled) return false;
+      if (q) {
+        const hay = `${m.displayName || ''} ${m.folderName || ''} ${m.category || ''} ${m.relativePath || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const grid = $('modsGrid');
+    if (filtered.length === 0) {
+      const hasAny = mods.length > 0;
+      grid.innerHTML = `<div class="mods-empty">
+        <div class="mods-empty-title">${escHtml(hasAny ? t('mods.emptyFilterTitle') : t('mods.emptyTitle'))}</div>
+        <div class="mods-empty-desc">${escHtml(hasAny ? t('mods.emptyFilterDesc') : t('mods.emptyDesc'))}</div>
+        ${hasAny
+          ? `<button type="button" class="btn-dark" id="btnEmptyResetFilter">${escHtml(t('mods.clearFilter'))}</button>`
+          : `<div style="display:flex;gap:8px;margin-top:4px"><button type="button" class="primary sm" id="btnEmptyOpenMods">${escHtml(t('mods.openDir'))}</button><button type="button" id="btnEmptyBrowseEfmi">${escHtml(t('mods.browseDir'))}</button></div>`
+        }
+      </div>`;
+      const resetBtn = $('btnEmptyResetFilter');
+      if (resetBtn) resetBtn.addEventListener('click', () => {
+        state.modFilter = 'all';
+        state.modSearch = '';
+        $('inpModSearch').value = '';
+        renderModsTab();
+      });
+      const openBtn = $('btnEmptyOpenMods');
+      if (openBtn) openBtn.addEventListener('click', () => openFolder('mods'));
+      const brBtn = $('btnEmptyBrowseEfmi');
+      if (brBtn) brBtn.addEventListener('click', browseEfmiDir);
+      return;
+    }
+
+    const palette = ['#FFE600', '#38BDF8', '#22D38A', '#FB637E'];
+    grid.innerHTML = filtered.map((m, idx) => {
+      const preview = m.previewDataUrl
+        ? `<img src="${escHtml(m.previewDataUrl)}" alt="${escHtml(m.displayName || m.folderName)}" />`
+        : `<img src="${makeModPreviewSvg((m.category || 'MOD').toUpperCase().slice(0, 12), (m.folderName || '').slice(0, 22), palette[idx % palette.length], idx)}" alt="${escHtml(m.displayName || m.folderName)}" />`;
+      const stateBadge = m.enabled ? t('mods.badgeOn') : t('mods.badgeOff');
+      const footText = m.enabled ? t('mods.footOn') : t('mods.footOff');
+      return `<article class="mod-card ${m.enabled ? 'is-enabled' : 'is-disabled'}">
+        <div class="mod-thumb">
+          ${preview}
+          <span class="mod-cat-tag">${escHtml(m.category || 'EFMI')}</span>
+          <span class="mod-state-tag">${escHtml(stateBadge)}</span>
+        </div>
+        <div class="mod-body">
+          <div class="mod-name" title="${escHtml(m.displayName || m.folderName)}">${escHtml(m.displayName || m.folderName)}</div>
+          <div class="mod-folder" title="${escHtml(m.folderName)}">${escHtml(m.folderName)}</div>
+          <div class="mod-meta-row">
+            <span class="mod-chip">${escHtml(m.iniCount ?? 0)} .ini</span>
+            <span class="mod-chip">${escHtml(t('mods.filesUnit', { n: m.fileCount ?? 0 }))}</span>
+            <span class="mod-chip">${escHtml(formatBytes(m.sizeBytes))}</span>
+          </div>
+        </div>
+        <div class="mod-foot">
+          <span class="mod-foot-status">${escHtml(footText)}</span>
+          <label class="ef-switch lg" title="${escHtml(m.folderName)}">
+            <input type="checkbox" data-toggle-mod="${escHtml(m.relativePath)}" ${m.enabled ? 'checked' : ''} />
+            <span class="ef-switch-track"><span class="ef-switch-thumb"></span></span>
+          </label>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  function formatSrcTag(src) {
+    const s = String(src || 'launcher').toLowerCase();
+    if (s.includes('serv')) return { cls: 'src-server', tag: 'SRV' };
+    if (s.includes('patch') || s.includes('preflight')) return { cls: 'src-patch', tag: 'PAT' };
+    if (s.includes('bridge') || s.includes('overlay')) return { cls: 'src-bridge', tag: 'BRG' };
+    return { cls: 'src-launcher', tag: 'LCH' };
+  }
+
+  function matchLogSource(entrySrc, filter) {
+    if (filter === 'all') return true;
+    const s = String(entrySrc || '').toLowerCase();
+    if (filter === 'server') return s.includes('serv');
+    if (filter === 'patch') return s.includes('patch') || s.includes('preflight');
+    if (filter === 'bridge') return s.includes('bridge') || s.includes('overlay');
+    if (filter === 'launcher') return !s.includes('serv') && !s.includes('patch') && !s.includes('bridge') && !s.includes('overlay');
+    return true;
+  }
+
+  function renderLogs() {
+    const logs = state.logs;
+
+    // Mini log preview on Tab 1 (latest 8 lines)
+    const miniEl = $('miniLogList');
+    const tail = logs.slice(-8);
+    if (tail.length === 0) {
+      miniEl.innerHTML = `<div style="color:#848B99;padding:8px 0">${escHtml(t('miniLog.empty'))}</div>`;
+    } else {
+      miniEl.innerHTML = tail.map((l) => {
+        const st = formatSrcTag(l.source);
+        const lvl = l.level === 'err' ? 'error' : l.level;
+        return `<div class="log-line lvl-${escHtml(lvl)}">
+          <span class="log-ts">${escHtml(l.timestamp)}</span>
+          <span class="log-src ${st.cls}">${st.tag}</span>
+          <span class="log-msg">${escHtml(l.message)}</span>
+        </div>`;
+      }).join('');
+      miniEl.scrollTop = miniEl.scrollHeight;
+    }
+
+    // Full log terminal on Tab 4
+    const q = state.logSearch.trim().toLowerCase();
+    const filtered = logs.filter((l) => {
+      if (!matchLogSource(l.source, state.logSource)) return false;
+      const lvl = l.level === 'err' ? 'error' : l.level;
+      if (state.logLevel === 'warn' && lvl !== 'warn' && lvl !== 'error') return false;
+      if (state.logLevel === 'error' && lvl !== 'error') return false;
+      if (q && !(l.message || '').toLowerCase().includes(q) && !(l.source || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    $('logCountBadge').textContent = t('logs.countFmt', { shown: filtered.length, total: logs.length });
+    const fullEl = $('fullLogList');
+    if (filtered.length === 0) {
+      fullEl.innerHTML = `<div style="color:#848B99;padding:12px 0">${escHtml(t('logs.empty'))}</div>`;
+    } else {
+      fullEl.innerHTML = filtered.map((l) => {
+        const st = formatSrcTag(l.source);
+        const lvl = l.level === 'err' ? 'error' : l.level;
+        const lvlTxt = lvl === 'error' ? 'ERR' : (lvl === 'warn' ? 'WARN' : (lvl === 'ok' ? 'OK' : 'INFO'));
+        return `<div class="log-line lvl-${escHtml(lvl)}">
+          <span class="log-ts">${escHtml(l.timestamp)}</span>
+          <span class="log-src ${st.cls}">${st.tag}</span>
+          <span class="log-lvl-tag">${lvlTxt}</span>
+          <span class="log-msg">${escHtml(l.message)}</span>
+        </div>`;
+      }).join('');
+      if (state.autoScroll) {
+        fullEl.scrollTop = fullEl.scrollHeight;
+      }
+    }
+  }
+
+  function renderAll() {
+    renderHeaderAndFooter();
+    renderLaunchTab();
+    renderClientTab();
+    renderModsTab();
+    renderLogs();
+  }
+
+  /* =========================================================
+     8. HOST EVENT HANDLER & ACTIONS
+     ========================================================= */
+  function handleHostEvent(evt) {
+    if (!evt || !evt.type) return;
+    if (evt.type === 'status' && evt.data) {
+      if (evt.data.processes) state.processes = { ...state.processes, ...evt.data.processes };
+      if (evt.data.client) state.client = { ...state.client, ...evt.data.client };
+      if (evt.data.workspace) state.workspace = { ...state.workspace, ...evt.data.workspace };
+      renderHeaderAndFooter();
+      renderLaunchTab();
+      renderClientTab();
+    } else if (evt.type === 'log' && evt.data) {
+      const entry = normalizeLogEntry(evt.data);
+      if (entry) {
+        state.logs.push(entry);
+        if (state.logs.length > 1000) state.logs.splice(0, state.logs.length - 1000);
+        renderLogs();
+      }
+    } else if (evt.type === 'mods' && evt.data) {
+      state.modsData = evt.data;
+      renderModsTab();
+      renderLaunchTab();
+    }
+  }
+
+  async function persistConfigPatch(patch, silent = false) {
+    state.config = { ...state.config, ...patch };
+    const ind = $('cfgSaveIndicator');
+    if (ind) ind.textContent = t('cfg.saving');
+    try {
+      const updated = await invokeHost('saveConfig', patch);
+      if (updated && typeof updated === 'object') {
+        state.config = { ...state.config, ...updated };
+      }
+      if (ind) ind.textContent = t('cfg.autoSaved');
+      renderLaunchTab();
+      renderClientTab();
+      if (!silent) toast(t('toast.configSaved'), 'ok');
+    } catch (err) {
+      if (ind) ind.textContent = t('cfg.autoSaved');
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  }
+
+  async function refreshAll(showToast = false) {
+    const btn = $('btnRefreshAll');
+    btn.classList.add('spinning');
+    try {
+      const [st, mods] = await Promise.all([
+        invokeHost('getState'),
+        invokeHost('listMods').catch(() => null)
+      ]);
+      if (st) {
+        if (st.config) state.config = { ...state.config, ...st.config };
+        if (st.processes) state.processes = { ...state.processes, ...st.processes };
+        if (st.client) state.client = { ...state.client, ...st.client };
+        if (st.workspace) state.workspace = { ...state.workspace, ...st.workspace };
+        if (Array.isArray(st.recentLogs)) {
+          state.logs = st.recentLogs.map(normalizeLogEntry).filter(Boolean);
+        }
+      }
+      if (mods) state.modsData = mods;
+      renderAll();
+      if (showToast) toast(t('toast.refreshed'), 'ok');
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    } finally {
+      setTimeout(() => btn.classList.remove('spinning'), 260);
+    }
+  }
+
+  async function runBusyAction(fn) {
+    if (state.busyLocal) return;
+    state.busyLocal = true;
+    renderHeaderAndFooter();
+    renderLaunchTab();
+    try {
+      await fn();
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    } finally {
+      state.busyLocal = false;
+      renderAll();
+    }
+  }
+
+  async function openFolder(target) {
+    try {
+      await invokeHost('openFolder', { target });
+      toast(t('toast.folderOpened'), 'ok');
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  }
+
+  async function browseExe() {
+    try {
+      const res = await invokeHost('browseExe');
+      if (res && !res.cancelled && res.path) {
+        await persistConfigPatch({ exePath: res.path });
+        await refreshAll(false);
+      }
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  }
+
+  async function browseEfmiDir() {
+    try {
+      const res = await invokeHost('browseEfmiDir');
+      if (res && !res.cancelled && res.path) {
+        await persistConfigPatch({ efmiDir: res.path }, true);
+        const mods = await invokeHost('listMods');
+        if (mods) state.modsData = mods;
+        renderModsTab();
+        renderLaunchTab();
+        toast(t('toast.refreshed'), 'ok');
+      }
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  }
+
+  /* =========================================================
+     9. EVENT LISTENERS
+     ========================================================= */
+  document.querySelectorAll('nav.tabs .tab').forEach((btn) => {
+    btn.addEventListener('click', () => setTab(btn.getAttribute('data-tab')));
+  });
+
+  $('btnLangToggle').addEventListener('click', () => setLang(state.lang === 'zh' ? 'en' : 'zh'));
+  $('btnThemeToggle').addEventListener('click', () => setTheme(state.theme === 'light' ? 'dark' : 'light'));
+  $('btnRefreshAll').addEventListener('click', () => refreshAll(true));
+
+  // Tab 1 actions
+  $('btnHeroChangeExe').addEventListener('click', () => setTab('client'));
+  $('btnJumpFullLogs').addEventListener('click', () => setTab('logs'));
+
+  $('btnPrimaryLaunch').addEventListener('click', () => {
+    const anyRun = Boolean(state.processes.serverRunning || state.processes.gameRunning);
+    runBusyAction(async () => {
+      if (anyRun) {
+        await invokeHost('stopAll');
+        toast(t('toast.stoppedAll'), 'ok');
+      } else {
+        await invokeHost('startAll', {}, 90000);
+        toast(t('toast.startedAll'), 'ok');
+      }
+    });
+  });
+
+  $('btnStartServerOnly').addEventListener('click', () => {
+    runBusyAction(async () => {
+      if (state.processes.serverRunning) {
+        await invokeHost('stopAll');
+        toast(t('toast.stoppedAll'), 'ok');
+      } else {
+        await invokeHost('startServerOnly', {}, 60000);
+        toast(t('toast.serverStarted'), 'ok');
+      }
+    });
+  });
+
+  $('btnToggleOverlay').addEventListener('click', () => {
+    runBusyAction(async () => {
+      const wasOn = Boolean(state.processes.overlayRunning);
+      await invokeHost('toggleOverlay');
+      toast(wasOn ? t('toast.overlayOff') : t('toast.overlayOn'), 'ok');
+    });
+  });
+
+  $('btnLaunchGameOnly').addEventListener('click', () => {
+    runBusyAction(async () => {
+      await invokeHost('launchGameOnly');
+      toast(t('toast.gameLaunched'), 'ok');
+    });
+  });
+
+  $('btnOpenWebGm').addEventListener('click', async () => {
+    try {
+      await invokeHost('openWebGm');
+      toast(t('toast.webGmOpened'), 'ok');
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  });
+
+  document.querySelectorAll('[data-open-folder]').forEach((btn) => {
+    btn.addEventListener('click', () => openFolder(btn.getAttribute('data-open-folder')));
+  });
+
+  // Config auto-save bindings
+  document.querySelectorAll('#rendererSeg button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const r = btn.getAttribute('data-renderer');
+      persistConfigPatch({ renderer: r }, true);
+    });
+  });
+
+  $('chkLaunchOverlay').addEventListener('change', (e) => {
+    persistConfigPatch({ launchOverlay: e.target.checked }, true);
+  });
+
+  $('chkEnableEfmi').addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    const patch = { enableEfmiMods: enabled };
+    if (enabled && state.config.renderer === 'vulkan') patch.renderer = 'd3d11';
+    persistConfigPatch(patch, true);
+  });
+
+  $('chkAutoOpenGm').addEventListener('change', (e) => {
+    persistConfigPatch({ autoOpenGm: e.target.checked }, true);
+  });
+
+  let hostDebounce = null;
+  $('inpPublicHost').addEventListener('input', (e) => {
+    clearTimeout(hostDebounce);
+    const val = e.target.value.trim();
+    hostDebounce = setTimeout(() => persistConfigPatch({ publicHost: val }, true), 450);
+  });
+
+  $('selRegion').addEventListener('change', (e) => {
+    persistConfigPatch({ region: e.target.value }, true);
+  });
+
+  // Tab 2 actions
+  $('btnBrowseExe').addEventListener('click', browseExe);
+
+  $('btnToggleCloneDrawer').addEventListener('click', () => {
+    const dr = $('cloneDrawer');
+    dr.classList.toggle('open');
+    if (dr.classList.contains('open')) {
+      if (!$('inpCloneSource').value) {
+        $('inpCloneSource').value = state.client.gameDir || 'D:\\Hypergryph Launcher\\games\\Arknights Endfield';
+      }
+      if (!$('inpCloneTarget').value) {
+        $('inpCloneTarget').value = 'D:\\ArknightsEndifieldClient_1.7.2_Copy';
+      }
+    }
+  });
+
+  $('btnCloseCloneDrawer').addEventListener('click', () => {
+    $('cloneDrawer').classList.remove('open');
+  });
+
+  $('btnRunClone').addEventListener('click', () => {
+    const sourceDir = $('inpCloneSource').value.trim();
+    const targetDir = $('inpCloneTarget').value.trim();
+    const junction = $('chkCloneJunction').checked;
+    if (!sourceDir || !targetDir) {
+      toast(t('toast.needClonePaths'), 'err');
+      return;
+    }
+    runBusyAction(async () => {
+      await invokeHost('cloneClient', { sourceDir, targetDir, junction }, 180000);
+      $('cloneDrawer').classList.remove('open');
+      toast(t('toast.cloned'), 'ok');
+      await refreshAll(false);
+    });
+  });
+
+  $('btnApplyPatch').addEventListener('click', () => {
+    runBusyAction(async () => {
+      await invokeHost('applyPatch', {}, 120000);
+      toast(t('toast.patchApplied'), 'ok');
+      await refreshAll(false);
+    });
+  });
+
+  $('btnRestorePatch').addEventListener('click', () => {
+    runBusyAction(async () => {
+      await invokeHost('restorePatch', {}, 60000);
+      toast(t('toast.patchRestored'), 'ok');
+      await refreshAll(false);
+    });
+  });
+
+  $('btnRebuildAll').addEventListener('click', () => {
+    runBusyAction(async () => {
+      await invokeHost('rebuildAll', {}, 300000);
+      toast(t('toast.rebuilt'), 'ok');
+      await refreshAll(false);
+    });
+  });
+
+  $('btnRunPreflight').addEventListener('click', async () => {
+    const btn = $('btnRunPreflight');
+    const lbl = btn.querySelector('span');
+    btn.disabled = true;
+    if (lbl) lbl.textContent = t('pf.running');
+    try {
+      const res = await invokeHost('runPreflight', {}, 60000);
+      if (res && typeof res === 'object') {
+        state.preflight = res;
+        renderClientTab();
+        const checks = Array.isArray(res.checks) ? res.checks : [];
+        const ok = checks.filter((c) => String(c.status || '').toUpperCase() === 'PASS').length;
+        toast(t('toast.preflightDone', { ok, total: checks.length || 5 }), 'ok');
+      }
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    } finally {
+      btn.disabled = false;
+      if (lbl) lbl.textContent = t('pf.runNow');
+    }
+  });
+
+  // Tab 3 Mod Manager actions
+  $('btnBrowseEfmi').addEventListener('click', browseEfmiDir);
+  $('btnOpenModsDir').addEventListener('click', () => openFolder('mods'));
+  $('btnRefreshMods').addEventListener('click', async () => {
+    try {
+      const mods = await invokeHost('listMods');
+      if (mods) state.modsData = mods;
+      renderModsTab();
+      renderLaunchTab();
+      toast(t('toast.refreshed'), 'ok');
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  });
+
+  $('inpModSearch').addEventListener('input', (e) => {
+    state.modSearch = e.target.value;
+    renderModsTab();
+  });
+
+  document.querySelectorAll('#modFilterSeg button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.modFilter = btn.getAttribute('data-mod-filter') || 'all';
+      renderModsTab();
+    });
+  });
+
+  $('modsGrid').addEventListener('change', async (e) => {
+    const input = e.target;
+    if (!input || !input.matches('input[data-toggle-mod]')) return;
+    const relativePath = input.getAttribute('data-toggle-mod');
+    const enabled = Boolean(input.checked);
+    input.disabled = true;
+    try {
+      const updated = await invokeHost('toggleMod', { relativePath, enabled });
+      if (updated) state.modsData = updated;
+      renderModsTab();
+      renderLaunchTab();
+      const modItem = (state.modsData.mods || []).find((m) => m.relativePath === relativePath || m.folderName.replace(/^DISABLED[_\s]+/i, '') === relativePath.replace(/^DISABLED[_\s]+/i, ''));
+      const label = (modItem && (modItem.displayName || modItem.folderName)) || relativePath;
+      toast(enabled ? t('toast.modEnabled', { name: label }) : t('toast.modDisabled', { name: label }), 'ok');
+    } catch (err) {
+      input.checked = !enabled;
+      toast(t('toast.errPrefix') + err.message, 'err');
+    } finally {
+      input.disabled = false;
+    }
+  });
+
+  // Tab 4 Log Console actions
+  document.querySelectorAll('#logSourceSeg button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.logSource = btn.getAttribute('data-log-src') || 'all';
+      document.querySelectorAll('#logSourceSeg button').forEach((b) => b.classList.toggle('active', b === btn));
+      renderLogs();
+    });
+  });
+
+  document.querySelectorAll('#logLevelSeg button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.logLevel = btn.getAttribute('data-log-lvl') || 'all';
+      document.querySelectorAll('#logLevelSeg button').forEach((b) => b.classList.toggle('active', b === btn));
+      renderLogs();
+    });
+  });
+
+  $('inpLogSearch').addEventListener('input', (e) => {
+    state.logSearch = e.target.value;
+    renderLogs();
+  });
+
+  $('chkAutoScroll').addEventListener('change', (e) => {
+    state.autoScroll = Boolean(e.target.checked);
+    if (state.autoScroll) {
+      const fullEl = $('fullLogList');
+      if (fullEl) fullEl.scrollTop = fullEl.scrollHeight;
+    }
+  });
+
+  $('btnCopyLogs').addEventListener('click', async () => {
+    const lines = state.logs.map((l) => `[${l.timestamp}] [${l.source.toUpperCase()}] [${l.level.toUpperCase()}] ${l.message}`);
+    const text = lines.join('\n');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      }
+      toast(t('toast.copied', { n: lines.length }), 'ok');
+    } catch {
+      toast(t('toast.copied', { n: lines.length }), 'ok');
+    }
+  });
+
+  $('btnClearLogs').addEventListener('click', async () => {
+    try {
+      await invokeHost('clearLogs');
+      state.logs = [];
+      renderLogs();
+      toast(t('toast.cleared'), 'ok');
+    } catch (err) {
+      toast(t('toast.errPrefix') + err.message, 'err');
+    }
+  });
+
+  /* =========================================================
+     10. BOOTSTRAP
+     ========================================================= */
+  applyI18nStatic();
+  setTab(state.tab);
+  refreshAll(false).then(() => {
+    // Sync host persisted theme/lang only when no explicit URL override was passed
+    const sp = new URLSearchParams(window.location.search);
+    if (hasWebView && !sp.get('theme') && (state.config.theme === 'dark' || state.config.theme === 'light')) {
+      setTheme(state.config.theme, false);
+    }
+    if (hasWebView && !sp.get('lang') && (state.config.lang === 'zh' || state.config.lang === 'en')) {
+      setLang(state.config.lang, false);
+    }
+  });
+})();
+</script>
+</body>
+</html>

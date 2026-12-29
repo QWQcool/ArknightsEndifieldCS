@@ -180,6 +180,14 @@ $confProc = $null
 $launchHelperProc = $null
 $overlayProc = $null
 $gameDir = Split-Path -Parent $targetExe
+$efmiAutoD3d11 = $false
+if (-not $ForceD3D11 -and
+    (Test-Path -LiteralPath (Join-Path $gameDir "d3d11.dll") -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $gameDir "d3dx.ini") -PathType Leaf)) {
+    $ForceD3D11 = $true
+    $efmiAutoD3d11 = $true
+    Write-Host "==> Detected EFMI/3DMigoto (d3d11.dll + d3dx.ini) in game dir; auto-enabling -ForceD3D11 for DX11 Mod compatibility." -ForegroundColor Cyan
+}
 
 function Start-ClientAutoLaunchHelper {
     if ($NoLaunch) { return $null }
@@ -224,7 +232,11 @@ exit 1
         -ArgumentList @("-NoProfile", "-WindowStyle", "Hidden", "-EncodedCommand", $encoded) `
         -PassThru
     if ($ForceD3D11) {
-        Write-Host "==> Launching Endfield.exe with -force-d3d11 (DX11 mode for ef-overlay learning)." -ForegroundColor Cyan
+        if ($efmiAutoD3d11) {
+            Write-Host "==> Launching Endfield.exe with -force-d3d11 (auto-enabled for EFMI/3DMigoto)." -ForegroundColor Cyan
+        } else {
+            Write-Host "==> Launching Endfield.exe with -force-d3d11 (DX11 mode for EFMI / ef-overlay)." -ForegroundColor Cyan
+        }
     }
     Write-Host "==> Will auto-launch Endfield.exe once gamesv listens on $GameAddr" -ForegroundColor Green
     return $proc

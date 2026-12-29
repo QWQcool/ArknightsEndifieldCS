@@ -20,4 +20,8 @@
     <ProjectReference Include="..\..\src\Endfield.Server\Endfield.Server.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\..\src\Endfield.Launcher\Core\*.cs" Link="LauncherCore\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
