@@ -11,15 +11,16 @@ ArknightsEndifieldCS/
 │   │   ├── normalize_proto.py      # 构建期规范化 proto3 顶层枚举命名冲突（100% 线协议兼容）
 │   │   ├── inspect-client.py       # 客户端版本嗅探 + 5 项 LR/C 与 VFS 兼容性体检（含 trainer 19/19 与去虚化符号）
 │   │   ├── extract-client-tables.py# 离线净室解包核心 25（15 表 + 10 配置）+ 扩展 142 份真实表（含 TimeRangeTable）与快照 diff
-│   │   └── extract-il2cpp-diff.py  # 离线 IL2CPP Protobuf / 玩法枚举提取、diff 与 Day-0 proto 导出
+│   │   ├── extract-il2cpp-diff.py  # 离线 IL2CPP Protobuf / 玩法枚举提取、diff 与 Day-0 proto 导出
+│   │   └── extract-launcher-media.py# 离线提取 1.7.2 官方透明干员立绘与循环动态视频（支持 curated / all 模式）
 │   ├── docs/
 │   │   └── box-import.example.json # 官服阵容/练度离线 Box 导入模板
 │   ├── src/
 │   │   ├── Endfield.Proto/         # Grpc.Tools 自动生成 17,072 行 Protobuf + MessageRegistry
 │   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，456/473 CS_*）
 │   │   ├── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（轻量化 3D ESP 引擎 + 实时去虚化开关 + UIPI/路径守卫）
-│   │   └── Endfield.Launcher/      # .NET 9 WPF + WebView2 桌面总控启动器（一键启停 / Junction 克隆与体检 / 实时日志 / EFMI Mod 管理器）
-│   └── tests/Endfield.Tests/       # 77 项无头 TCP Protobuf + HTTP + 启动器服务 + 多客户端并发与重启持久化测试
+│   │   └── Endfield.Launcher/      # .NET 9 WPF + WebView2CompositionControl 无边框透明破框毛玻璃启动器 V2（官方立绘/动态视频 / 苹果风多级设置 / EFMI Mod 管理）
+│   └── tests/Endfield.Tests/       # 81 项无头 TCP Protobuf + HTTP + 启动器服务与媒体校验 + 多客户端并发与重启持久化测试
 ├── docs/images/                    # 桌面启动器、Web GM 控制台与实机预览截图
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
@@ -39,15 +40,15 @@ ArknightsEndifieldCS/
 | :---: | :---: |
 | ![实机大世界场景](docs/images/ingame-world.jpg) | ![游戏内活动签到界面](docs/images/ingame-checkin.jpg) |
 
-### 桌面启动器 `Endfield.Launcher` 与 EFMI Mod 管理器（`.NET 9` WPF + WebView2 · 100% 离线双语双主题）
+### 桌面启动器 `Endfield.Launcher` V2（`.NET 9` 无边框透明破框毛玻璃 · 100% 离线双语自适应玻璃态）
 
-双击 `start-launcher.bat` 即可启动桌面总控台（默认简体中文 + 日间工程纸工业白主题，支持一键中英切换与暗黑战术主题）：
+双击 `start-launcher.bat` 即可启动 V2 桌面总控台（默认简体中文 + 深空帝江号暗色毛玻璃与佩丽卡跨界破框立绘，支持一键中英切换、塔卫二浅霜明昼玻璃模式与官方动态视频背景）：
 
-| **01 启动总控（一站式启停、端口遥测与实时日志）** | **02 客户端与补丁（Junction 克隆、SHA256 核对与 5 项体检）** |
+| **深空帝江号暗色毛玻璃主界面** | **看板干员与官方动态视频工坊** |
 | :---: | :---: |
-| ![01 启动总控](docs/images/endfield-launcher-home-v1.png) | ![02 客户端与补丁](docs/images/endfield-launcher-client-v1.png) |
-| **03 皮肤与 Mod（内置 EFMI/XXMI `DISABLED_` 一键开关）** | **暗黑战术主题预览（Tactical Dark）** |
-| ![03 皮肤与 Mod](docs/images/endfield-launcher-mods-v1.png) | ![暗黑战术主题预览](docs/images/endfield-launcher-dark-v1.png) |
+| ![深空帝江号暗色毛玻璃主界面](docs/images/endfield-launcher-hero-v2.png) | ![看板干员与官方动态视频工坊](docs/images/endfield-launcher-studio-v2.png) |
+| **苹果风多级设置与 EFMI Mod 管理** | **塔卫二浅霜明昼玻璃模式** |
+| ![苹果风多级设置与 EFMI Mod 管理](docs/images/endfield-launcher-settings-v2.png) | ![塔卫二浅霜明昼玻璃模式](docs/images/endfield-launcher-light-v2.png) |
 
 ### 本地 Web GM 控制台 V2（默认简体中文 / 一键中英切换 · 日间工程纸 / 暗黑战术双主题）
 
@@ -91,7 +92,11 @@ ArknightsEndifieldCS/
 
 ### 桌面启动器、完整去镜头虚化与轻量化 3D ESP 亮点
 
-- **`.NET 9` WPF + WebView2 桌面总控启动器（`Endfield.Launcher`）**：双击 `start-launcher.bat` 自动构建并拉起独立桌面总控中心（100% 离线、中英双语、日间工程纸 / 暗黑战术双主题），统一编排服务端 / 客户端 / 悬浮窗启停，内置 NTFS Junction 一键克隆、SHA256 补丁核对与 `inspect-client.py` 5 项体检、多源实时日志终端，以及 **EFMI / XXMI `Mods/` 可视化皮肤管理器**（自动扫描预览图与分类、严格路径 Containment 下的 `DISABLED_` 一键安全启停，检测到 `d3d11.dll` + `d3dx.ini` 时自动追加 `-force-d3d11`）。
+- **`.NET 9` 无边框透明破框毛玻璃桌面启动器（`Endfield.Launcher` V2）**：双击 `start-launcher.bat` 自动构建并拉起独立桌面总控台（100% 离线、中英双语、原生 `WebView2CompositionControl` + `AllowsTransparency="True"` 无边框逐像素透明渲染）：
+  - **跨界破框看板舞台与自适应玻璃态**：左侧官方透明干员立绘突破顶部毛玻璃边框悬浮于桌面之上（支持呼吸浮空、3D 鼠标视差、点击互动弹跳与官方中英台词轮播，以及自定义图片/视频拖拽导入与位置缩放微调）；支持**深空帝江号暗色毛玻璃**（默认）、**塔卫二浅霜明昼玻璃**与**随场景自适应**三种玻璃态切换，并配备轨道遥测环与 60fps 粒子引擎；
+  - **官方 1.7.2 立绘与循环动态视频（Git LFS 托管 + 本地按需提取）**：仓库通过 **Git LFS** 内置 12 位官方透明干员立绘/头像、8 段干员展示循环与 10 套场景（6 段 720p VP9 循环 `.webm` 动态视频 + 4 张 1080p 场景静图，共 `27.56 MB`）开箱即用，也可通过 `ef-server/scripts/extract-launcher-media.py`（支持 `--mode curated|all`）从本地 1.7.2 隔离客户端重新离线提取全部 29 段 UI 视频与 37 位干员立绘；
+  - **苹果风多级抽屉与完整工具链**：顶部呼出右侧 `看板与场景工坊` 与苹果风二级滑入式 `设置与工具` 抽屉（分组收纳`启动与画面`、`客户端与补丁`、`皮肤与 Mod (EFMI)`、`联机与网络`、`维护与快捷目录`，底部按需展开多源实时日志抽屉），完整保留 NTFS Junction 一键克隆、SHA256 核对、`inspect-client.py` 5 项体检及 **EFMI / XXMI `Mods/` `DISABLED_` 安全开关**（自动追加 `-force-d3d11`）；
+  - **UAC 提权启动修复**：`StartGameProcess` 与悬浮窗拉起改为 `UseShellExecute = true` 启动（配合 `requireAdministrator` 清单与 Win32 Error `740` `runas` 自动重试 / Error `1223` 取消授权友好提示），彻底修复部分环境下启动 `Endfield.exe` 报“请求的操作需要提升”的问题。
 - **全链路 IL2CPP 去镜头虚化（`no_dither`）与 EFMI `d3d11.dll` 共存守卫**：`LR/C` 桥接（协议 `ver=3` / 256B `BridgeSnapshot` / `FLAG_NO_DITHER = 0x1000`）覆盖 7 处角色镜头虚化 Hook（俯仰角 `_ProcessDitherByPitch`、射线/碰撞追踪 `_SetEntityDitherAndSaveEntityInfo`、非 ECS 胶囊体 `_AddNonEcsCapsuleDitherRenderHelper`、编队虚化 `SquadDither._SetDitherAlpha` 及模型/武器/渲染助手虚化，保留建筑/墙体遮挡逻辑，默认开启并支持悬浮窗 `SET no_dither 0|1` 实时热切）；`inspect-client.py` 扩展校验全部 `19/19` trainer 符号；客户端目录检测到 EFMI/3DMigoto `d3d11.dll` 时，`gfsdk.dll` 自动跳过进程内 `ef-overlay.dll` 防止 DX11 Present 冲突，与进程外 `Endfield.Overlay.exe` 无缝共存（`start-pc.ps1` 亦同步支持自动附加 `-ForceD3D11`）。
 - **`Endfield.Overlay` 5 项轻量化 3D ESP 引擎升级**：
   1. **类别查询缓存与关闭零开销**：7-bit 脏掩码缓存 `categories` 查询串，关闭 ESP 时彻底停止后台 HTTP 轮询与绘制开销；
@@ -111,7 +116,7 @@ ArknightsEndifieldCS/
 - Windows 10 / 11（x64）
 - **.NET 9 SDK**（主服务端、`Endfield.Launcher` 桌面启动器、`Endfield.Overlay` 悬浮窗与无头测试；可通过 `winget install Microsoft.DotNet.SDK.9` 安装；Windows 10/11 默认内置 WebView2 Runtime）
 - **Python 3.12+**（补丁管理、Proto 规范化与离线表提取）
-- **Git**（拉取 `client/`、`server/` 子模块）
+- **Git 与 Git LFS**（拉取 `client/`、`server/` 子模块以及桌面启动器 V2 内置官方干员立绘与动态视频资源）
 - **Zig 0.17.0**（`setup.ps1` 自动下载至 `tools/`，仅用于编译开源 `LR/C` 客户端补丁及可选 `Legacy` 服务端）
 
 ### 2. 克隆仓库与子模块
@@ -119,6 +124,10 @@ ArknightsEndifieldCS/
 ```powershell
 git clone --recursive https://github.com/QWQcool/ArknightsEndifieldCS.git
 cd ArknightsEndifieldCS
+
+# 拉取 Git LFS 托管的桌面启动器 V2 官方干员立绘与循环动态视频（若克隆时未自动下载 LFS 对象）：
+git lfs install
+git lfs pull
 
 # 如果克隆时漏了 --recursive，可补拉子模块：
 git submodule update --init --recursive
@@ -160,7 +169,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 77 项 xUnit E2E、启动器服务与重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
+# 运行 81 项 xUnit E2E、启动器服务与媒体校验、重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
@@ -172,19 +181,19 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 
 ### 6. 一键启动游玩、登录与日常使用
 
-**推荐方式：桌面启动器 `.\start-launcher.bat`（GUI 总控中心）**
+**推荐方式：桌面启动器 V2 `.\start-launcher.bat`（无边框破框毛玻璃总控中心）**
 
-双击仓库根目录的 `start-launcher.bat`（或命令行执行 `.\start-launcher.bat`），首次启动会自动编译 Release 版 `Endfield.Launcher.exe` 并拉起桌面总控台，一站式完成：
-- **一键启停全栈服务**（Server / Client / `Endfield.Overlay`）与端口实时遥测、快速打开 Web GM 控制台；
-- **客户端与补丁管理**：选择 `Endfield.exe`、一键 NTFS Junction 克隆隔离副本、比对 `hgsdk.dll` / `.bak` / `gfsdk.dll` SHA256、一键打补丁/还原及 5 项兼容性体检；
-- **内置 EFMI / XXMI 皮肤 Mod 管理器**：可视化管理 `Mods/` 目录、`DISABLED_` 安全开关，检测到 `d3d11.dll` + `d3dx.ini` 时自动启用 `-force-d3d11` 并与进程外 `Endfield.Overlay.exe` 无缝共存。
+双击仓库根目录的 `start-launcher.bat`（或命令行执行 `.\start-launcher.bat`），首次启动会自动编译 Release 版 `Endfield.Launcher.exe` 并拉起 V2 无边框毛玻璃桌面总控台，一站式完成：
+- **一键启停与破框看板主舞台**：紧凑毛玻璃控制台一键编排 Server / Client / `Endfield.Overlay`（内置 `UseShellExecute` UAC 提权启动修复），支持状态条按需展开实时日志与快速打开 Web GM 控制台；
+- **看板与场景工坊**：内置 12 位官方透明立绘干员与 10 套动态视频/静态场景（Git LFS 开箱即用），支持切换深空帝江号暗色/塔卫二浅霜明昼玻璃态、拖拽导入自定义立绘或视频背景，以及一键调用 `extract-launcher-media.py` 本地解包全量素材；
+- **苹果风多级设置抽屉（客户端补丁 + EFMI Mod 管理）**：分组滑入管理 `Endfield.exe` 选择、NTFS Junction 克隆隔离副本、`hgsdk.dll` / `.bak` / `gfsdk.dll` SHA256 核对、一键打补丁/还原、5 项兼容性体检，以及 **EFMI / XXMI 皮肤 `Mods/` `DISABLED_` 安全开关**（检测到 `d3d11.dll` + `d3dx.ini` 时自动启用 `-force-d3d11` 并与进程外 `Endfield.Overlay.exe` 无缝共存）。
 
 **命令行方式：`.\start-pc.bat`（轻量 CLI 启动）**
 
 `.\start-pc.bat` **不会全盘自动搜索游戏目录**：首次运行会弹出 Windows 文件选择框让你点选 `Endfield.exe`（也可在命令行传 `-ExePath "<路径>\Endfield.exe"`）。选定后脚本会自动定位目录内的 `hgsdk.dll`（国服）/ `gfsdk.dll`（国际服），并将路径写入 `.local\client_state.json`，**后续再运行 `.\start-pc.bat` 会自动沿用**（若游戏目录检测到 EFMI/3DMigoto `d3d11.dll` + `d3dx.ini`，还会自动附加 `-force-d3d11`）。若选中的是 `Hypergryph Launcher\games\` 目录，脚本会直接原地备份 `.bak` 并打印还原提示，无路径硬拦截（同样支持 `-Overlay`）。
 
 ```powershell
-# 推荐：打开 .NET 9 桌面总控启动器（含一键启停、补丁体检、实时日志与 EFMI Mod 管理器）
+# 推荐：打开 .NET 9 无边框毛玻璃桌面启动器 V2（含官方立绘/动态视频工坊、苹果风多级设置、补丁体检与 EFMI Mod 管理）
 .\start-launcher.bat
 
 # 方式 A：命令行启动服务端 + 隔离客户端（Web GM 自动监听 http://127.0.0.1:10080）
@@ -261,6 +270,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 | `ef-server/scripts/inspect-client.py` | 只读嗅探客户端版本号、`resVersion`、区域/`appId`，执行 **5 项 LR/C 与 VFS 兼容性预检**（SDK PE 导出对齐、`OneChannelLC.dll` 序号 Hook、`GameAssembly.dll` 34 个 `il2cpp_*` 导出、`global-metadata.dat` 关键/可选/19 项 trainer 与去虚化托管 Hook、VFS ChaCha20 BLC 探测），并安全更新 `ClientVersion.json`。 |
 | `ef-server/scripts/extract-client-tables.py --include-core` | 从 VFS (`42A8FCA6` / `775A31D1`) 净室离线解包 **全部核心 25 份表/配置**（`assets/tables/` & `configs/`，含热重载 `ActivityConfig.json`）与 **扩展 142 份玩法表**（`assets/extracted/`，新增 `TimeRangeTable.json` 495 条官方活动排期），同时生成确定性版本快照与跨版本 ID 增删 Diff。 |
 | `ef-server/scripts/extract-il2cpp-diff.py` | 解析 `global-metadata.dat` + `GameAssembly.dll`，完整提取全部 2,277+ Protobuf 消息/枚举与关键玩法枚举（`UnlockSystemType`、`BitsetType`、工厂/任务枚举等），对比现有 `endfield.proto` 与历史快照，并支持 `--emit-proto` Day-0 导出。 |
+| `ef-server/scripts/extract-launcher-media.py` | 只读解析本地 1.7.2 客户端 VFS (`55FC21C6` Video / `0CE8FA57` & `7064D8E2` UnityFS)，离线提取官方透明 2D 干员立绘（RGBA WebP）、循环动态视频（VP9 WebM）与场景静图并生成 `catalog.json`（默认 `--mode curated`，支持 `--mode all` 全量导出）。 |
 | `ef-server/assets/configs/ClientVersion.json` | ConfSv 统一客户端版本与资源版本配置，由 `inspect-client.py --write-config` 自动更新确定性版本字段（保留 `domain` / `canaryKeys` 等运行参数）。 |
 | `AssetContractTests`（`Endfield.Tests`） | 升级后自动执行的资产契约门禁测试，校验全部离线解包表、配置与服务加载逻辑的结构完整性，配合全量 xUnit E2E 测试在 `upgrade-version.ps1` 第 5 阶段自动把关。 |
 
