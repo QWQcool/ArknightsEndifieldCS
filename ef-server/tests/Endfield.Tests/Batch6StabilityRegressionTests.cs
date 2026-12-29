@@ -1198,4 +1198,357 @@ public sealed class Batch6StabilityRegressionTests
             CleanupDir(root);
         }
     }
+
+    // =========================================================================
+    // 6. Seamless in-game reconnect (SC_RECONNECT_INCR + outbound replay buffer)
+    // =========================================================================
+
+    [Fact]
+    public async Task SeamlessReconnect_AfterDisconnect_ReplaysMissedPackets_PreservesLevelState_AndHandlesHalfOpenAndInvalidTokens()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_seamless_reconnect");
+        const string uid = "b6recon01";
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+
+            // --- Phase 1: Cold login emits ReconnectToken + SC_SYNC_FULL_DATA_END and enters scene ---
+            string token1;
+            ulong client1LastUpSeq;
+            ulong missedDownSeqId;
+            ulong leaderId;
+            int sceneNumId;
+
+            await using (var client1 = new HeadlessClient())
+            {
+                await client1.ConnectAsync("127.0.0.1", gamePort);
+                var sync1 = await client1.LoginAndCollectInitialSyncAsync(uid);
+                var scLogin1 = sync1.OfType<SC_LOGIN>().Single();
+                Assert.False(string.IsNullOrWhiteSpace(scLogin1.ReconnectToken));
+                Assert.False(scLogin1.IsReconnect);
+                Assert.False(scLogin1.IsClientReconnect);
+                Assert.Contains(sync1, m => m is SC_SYNC_FULL_DATA_END);
+                token1 = scLogin1.ReconnectToken;
+
+                var enter1 = sync1.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+                sceneNumId = enter1.SceneNumId;
+                await client1.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = sceneNumId });
+                var scene1 = await DrainWithPingBarrierAsync(client1);
+                leaderId = scene1.OfType<SC_SELF_SCENE_INFO>().Last().TeamInfo.CurLeaderId;
+
+                // Move leader to a distinct in-memory position and emit a replayable SC_UPDATE_GAME_VAR frame.
+                await client1.SendAsync(new CS_MOVE_OBJECT_MOVE
+                {
+                    MoveInfo =
+                    {
+                        new MOVE_OBJECT_MOVE_INFO
+                        {
+                            Objid = leaderId,
+                            SceneNumId = sceneNumId,
+                            MotionInfo = new MOTION_INFO
+                            {
+                                Position = new VECTOR { X = 123.5f, Y = 4.25f, Z = -88.75f },
+                                Rotation = new VECTOR { X = 0f, Y = 45f, Z = 0f },
+                                State = MOTION_STATE.MotionWalk
+                            }
+                        }
+                    }
+                });
+                await client1.SendAsync(new CS_UPDATE_CLIENT_GAME_VAR { Key = 777001, Value = 1337 });
+                await DrainWithPingBarrierAsync(client1);
+
+                var varFrame = client1.ReceivedLog.Last(e => e.Message is SC_UPDATE_GAME_VAR);
+                missedDownSeqId = varFrame.Head.DownSeqid;
+                Assert.True(missedDownSeqId > 0);
+                client1LastUpSeq = client1.LastSentUpSeqId;
+            } // Abrupt TCP close without CS_LOGOUT
+
+            // --- Phase 2: Seamless reconnect after disconnect with LastRecvDownSeqid = missedDownSeqId - 1 ---
+            await using var client2 = new HeadlessClient();
+            await client2.ConnectAsync("127.0.0.1", gamePort);
+            await client2.SendAsync(new CS_LOGIN
+            {
+                Uid = uid,
+                ClientVersion = "1.7.2",
+                ReconnectToken = token1,
+                LastRecvDownSeqid = missedDownSeqId - 1
+            });
+
+            var first2 = await client2.ReadNextRawAsync();
+            Assert.NotNull(first2);
+            var scLogin2 = Assert.IsType<SC_LOGIN>(first2!.Value.Message);
+            Assert.Equal(0UL, first2.Value.Head.DownSeqid);
+            Assert.True(scLogin2.IsReconnect);
+            Assert.True(scLogin2.IsClientReconnect);
+            Assert.Equal(client1LastUpSeq, scLogin2.LastRecvUpSeqid);
+            Assert.False(string.IsNullOrWhiteSpace(scLogin2.ReconnectToken));
+            Assert.NotEqual(token1, scLogin2.ReconnectToken);
+            var token2 = scLogin2.ReconnectToken;
+
+            var replayed2 = new List<(CSHead Head, IMessage Message)>();
+            ulong lastDown2 = 0;
+            while (true)
+            {
+                var item = await client2.ReadNextRawAsync();
+                Assert.NotNull(item);
+                lastDown2 = item!.Value.Head.DownSeqid;
+                replayed2.Add(item.Value);
+                if (item.Value.Message is SC_RECONNECT_INCR incr2)
+                {
+                    Assert.True(incr2.IsClientReconnect);
+                    Assert.True(lastDown2 > missedDownSeqId);
+                    break;
+                }
+            }
+
+            // Missed SC_UPDATE_GAME_VAR must be replayed with its original DownSeqid, and NO cold-login sync emitted.
+            var replayedVar = replayed2.Single(e => e.Message is SC_UPDATE_GAME_VAR);
+            Assert.Equal(missedDownSeqId, replayedVar.Head.DownSeqid);
+            var replayedVarMsg = (SC_UPDATE_GAME_VAR)replayedVar.Message;
+            Assert.Equal(777001, replayedVarMsg.Key);
+            Assert.Equal(1337, replayedVarMsg.Value);
+            Assert.DoesNotContain(replayed2, e => e.Message is SC_SYNC_BASE_DATA or SC_ENTER_SCENE_NOTIFY);
+
+            // Live LevelState must be preserved without re-sending CS_SCENE_LOAD_FINISH.
+            Assert.True(sessions.TryGet(uid, out var liveCtx2) && liveCtx2 is not null);
+            Assert.True(liveCtx2!.Level.TryGetPosition(leaderId, out var posAfterReconnect2, out _));
+            Assert.Equal(123.5f, posAfterReconnect2.X, 2);
+            Assert.Equal(4.25f, posAfterReconnect2.Y, 2);
+            Assert.Equal(-88.75f, posAfterReconnect2.Z, 2);
+
+            // Continue strict sequence verification on client2 and verify post-reconnect movement works immediately.
+            client2.SetExpectedDownSeqId(lastDown2 + 1);
+            await client2.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId,
+                        SceneNumId = sceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 200.5f, Y = 6.0f, Z = -12.5f },
+                            Rotation = new VECTOR { X = 0f, Y = 180f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await DrainWithPingBarrierAsync(client2);
+            Assert.True(liveCtx2.Level.TryGetPosition(leaderId, out var posAfterMove2, out _));
+            Assert.Equal(200.5f, posAfterMove2.X, 2);
+            Assert.Equal(6.0f, posAfterMove2.Y, 2);
+            Assert.Equal(-12.5f, posAfterMove2.Z, 2);
+
+            // --- Phase 3: Invalid/stale reconnect token is rejected and MUST NOT kick active client2 ---
+            foreach (var badToken in new[] { token1, "bogus_reconnect_token_12345" })
+            {
+                await using var badClient = new HeadlessClient();
+                await badClient.ConnectAsync("127.0.0.1", gamePort);
+                await badClient.SendAsync(new CS_LOGIN
+                {
+                    Uid = uid,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = badToken,
+                    LastRecvDownSeqid = client2.LastReceivedDownSeqId
+                });
+                var badResp = await badClient.ReadNextRawAsync();
+                Assert.NotNull(badResp);
+                var badLogin = Assert.IsType<SC_LOGIN>(badResp!.Value.Message);
+                Assert.Equal(0UL, badResp.Value.Head.DownSeqid);
+                Assert.False(badLogin.IsReconnect);
+                Assert.True(badLogin.IsClientReconnect);
+                Assert.Null(await badClient.ReadNextRawAsync(TimeSpan.FromSeconds(2)));
+            }
+
+            // Active client2 must remain completely unaffected.
+            await DrainWithPingBarrierAsync(client2);
+
+            // --- Phase 4: Half-open seamless reconnect while client2 is STILL connected ---
+            await using var client3 = new HeadlessClient();
+            await client3.ConnectAsync("127.0.0.1", gamePort);
+            await client3.SendAsync(new CS_LOGIN
+            {
+                Uid = uid,
+                ClientVersion = "1.7.2",
+                ReconnectToken = token2,
+                LastRecvDownSeqid = client2.LastReceivedDownSeqId
+            });
+
+            var first3 = await client3.ReadNextRawAsync();
+            Assert.NotNull(first3);
+            var scLogin3 = Assert.IsType<SC_LOGIN>(first3!.Value.Message);
+            Assert.Equal(0UL, first3.Value.Head.DownSeqid);
+            Assert.True(scLogin3.IsReconnect);
+            Assert.True(scLogin3.IsClientReconnect);
+            Assert.False(string.IsNullOrWhiteSpace(scLogin3.ReconnectToken));
+            Assert.NotEqual(token2, scLogin3.ReconnectToken);
+            var token3 = scLogin3.ReconnectToken;
+
+            var incrFrame3 = await client3.ReadNextRawAsync();
+            Assert.NotNull(incrFrame3);
+            var incr3 = Assert.IsType<SC_RECONNECT_INCR>(incrFrame3!.Value.Message);
+            Assert.True(incr3.IsClientReconnect);
+            client3.SetExpectedDownSeqId(incrFrame3.Value.Head.DownSeqid + 1);
+
+            // Old half-open client2 must be kicked cleanly.
+            var client2Closed = false;
+            try
+            {
+                var eof = await client2.ReadNextRawAsync(TimeSpan.FromSeconds(3));
+                client2Closed = eof is null;
+            }
+            catch (IOException)
+            {
+                client2Closed = true;
+            }
+            catch (ObjectDisposedException)
+            {
+                client2Closed = true;
+            }
+            Assert.True(client2Closed, "Expected half-open client2 socket to be kicked after client3 seamless takeover.");
+
+            // client3 inherits the live LevelState from client2 (position 200.5, 6.0, -12.5).
+            Assert.True(sessions.TryGet(uid, out var liveCtx3) && liveCtx3 is not null);
+            Assert.True(liveCtx3!.Level.TryGetPosition(leaderId, out var posAfterTakeover3, out _));
+            Assert.Equal(200.5f, posAfterTakeover3.X, 2);
+            Assert.Equal(6.0f, posAfterTakeover3.Y, 2);
+            Assert.Equal(-12.5f, posAfterTakeover3.Z, 2);
+            await DrainWithPingBarrierAsync(client3);
+
+            // --- Phase 5: Explicit CS_LOGOUT invalidates reconnect ticket ---
+            await client3.SendAsync(new CS_LOGOUT());
+            await client3.DisposeAsync();
+
+            var logoutDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uid, out _) && DateTime.UtcNow < logoutDeadline)
+                await Task.Delay(25);
+            Assert.False(sessions.TryGet(uid, out _));
+
+            await using var client4 = new HeadlessClient();
+            await client4.ConnectAsync("127.0.0.1", gamePort);
+            await client4.SendAsync(new CS_LOGIN
+            {
+                Uid = uid,
+                ClientVersion = "1.7.2",
+                ReconnectToken = token3,
+                LastRecvDownSeqid = client3.LastReceivedDownSeqId
+            });
+            var resp4 = await client4.ReadNextRawAsync();
+            Assert.NotNull(resp4);
+            var scLogin4 = Assert.IsType<SC_LOGIN>(resp4!.Value.Message);
+            Assert.Equal(0UL, resp4.Value.Head.DownSeqid);
+            Assert.False(scLogin4.IsReconnect);
+            Assert.True(scLogin4.IsClientReconnect);
+            Assert.Null(await client4.ReadNextRawAsync(TimeSpan.FromSeconds(2)));
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task SeamlessReconnect_RejectsExpiredTicket_AndTooFarBehindReplayWindow()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_reconnect_bounds");
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+
+            // --- Part 1: Expired reconnect ticket is rejected ---
+            const string uidExpired = "b6reexp1";
+            sessions.ReconnectTtl = TimeSpan.FromMilliseconds(120);
+            string expiredToken;
+            ulong expiredDownSeq;
+            await using (var c1 = new HeadlessClient())
+            {
+                await c1.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await c1.LoginAndCollectInitialSyncAsync(uidExpired);
+                expiredToken = sync.OfType<SC_LOGIN>().Single().ReconnectToken;
+                expiredDownSeq = c1.LastReceivedDownSeqId;
+            }
+
+            var waitDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uidExpired, out _) && DateTime.UtcNow < waitDeadline)
+                await Task.Delay(20);
+            await Task.Delay(200); // Exceed 120ms TTL
+
+            await using (var c2 = new HeadlessClient())
+            {
+                await c2.ConnectAsync("127.0.0.1", gamePort);
+                await c2.SendAsync(new CS_LOGIN
+                {
+                    Uid = uidExpired,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = expiredToken,
+                    LastRecvDownSeqid = expiredDownSeq
+                });
+                var resp = await c2.ReadNextRawAsync();
+                Assert.NotNull(resp);
+                var scLogin = Assert.IsType<SC_LOGIN>(resp!.Value.Message);
+                Assert.False(scLogin.IsReconnect);
+                Assert.True(scLogin.IsClientReconnect);
+                Assert.Null(await c2.ReadNextRawAsync(TimeSpan.FromSeconds(2)));
+            }
+
+            // --- Part 2: Client too far behind evicted replay buffer floor is safely rejected ---
+            const string uidBehind = "b6rebeh1";
+            sessions.ReconnectTtl = SessionRegistry.DefaultReconnectTtl;
+            string behindToken;
+            ulong oldDownSeq;
+            await using (var c3 = new HeadlessClient())
+            {
+                await c3.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await c3.LoginAndCollectInitialSyncAsync(uidBehind);
+                behindToken = sync.OfType<SC_LOGIN>().Single().ReconnectToken;
+                oldDownSeq = c3.LastReceivedDownSeqId;
+
+                // Emit 270 replayable SC_FLUSH_SYNC frames (> 256 replay window) so oldDownSeq + 1 gets evicted.
+                for (ulong i = 1; i <= 270; i++)
+                    await c3.SendAsync(new CS_FLUSH_SYNC { ClientTs = i });
+                await DrainWithPingBarrierAsync(c3);
+            }
+
+            await using (var c4 = new HeadlessClient())
+            {
+                await c4.ConnectAsync("127.0.0.1", gamePort);
+                await c4.SendAsync(new CS_LOGIN
+                {
+                    Uid = uidBehind,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = behindToken,
+                    LastRecvDownSeqid = oldDownSeq
+                });
+                var resp = await c4.ReadNextRawAsync();
+                Assert.NotNull(resp);
+                var scLogin = Assert.IsType<SC_LOGIN>(resp!.Value.Message);
+                Assert.Equal(0UL, resp.Value.Head.DownSeqid);
+                Assert.False(scLogin.IsReconnect);
+                Assert.True(scLogin.IsClientReconnect);
+                Assert.Null(await c4.ReadNextRawAsync(TimeSpan.FromSeconds(2)));
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
 }

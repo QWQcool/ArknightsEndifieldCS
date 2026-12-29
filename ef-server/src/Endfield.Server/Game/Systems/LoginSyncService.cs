@@ -47,6 +47,7 @@ public sealed class LoginSyncService
         await SyncBirthdayAsync(ctx, ct);
         await SyncWalletAsync(ctx, ct);
         await SyncGachaAsync(ctx, ct);
+        await ctx.SendAsync(new SC_SYNC_FULL_DATA_END(), ct);
         await _sceneService.BeginChangeSceneAsync(ctx, ct);
     }
 

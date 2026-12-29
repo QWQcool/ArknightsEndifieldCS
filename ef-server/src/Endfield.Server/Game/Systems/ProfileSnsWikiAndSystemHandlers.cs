@@ -767,6 +767,7 @@ public sealed class ProfileSnsWikiAndSystemHandlers
         CS_LOGOUT _,
         CancellationToken ct)
     {
+        ctx.IsExplicitLogout = true;
         await ctx.SaveAsync(ct);
     }
 

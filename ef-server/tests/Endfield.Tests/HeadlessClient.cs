@@ -13,6 +13,10 @@ public sealed class HeadlessClient : IAsyncDisposable
     private ulong _expectedDownSeqId;
 
     public List<(CSHead Head, IMessage Message)> ReceivedLog { get; } = [];
+    public ulong LastSentUpSeqId => _upSeqId;
+    public ulong LastReceivedDownSeqId => _expectedDownSeqId == 0 ? 0 : _expectedDownSeqId - 1;
+
+    public void SetExpectedDownSeqId(ulong nextDownSeqId) => _expectedDownSeqId = nextDownSeqId;
 
     public async Task ConnectAsync(string host, int port, CancellationToken ct = default)
     {
@@ -49,6 +53,23 @@ public sealed class HeadlessClient : IAsyncDisposable
     {
         await _stream!.WriteAsync(rawBytes, ct);
         await _stream.FlushAsync(ct);
+    }
+
+    public async Task<(CSHead Head, IMessage Message)?> ReadNextRawAsync(TimeSpan? timeout = null)
+    {
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(5));
+        var (frame, err) = await PacketFrameCodec.ReadAsync(_stream!, validateCsMessageId: false, cts.Token);
+        if (err == FrameReadError.EndOfStream)
+            return null;
+        if (err != FrameReadError.None)
+            throw new InvalidOperationException($"Client failed reading SC frame: {err}");
+
+        if (!MessageRegistry.TryGetScEntry(frame.Head.Msgid, out var entry))
+            throw new InvalidOperationException($"Unknown SC msgid {frame.Head.Msgid}.");
+
+        var msg = entry.Parser.ParseFrom(frame.Body);
+        ReceivedLog.Add((frame.Head, msg));
+        return (frame.Head, msg);
     }
 
     public async Task<(CSHead Head, IMessage Message)?> ReadNextAsync(TimeSpan? timeout = null)

@@ -12,10 +12,12 @@ public sealed class PlayerSessionContext
 
     public GameSession Session { get; }
     public PlayerSaveData Player { get; }
-    public LevelState Level { get; } = new();
+    public LevelState Level { get; }
     public AssetManager Assets { get; }
     public IPlayerStore Store { get; }
     public SemaphoreSlim StateLock { get; }
+    public string ReconnectToken { get; internal set; } = "";
+    public bool IsExplicitLogout { get; set; }
     public ulong LastClientTs { get; set; }
     public ulong ActiveVisitHostRoleId { get; set; }
     public bool ExternalRoleMoveEnabled { get; set; }
@@ -69,10 +71,12 @@ public sealed class PlayerSessionContext
         PlayerSaveData player,
         AssetManager assets,
         IPlayerStore store,
-        SemaphoreSlim? stateLock = null)
+        SemaphoreSlim? stateLock = null,
+        LevelState? existingLevel = null)
     {
         Session = session;
         Player = player;
+        Level = existingLevel ?? new LevelState();
         Assets = assets;
         Store = store;
         StateLock = stateLock ?? new SemaphoreSlim(1, 1);
