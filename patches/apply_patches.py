@@ -29,7 +29,9 @@ LOGOUT_AND_REMOVE_MARKER = b"pub export fn HgSdkLogOutAndRemove("
 CN_CDN_MARKER = b"beyond.hycdn.cn"
 FILE_LOG_SAFE_INIT_MARKER = b"lrc.log"
 OPTIONAL_OVERLAY_MARKER = b"tryLoadOptionalOverlay"
+OPTIONAL_OVERLAY_D3D11_GUARD_MARKER = b"d3d11.dll (3DMigoto/EFMI) detected"
 TRAINER_BRIDGE_MARKER = b"TrainerBridge.init("
+DITHER_DELEGATE_MARKER = b"DitherPatch delegated to TrainerBridge"
 CLIENT_TRAINER_BRIDGE_FILE = CLIENT / "src" / "trainer_bridge.zig"
 CLIENT_INTERCEPTOR_FILE = CLIENT / "src" / "interceptor.zig"
 CUSTOM_SERVER_URL_MARKER = b"lrc_server.txt"
@@ -411,18 +413,67 @@ def _apply_lrc_file_log_and_safe_init() -> str:
 
 def _check_optional_local_overlay_loader() -> bool:
     raw = CLIENT_ROOT_FILE.read_bytes()
-    return OPTIONAL_OVERLAY_MARKER in raw
+    return OPTIONAL_OVERLAY_MARKER in raw and OPTIONAL_OVERLAY_D3D11_GUARD_MARKER in raw
 
 
 def _apply_optional_local_overlay_loader() -> str:
     raw = CLIENT_ROOT_FILE.read_bytes()
-    if OPTIONAL_OVERLAY_MARKER in raw:
+    has_loader = OPTIONAL_OVERLAY_MARKER in raw
+    has_d3d11_guard = OPTIONAL_OVERLAY_D3D11_GUARD_MARKER in raw
+    if has_loader and has_d3d11_guard:
         return "already applied"
 
     nl = _detect_nl(raw)
 
     def j(lines: list[bytes]) -> bytes:
         return nl.join(lines)
+
+    if has_loader and not has_d3d11_guard:
+        old_load_lib = rb'extern "kernel32" fn LoadLibraryW(lpLibFileName: [*:0]const u16) callconv(.winapi) ?windows.HMODULE;'
+        new_load_lib = j(
+            [
+                rb'extern "kernel32" fn LoadLibraryW(lpLibFileName: [*:0]const u16) callconv(.winapi) ?windows.HMODULE;',
+                rb'extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv(.winapi) windows.DWORD;',
+            ]
+        )
+        raw = _replace_once(raw, old_load_lib, new_load_lib, "GetFileAttributesW extern")
+
+        old_attr_const = rb"const OVERLAY_FILE_ATTRIBUTE_NORMAL: windows.DWORD = 0x00000080;"
+        new_attr_const = j(
+            [
+                rb"const OVERLAY_FILE_ATTRIBUTE_NORMAL: windows.DWORD = 0x00000080;",
+                rb"const OVERLAY_INVALID_FILE_ATTRIBUTES: windows.DWORD = 0xFFFFFFFF;",
+                rb"const OVERLAY_FILE_ATTRIBUTE_DIRECTORY: windows.DWORD = 0x00000010;",
+            ]
+        )
+        raw = _replace_once(raw, old_attr_const, new_attr_const, "overlay file attribute constants")
+
+        old_exe_dir = j(
+            [
+                rb"    const exe_dir_w = exe_path_slice_w[0..last_sep];",
+                rb"",
+                rb"    var cfg_path_w_buf: [1024]u16 = undefined;",
+            ]
+        )
+        new_exe_dir = j(
+            [
+                rb"    const exe_dir_w = exe_path_slice_w[0..last_sep];",
+                rb"",
+                rb"    var d3d11_path_w_buf: [1024]u16 = undefined;",
+                rb'    if (buildChildPathW(&d3d11_path_w_buf, exe_dir_w, "d3d11.dll")) |d3d11_path_w| {',
+                rb"        const attrs = GetFileAttributesW(d3d11_path_w);",
+                rb"        if (attrs != OVERLAY_INVALID_FILE_ATTRIBUTES and (attrs & OVERLAY_FILE_ATTRIBUTE_DIRECTORY) == 0) {",
+                rb'            log.info("d3d11.dll (3DMigoto/EFMI) detected; skipping in-process ef-overlay.dll to prevent DX11 Present conflict (use out-of-process Endfield.Overlay.exe).", .{});',
+                rb"            return;",
+                rb"        }",
+                rb"    }",
+                rb"",
+                rb"    var cfg_path_w_buf: [1024]u16 = undefined;",
+            ]
+        )
+        raw = _replace_once(raw, old_exe_dir, new_exe_dir, "tryLoadOptionalOverlay d3d11.dll coexistence guard")
+        CLIENT_ROOT_FILE.write_bytes(raw)
+        return "added EFMI/3DMigoto d3d11.dll coexistence guard to optional overlay loader"
 
     old_attach_end = j(
         [
@@ -464,11 +515,14 @@ def _apply_optional_local_overlay_loader() -> str:
             rb"    lpOverlapped: ?*anyopaque,",
             rb") callconv(.winapi) windows.BOOL;",
             rb'extern "kernel32" fn LoadLibraryW(lpLibFileName: [*:0]const u16) callconv(.winapi) ?windows.HMODULE;',
+            rb'extern "kernel32" fn GetFileAttributesW(lpFileName: [*:0]const u16) callconv(.winapi) windows.DWORD;',
             rb"",
             rb"const OVERLAY_GENERIC_READ: windows.DWORD = 0x80000000;",
             rb"const OVERLAY_FILE_SHARE_ALL: windows.DWORD = 0x00000007;",
             rb"const OVERLAY_OPEN_EXISTING: windows.DWORD = 3;",
             rb"const OVERLAY_FILE_ATTRIBUTE_NORMAL: windows.DWORD = 0x00000080;",
+            rb"const OVERLAY_INVALID_FILE_ATTRIBUTES: windows.DWORD = 0xFFFFFFFF;",
+            rb"const OVERLAY_FILE_ATTRIBUTE_DIRECTORY: windows.DWORD = 0x00000010;",
             rb"",
             rb"fn stripMatchingQuotes(s: []const u8) []const u8 {",
             b'''    if (s.len >= 2 and s[0] == '"' and s[s.len - 1] == '"') {''',
@@ -511,6 +565,15 @@ def _apply_optional_local_overlay_loader() -> str:
             rb"        std.mem.findScalarLast(u16, exe_path_slice_w, '/') orelse",
             rb"        return;",
             rb"    const exe_dir_w = exe_path_slice_w[0..last_sep];",
+            rb"",
+            rb"    var d3d11_path_w_buf: [1024]u16 = undefined;",
+            rb'    if (buildChildPathW(&d3d11_path_w_buf, exe_dir_w, "d3d11.dll")) |d3d11_path_w| {',
+            rb"        const attrs = GetFileAttributesW(d3d11_path_w);",
+            rb"        if (attrs != OVERLAY_INVALID_FILE_ATTRIBUTES and (attrs & OVERLAY_FILE_ATTRIBUTE_DIRECTORY) == 0) {",
+            rb'            log.info("d3d11.dll (3DMigoto/EFMI) detected; skipping in-process ef-overlay.dll to prevent DX11 Present conflict (use out-of-process Endfield.Overlay.exe).", .{});',
+            rb"            return;",
+            rb"        }",
+            rb"    }",
             rb"",
             rb"    var cfg_path_w_buf: [1024]u16 = undefined;",
             rb'    const cfg_path_w = buildChildPathW(&cfg_path_w_buf, exe_dir_w, "ef-overlay.txt") orelse return;',
@@ -670,6 +733,7 @@ const FLAG_DAMAGE_MULT_ACTIVE: u32 = 1 << 8;
 const FLAG_INF_ULT: u32 = 1 << 9;
 const FLAG_INF_ATB: u32 = 1 << 10;
 const FLAG_CAM_SENS_ACTIVE: u32 = 1 << 11;
+const FLAG_NO_DITHER: u32 = 1 << 12;
 
 const HOOK_LATE_UPDATE: u32 = 1 << 0;
 const HOOK_DECREASE_DASH: u32 = 1 << 1;
@@ -684,6 +748,23 @@ const HOOK_COST_ATB: u32 = 1 << 9;
 const HOOK_DAMAGE_MULT: u32 = 1 << 10;
 const HOOK_UPDATE_ATB: u32 = 1 << 11;
 const HOOK_CAM_ON_INPUT: u32 = 1 << 12;
+
+// Optional anti-dither hook diagnostic bits (best-effort, never fail bridge init)
+const DITHER_HOOK_PITCH: u32 = 1 << 0;
+const DITHER_HOOK_ENTITY_TRACE: u32 = 1 << 1;
+const DITHER_HOOK_CAPSULE_RH: u32 = 1 << 2;
+const DITHER_HOOK_SQUAD: u32 = 1 << 3;
+const DITHER_HOOK_MODEL_ALPHA: u32 = 1 << 4;
+const DITHER_HOOK_WEAPON_ALPHA: u32 = 1 << 5;
+const DITHER_HOOK_CAM_DITHER: u32 = 1 << 6;
+
+// Verified Beyond.Gameplay.View.DitherSource (System.Int32) enum values on 1.7.2
+const DITHER_SRC_CAMERA_COLLISION: i32 = 1;
+const DITHER_SRC_CAMERA_PITCH: i32 = 2;
+const DITHER_SRC_NEAR_MAIN_CHAR: i32 = 7;
+
+// Verified Beyond.Rendering.RenderHelperType (System.Int32) enum value on 1.7.2
+const RENDER_HELPER_TYPE_CHARACTER: i32 = 1;
 
 const FACTION_GOOD: i32 = 2;
 
@@ -824,6 +905,7 @@ var g_snap_seq: u32 = 0;
 var g_frame_counter: u64 = 0;
 
 var g_hook_mask: std.atomic.Value(u32) = std.atomic.Value(u32).init(0);
+var g_dither_hook_mask: std.atomic.Value(u32) = std.atomic.Value(u32).init(0);
 var g_init_phase: std.atomic.Value(u32) = std.atomic.Value(u32).init(PHASE_NONE);
 var g_last_error_code: std.atomic.Value(u32) = std.atomic.Value(u32).init(ERR_OK);
 var g_host_pid: u32 = 0;
@@ -842,6 +924,8 @@ var g_inf_ult: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
 var g_inf_atb: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
 var g_fill_ult_once: std.atomic.Value(bool) = std.atomic.Value(bool).init(false);
 var g_cam_sens_bits: std.atomic.Value(u32) = std.atomic.Value(u32).init(@bitCast(@as(f32, 1.0)));
+var g_no_dither: std.atomic.Value(bool) = std.atomic.Value(bool).init(true);
+var g_dither_clear_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(true);
 
 // Damage, ultimate SP, and ATB telemetry & rate-limited logging
 var g_dmg_hit_amplified: std.atomic.Value(u64) = std.atomic.Value(u64).init(0);
@@ -876,6 +960,7 @@ threadlocal var t_in_fly: bool = false;
 threadlocal var t_in_dmg_hook: bool = false;
 threadlocal var t_in_atb_hook: bool = false;
 threadlocal var t_in_ult_fill: bool = false;
+threadlocal var t_in_dither_hook: bool = false;
 
 // Unhooked Unity / gameplay function pointers
 var fn_cam_get_main: ?*const fn (mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
@@ -916,6 +1001,14 @@ var fn_skill_set_cd_progress: ?*const fn (skill: *anyopaque, progress: f32, mi: 
 var fn_ability_get_char_ctrl: ?*const fn (ability: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
 var fn_ability_get_faction_index: ?*const fn (ability: *anyopaque, mi: ?*anyopaque) callconv(.c) i32 = null;
 
+// Anti-dither runtime helpers & metadata field offsets
+var fn_cam_force_clear_dither: ?*const fn (cam_mono: *anyopaque, mi: ?*anyopaque) callconv(.c) void = null;
+var fn_entity_get_char_ctrl: ?*const fn (ent: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_entity_get_character: ?*const fn (ent: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var fn_model_get_render_helper: ?*const fn (model: *anyopaque, mi: ?*anyopaque) callconv(.c) ?*anyopaque = null;
+var off_erh_entity: ?usize = null;
+var off_erh_type: ?usize = null;
+
 // Unboxed DamagePackData field offsets (resolved via IL2CPP metadata minus 16B object header)
 var off_dmg_attacker: ?usize = null;
 var off_dmg_defender: ?usize = null;
@@ -936,6 +1029,15 @@ var orig_CostAtb: *const fn (self: *anyopaque, source: ?*anyopaque, cost: f32, n
 var orig_GetFinalAttackValue: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 = undefined;
 var orig_UpdateAtb: *const fn (self: *anyopaque, delta_time: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
 var orig_CameraOnInput: *const fn (self: *anyopaque, delta_x: f32, delta_y: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+
+// Original trampoline pointers for optional anti-dither hooks
+var orig_ProcessDitherByPitch: *const fn (self: *anyopaque, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_SetEntityDitherAndSaveEntityInfo: *const fn (self: *anyopaque, entity: ?*anyopaque, opacity: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_AddNonEcsCapsuleDither: *const fn (self: *anyopaque, render_helper: ?*anyopaque, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_SquadSetDitherAlpha: *const fn (self: *anyopaque, alpha: f32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_BaseModelSetDitherAlpha: *const fn (self: *anyopaque, value: f32, source: i32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_WeaponSetDitherAlpha: *const fn (self: *anyopaque, value: f32, source: i32, mi: ?*anyopaque) callconv(.c) void = undefined;
+var orig_EntityRenderHelperSetCameraDither: *const fn (self: *anyopaque, enable: bool, mi: ?*anyopaque) callconv(.c) void = undefined;
 
 fn getAtomicF32(slot: *const std.atomic.Value(u32)) f32 {
     return @bitCast(slot.load(.acquire));
@@ -1056,6 +1158,8 @@ fn resetDefaults() void {
     g_inf_ult.store(false, .release);
     g_inf_atb.store(false, .release);
     g_fill_ult_once.store(false, .release);
+    g_no_dither.store(true, .release);
+    g_dither_clear_pending.store(true, .release);
     setAtomicF32(&g_fly_speed_bits, 18.0);
     setAtomicF32(&g_speed_mult_bits, 1.0);
     setAtomicF32(&g_time_scale_bits, 1.0);
@@ -1108,6 +1212,7 @@ fn currentToggleFlags() u32 {
     if (g_inf_ult.load(.acquire)) flags |= FLAG_INF_ULT;
     if (g_inf_atb.load(.acquire)) flags |= FLAG_INF_ATB;
     if (@abs(getAtomicF32(&g_cam_sens_bits) - 1.0) >= 0.001) flags |= FLAG_CAM_SENS_ACTIVE;
+    if (g_no_dither.load(.acquire)) flags |= FLAG_NO_DITHER;
     return flags;
 }
 
@@ -1226,7 +1331,7 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
     if (std.ascii.eqlIgnoreCase(cmd, "STATUS")) {
         return std.fmt.bufPrint(
             resp_buf,
-            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d} dmg_mult={d:.2} dmg_amp={d} dmg_skip={d} inf_ult={d} inf_atb={d} cam_sens={d:.2} ult_fill={d} atb_fill={d}\n",
+            "OK hooks={d} fly={d} fly_speed={d:.2} speed={d:.2} inf_dash={d} no_cd={d} no_cost={d} ts={d:.2} fov={d:.2} phase={d} expected_hooks={d} err={d} ver={d} pid={d} dmg_mult={d:.2} dmg_amp={d} dmg_skip={d} inf_ult={d} inf_atb={d} cam_sens={d:.2} ult_fill={d} atb_fill={d} no_dither={d} dither_hooks={d}\n",
             .{
                 g_hook_mask.load(.acquire),
                 @intFromBool(g_fly_enabled.load(.acquire)),
@@ -1250,6 +1355,8 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
                 getAtomicF32(&g_cam_sens_bits),
                 g_ult_refill_count.load(.acquire),
                 g_atb_refill_count.load(.acquire),
+                @intFromBool(g_no_dither.load(.acquire)),
+                g_dither_hook_mask.load(.acquire),
             },
         ) catch "ERR FMT\n";
     }
@@ -1261,6 +1368,7 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
 
     if (std.ascii.eqlIgnoreCase(cmd, "RESET")) {
         resetDefaults();
+        publishDiagnosticSnapshot();
         return "OK RESET\n";
     }
 
@@ -1369,6 +1477,17 @@ fn processCommand(line: []const u8, resp_buf: []u8) []const u8 {
                 (g_hook_mask.load(.acquire) & HOOK_CAM_ON_INPUT) != 0,
             });
             return std.fmt.bufPrint(resp_buf, "OK cam_sens={d:.2}\n", .{v}) catch "ERR FMT\n";
+        }
+        if (std.ascii.eqlIgnoreCase(key, "no_dither")) {
+            const b = parseBool01(val_s) orelse return "ERR BOOL\n";
+            g_no_dither.store(b, .release);
+            g_dither_clear_pending.store(b, .release);
+            publishDiagnosticSnapshot();
+            log.info("SET no_dither={d} (dither_hooks=0x{x})", .{
+                @intFromBool(b),
+                g_dither_hook_mask.load(.acquire),
+            });
+            return std.fmt.bufPrint(resp_buf, "OK no_dither={d}\n", .{@intFromBool(b)}) catch "ERR FMT\n";
         }
         return "ERR UNKNOWN_KEY\n";
     }
@@ -1546,6 +1665,7 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     const inf_ult = g_inf_ult.load(.acquire);
     const inf_atb = g_inf_atb.load(.acquire);
     const cam_sens = getAtomicF32(&g_cam_sens_bits);
+    const no_dither = g_no_dither.load(.acquire);
 
     var flags: u32 = 0;
     var screen_w: i32 = 0;
@@ -1693,6 +1813,7 @@ fn hook_LateUpdate(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
     if (inf_ult) flags |= FLAG_INF_ULT;
     if (inf_atb) flags |= FLAG_INF_ATB;
     if (@abs(cam_sens - 1.0) >= 0.001) flags |= FLAG_CAM_SENS_ACTIVE;
+    if (no_dither) flags |= FLAG_NO_DITHER;
 
     // 5. Write seqlock snapshot
     if (g_snap) |snap| {
@@ -1959,8 +2080,147 @@ fn hook_GetFinalAttackValue(self: *anyopaque, mi: ?*anyopaque) callconv(.c) f64 
 }
 
 // ---------------------------------------------------------------------------
+// Optional Full Anti-Dither Hooks (character / squad / weapon only;
+// non-character building / wall / factory occlusion remains untouched)
+// ---------------------------------------------------------------------------
+
+fn isCharacterEntity(entity_opt: ?*anyopaque) bool {
+    const ent = entity_opt orelse return false;
+    if (fn_entity_get_char_ctrl) |get_cc| {
+        if (get_cc(ent, null) != null) return true;
+    }
+    if (fn_entity_get_character) |get_ch| {
+        if (get_ch(ent, null) != null) return true;
+    }
+    return false;
+}
+
+fn isCharacterRenderHelper(rh_opt: ?*anyopaque) bool {
+    const rh = rh_opt orelse return false;
+    if (off_erh_entity) |off_ent| {
+        if (readObjectPtr(rh, off_ent)) |ent| {
+            if (isCharacterEntity(ent)) return true;
+        }
+    }
+    if (off_erh_type) |off_t| {
+        if (readI32Field(rh, off_t) == RENDER_HELPER_TYPE_CHARACTER) return true;
+    }
+    return false;
+}
+
+fn isModelCharacter(model_comp: *anyopaque) bool {
+    if (t_in_dither_hook) return false;
+    t_in_dither_hook = true;
+    defer t_in_dither_hook = false;
+    const get_rh = fn_model_get_render_helper orelse return false;
+    return isCharacterRenderHelper(get_rh(model_comp, null));
+}
+
+fn hook_ProcessDitherByPitch(self: *anyopaque, mi: ?*anyopaque) callconv(.c) void {
+    if (g_no_dither.load(.acquire)) {
+        if (!t_in_dither_hook and g_dither_clear_pending.swap(false, .acq_rel)) {
+            t_in_dither_hook = true;
+            defer t_in_dither_hook = false;
+            if (fn_cam_force_clear_dither) |force_clear| {
+                force_clear(self, null);
+            }
+        }
+        return;
+    }
+    orig_ProcessDitherByPitch(self, mi);
+}
+
+fn hook_SetEntityDitherAndSaveEntityInfo(self: *anyopaque, entity: ?*anyopaque, opacity: f32, mi: ?*anyopaque) callconv(.c) void {
+    if (!t_in_dither_hook and g_no_dither.load(.acquire)) {
+        t_in_dither_hook = true;
+        const is_char = isCharacterEntity(entity);
+        t_in_dither_hook = false;
+        if (is_char) return;
+    }
+    orig_SetEntityDitherAndSaveEntityInfo(self, entity, opacity, mi);
+}
+
+fn hook_AddNonEcsCapsuleDither(self: *anyopaque, render_helper: ?*anyopaque, mi: ?*anyopaque) callconv(.c) void {
+    if (!t_in_dither_hook and g_no_dither.load(.acquire)) {
+        t_in_dither_hook = true;
+        const is_char = isCharacterRenderHelper(render_helper);
+        t_in_dither_hook = false;
+        if (is_char) return;
+    }
+    orig_AddNonEcsCapsuleDither(self, render_helper, mi);
+}
+
+fn hook_SquadSetDitherAlpha(self: *anyopaque, alpha: f32, mi: ?*anyopaque) callconv(.c) void {
+    if (g_no_dither.load(.acquire) and std.math.isFinite(alpha) and alpha < 1.0) {
+        orig_SquadSetDitherAlpha(self, 1.0, mi);
+        return;
+    }
+    orig_SquadSetDitherAlpha(self, alpha, mi);
+}
+
+fn hook_BaseModelSetDitherAlpha(self: *anyopaque, value: f32, source: i32, mi: ?*anyopaque) callconv(.c) void {
+    if (g_no_dither.load(.acquire) and std.math.isFinite(value) and value < 1.0) {
+        if (source == DITHER_SRC_CAMERA_PITCH or source == DITHER_SRC_NEAR_MAIN_CHAR) {
+            orig_BaseModelSetDitherAlpha(self, 1.0, source, mi);
+            return;
+        }
+        if (source == DITHER_SRC_CAMERA_COLLISION and isModelCharacter(self)) {
+            orig_BaseModelSetDitherAlpha(self, 1.0, source, mi);
+            return;
+        }
+    }
+    orig_BaseModelSetDitherAlpha(self, value, source, mi);
+}
+
+fn hook_WeaponSetDitherAlpha(self: *anyopaque, value: f32, source: i32, mi: ?*anyopaque) callconv(.c) void {
+    if (g_no_dither.load(.acquire) and std.math.isFinite(value) and value < 1.0 and
+        (source == DITHER_SRC_CAMERA_COLLISION or source == DITHER_SRC_CAMERA_PITCH or source == DITHER_SRC_NEAR_MAIN_CHAR))
+    {
+        orig_WeaponSetDitherAlpha(self, 1.0, source, mi);
+        return;
+    }
+    orig_WeaponSetDitherAlpha(self, value, source, mi);
+}
+
+fn hook_EntityRenderHelperSetCameraDither(self: *anyopaque, enable: bool, mi: ?*anyopaque) callconv(.c) void {
+    if (!t_in_dither_hook and enable and g_no_dither.load(.acquire)) {
+        t_in_dither_hook = true;
+        const is_char = isCharacterRenderHelper(self);
+        t_in_dither_hook = false;
+        if (is_char) {
+            orig_EntityRenderHelperSetCameraDither(self, false, mi);
+            return;
+        }
+    }
+    orig_EntityRenderHelperSetCameraDither(self, enable, mi);
+}
+
+// ---------------------------------------------------------------------------
 // Hook installation helpers (isolated so partial failure still survives)
 // ---------------------------------------------------------------------------
+
+fn installOptionalDitherHook(
+    comptime T: type,
+    m: ?Il2cpp.Method,
+    replacement: T,
+    out_orig: *T,
+    bit: u32,
+    label: []const u8,
+) void {
+    const method = m orelse {
+        log.warn("Optional dither hook target not found: {s}", .{label});
+        return;
+    };
+    if (method.address == 0) {
+        log.warn("Optional dither hook target address is null: {s}", .{label});
+        return;
+    }
+    out_orig.* = interceptor.hook(T, method.address, replacement) catch |err| {
+        log.warn("Optional dither hook install failed for {s}: {s}", .{ label, @errorName(err) });
+        return;
+    };
+    _ = g_dither_hook_mask.fetchOr(bit, .acq_rel);
+}
 
 fn installHook(
     comptime T: type,
@@ -2076,6 +2336,14 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
         off_dmg_type,
     });
 
+    // Resolve optional anti-dither helpers & offsets
+    fn_cam_force_clear_dither = methodPtr(@TypeOf(fn_cam_force_clear_dither.?), findMethod(gameplay_img, "Beyond.Gameplay.View", "CameraMono", "ForceClearDither", 0));
+    fn_entity_get_char_ctrl = methodPtr(@TypeOf(fn_entity_get_char_ctrl.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Entity", "get_charCtrl", 0));
+    fn_entity_get_character = methodPtr(@TypeOf(fn_entity_get_character.?), findMethod(gameplay_img, "Beyond.Gameplay.Core", "Entity", "get_character", 0));
+    fn_model_get_render_helper = methodPtr(@TypeOf(fn_model_get_render_helper.?), findMethod(gameplay_img, "Beyond.Gameplay.View", "BaseModelComponent", "get_entityRenderHelper", 0));
+    off_erh_entity = findClassFieldOffset(gameplay_img, "Beyond.Gameplay.View", "EntityRenderHelper", "m_entity");
+    off_erh_type = findClassFieldOffset(gameplay_img, "Beyond.Gameplay.View", "EntityRenderHelper", "m_renderHelperType");
+
     // Install each hook independently
     if (shm_ok) {
         g_init_phase.store(PHASE_HOOKS_INSTALLING, .release);
@@ -2095,6 +2363,24 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
     installHook(@TypeOf(orig_GetFinalAttackValue), findMethod(gameplay_img, "Beyond.Gameplay.Core", "DamagePackData", "GetFinalAttackValue", 0), hook_GetFinalAttackValue, &orig_GetFinalAttackValue, HOOK_DAMAGE_MULT, "DamagePackData.GetFinalAttackValue(0)");
     installHook(@TypeOf(orig_UpdateAtb), findMethod(gameplay_img, "Beyond.Gameplay.Core", "BattleManager", "_UpdateAtb", 1), hook_UpdateAtb, &orig_UpdateAtb, HOOK_UPDATE_ATB, "BattleManager._UpdateAtb(1)");
     installHook(@TypeOf(orig_CameraOnInput), findMethod(gameplay_img, "Beyond.Gameplay.View", "LevelCameraController", "OnInput", 2), hook_CameraOnInput, &orig_CameraOnInput, HOOK_CAM_ON_INPUT, "LevelCameraController.OnInput(2)");
+
+    // Optional best-effort anti-dither hooks (pitch + zoom-in trace + capsule + squad + weapon + camera dither)
+    installOptionalDitherHook(@TypeOf(orig_ProcessDitherByPitch), findMethod(gameplay_img, "Beyond.Gameplay.View", "CameraMono", "_ProcessDitherByPitch", 0), hook_ProcessDitherByPitch, &orig_ProcessDitherByPitch, DITHER_HOOK_PITCH, "CameraMono._ProcessDitherByPitch(0)");
+    installOptionalDitherHook(@TypeOf(orig_SetEntityDitherAndSaveEntityInfo), findMethod(gameplay_img, "Beyond.Gameplay.View", "CameraMono", "_SetEntityDitherAndSaveEntityInfo", 2), hook_SetEntityDitherAndSaveEntityInfo, &orig_SetEntityDitherAndSaveEntityInfo, DITHER_HOOK_ENTITY_TRACE, "CameraMono._SetEntityDitherAndSaveEntityInfo(2)");
+    installOptionalDitherHook(@TypeOf(orig_AddNonEcsCapsuleDither), findMethod(gameplay_img, "Beyond.Gameplay.View", "CameraMono", "_AddNonEcsCapsuleDitherRenderHelper", 1), hook_AddNonEcsCapsuleDither, &orig_AddNonEcsCapsuleDither, DITHER_HOOK_CAPSULE_RH, "CameraMono._AddNonEcsCapsuleDitherRenderHelper(1)");
+    installOptionalDitherHook(@TypeOf(orig_SquadSetDitherAlpha), findMethod(gameplay_img, "Beyond.Gameplay.Core", "SquadDither", "_SetDitherAlpha", 1), hook_SquadSetDitherAlpha, &orig_SquadSetDitherAlpha, DITHER_HOOK_SQUAD, "SquadDither._SetDitherAlpha(1)");
+    installOptionalDitherHook(@TypeOf(orig_BaseModelSetDitherAlpha), findMethod(gameplay_img, "Beyond.Gameplay.View", "BaseModelComponent", "SetDitherAlpha", 2), hook_BaseModelSetDitherAlpha, &orig_BaseModelSetDitherAlpha, DITHER_HOOK_MODEL_ALPHA, "BaseModelComponent.SetDitherAlpha(2)");
+    installOptionalDitherHook(@TypeOf(orig_WeaponSetDitherAlpha), findMethod(gameplay_img, "Beyond.Gameplay.View", "WeaponComponent", "SetDitherAlpha", 2), hook_WeaponSetDitherAlpha, &orig_WeaponSetDitherAlpha, DITHER_HOOK_WEAPON_ALPHA, "WeaponComponent.SetDitherAlpha(2)");
+    installOptionalDitherHook(@TypeOf(orig_EntityRenderHelperSetCameraDither), findMethod(gameplay_img, "Beyond.Gameplay.View", "EntityRenderHelper", "SetCameraDither", 1), hook_EntityRenderHelperSetCameraDither, &orig_EntityRenderHelperSetCameraDither, DITHER_HOOK_CAM_DITHER, "EntityRenderHelper.SetCameraDither(1)");
+
+    log.info("Anti-dither hooks: mask=0x{x}/0x7f no_dither={} force_clear={} char_ctrl={} erh_ent={?} erh_type={?}", .{
+        g_dither_hook_mask.load(.acquire),
+        g_no_dither.load(.acquire),
+        fn_cam_force_clear_dither != null,
+        fn_entity_get_char_ctrl != null,
+        off_erh_entity,
+        off_erh_type,
+    });
 
     const mask = g_hook_mask.load(.acquire);
     {
@@ -2131,10 +2417,12 @@ pub fn init(il2cpp_ptr: *const Il2cpp, dom: Il2cpp.Domain) !void {
 
 
 def _check_lrc_local_trainer_bridge() -> bool:
+    raw = CLIENT_ROOT_FILE.read_bytes()
     return (
         CLIENT_TRAINER_BRIDGE_FILE.is_file()
         and CLIENT_TRAINER_BRIDGE_FILE.read_bytes() == TRAINER_BRIDGE_ZIG.encode("utf-8")
-        and TRAINER_BRIDGE_MARKER in CLIENT_ROOT_FILE.read_bytes()
+        and TRAINER_BRIDGE_MARKER in raw
+        and DITHER_DELEGATE_MARKER in raw
     )
 
 
@@ -2146,12 +2434,13 @@ def _apply_lrc_local_trainer_bridge() -> str:
         actions.append("wrote client/src/trainer_bridge.zig")
 
     raw = CLIENT_ROOT_FILE.read_bytes()
+    root_changed = False
+    nl = _detect_nl(raw)
+
+    def j(lines: list[bytes]) -> bytes:
+        return nl.join(lines)
+
     if TRAINER_BRIDGE_MARKER not in raw:
-        nl = _detect_nl(raw)
-
-        def j(lines: list[bytes]) -> bytes:
-            return nl.join(lines)
-
         old_import = b'const Il2cpp = @import("Il2cpp.zig");'
         new_import = j(
             [
@@ -2180,6 +2469,45 @@ def _apply_lrc_local_trainer_bridge() -> str:
             ]
         )
         raw = _replace_once(raw, old_after_goon, new_after_goon, "root.zig TrainerBridge.init call")
+        root_changed = True
+
+    if DITHER_DELEGATE_MARKER not in raw:
+        old_dither_struct = j(
+            [
+                b"pub const DitherPatch = struct {",
+                b"    var force_clear: *const fn (instance: *anyopaque) callconv(.c) void = undefined;",
+                b"",
+                b"    pub fn init() !void {",
+                b'        const gameplay_asm = il2cpp.domain_assembly_open(domain, "Gameplay.Beyond.dll") orelse return error.SymbolNotFound;',
+                b"        const gameplay_module = il2cpp.assembly_get_image(gameplay_asm);",
+                b'        const camera_mono = il2cpp.class_from_name(gameplay_module, "Beyond.Gameplay.View", "CameraMono") orelse return error.SymbolNotFound;',
+                b'        const process_pitch = il2cpp.class_get_method_from_name(camera_mono, "_ProcessDitherByPitch", 0) orelse return error.SymbolNotFound;',
+                b'        const force_clear_method = il2cpp.class_get_method_from_name(camera_mono, "ForceClearDither", 0) orelse return error.SymbolNotFound;',
+                b"        force_clear = @ptrFromInt(force_clear_method.address);",
+                b"",
+                b"        interceptor.replace(process_pitch.address, process_dither);",
+                b"    }",
+                b"",
+                b"    fn process_dither(instance: *anyopaque) callconv(.c) void {",
+                b"        force_clear(instance);",
+                b"    }",
+                b"};",
+            ]
+        )
+        new_dither_struct = j(
+            [
+                b"pub const DitherPatch = struct {",
+                b"    pub fn init() !void {",
+                b"        const log = std.log.scoped(.lr);",
+                b'        log.info("DitherPatch delegated to TrainerBridge (runtime-toggleable full anti-dither).", .{});',
+                b"    }",
+                b"};",
+            ]
+        )
+        raw = _replace_once(raw, old_dither_struct, new_dither_struct, "root.zig DitherPatch delegation")
+        root_changed = True
+
+    if root_changed:
         CLIENT_ROOT_FILE.write_bytes(raw)
         actions.append("patched client/src/root.zig")
 
