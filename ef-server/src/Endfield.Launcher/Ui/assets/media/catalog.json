@@ -3,6 +3,7 @@
   "defaultCharacterId": "pelica",
   "defaultSceneId": "dijiang_orbit",
   "voiceLangs": [
+    "cn",
     "jp"
   ],
   "characters": [
@@ -39,8 +40,26 @@
           "tagEn": "GREET",
           "textZh": "适应得还好吗，管理员？",
           "textEn": "How are you holding up, Endministrator?",
+          "lang": "cn",
+          "src": "assets/media/voices/pelica/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "适应得还好吗，管理员？",
+          "textEn": "How are you holding up, Endministrator?",
           "lang": "jp",
           "src": "assets/media/voices/pelica/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "指挥权限暂时交给你了，管理员。",
+          "textEn": "Transferring command authority now, Endministrator.",
+          "lang": "cn",
+          "src": "assets/media/voices/pelica/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -57,8 +76,26 @@
           "tagEn": "TALK",
           "textZh": "管理员，你的气色好多了。如果还有什么需要，可以随时找我。",
           "textEn": "You're looking much better, Endmin. Feel free to talk to me if there's anything you need.",
+          "lang": "cn",
+          "src": "assets/media/voices/pelica/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "管理员，你的气色好多了。如果还有什么需要，可以随时找我。",
+          "textEn": "You're looking much better, Endmin. Feel free to talk to me if there's anything you need.",
           "lang": "jp",
           "src": "assets/media/voices/pelica/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "感谢你的认可，管理员。我会继续努力的。",
+          "textEn": "Your approval is much appreciated, Endministrator. I shall carry on with greater effort.",
+          "lang": "cn",
+          "src": "assets/media/voices/pelica/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -104,8 +141,26 @@
           "tagEn": "GREET",
           "textZh": "是你……别误会，我没在特意等你。",
           "textEn": "It's you... Oh, I wasn't waiting for you specifically.",
+          "lang": "cn",
+          "src": "assets/media/voices/laevat/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "是你……别误会，我没在特意等你。",
+          "textEn": "It's you... Oh, I wasn't waiting for you specifically.",
           "lang": "jp",
           "src": "assets/media/voices/laevat/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "你找我？想起了什么吗？",
+          "textEn": "Looking for me? You finally remember something?",
+          "lang": "cn",
+          "src": "assets/media/voices/laevat/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -122,8 +177,26 @@
           "tagEn": "TALK",
           "textZh": "为什么在这里无所事事？出发，去舰桥，把你过去的足迹和未来的目的地都指给我看。",
           "textEn": "Why are you idling here? C'mon, let's go to the Bridge. Then you can tell me all about the places you went in the past, and the destinations you have in store for the future.",
+          "lang": "cn",
+          "src": "assets/media/voices/laevat/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "为什么在这里无所事事？出发，去舰桥，把你过去的足迹和未来的目的地都指给我看。",
+          "textEn": "Why are you idling here? C'mon, let's go to the Bridge. Then you can tell me all about the places you went in the past, and the destinations you have in store for the future.",
           "lang": "jp",
           "src": "assets/media/voices/laevat/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "所以按我晋升后的权限，可以要求马上举行一对一年度谈话了，对吧？走，现在陪我去吹吹风。",
+          "textEn": "Now that I've been promoted, my new authority level should give me a one-on-one annual review meeting, right? Good. Let's take a walk. I need some air.",
+          "lang": "cn",
+          "src": "assets/media/voices/laevat/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -169,8 +242,26 @@
           "tagEn": "GREET",
           "textZh": "终于有空了吗？管理员。",
           "textEn": "Finally got a moment, Endmin?",
+          "lang": "cn",
+          "src": "assets/media/voices/lizhiyan/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "终于有空了吗？管理员。",
+          "textEn": "Finally got a moment, Endmin?",
           "lang": "jp",
           "src": "assets/media/voices/lizhiyan/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "远远地就看到你了，有什么新情报吗？",
+          "textEn": "Saw you from a distance. Any new intel?",
+          "lang": "cn",
+          "src": "assets/media/voices/lizhiyan/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -187,8 +278,26 @@
           "tagEn": "TALK",
           "textZh": "我是一柄利剑，随你所想，如你所愿。",
           "textEn": "Consider me a blade at your command. Point me at where you need me, and I'll strike.",
+          "lang": "cn",
+          "src": "assets/media/voices/lizhiyan/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "我是一柄利剑，随你所想，如你所愿。",
+          "textEn": "Consider me a blade at your command. Point me at where you need me, and I'll strike.",
           "lang": "jp",
           "src": "assets/media/voices/lizhiyan/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "感谢任命……成为队长后，我很少经历这样的场合，还有些……新奇。",
+          "textEn": "Thank you for the honor... I don't often get to be in situations like this as Task Leader, so it's ... kind of novel.",
+          "lang": "cn",
+          "src": "assets/media/voices/lizhiyan/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -234,8 +343,26 @@
           "tagEn": "GREET",
           "textZh": "你好呀，管理员。要陪我练练剑吗？",
           "textEn": "How are you doing, Endmin? Interested in sparring with me?",
+          "lang": "cn",
+          "src": "assets/media/voices/chen/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "你好呀，管理员。要陪我练练剑吗？",
+          "textEn": "How are you doing, Endmin? Interested in sparring with me?",
           "lang": "jp",
           "src": "assets/media/voices/chen/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "嘿，这儿呢，管理员！",
+          "textEn": "Over here, Endmin! Heehee.",
+          "lang": "cn",
+          "src": "assets/media/voices/chen/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -252,8 +379,26 @@
           "tagEn": "TALK",
           "textZh": "……哇！差点没看到你，管理员！嘿嘿，刚才我在琢磨新想到的剑招，没看路。",
           "textEn": "Woah! I almost didn't see you, Endmin! Heheh, yeah. I was trying to perfect a new move and didn't see where I was going.",
+          "lang": "cn",
+          "src": "assets/media/voices/chen/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "……哇！差点没看到你，管理员！嘿嘿，刚才我在琢磨新想到的剑招，没看路。",
+          "textEn": "Woah! I almost didn't see you, Endmin! Heheh, yeah. I was trying to perfect a new move and didn't see where I was going.",
           "lang": "jp",
           "src": "assets/media/voices/chen/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "我特地让佩丽卡把我的晋升环节留到现在！来自终末地的认可，当然得是你这个核心人物亲口告诉我我才能放心啦。",
+          "textEn": "I asked Perlica to stave off my promotion till this moment! I'll only rest easy when my approval from Endfield is personally delivered by you, Endmin!",
+          "lang": "cn",
+          "src": "assets/media/voices/chen/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -299,8 +444,26 @@
           "tagEn": "GREET",
           "textZh": "好巧呀，管理员！一起去舰桥散散步吧！",
           "textEn": "Endmin! What a coincidence! How about we take a stroll along the Bridge?",
+          "lang": "cn",
+          "src": "assets/media/voices/aglina/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "好巧呀，管理员！一起去舰桥散散步吧！",
+          "textEn": "Endmin! What a coincidence! How about we take a stroll along the Bridge?",
           "lang": "jp",
           "src": "assets/media/voices/aglina/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "看这里！瞧，信使小姐带着你的信飞来咯！",
+          "textEn": "Looky here! The Flying Miss Messenger got a special letter for you!",
+          "lang": "cn",
+          "src": "assets/media/voices/aglina/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -317,8 +480,26 @@
           "tagEn": "TALK",
           "textZh": "我好喜欢收集五颜六色、不同香味的唇彩，这样说出来的话语，是不是也会变得五彩斑斓呢？",
           "textEn": "I just love collecting lipsticks of all sorts of colors and flavors. I can't help but wonder if they add sparkling hues and tints to our words?",
+          "lang": "cn",
+          "src": "assets/media/voices/aglina/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "我好喜欢收集五颜六色、不同香味的唇彩，这样说出来的话语，是不是也会变得五彩斑斓呢？",
+          "textEn": "I just love collecting lipsticks of all sorts of colors and flavors. I can't help but wonder if they add sparkling hues and tints to our words?",
           "lang": "jp",
           "src": "assets/media/voices/aglina/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "晋升的含义是……我可以前往更遥远的地方了吗？嘿嘿，我已经打包好行李了，什么时候出发？",
+          "textEn": "Does the promotion mean that ... I'm allowed to head to places even further away? Heheh. I've got everything packed and ready. When are we setting off?",
+          "lang": "cn",
+          "src": "assets/media/voices/aglina/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -364,8 +545,26 @@
           "tagEn": "GREET",
           "textZh": "真巧，刚还说要去找你呢。",
           "textEn": "Lovely coincidence. I was just thinking of coming to see you.",
+          "lang": "cn",
+          "src": "assets/media/voices/zhuangfy/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "真巧，刚还说要去找你呢。",
+          "textEn": "Lovely coincidence. I was just thinking of coming to see you.",
           "lang": "jp",
           "src": "assets/media/voices/zhuangfy/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "你刚刚……叫我名字了？",
+          "textEn": "Did you just ... call me? Are you looking for my company?",
+          "lang": "cn",
+          "src": "assets/media/voices/zhuangfy/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -382,8 +581,26 @@
           "tagEn": "TALK",
           "textZh": "我确实是第一次来帝江号，不过……我的全息投影肯定来这里开过会。",
           "textEn": "It's my first time on Dijiang, but ... my holographic projection has been here for meetings before.",
+          "lang": "cn",
+          "src": "assets/media/voices/zhuangfy/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "我确实是第一次来帝江号，不过……我的全息投影肯定来这里开过会。",
+          "textEn": "It's my first time on Dijiang, but ... my holographic projection has been here for meetings before.",
           "lang": "jp",
           "src": "assets/media/voices/zhuangfy/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "好了好了，可别再夸了。你要是有时间，来帮我看看正攻关的课题？",
+          "textEn": "Alright, alright, that's quite enough praise. If you're free, would you mind looking over the research I'm working on?",
+          "lang": "cn",
+          "src": "assets/media/voices/zhuangfy/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -429,8 +646,26 @@
           "tagEn": "GREET",
           "textZh": "嗨，管理员！去食堂吗？带小刻一个！",
           "textEn": "Hiii, Endmin! Off to the canteen? Take me with you!",
+          "lang": "cn",
+          "src": "assets/media/voices/sweetpie/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "嗨，管理员！去食堂吗？带小刻一个！",
+          "textEn": "Hiii, Endmin! Off to the canteen? Take me with you!",
           "lang": "jp",
           "src": "assets/media/voices/sweetpie/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "小刻来啦！有什么好吃的？",
+          "textEn": "Ta-da, here I am! Got anything yummy?",
+          "lang": "cn",
+          "src": "assets/media/voices/sweetpie/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -447,8 +682,26 @@
           "tagEn": "TALK",
           "textZh": "测试武器？还是郊游？找小刻就对啦！",
           "textEn": "Weapon test? Field trip? I'm your best buddy for both!",
+          "lang": "cn",
+          "src": "assets/media/voices/sweetpie/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "测试武器？还是郊游？找小刻就对啦！",
+          "textEn": "Weapon test? Field trip? I'm your best buddy for both!",
           "lang": "jp",
           "src": "assets/media/voices/sweetpie/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "晋升？那就给小刻挑一把武器当作奖励怎么样？",
+          "textEn": "A promotion? Then how about a new weapon for me as a little reward?",
+          "lang": "cn",
+          "src": "assets/media/voices/sweetpie/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -494,8 +747,26 @@
           "tagEn": "GREET",
           "textZh": "最新一期的《MARTHE月刊》到了，要一起看吗？",
           "textEn": "The latest issue of Monthly MARTHE just arrived. Wanna read it with me?",
+          "lang": "cn",
+          "src": "assets/media/voices/yvonne/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "最新一期的《MARTHE月刊》到了，要一起看吗？",
+          "textEn": "The latest issue of Monthly MARTHE just arrived. Wanna read it with me?",
           "lang": "jp",
           "src": "assets/media/voices/yvonne/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "终于想起来叫我了？嗯哼，一定发生了什么大事吧。",
+          "textEn": "Finally decided to call me up? Hehe, I bet you got a sticky situation on your hands.",
+          "lang": "cn",
+          "src": "assets/media/voices/yvonne/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -512,8 +783,26 @@
           "tagEn": "TALK",
           "textZh": "佩丽卡不让我带小暴鸰上舰，说太危险。但我又离不开它们，只能妥协喽，上舰前我把爆破模块都拆掉啦！",
           "textEn": "Perlica won't let me bring my Tweety-Bombs along because she said they're safety hazards. But I just can't live without them! *Sigh*. In the end, I compromised and dismantled the demolition modules before boarding this ship.",
+          "lang": "cn",
+          "src": "assets/media/voices/yvonne/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "佩丽卡不让我带小暴鸰上舰，说太危险。但我又离不开它们，只能妥协喽，上舰前我把爆破模块都拆掉啦！",
+          "textEn": "Perlica won't let me bring my Tweety-Bombs along because she said they're safety hazards. But I just can't live without them! *Sigh*. In the end, I compromised and dismantled the demolition modules before boarding this ship.",
           "lang": "jp",
           "src": "assets/media/voices/yvonne/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "给我升职？眼光不错嘛，管理员！",
+          "textEn": "I'm getting promoted? Wooo, you've got an eye for talent, Endmin!",
+          "lang": "cn",
+          "src": "assets/media/voices/yvonne/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -559,8 +848,26 @@
           "tagEn": "GREET",
           "textZh": "要一起吃岩石千层蛋糕吗，前辈？",
           "textEn": "Professor, would you like to share this mille crêpe with me?",
+          "lang": "cn",
+          "src": "assets/media/voices/ardelia/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "要一起吃岩石千层蛋糕吗，前辈？",
+          "textEn": "Professor, would you like to share this mille crêpe with me?",
           "lang": "jp",
           "src": "assets/media/voices/ardelia/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "我听到您的脚步声了，前辈。",
+          "textEn": "I heard your footsteps, Professor.",
+          "lang": "cn",
+          "src": "assets/media/voices/ardelia/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -577,8 +884,26 @@
           "tagEn": "TALK",
           "textZh": "如果前辈陪着我的话……就让人放心多了。",
           "textEn": "I feel much safer when Professor's here with me.",
+          "lang": "cn",
+          "src": "assets/media/voices/ardelia/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "如果前辈陪着我的话……就让人放心多了。",
+          "textEn": "I feel much safer when Professor's here with me.",
           "lang": "jp",
           "src": "assets/media/voices/ardelia/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "谢谢您的认可，前辈！我会在终末地做到更多的！",
+          "textEn": "I really appreciate your approval, Professor! I'll work even harder and achieve way more at Endfield!",
+          "lang": "cn",
+          "src": "assets/media/voices/ardelia/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -624,8 +949,26 @@
           "tagEn": "GREET",
           "textZh": "管理员？！您、您好呀……",
           "textEn": "Endministrator?! H-ho-how are you...?",
+          "lang": "cn",
+          "src": "assets/media/voices/lastrite/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "管理员？！您、您好呀……",
+          "textEn": "Endministrator?! H-ho-how are you...?",
           "lang": "jp",
           "src": "assets/media/voices/lastrite/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "别礼，准备出击！……是要出击了对吧？",
+          "textEn": "Last Rite, prepare to strike...! Um... We're attacking, right?",
+          "lang": "cn",
+          "src": "assets/media/voices/lastrite/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -642,8 +985,26 @@
           "tagEn": "TALK",
           "textZh": "您、您知道哪里可以申请报损吗？我又把训练室砸坏了……",
           "textEn": "W-wo-would you happen to know where we can report damages? I ... uh ... smashed the training cabin ... again...",
+          "lang": "cn",
+          "src": "assets/media/voices/lastrite/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "您、您知道哪里可以申请报损吗？我又把训练室砸坏了……",
+          "textEn": "W-wo-would you happen to know where we can report damages? I ... uh ... smashed the training cabin ... again...",
           "lang": "jp",
           "src": "assets/media/voices/lastrite/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "晋升？！真、真的可以吗？！",
+          "textEn": "Pro ... motion? *Gasp* Really?! F-for me?",
+          "lang": "cn",
+          "src": "assets/media/voices/lastrite/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -689,8 +1050,26 @@
           "tagEn": "GREET",
           "textZh": "今天黑森林会下雨，如果要去，记得带伞。",
           "textEn": "Myrkwood will rain today. Take an umbrella.",
+          "lang": "cn",
+          "src": "assets/media/voices/typhoea/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "今天黑森林会下雨，如果要去，记得带伞。",
+          "textEn": "Myrkwood will rain today. Take an umbrella.",
           "lang": "jp",
           "src": "assets/media/voices/typhoea/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "说吧，你要委托我做什么？",
+          "textEn": "Got a mission for me? Go on, say it.",
+          "lang": "cn",
+          "src": "assets/media/voices/typhoea/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -707,8 +1086,26 @@
           "tagEn": "TALK",
           "textZh": "找你什么事？我觉得就算没事，我也可以来看看你。好了，看到了，我要离开了。",
           "textEn": "Why am I visiting? Nothing much. I guess I don't need a reason to come and see you, do I? Now, if you'll excuse me, I'll be taking my leave.",
+          "lang": "cn",
+          "src": "assets/media/voices/typhoea/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "找你什么事？我觉得就算没事，我也可以来看看你。好了，看到了，我要离开了。",
+          "textEn": "Why am I visiting? Nothing much. I guess I don't need a reason to come and see you, do I? Now, if you'll excuse me, I'll be taking my leave.",
           "lang": "jp",
           "src": "assets/media/voices/typhoea/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "好吧，很高兴你能把我当作合格的伙伴。",
+          "textEn": "Alright then. I'm glad you're treating me as a good companion.",
+          "lang": "cn",
+          "src": "assets/media/voices/typhoea/trust_cn.mp3"
         },
         {
           "id": "trust",
@@ -754,8 +1151,26 @@
           "tagEn": "GREET",
           "textZh": "帝江号，我已就位。",
           "textEn": "I'm in position, Dijiang.",
+          "lang": "cn",
+          "src": "assets/media/voices/endminf/greet_cn.mp3"
+        },
+        {
+          "id": "greet",
+          "tagZh": "招呼",
+          "tagEn": "GREET",
+          "textZh": "帝江号，我已就位。",
+          "textEn": "I'm in position, Dijiang.",
           "lang": "jp",
           "src": "assets/media/voices/endminf/greet_jp.mp3"
+        },
+        {
+          "id": "poke",
+          "tagZh": "戳一下",
+          "tagEn": "POKE",
+          "textZh": "还在等什么吗？",
+          "textEn": "Still waiting for something?",
+          "lang": "cn",
+          "src": "assets/media/voices/endminf/poke_cn.mp3"
         },
         {
           "id": "poke",
@@ -772,8 +1187,26 @@
           "tagEn": "TALK",
           "textZh": "过去和现在……必须合二为一。",
           "textEn": "The past and the present must become one.",
+          "lang": "cn",
+          "src": "assets/media/voices/endminf/talk_cn.mp3"
+        },
+        {
+          "id": "talk",
+          "tagZh": "交谈",
+          "tagEn": "TALK",
+          "textZh": "过去和现在……必须合二为一。",
+          "textEn": "The past and the present must become one.",
           "lang": "jp",
           "src": "assets/media/voices/endminf/talk_jp.mp3"
+        },
+        {
+          "id": "trust",
+          "tagZh": "信赖",
+          "tagEn": "TRUST",
+          "textZh": "我会保护终末地的。",
+          "textEn": "I'll protect Endfield. Always.",
+          "lang": "cn",
+          "src": "assets/media/voices/endminf/trust_cn.mp3"
         },
         {
           "id": "trust",

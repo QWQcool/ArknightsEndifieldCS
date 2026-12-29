@@ -54,6 +54,7 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -74,12 +75,14 @@ VFS_BLOCK_TABLE = "42A8FCA6"
 VFS_BLOCK_VIDEO = "55FC21C6"
 VFS_BLOCK_BUNDLE = "7064D8E2"
 VFS_BLOCK_AUDIO_LANGS: tuple[tuple[str, str, str], ...] = (
-    # (short_code, vfs_block_id, wwise_external_folder)
-    ("jp", "F668D4EE", "japanese"),
+    # (short_code, vfs_block_id, wwise_external_folder) — canonical catalog order (CN first, JP second)
     ("cn", "E1E7D7CE", "chinese"),
+    ("jp", "F668D4EE", "japanese"),
     ("en", "A31457D0", "english"),
     ("kr", "E9D31017", "korean"),
 )
+DEFAULT_CURATED_VOICE_LANGS: tuple[str, ...] = ("cn", "jp")
+VOICE_LANG_ORDER: tuple[str, ...] = tuple(code for code, _, _ in VFS_BLOCK_AUDIO_LANGS)
 
 # Curated 4-line operator voice slots (id, tagZh, tagEn, preferred voId suffixes)
 VOICE_SLOT_META: dict[str, tuple[str, str]] = {
@@ -1688,14 +1691,129 @@ def _clean_voice_subtitle(text: str) -> str:
     return cleaned
 
 
+def _voice_lang_rank(lang: str) -> tuple[int, str]:
+    low = (lang or "").strip().lower()
+    try:
+        return (VOICE_LANG_ORDER.index(low), low)
+    except ValueError:
+        return (len(VOICE_LANG_ORDER), low)
+
+
+def _sort_voice_langs(langs: Iterable[str]) -> list[str]:
+    unique = {
+        str(lang or "").strip().lower()
+        for lang in langs
+        if str(lang or "").strip()
+    }
+    return sorted(unique, key=_voice_lang_rank)
+
+
+def parse_voice_langs(raw: str | None) -> list[str]:
+    """Parse --voice-langs (e.g. 'cn,jp', 'cn', or 'all') in canonical order."""
+    if raw is None or not raw.strip():
+        return list(DEFAULT_CURATED_VOICE_LANGS)
+    tokens = [tok.strip().lower() for tok in re.split(r"[\s,;]+", raw.strip()) if tok.strip()]
+    if not tokens:
+        return list(DEFAULT_CURATED_VOICE_LANGS)
+    if "all" in tokens:
+        return list(VOICE_LANG_ORDER)
+    valid = set(VOICE_LANG_ORDER)
+    unknown = [tok for tok in tokens if tok not in valid]
+    if unknown:
+        raise ValueError(
+            f"Unsupported voice language code(s): {', '.join(unknown)}. "
+            f"Supported: {', '.join(VOICE_LANG_ORDER)}, all."
+        )
+    return _sort_voice_langs(tokens)
+
+
+def _merge_character_voices(
+    cid: str,
+    existing_voices: Sequence[dict[str, Any]] | None,
+    extracted_voices: Sequence[dict[str, Any]] | None,
+    out_dir: Path,
+) -> list[dict[str, str]]:
+    """Merge extracted voices with valid on-disk voices from existing catalog.json.
+
+    Preserves existing language clips (e.g. pre-bundled *_jp.mp3) when extracting
+    a subset of languages (e.g. *_cn.mp3 from a CN-only client), and produces a
+    deterministic slot-major + canonical-language-order list.
+    """
+    merged: dict[tuple[str, str], dict[str, str]] = {}
+    existing_text_by_slot: dict[str, tuple[str, str]] = {}
+
+    for raw in existing_voices or []:
+        if not isinstance(raw, dict):
+            continue
+        slot_id = str(raw.get("id") or "").strip()
+        lang = str(raw.get("lang") or "").strip().lower()
+        src = str(raw.get("src") or "").strip()
+        if not slot_id or not lang or not src:
+            continue
+        mp3_path = out_dir / src.removeprefix("assets/media/")
+        if not mp3_path.is_file() or mp3_path.stat().st_size <= 0:
+            continue
+        entry = {
+            "id": slot_id,
+            "tagZh": str(raw.get("tagZh") or ""),
+            "tagEn": str(raw.get("tagEn") or ""),
+            "textZh": str(raw.get("textZh") or ""),
+            "textEn": str(raw.get("textEn") or ""),
+            "lang": lang,
+            "src": src,
+        }
+        merged[(slot_id, lang)] = entry
+        if entry["textZh"] or entry["textEn"]:
+            prev_zh, prev_en = existing_text_by_slot.get(slot_id, ("", ""))
+            existing_text_by_slot[slot_id] = (
+                prev_zh or entry["textZh"],
+                prev_en or entry["textEn"],
+            )
+
+    for raw in extracted_voices or []:
+        if not isinstance(raw, dict):
+            continue
+        slot_id = str(raw.get("id") or "").strip()
+        lang = str(raw.get("lang") or "").strip().lower()
+        src = str(raw.get("src") or "").strip()
+        if not slot_id or not lang or not src:
+            continue
+        fallback_zh, fallback_en = existing_text_by_slot.get(slot_id, ("", ""))
+        merged[(slot_id, lang)] = {
+            "id": slot_id,
+            "tagZh": str(raw.get("tagZh") or ""),
+            "tagEn": str(raw.get("tagEn") or ""),
+            "textZh": str(raw.get("textZh") or "") or fallback_zh,
+            "textEn": str(raw.get("textEn") or "") or fallback_en,
+            "lang": lang,
+            "src": src,
+        }
+
+    slot_order = [sid for sid, _ in CURATED_VOICE_SLOTS.get(cid, [])]
+    slot_rank_map = {sid: idx for idx, sid in enumerate(slot_order)}
+
+    def _entry_sort_key(item: tuple[tuple[str, str], dict[str, str]]) -> tuple[int, str, int, str]:
+        (slot_id, lang), _ = item
+        s_rank = slot_rank_map.get(slot_id, len(slot_rank_map))
+        l_rank, l_code = _voice_lang_rank(lang)
+        return (s_rank, slot_id, l_rank, l_code)
+
+    return [entry for _, entry in sorted(merged.items(), key=_entry_sort_key)]
+
+
 def resolve_vgmstream(explicit: str | None) -> str | None:
     if explicit and Path(explicit).is_file():
         return explicit
     found = shutil.which("vgmstream-cli")
     if found:
         return found
+    repo_root = _resolve_repo_root()
     tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
     candidates = [
+        repo_root / ".local" / "tools" / "vgmstream" / "vgmstream-cli.exe",
+        repo_root / ".local" / "tools" / "vgmstream" / "vgmstream-cli",
+        Path.cwd() / ".local" / "tools" / "vgmstream" / "vgmstream-cli.exe",
+        Path.cwd() / ".local" / "tools" / "vgmstream" / "vgmstream-cli",
         Path(tmp) / "ef_vgmstream" / "vgmstream-cli.exe" if tmp else None,
         Path(tmp) / "vgmstream" / "vgmstream-cli.exe" if tmp else None,
     ]
@@ -1766,24 +1884,36 @@ def extract_curated_voices(
     out_dir: Path,
     ffmpeg: str,
     vgmstream: str | None,
+    target_langs: Sequence[str] | None = None,
 ) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
-    """Extract curated official operator voice clips across all locally installed audio packs."""
+    """Extract curated official operator voice clips for requested locally installed audio packs."""
+    requested = _sort_voice_langs(target_langs) if target_langs else list(DEFAULT_CURATED_VOICE_LANGS)
+    requested_set = set(requested)
+
     lang_indices: list[tuple[str, str, AkpkExternalIndex]] = []
     for lang_code, block_id, wwise_folder in VFS_BLOCK_AUDIO_LANGS:
+        if lang_code not in requested_set:
+            continue
         try:
             vb = EndfieldVfsBlock(data_root, block_id)
         except FileNotFoundError:
+            print(f"[voice] VFS catalog {block_id}.blc ({lang_code}) not found; skipping '{lang_code}'.")
             continue
         idx = AkpkExternalIndex(vb)
         if idx.externals:
             lang_indices.append((lang_code, wwise_folder, idx))
             print(
-                f"[voice] Loaded VFS block {block_id} ({vb.block_name}): "
+                f"[voice] Loaded VFS block {block_id} ({vb.block_name}, lang={lang_code}): "
                 f"{idx.available_pcks} PCKs, {len(idx.externals)} external WEMs"
+            )
+        else:
+            print(
+                f"[voice] VFS block {block_id} ({vb.block_name}, lang={lang_code}) has no local PCK chunks; "
+                f"preserving any existing '{lang_code}' clips on disk."
             )
 
     if not lang_indices:
-        print("[warn] No local Endfield audio PCK chunks found; skipping voice extraction.")
+        print(f"[warn] No local Endfield audio PCK chunks found for langs={requested}; skipping voice extraction.")
         return [], {}
 
     if not vgmstream:
@@ -1859,7 +1989,7 @@ def extract_curated_voices(
             kb = sum((out_dir / v["src"].removeprefix("assets/media/")).stat().st_size for v in char_voices) / 1024.0
             print(f"[voice] Extracted {len(char_voices)} clips for '{cid}' ({kb:.0f} KB)")
 
-    return used_langs, voices_by_char
+    return _sort_voice_langs(used_langs), voices_by_char
 
 
 # ---------------------------------------------------------------------------
@@ -1933,7 +2063,18 @@ def main(argv: list[str] | None = None) -> int:
         default=False,
         help="Extract official operator voices only and merge them into existing catalog.json.",
     )
+    parser.add_argument(
+        "--voice-langs",
+        type=str,
+        default=None,
+        help="Comma-separated voice language codes to extract (e.g. cn,jp or all; default: cn,jp).",
+    )
     args = parser.parse_args(argv)
+
+    try:
+        requested_voice_langs = parse_voice_langs(args.voice_langs)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     data_root = args.client_dir.resolve() / "Endfield_Data"
     if not data_root.is_dir():
@@ -1952,6 +2093,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[media] Client:    {args.client_dir.resolve()}")
     print(f"[media] Output:    {out_dir}")
     print(f"[media] Mode:      {'voices-only' if args.voices_only else args.mode}")
+    print(f"[media] VoiceLang: {','.join(requested_voice_langs)}")
     print(f"[media] FFmpeg:    {ffmpeg}")
     print(f"[media] vgmstream: {vgmstream or '(not found)'}")
 
@@ -1963,35 +2105,58 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             existing_catalog = {}
 
+    existing_voices_by_char: dict[str, list[dict[str, Any]]] = {
+        str(old_ch.get("id") or ""): list(old_ch.get("voices") or [])
+        for old_ch in (existing_catalog.get("characters") or [])
+        if isinstance(old_ch, dict) and old_ch.get("id")
+    }
+
     if args.voices_only:
         if not existing_catalog.get("characters"):
             print(f"[error] --voices-only requires an existing {catalog_path}", file=sys.stderr)
             return 1
-        voice_langs, voices_by_char = extract_curated_voices(data_root, out_dir, ffmpeg, vgmstream)
-        if not voice_langs:
+        extracted_langs, voices_by_char = extract_curated_voices(
+            data_root,
+            out_dir,
+            ffmpeg,
+            vgmstream,
+            target_langs=requested_voice_langs,
+        )
+        if not extracted_langs:
             print("[error] No voices extracted (check audio VFS packs and vgmstream-cli).", file=sys.stderr)
             return 1
         updated_chars: list[dict[str, Any]] = []
+        merged_lang_set: set[str] = set()
         for ch_entry in existing_catalog["characters"]:
             cid = ch_entry.get("id", "")
             merged = dict(ch_entry)
-            if cid in voices_by_char:
-                merged["voices"] = voices_by_char[cid]
+            merged_voices = _merge_character_voices(
+                cid=cid,
+                existing_voices=existing_voices_by_char.get(cid),
+                extracted_voices=voices_by_char.get(cid),
+                out_dir=out_dir,
+            )
+            if merged_voices:
+                merged["voices"] = merged_voices
+                merged_lang_set.update(v["lang"] for v in merged_voices if v.get("lang"))
             updated_chars.append(merged)
+        final_voice_langs = _sort_voice_langs(merged_lang_set)
         out_catalog: dict[str, Any] = {
             "version": existing_catalog.get("version", 1),
             "defaultCharacterId": existing_catalog.get("defaultCharacterId", "pelica"),
             "defaultSceneId": existing_catalog.get("defaultSceneId", "dijiang_orbit"),
-            "voiceLangs": voice_langs,
+            "voiceLangs": final_voice_langs,
             "characters": updated_chars,
             "scenes": existing_catalog.get("scenes", []),
         }
         catalog_path.write_text(json.dumps(out_catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         voice_files = list((out_dir / "voices").rglob("*.mp3"))
         voice_bytes = sum(p.stat().st_size for p in voice_files)
+        total_catalog_voices = sum(len(c.get("voices") or []) for c in updated_chars)
         print(
-            f"[done] Updated {catalog_path.name} with {len(voice_files)} official voice clips "
-            f"(langs={voice_langs}, {voice_bytes / 1024 / 1024:.2f} MB)."
+            f"[done] Updated {catalog_path.name} with {total_catalog_voices} catalog voice entries "
+            f"({len(voice_files)} mp3 files on disk, extracted={extracted_langs}, "
+            f"langs={final_voice_langs}, {voice_bytes / 1024 / 1024:.2f} MB)."
         )
         return 0
 
@@ -2185,27 +2350,29 @@ def main(argv: list[str] | None = None) -> int:
     # ------------------------------------------------------------------
     # Step 3: Extract Curated Official Operator Voices (Optional)
     # ------------------------------------------------------------------
-    voice_langs: list[str] = []
     voices_by_char: dict[str, list[dict[str, str]]] = {}
     if args.include_voices:
-        voice_langs, voices_by_char = extract_curated_voices(data_root, out_dir, ffmpeg, vgmstream)
+        _, voices_by_char = extract_curated_voices(
+            data_root,
+            out_dir,
+            ffmpeg,
+            vgmstream,
+            target_langs=requested_voice_langs,
+        )
 
-    # Preserve pre-bundled voice entries if extraction was skipped or unavailable
-    if not voice_langs and existing_catalog.get("voiceLangs"):
-        voice_langs = list(existing_catalog["voiceLangs"])
-        for old_ch in existing_catalog.get("characters") or []:
-            oid = old_ch.get("id", "")
-            old_voices = [
-                v for v in (old_ch.get("voices") or [])
-                if (out_dir / v.get("src", "").removeprefix("assets/media/")).is_file()
-            ]
-            if oid and old_voices:
-                voices_by_char[oid] = old_voices
-
+    merged_lang_set: set[str] = set()
     for entry in characters_catalog:
         cid = entry["id"]
-        if cid in voices_by_char:
-            entry["voices"] = voices_by_char[cid]
+        merged_voices = _merge_character_voices(
+            cid=cid,
+            existing_voices=existing_voices_by_char.get(cid),
+            extracted_voices=voices_by_char.get(cid),
+            out_dir=out_dir,
+        )
+        if merged_voices:
+            entry["voices"] = merged_voices
+            merged_lang_set.update(v["lang"] for v in merged_voices if v.get("lang"))
+    voice_langs = _sort_voice_langs(merged_lang_set)
 
     # ------------------------------------------------------------------
     # Step 4: Write catalog.json
