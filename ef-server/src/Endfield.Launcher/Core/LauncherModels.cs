@@ -38,6 +38,11 @@ public sealed class LauncherConfig
     public string CustomBgUrl { get; set; } = "";
     public bool CustomBgIsVideo { get; set; } = false;
 
+    // V2.1 Operator Voice preferences
+    public bool VoiceEnabled { get; set; } = true;
+    public string VoiceLang { get; set; } = "auto";
+    public int VoiceVolume { get; set; } = 85;
+
     public LauncherConfig Clone() => new()
     {
         ExePath = ExePath,
@@ -70,6 +75,9 @@ public sealed class LauncherConfig
         CustomHeroUrl = CustomHeroUrl,
         CustomBgUrl = CustomBgUrl,
         CustomBgIsVideo = CustomBgIsVideo,
+        VoiceEnabled = VoiceEnabled,
+        VoiceLang = VoiceLang,
+        VoiceVolume = VoiceVolume,
     };
 
     public void Normalize()
@@ -96,6 +104,21 @@ public sealed class LauncherConfig
         BgBrightness = BgBrightness <= 0 ? 96 : Math.Clamp(BgBrightness, 30, 140);
         CustomHeroUrl = (CustomHeroUrl ?? "").Trim();
         CustomBgUrl = (CustomBgUrl ?? "").Trim();
+        VoiceLang = NormalizeVoiceLang(VoiceLang);
+        VoiceVolume = Math.Clamp(VoiceVolume, 0, 100);
+    }
+
+    public static string NormalizeVoiceLang(string? value)
+    {
+        var trimmed = (value ?? "").Trim().ToLowerInvariant();
+        return trimmed switch
+        {
+            "cn" or "zh" or "zh-cn" => "cn",
+            "jp" or "ja" or "ja-jp" => "jp",
+            "en" or "en-us" => "en",
+            "kr" or "ko" or "ko-kr" => "kr",
+            _ => "auto",
+        };
     }
 
     public static string NormalizeGlassTone(string? value)

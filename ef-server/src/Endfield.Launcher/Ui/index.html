@@ -34,6 +34,9 @@
         charId: sp.get("char") || "",
         sceneId: sp.get("scene") || "",
         logsOpen: sp.get("logs") === "1",
+        dockOpen: sp.get("dock") === "open" || sp.get("dock") === "1",
+        pureMode: sp.get("pure") === "1" || sp.get("pure") === "true",
+        pokeOnBoot: sp.get("poke") === "1" || sp.get("poke") === "true",
         previewTransparent: sp.get("preview") === "transparent"
       };
     })();
@@ -122,8 +125,16 @@
          ==================================================================== -->
     <div class="launcher-shell-ui">
 
-      <!-- Transparent Click-to-Poke Interaction Zone over Character -->
-      <div id="hero-poke-zone" class="hero-poke-zone" data-i18n-title="pokeTitle" title="点击与干员互动 · 切换台词"></div>
+      <!-- Full-Stage Scheme A Interactive Zone (Short-click Poke · Drag Move · Wheel Zoom · Dblclick/R Reset) -->
+      <div id="hero-poke-zone" class="hero-poke-zone" data-i18n-title="pokeTitle" title="点击互动 · 拖拽移动 · 滚轮缩放 · 双击或按 R 复位"></div>
+
+      <!-- Click-to-Poke Luminous Ripple FX Layer -->
+      <div id="stage-fx-layer" class="stage-fx-layer" aria-hidden="true"></div>
+
+      <!-- Auto-Fading Top-Center Transform HUD Pill (Drag / Wheel Zoom / Reset) -->
+      <div id="stage-transform-hud" class="stage-transform-hud" role="status" aria-live="polite">
+        <span id="stage-transform-hud-text" data-i18n="transformHudDefault">缩放 100% · 拖拽移动 · 双击或按 R 复位</span>
+      </div>
 
       <!-- Subtle Floating Busy Task Indicator -->
       <div id="stage-busy-pill" class="stage-busy-pill is-hidden" role="status" aria-live="polite">
@@ -131,7 +142,7 @@
         <span id="stage-busy-text" class="stage-busy-text">正在处理任务...</span>
       </div>
 
-      <!-- Minimal Top Frosted Drag Bar (Center 100% transparent for Pop-Out!) -->
+      <!-- TIER 1: Minimal Top Frosted Drag Bar (Center 100% transparent for Pop-Out!) -->
       <header id="topbar-drag" class="topbar">
         <div id="brand-pill" class="brand-pill" data-i18n-title="dragWindowTitle" title="按住拖动窗口">
           <span class="brand-emblem" aria-hidden="true">
@@ -142,26 +153,36 @@
           </span>
           <span class="brand-title">EndfieldCS</span>
           <span id="brand-version" class="brand-version">v1.7.2</span>
+          <span id="topbar-status-dot" class="topbar-status-dot is-ok" aria-hidden="true"></span>
         </div>
 
         <div id="topbar-drag-spacer" class="topbar-drag-spacer" data-i18n-title="dragWindowTitle" title="按住拖动窗口"></div>
 
-        <!-- Strictly 4 Refined Glass Controls -->
+        <!-- Tier 1 Refined Glass Controls -->
         <div class="topbar-controls">
           <button id="btn-open-studio" type="button" class="glass-pill-btn studio-trigger" data-i18n-title="studioBtnTitle" title="切换终末地干员、动态场景与玻璃质感">
             <span class="btn-spark" aria-hidden="true">✦</span>
             <span data-i18n="topStudio">看板 / 场景</span>
           </button>
 
-          <button id="btn-open-settings" type="button" class="glass-pill-btn" data-i18n-title="settingsBtnTitle" title="打开启动、客户端、EFMI Mod 与网络设置">
-            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          <button id="btn-toggle-dock" type="button" class="glass-pill-btn dock-toggle-btn" data-i18n-title="dockBtnTitle" title="展开 / 收起右侧控制台 (环境自检 · 开关 · 快捷工具)" aria-expanded="false">
+            <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
             </svg>
-            <span data-i18n="topSettings">设置</span>
+            <span data-i18n="topConsole">控制台</span>
+            <span id="dock-live-dot" class="dock-live-dot is-ok" aria-hidden="true"></span>
           </button>
 
-          <button id="btn-toggle-lang" type="button" class="lang-pill-btn" data-i18n-title="langBtnTitle" title="切换中文 / English">
+          <button id="btn-pure-mode" type="button" class="glass-icon-btn" data-i18n-title="pureModeTitle" title="纯净赏鉴模式 (快捷键 H)" aria-label="Pure Showcase Mode">
+            <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+
+          <button id="btn-lang-toggle" type="button" class="lang-pill-btn" data-i18n-title="langBtnTitle" title="切换中文 / English">
             <span id="lang-opt-zh" class="lang-opt is-active">中</span>
             <span class="lang-sep">/</span>
             <span id="lang-opt-en" class="lang-opt">EN</span>
@@ -184,44 +205,115 @@
       </header>
 
       <!-- ==================================================================
-           Bottom-Left Operator Nameplate & Single Compact Status/Log Pill
+           TIER 1: Bottom-Left Ultra-Compact Operator & Voice Strip
            ================================================================== -->
-      <section class="stage-bottom-bar" aria-label="Operator Nameplate and Status">
-        <!-- Translucent Smoked-Glass Operator Nameplate -->
-        <div class="operator-nameplate">
-          <div class="nameplate-top-row">
+      <section class="stage-bottom-bar" aria-label="Operator Nameplate and Voice Controls">
+        <!-- Auto-Fading Floating 1-Line Subtitle Bubble (floats above nameplate during voice / poke / hover) -->
+        <button id="quote-pill" type="button" class="quote-pill" data-i18n-title="quoteClickTitle" title="点击切换台词并播放语音">
+          <span class="quote-dot" aria-hidden="true"></span>
+          <span id="quote-tag" class="quote-tag" data-i18n="tagGreet">招呼</span>
+          <span id="quote-text" class="quote-text">指挥权限暂时交给你了，管理员。</span>
+        </button>
+
+        <!-- Single-Row Compact Operator & Voice Bar -->
+        <div class="operator-nameplate-card">
+          <div class="nameplate-main-row">
             <div class="nameplate-identity">
               <span class="nameplate-accent-bar" aria-hidden="true"></span>
-              <span id="op-rarity-badge" class="op-rarity-badge is-six">6★</span>
+              <span id="op-rarity-badge" class="op-rarity-badge is-five">5★</span>
               <span id="op-name-primary" class="op-name-primary">佩丽卡</span>
               <span id="op-name-secondary" class="op-name-secondary">PERLICA</span>
             </div>
-            <button id="btn-switch-operator" type="button" class="nameplate-switch-btn" data-i18n-title="switchOpTitle" title="在看板工坊切换终末地干员">
-              <span aria-hidden="true">⇄</span>
-              <span data-i18n="switchOperator">切换干员</span>
-            </button>
-          </div>
 
-          <button id="quote-pill" type="button" class="quote-pill" data-i18n-title="quoteClickTitle" title="点击切换干员台词">
-            <span class="quote-dot" aria-hidden="true"></span>
-            <span id="op-title-chip" class="op-title-chip">终末地工业</span>
-            <span id="quote-text" class="quote-text">管理员，帝江号各模块运行正常，随时可以启程前往塔卫二。</span>
-          </button>
+            <div class="nameplate-controls">
+              <!-- Interactive Voice Wave Button + 4 Live Equalizer Bars -->
+              <button id="btn-play-voice" type="button" class="voice-wave-btn" data-i18n-title="voicePlayTitle" title="播放干员语音 / 切换台词">
+                <svg class="voice-speaker-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+                <span class="voice-eq-bars" aria-hidden="true">
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                  <span class="eq-bar"></span>
+                </span>
+                <span id="voice-btn-label" class="voice-btn-label" data-i18n="voiceBtn">语音</span>
+              </button>
+
+              <!-- Voice Language Cycle Chip -->
+              <button id="btn-voice-lang" type="button" class="nameplate-chip-btn" data-i18n-title="voiceLangTitle" title="切换配音语言">日</button>
+
+              <!-- Quick Voice Mute Icon -->
+              <button id="btn-voice-mute" type="button" class="nameplate-icon-btn" data-i18n-title="voiceMuteTitle" title="静音 / 取消静音" aria-label="Toggle Voice Mute">
+                <svg id="icon-vol-on" class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                <svg id="icon-vol-off" class="ui-icon-xs is-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <line x1="23" y1="9" x2="17" y2="15" />
+                  <line x1="17" y1="9" x2="23" y2="15" />
+                </svg>
+              </button>
+
+              <!-- Quick Switch Operator Icon -->
+              <button id="btn-switch-operator" type="button" class="nameplate-switch-btn" data-i18n-title="switchOpTitle" title="在看板工坊切换终末地干员" aria-label="Switch Operator">
+                <span aria-hidden="true">⇄</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- ONE Compact Status & Log Pill -->
-        <div class="status-log-pill">
+        <!-- Tiny Subtle Status & Log Pill -->
+        <div class="status-progress-pill">
           <div class="status-summary-wrap">
             <span id="status-dot" class="status-dot is-ok"></span>
             <span id="status-summary-text" class="status-summary-text">私服就绪 · v1.7.2</span>
           </div>
 
           <button id="btn-toggle-log" type="button" class="log-pill-btn" aria-expanded="false">
-            <span class="log-caret" aria-hidden="true">▸</span>
+            <span class="log-caret" aria-hidden="true">▾</span>
             <span data-i18n="logButton">日志</span>
             <span id="log-count-badge" class="log-count-badge">0</span>
           </button>
         </div>
+      </section>
+
+      <!-- ==================================================================
+           TIER 1: Bottom-Right Minimal Launch Cluster (Quick Chips + Flagship CTA)
+           Always clickable; CTA widens seamlessly when Tier 2 Console Dock opens!
+           ================================================================== -->
+      <section id="stage-launch-cluster" class="stage-launch-cluster" aria-label="Quick Launch">
+        <div class="stage-quick-pills" role="group" aria-label="Quick Toggles">
+          <button id="btn-chip-overlay" type="button" class="quick-toggle-chip is-active" aria-pressed="true" data-i18n-title="toggleOverlayLabel" title="悬浮修改器 Overlay">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span data-i18n="chipOverlay">悬浮窗</span>
+          </button>
+          <button id="btn-chip-efmi" type="button" class="quick-toggle-chip" aria-pressed="false" data-i18n-title="toggleEfmiLabel" title="EFMI 皮肤兼容 DX11">
+            <span class="chip-dot" aria-hidden="true"></span>
+            <span>EFMI</span>
+          </button>
+        </div>
+
+        <button id="btn-launch" type="button" class="launch-cta-btn">
+          <span class="cta-sheen" aria-hidden="true"></span>
+          <span class="cta-icon-box" aria-hidden="true">
+            <svg id="cta-play-svg" class="cta-play-svg" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7.2 5.1c0-1.1 1.2-1.8 2.2-1.2l10.4 6.9c.9.6.9 1.8 0 2.4L9.4 20.1c-1 .6-2.2-.1-2.2-1.2V5.1z" />
+            </svg>
+            <svg id="cta-stop-svg" class="cta-stop-svg is-hidden" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="6" width="12" height="12" rx="2.5" />
+            </svg>
+            <span class="cta-spinner"></span>
+          </span>
+          <span class="cta-copy">
+            <span id="cta-main-label" class="cta-main">启动游戏</span>
+            <span id="cta-sub-label" class="cta-sub">本地私服 · v1.7.2</span>
+          </span>
+          <span id="cta-badge" class="cta-badge">PLAY</span>
+        </button>
       </section>
 
       <!-- Expandable Translucent Bottom Log Drawer (Collapsed by default!) -->
@@ -247,127 +339,137 @@
         <div id="log-list" class="log-list" role="log" aria-live="polite"></div>
       </section>
 
+      <!-- Click-Outside Scrim for Slide-Over Drawers -->
+      <div id="panel-scrim" class="panel-scrim is-hidden"></div>
+
       <!-- ==================================================================
-           Right Floating Compact Smoked-Glass Command Deck (346px Wide)
+           TIER 2: Collapsible Right Floating Console Drawer (368px Wide)
+           COLLAPSED by default — slides in cleanly above the Launch CTA!
            ================================================================== -->
-      <aside id="command-deck" class="command-deck" aria-label="Launch Control Deck">
-
-        <!-- Card 1: Compact 3-Dot Health Strip + 2 Sleek iOS Toggles -->
-        <div class="deck-card status-toggle-card">
-          <div class="health-strip">
-            <button id="health-pill-server" type="button" class="health-item" data-open-settings="launch">
-              <span id="dot-health-server" class="health-dot is-ok"></span>
-              <span class="health-key" data-i18n="healthServer">私服</span>
-              <span id="val-health-server" class="health-val">就绪</span>
-            </button>
-            <button id="health-pill-patch" type="button" class="health-item" data-open-settings="client">
-              <span id="dot-health-patch" class="health-dot is-ok"></span>
-              <span class="health-key" data-i18n="healthPatch">补丁</span>
-              <span id="val-health-patch" class="health-val">已就绪</span>
-            </button>
-            <button id="health-pill-efmi" type="button" class="health-item" data-open-settings="mods">
-              <span id="dot-health-efmi" class="health-dot is-idle"></span>
-              <span class="health-key">EFMI</span>
-              <span id="val-health-efmi" class="health-val">3/5</span>
-            </button>
+      <aside id="command-deck" class="command-deck slide-drawer" aria-label="Launch Control Console" aria-hidden="true">
+        <div class="panel-header dock-header">
+          <div class="panel-header-copy">
+            <h2 class="panel-title" data-i18n="consoleTitle">控制台</h2>
+            <p class="panel-subtitle" data-i18n="consoleSubtitle">环境自检 · 启动开关 · 快捷工具</p>
           </div>
-
-          <div class="deck-hairline"></div>
-
-          <div class="deck-toggles-list">
-            <label class="deck-toggle-row">
-              <span class="deck-toggle-label-wrap">
-                <span class="deck-toggle-title" data-i18n="toggleOverlayLabel">悬浮修改器 Overlay</span>
-                <span id="badge-overlay-live" class="micro-status-tag is-hidden">ON</span>
-              </span>
-              <input id="chk-deck-overlay" type="checkbox" class="ios-switch" checked />
-            </label>
-
-            <label class="deck-toggle-row">
-              <span class="deck-toggle-label-wrap">
-                <span class="deck-toggle-title" data-i18n="toggleEfmiLabel">EFMI 皮肤兼容 DX11</span>
-                <span id="badge-efmi-dx11" class="micro-status-tag is-volt is-hidden">DX11</span>
-              </span>
-              <input id="chk-deck-efmi" type="checkbox" class="ios-switch" />
-            </label>
-          </div>
-        </div>
-
-        <!-- Card 2: 2×2 Frosted Glass Quick Action Grid -->
-        <div class="deck-card quick-grid-card">
-          <div class="quick-grid">
-            <button id="btn-quick-webgm" type="button" class="quick-tile">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="13" rx="2.5" />
-                <line x1="8" y1="20.5" x2="16" y2="20.5" />
-                <line x1="12" y1="17" x2="12" y2="20.5" />
-              </svg>
-              <span data-i18n="quickWebGm">Web GM 控制台</span>
-            </button>
-
-            <button id="btn-quick-mods" type="button" class="quick-tile">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 2L3 7l9 5 9-5-9-5z" />
-                <path d="M3 12l9 5 9-5" />
-                <path d="M3 17l9 5 9-5" />
-              </svg>
-              <span data-i18n="quickMods">皮肤与 Mod</span>
-            </button>
-
-            <button id="btn-quick-studio" type="button" class="quick-tile">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="3" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <polyline points="21 15 16 10 5 21" />
-              </svg>
-              <span data-i18n="quickStudio">看板与场景</span>
-            </button>
-
-            <button id="btn-quick-client" type="button" class="quick-tile">
-              <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <polyline points="9 12 11.2 14.2 15.5 9.8" />
-              </svg>
-              <span data-i18n="quickClient">客户端与体检</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Flagship Endfield Volt Yellow Launch CTA + Whisper-Quiet Micro Row -->
-        <div class="launch-cta-group">
-          <button id="btn-launch" type="button" class="launch-cta-btn">
-            <span class="cta-sheen" aria-hidden="true"></span>
-            <span class="cta-icon-box" aria-hidden="true">
-              <svg id="cta-play-svg" class="cta-play-svg" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M7.2 5.1c0-1.1 1.2-1.8 2.2-1.2l10.4 6.9c.9.6.9 1.8 0 2.4L9.4 20.1c-1 .6-2.2-.1-2.2-1.2V5.1z" />
-              </svg>
-              <svg id="cta-stop-svg" class="cta-stop-svg is-hidden" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="6" y="6" width="12" height="12" rx="2.5" />
-              </svg>
-              <span class="cta-spinner"></span>
-            </span>
-            <span class="cta-copy">
-              <span id="cta-main-label" class="cta-main">开始启程 · 进入塔卫二</span>
-              <span id="cta-sub-label" class="cta-sub">自动启动私服与游戏 · v1.7.2</span>
-            </span>
-            <span id="cta-badge" class="cta-badge">PLAY</span>
+          <button id="btn-close-dock" type="button" class="panel-close-btn" data-i18n-title="closeConsoleTitle" title="收起控制台" aria-label="Close Console">
+            <svg class="ui-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <line x1="4" y1="4" x2="12" y2="12" />
+              <line x1="12" y1="4" x2="4" y2="12" />
+            </svg>
           </button>
+        </div>
 
-          <div class="cta-micro-row">
-            <button id="btn-micro-server" type="button" class="cta-ghost-pill">
-              <span id="dot-micro-server" class="micro-dot"></span>
-              <span data-i18n="microServerOnly">仅启服务端</span>
-            </button>
-            <button id="btn-micro-overlay" type="button" class="cta-ghost-pill">
-              <span id="dot-micro-overlay" class="micro-dot"></span>
-              <span data-i18n="microOverlayOnly">仅启悬浮窗</span>
-            </button>
+        <div class="dock-body">
+          <!-- Card 1: Compact 2×2 Environment Self-Check Pills -->
+          <div class="deck-card env-card">
+            <div class="card-head-row">
+              <span class="card-title" data-i18n="envCheckTitle">环境自检</span>
+              <button id="btn-refresh-state" type="button" class="micro-icon-btn" data-i18n-title="refreshEnvTitle" title="重新检测本地环境" aria-label="Refresh Environment">
+                <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="23 4 23 10 17 10" />
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                </svg>
+              </button>
+            </div>
+            <div class="env-grid">
+              <button id="pill-env-client" type="button" class="env-pill" data-open-settings="client">
+                <span id="dot-env-client" class="env-dot is-ok"></span>
+                <span class="env-key" data-i18n="healthClient">客户端</span>
+                <span id="val-env-client" class="env-val">1.7.2</span>
+              </button>
+              <button id="pill-env-patch" type="button" class="env-pill" data-open-settings="client">
+                <span id="dot-env-patch" class="env-dot is-ok"></span>
+                <span class="env-key" data-i18n="healthPatch">补丁</span>
+                <span id="val-env-patch" class="env-val">已就绪</span>
+              </button>
+              <button id="pill-env-server" type="button" class="env-pill" data-open-settings="launch">
+                <span id="dot-env-server" class="env-dot is-ok"></span>
+                <span class="env-key" data-i18n="healthServer">本地服务</span>
+                <span id="val-env-server" class="env-val">就绪</span>
+              </button>
+              <button id="pill-env-efmi" type="button" class="env-pill" data-open-settings="mods">
+                <span id="dot-env-efmi" class="env-dot is-idle"></span>
+                <span class="env-key">EFMI</span>
+                <span id="val-env-efmi" class="env-val">3/5</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Card 2: Quick Switches -->
+          <div class="deck-card switches-card">
+            <div class="deck-toggles-list">
+              <label class="deck-toggle-row">
+                <span class="deck-toggle-label-wrap">
+                  <span class="deck-toggle-title" data-i18n="toggleOverlayLabel">悬浮修改器 Overlay</span>
+                  <span id="badge-overlay-live" class="micro-status-tag is-hidden">ON</span>
+                </span>
+                <input id="chk-deck-overlay" type="checkbox" class="ios-switch" checked />
+              </label>
+
+              <label class="deck-toggle-row">
+                <span class="deck-toggle-label-wrap">
+                  <span class="deck-toggle-title" data-i18n="toggleEfmiLabel">EFMI 皮肤兼容 DX11</span>
+                  <span id="badge-efmi-dx11" class="micro-status-tag is-volt is-hidden">DX11</span>
+                </span>
+                <input id="chk-deck-efmi" type="checkbox" class="ios-switch" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Card 3: 2×3 Quick Tools Grid -->
+          <div class="deck-card quick-grid-card">
+            <div class="card-head-row">
+              <span class="card-title" data-i18n="quickToolsTitle">快捷工具</span>
+            </div>
+            <div class="quick-grid">
+              <button id="btn-quick-webgm" type="button" class="quick-tile">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="13" rx="2.5" />
+                  <line x1="8" y1="20.5" x2="16" y2="20.5" />
+                  <line x1="12" y1="17" x2="12" y2="20.5" />
+                </svg>
+                <span data-i18n="quickWebGm">Web GM 控制台</span>
+              </button>
+
+              <button id="btn-quick-mods" type="button" class="quick-tile">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2L3 7l9 5 9-5-9-5z" />
+                  <path d="M3 12l9 5 9-5" />
+                  <path d="M3 17l9 5 9-5" />
+                </svg>
+                <span data-i18n="quickMods">皮肤与 Mod</span>
+              </button>
+
+              <button id="btn-quick-server" type="button" class="quick-tile quick-toggle-tile">
+                <span id="dot-quick-server" class="micro-dot" aria-hidden="true"></span>
+                <span data-i18n="microServerOnly">仅启服务端</span>
+              </button>
+
+              <button id="btn-quick-overlay" type="button" class="quick-tile quick-toggle-tile">
+                <span id="dot-quick-overlay" class="micro-dot" aria-hidden="true"></span>
+                <span data-i18n="microOverlayOnly">仅启悬浮窗</span>
+              </button>
+
+              <button id="btn-quick-settings" type="button" class="quick-tile">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </svg>
+                <span data-i18n="quickSettings">高级设置</span>
+              </button>
+
+              <button id="btn-quick-logs" type="button" class="quick-tile">
+                <svg class="quick-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 17 10 11 4 5" />
+                  <line x1="12" y1="19" x2="20" y2="19" />
+                </svg>
+                <span id="quick-logs-label" data-i18n="quickLogsOpen">展开日志</span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>
-
-      <!-- Click-Outside Scrim for Slide-Over Drawers -->
-      <div id="panel-scrim" class="panel-scrim is-hidden"></div>
 
       <!-- ==================================================================
            DRAWER 1: 「看板与场景工坊」 (404px Slide-Over Glass Drawer, 3 Tabs)
@@ -491,8 +593,13 @@
                 </label>
                 <label class="slider-row">
                   <span class="slider-label" data-i18n="sliderScale">立绘缩放</span>
-                  <input id="range-hero-scale" type="range" min="60" max="150" step="2" value="100" />
+                  <input id="range-hero-scale" type="range" min="60" max="160" step="2" value="100" />
                   <span id="val-hero-scale" class="slider-val">100%</span>
+                </label>
+                <label class="slider-row">
+                  <span class="slider-label" data-i18n="sliderVoiceVol">干员语音音量</span>
+                  <input id="range-voice-vol" type="range" min="0" max="100" step="5" value="85" />
+                  <span id="val-voice-vol" class="slider-val">85%</span>
                 </label>
                 <label class="slider-row">
                   <span class="slider-label" data-i18n="sliderBlur">背景模糊</span>
@@ -953,12 +1060,24 @@
         </div>
       </div>
 
+      <!-- TIER 0: Pure Showcase Hide-UI Whisper-Faint Top-Right Exit Pill -->
+      <button id="btn-exit-pure" type="button" class="exit-pure-btn" data-i18n-title="exitPureTitle" title="退出纯净赏鉴模式 (快捷键 H / Esc)" aria-label="Exit Pure Mode">
+        <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+          <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+          <line x1="1" y1="1" x2="23" y2="23" />
+        </svg>
+        <span data-i18n="exitPureMode">恢复界面 (H)</span>
+      </button>
+
       <!-- Floating Glass Toast Stack -->
       <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
     </div>
   </div>
 
+  <audio id="operator-voice-audio" preload="auto"></audio>
   <script src="particles.js"></script>
   <script src="app.js"></script>
 </body>

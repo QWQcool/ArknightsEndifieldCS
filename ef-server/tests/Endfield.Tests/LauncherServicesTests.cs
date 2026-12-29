@@ -504,6 +504,64 @@ public sealed class LauncherServicesTests
     }
 
     [Fact]
+    public void LauncherConfigStore_V21VoiceFields_DefaultsNormalizationClampingAndPersistence()
+    {
+        var workspace = CreateTempDir("cfg_v21_voice");
+        try
+        {
+            var store = new LauncherConfigStore(workspace);
+
+            // V2.1 defaults
+            var defaults = store.Load();
+            Assert.True(defaults.VoiceEnabled);
+            Assert.Equal("auto", defaults.VoiceLang);
+            Assert.Equal(85, defaults.VoiceVolume);
+
+            // Patch voice settings + normalization + upper clamping
+            using var patchDoc = JsonDocument.Parse("""
+                {
+                  "voiceEnabled": false,
+                  "voiceLang": "JA",
+                  "voiceVolume": 145
+                }
+                """);
+            var saved = store.Update(patchDoc.RootElement);
+            Assert.False(saved.VoiceEnabled);
+            Assert.Equal("jp", saved.VoiceLang);
+            Assert.Equal(100, saved.VoiceVolume);
+
+            // Atomic reload from disk
+            var reloaded = store.Load();
+            Assert.False(reloaded.VoiceEnabled);
+            Assert.Equal("jp", reloaded.VoiceLang);
+            Assert.Equal(100, reloaded.VoiceVolume);
+
+            // Explicit mute volume = 0 preserved, negative clamped to 0, alias normalization
+            using var zeroPatch = JsonDocument.Parse("""
+                {
+                  "voiceEnabled": true,
+                  "voiceLang": "ZH-CN",
+                  "voiceVolume": -12
+                }
+                """);
+            var clamped = store.Update(zeroPatch.RootElement);
+            Assert.True(clamped.VoiceEnabled);
+            Assert.Equal("cn", clamped.VoiceLang);
+            Assert.Equal(0, clamped.VoiceVolume);
+
+            Assert.Equal("jp", LauncherConfig.NormalizeVoiceLang("jp"));
+            Assert.Equal("cn", LauncherConfig.NormalizeVoiceLang("zh"));
+            Assert.Equal("en", LauncherConfig.NormalizeVoiceLang("en-US"));
+            Assert.Equal("kr", LauncherConfig.NormalizeVoiceLang("ko"));
+            Assert.Equal("auto", LauncherConfig.NormalizeVoiceLang("unknown"));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
     public void LaunchArgsBuilder_StartInfo_QuotingAndUacCancellationContract()
     {
         var tempGameDir = CreateTempDir("uac_startinfo");

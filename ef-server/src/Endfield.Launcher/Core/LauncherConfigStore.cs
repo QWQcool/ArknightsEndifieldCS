@@ -175,6 +175,12 @@ public sealed class LauncherConfigStore
                 target.CustomBgUrl = customBgUrl;
             else if (key.Equals("customBgIsVideo", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var customBgIsVideo))
                 target.CustomBgIsVideo = customBgIsVideo;
+            else if (key.Equals("voiceEnabled", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var voiceEnabled))
+                target.VoiceEnabled = voiceEnabled;
+            else if (key.Equals("voiceLang", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var voiceLang))
+                target.VoiceLang = voiceLang;
+            else if (key.Equals("voiceVolume", StringComparison.OrdinalIgnoreCase) && TryReadInt(val, out var voiceVolume))
+                target.VoiceVolume = voiceVolume;
         }
 
         target.Normalize();

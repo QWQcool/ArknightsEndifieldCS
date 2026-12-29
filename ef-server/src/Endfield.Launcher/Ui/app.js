@@ -23,6 +23,9 @@
     charId: "",
     sceneId: "",
     logsOpen: false,
+    dockOpen: false,
+    pureMode: false,
+    pokeOnBoot: false,
     previewTransparent: false
   };
 
@@ -32,18 +35,47 @@
   const I18N = {
     zh: {
       fallbackHint: "拖入透明立绘或从工坊选择干员",
-      pokeTitle: "点击与干员互动 · 切换台词",
+      pokeTitle: "点击互动 · 拖拽移动 · 滚轮缩放 · 双击或按 R 复位",
+      transformHudDefault: "缩放 100% · 拖拽移动 · 双击或按 R 复位",
+      transformHudScale: "缩放 {scale}% · 拖拽移动 · 双击或按 R 复位",
+      transformHudPos: "位置 {x}, {y} · 双击或按 R 复位",
+      transformHudReset: "立绘构图已复位",
       dragWindowTitle: "按住拖动窗口",
       studioBtnTitle: "切换终末地干员、动态场景与玻璃质感",
-      settingsBtnTitle: "打开启动、客户端、EFMI Mod 与网络设置",
+      dockBtnTitle: "展开 / 收起右侧控制台 (环境自检 · 开关 · 快捷工具)",
+      pureModeTitle: "纯净赏鉴模式 (快捷键 H)",
+      exitPureTitle: "退出纯净赏鉴模式 (快捷键 H / Esc)",
+      exitPureMode: "恢复界面 (H)",
       langBtnTitle: "切换中文 / English",
       winMinimize: "最小化",
       winClose: "关闭启动器",
       topStudio: "看板 / 场景",
-      topSettings: "设置",
+      topConsole: "控制台",
       switchOpTitle: "在看板工坊切换终末地干员",
-      switchOperator: "切换干员",
-      quoteClickTitle: "点击切换干员台词",
+      quoteClickTitle: "点击切换台词并播放语音",
+      voicePlayTitle: "播放干员语音 / 切换台词",
+      voiceBtn: "语音",
+      voicePlaying: "播放中",
+      voiceLangTitle: "切换配音语言",
+      voiceMuteTitle: "静音 / 取消静音",
+      tagPoke: "戳一下",
+      tagGreet: "招呼",
+      tagTalk: "交谈",
+      tagTrust: "信赖",
+      tagVoice: "语音",
+      chipOverlay: "悬浮窗",
+      consoleTitle: "控制台",
+      consoleSubtitle: "环境自检 · 启动开关 · 快捷工具",
+      closeConsoleTitle: "收起控制台",
+      envCheckTitle: "环境自检",
+      refreshEnvTitle: "重新检测本地环境",
+      healthClient: "客户端",
+      healthPatch: "补丁",
+      healthServer: "本地服务",
+      quickToolsTitle: "快捷工具",
+      quickSettings: "高级设置",
+      quickLogsOpen: "展开日志",
+      quickLogsClose: "收起日志",
       logButton: "日志",
       logDrawerTitle: "实时运行日志",
       filterAll: "全部",
@@ -56,14 +88,10 @@
       copyLogs: "复制",
       clearLogs: "清空",
       collapseLogs: "收起",
-      healthServer: "私服",
-      healthPatch: "补丁",
       toggleOverlayLabel: "悬浮修改器 Overlay",
       toggleEfmiLabel: "EFMI 皮肤兼容 DX11",
       quickWebGm: "Web GM 控制台",
       quickMods: "皮肤与 Mod",
-      quickStudio: "看板与场景",
-      quickClient: "客户端与体检",
       microServerOnly: "仅启服务端",
       microOverlayOnly: "仅启悬浮窗",
       studioTitle: "看板与场景工坊",
@@ -91,6 +119,7 @@
       sliderX: "水平偏移 X",
       sliderY: "垂直偏移 Y",
       sliderScale: "立绘缩放",
+      sliderVoiceVol: "干员语音音量",
       sliderBlur: "背景模糊",
       sliderBright: "背景亮度",
       fxPopout: "顶部破框 Pop-Out",
@@ -180,9 +209,9 @@
       dropHeroTitle: "设为看板立绘",
       dropBgTitle: "设为动态背景",
       // Dynamic UI strings
-      ctaLaunchMain: "开始启程 · 进入塔卫二",
-      ctaLaunchSub: "自动启动私服与游戏 · v{ver}",
-      ctaStopMain: "停止全部服务",
+      ctaLaunchMain: "启动游戏",
+      ctaLaunchSub: "本地私服 · v{ver}",
+      ctaStopMain: "停止服务",
       ctaStopSub: "私服 / 游戏 / 悬浮窗运行中",
       ctaBusyMain: "正在执行任务...",
       ctaBusySub: "请稍候 · 日志实时同步中",
@@ -214,6 +243,15 @@
       toastSwitchedChar: "已切换看板干员：{name}",
       toastSwitchedScene: "已切换场景：{name}",
       toastSaved: "设置已保存",
+      toastVoiceLang: "配音语言已切换：{lang}",
+      toastVoiceLangOnlyOne: "当前本地仅内置 {lang} 语音包",
+      toastVoiceOn: "已开启干员语音",
+      toastVoiceOff: "已静音干员语音",
+      toastEnvRefreshed: "本地环境状态已刷新",
+      langNameJp: "日语",
+      langNameCn: "中文",
+      langNameEn: "英语",
+      langNameKr: "韩语",
       toastLogsCopied: "已复制 {n} 条日志到剪贴板",
       toastLogsCleared: "运行日志已清空",
       toastPatchApplied: "SDK 补丁已成功部署",
@@ -247,18 +285,47 @@
     },
     en: {
       fallbackHint: "Drop a transparent portrait or pick an operator",
-      pokeTitle: "Click to interact · Cycle operator quote",
+      pokeTitle: "Click to poke · Drag to move · Scroll to zoom · Double-click or R to reset",
+      transformHudDefault: "Scale 100% · Drag to move · Double-click or R to reset",
+      transformHudScale: "Scale {scale}% · Drag to move · Double-click or R to reset",
+      transformHudPos: "Offset {x}, {y} · Double-click or R to reset",
+      transformHudReset: "Portrait transform reset",
       dragWindowTitle: "Drag window",
       studioBtnTitle: "Switch Endfield operators, dynamic scenes & glass tone",
-      settingsBtnTitle: "Open Launch, Client, EFMI Mods & Network settings",
+      dockBtnTitle: "Toggle right control console (Health · Switches · Tools)",
+      pureModeTitle: "Pure Showcase Mode (Hotkey H)",
+      exitPureTitle: "Exit Pure Showcase Mode (Hotkey H / Esc)",
+      exitPureMode: "Restore UI (H)",
       langBtnTitle: "Switch 中文 / English",
       winMinimize: "Minimize",
       winClose: "Close Launcher",
       topStudio: "Stage / Scenes",
-      topSettings: "Settings",
+      topConsole: "Console",
       switchOpTitle: "Switch Endfield operator in Studio",
-      switchOperator: "Switch",
-      quoteClickTitle: "Click to cycle operator quotes",
+      quoteClickTitle: "Click to play next operator voice line",
+      voicePlayTitle: "Play operator voice / Next line",
+      voiceBtn: "Voice",
+      voicePlaying: "Playing",
+      voiceLangTitle: "Cycle voice language",
+      voiceMuteTitle: "Mute / Unmute voice",
+      tagPoke: "POKE",
+      tagGreet: "GREET",
+      tagTalk: "TALK",
+      tagTrust: "TRUST",
+      tagVoice: "VOICE",
+      chipOverlay: "Overlay",
+      consoleTitle: "Console",
+      consoleSubtitle: "Health · Switches · Quick Tools",
+      closeConsoleTitle: "Collapse Console",
+      envCheckTitle: "Environment Check",
+      refreshEnvTitle: "Re-scan local environment",
+      healthClient: "Client",
+      healthPatch: "Patch",
+      healthServer: "Server",
+      quickToolsTitle: "Quick Tools",
+      quickSettings: "Settings",
+      quickLogsOpen: "Open Logs",
+      quickLogsClose: "Hide Logs",
       logButton: "Logs",
       logDrawerTitle: "Live Process Logs",
       filterAll: "All",
@@ -271,14 +338,10 @@
       copyLogs: "Copy",
       clearLogs: "Clear",
       collapseLogs: "Hide",
-      healthServer: "Server",
-      healthPatch: "Patch",
       toggleOverlayLabel: "In-Game Overlay Trainer",
       toggleEfmiLabel: "EFMI Skins DX11 Mode",
       quickWebGm: "Web GM Console",
       quickMods: "Skins & Mods",
-      quickStudio: "Stage & Scenes",
-      quickClient: "Client & Check",
       microServerOnly: "Server Only",
       microOverlayOnly: "Overlay Only",
       studioTitle: "Stage & Scene Studio",
@@ -306,6 +369,7 @@
       sliderX: "Offset X",
       sliderY: "Offset Y",
       sliderScale: "Scale",
+      sliderVoiceVol: "Voice Vol",
       sliderBlur: "BG Blur",
       sliderBright: "Brightness",
       fxPopout: "Top Rim Pop-Out",
@@ -395,9 +459,9 @@
       dropHeroTitle: "Set as Stage Portrait",
       dropBgTitle: "Set as Dynamic Backdrop",
       // Dynamic UI strings
-      ctaLaunchMain: "DEPLOY · ENTER TALOS-II",
-      ctaLaunchSub: "Auto Server + Client · v{ver}",
-      ctaStopMain: "STOP ALL SERVICES",
+      ctaLaunchMain: "LAUNCH GAME",
+      ctaLaunchSub: "Local Server · v{ver}",
+      ctaStopMain: "STOP SERVICES",
       ctaStopSub: "Server / Game / Overlay active",
       ctaBusyMain: "PROCESSING TASK...",
       ctaBusySub: "Please wait · Streaming live logs",
@@ -429,6 +493,15 @@
       toastSwitchedChar: "Switched operator: {name}",
       toastSwitchedScene: "Switched scene: {name}",
       toastSaved: "Settings saved",
+      toastVoiceLang: "Voice language: {lang}",
+      toastVoiceLangOnlyOne: "Only {lang} voice pack is currently bundled",
+      toastVoiceOn: "Operator voice enabled",
+      toastVoiceOff: "Operator voice muted",
+      toastEnvRefreshed: "Environment status refreshed",
+      langNameJp: "Japanese",
+      langNameCn: "Chinese",
+      langNameEn: "English",
+      langNameKr: "Korean",
       toastLogsCopied: "Copied {n} log lines to clipboard",
       toastLogsCleared: "Logs cleared",
       toastPatchApplied: "LR/C SDK patch deployed cleanly",
@@ -552,7 +625,10 @@
       hideHero: false,
       customHeroUrl: "",
       customBgUrl: "",
-      customBgIsVideo: false
+      customBgIsVideo: false,
+      voiceEnabled: true,
+      voiceLang: "auto",
+      voiceVolume: 85
     };
   }
 
@@ -1032,7 +1108,8 @@
     preflight: null,
     logs: [],
     catalog: normalizeCatalog(FALLBACK_CATALOG),
-    activeDrawer: "", // "" | "studio" | "settings"
+    activeDrawer: "", // "" | "dock" | "studio" | "settings"
+    pureMode: false,
     studioTab: "operators", // "operators" | "scenes" | "custom"
     settingsView: "root", // "root" | "launch" | "client" | "mods" | "network" | "maintenance"
     logOpen: false,
@@ -1047,6 +1124,32 @@
   let particleEngine = null;
   let configSaveTimer = 0;
   let dragEnterDepth = 0;
+  let isHeroDragging = false;
+  let transformHudTimer = 0;
+  let lastPokeMs = 0;
+
+  const voiceState = {
+    audio: null,
+    playing: false,
+    activeClip: null,
+    activeTagOverride: "",
+    lastClipIdByChar: {},
+    clipCursorByChar: {},
+    subtitleFadeTimer: 0,
+    previewPlayTimer: 0
+  };
+
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function isTypingElement(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName.toUpperCase();
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -1115,10 +1218,29 @@
       });
     }
 
+    // Collect available voice languages (top-level catalog.voiceLangs OR inferred from characters[].voices[])
+    const langSet = new Set();
+    if (Array.isArray(src.voiceLangs)) {
+      src.voiceLangs.forEach((l) => {
+        const s = String(l || "").trim().toLowerCase();
+        if (s) langSet.add(s);
+      });
+    }
+    characters.forEach((ch) => {
+      if (ch && Array.isArray(ch.voices)) {
+        ch.voices.forEach((v) => {
+          const s = String((v && v.lang) || "").trim().toLowerCase();
+          if (s) langSet.add(s);
+        });
+      }
+    });
+    const voiceLangs = langSet.size > 0 ? Array.from(langSet) : ["jp"];
+
     return {
       version: src.version || 1,
       defaultCharacterId,
       defaultSceneId,
+      voiceLangs,
       characters,
       scenes,
       customList
@@ -1250,6 +1372,7 @@
     setRange("range-hero-x", "val-hero-x", cfg.heroX || 0, "px");
     setRange("range-hero-y", "val-hero-y", cfg.heroY || 0, "px");
     setRange("range-hero-scale", "val-hero-scale", cfg.heroScale || 100, "%");
+    setRange("range-voice-vol", "val-voice-vol", clampNum(cfg.voiceVolume, 0, 100, 85), "%");
     setRange("range-bg-blur", "val-bg-blur", cfg.bgBlur || 0, "px");
     setRange("range-bg-bright", "val-bg-bright", cfg.bgBrightness || 96, "%");
 
@@ -1370,10 +1493,8 @@
     const rarityEl = $("op-rarity-badge");
     const namePrimary = $("op-name-primary");
     const nameSecondary = $("op-name-secondary");
-    const titleChip = $("op-title-chip");
-    const quoteText = $("quote-text");
 
-    const rarity = Number(ch && ch.rarity) || 6;
+    const rarity = Number(ch && ch.rarity) || 5;
     if (rarityEl) {
       rarityEl.textContent = isCustom ? "CUSTOM" : `${rarity}★`;
       rarityEl.classList.toggle("is-five", !isCustom && rarity < 6);
@@ -1383,34 +1504,467 @@
     if (isCustom) {
       if (namePrimary) namePrimary.textContent = t("valCustomOp");
       if (nameSecondary) nameSecondary.textContent = t("valCustomSub");
-      if (titleChip) titleChip.textContent = "CUSTOM";
     } else if (ch) {
       const isEn = state.lang === "en";
       if (namePrimary) namePrimary.textContent = isEn ? (ch.enName || ch.name) : (ch.name || ch.enName);
       if (nameSecondary) nameSecondary.textContent = isEn ? (ch.name || "") : (ch.enName || "");
-      const titleStr = isEn ? (ch.enTitle || ch.title || "ENDFIELD") : (ch.title || ch.enTitle || "终末地工业");
-      if (titleChip) titleChip.textContent = titleStr.split("·")[0].trim();
     }
 
-    const quotes = state.lang === "en"
-      ? (ch && Array.isArray(ch.quotesEn) && ch.quotesEn.length ? ch.quotesEn : FALLBACK_CATALOG.characters[0].quotesEn)
-      : (ch && Array.isArray(ch.quotesZh) && ch.quotesZh.length ? ch.quotesZh : FALLBACK_CATALOG.characters[0].quotesZh);
-    if (quoteText) {
-      quoteText.textContent = quotes[state.quoteIndex % quotes.length] || "";
-    }
-
+    syncSubtitleBubbleText();
+    updateVoiceUiState();
     applyStageTransformAndFx();
   }
 
-  function triggerHeroPoke() {
+  /* ========================================================================
+   * 6B. OFFICIAL OPERATOR VOICE PLAYER, SUBTITLE BUBBLE & SCHEME A STAGE
+   * ======================================================================== */
+  function getAvailableVoiceLangs() {
+    const langs = state.catalog && Array.isArray(state.catalog.voiceLangs) ? state.catalog.voiceLangs : [];
+    return langs.length > 0 ? langs : ["jp"];
+  }
+
+  function getEffectiveVoiceLang() {
+    const avail = getAvailableVoiceLangs();
+    const pref = String(state.config.voiceLang || "auto").toLowerCase();
+    if (pref !== "auto" && avail.includes(pref)) return pref;
+    if (pref === "auto") {
+      if (state.lang === "zh" && avail.includes("cn")) return "cn";
+      if (state.lang === "en" && avail.includes("en")) return "en";
+    }
+    return avail[0] || "jp";
+  }
+
+  function formatVoiceLangChip(lang) {
+    const l = String(lang || "jp").toLowerCase();
+    if (state.lang === "en") {
+      if (l === "cn" || l === "zh") return "CN";
+      if (l === "en") return "EN";
+      if (l === "kr" || l === "ko") return "KR";
+      return "JP";
+    }
+    if (l === "cn" || l === "zh") return "中";
+    if (l === "en") return "EN";
+    if (l === "kr" || l === "ko") return "韩";
+    return "日";
+  }
+
+  function formatVoiceLangName(lang) {
+    const l = String(lang || "jp").toLowerCase();
+    if (l === "cn" || l === "zh") return t("langNameCn");
+    if (l === "en") return t("langNameEn");
+    if (l === "kr" || l === "ko") return t("langNameKr");
+    return t("langNameJp");
+  }
+
+  function setupVoiceAudio() {
+    const el = $("operator-voice-audio");
+    if (!el) return;
+    voiceState.audio = el;
+    el.addEventListener("play", () => {
+      clearTimeout(voiceState.previewPlayTimer);
+      voiceState.previewPlayTimer = 0;
+      voiceState.playing = true;
+      updateVoiceUiState();
+      showSubtitleBubble(0);
+    });
+    el.addEventListener("ended", () => {
+      voiceState.playing = false;
+      updateVoiceUiState();
+      scheduleSubtitleFade(1600);
+    });
+    el.addEventListener("pause", () => {
+      if (voiceState.previewPlayTimer) return;
+      voiceState.playing = false;
+      updateVoiceUiState();
+      scheduleSubtitleFade(1500);
+    });
+    el.addEventListener("error", () => {
+      if (voiceState.previewPlayTimer) return;
+      voiceState.playing = false;
+      updateVoiceUiState();
+      scheduleSubtitleFade(1800);
+    });
+  }
+
+  function showSubtitleBubble(autoFadeMs) {
+    const pill = $("quote-pill");
+    if (!pill) return;
+    if (voiceState.subtitleFadeTimer) {
+      clearTimeout(voiceState.subtitleFadeTimer);
+      voiceState.subtitleFadeTimer = 0;
+    }
+    pill.classList.add("is-visible");
+    if (autoFadeMs > 0) {
+      voiceState.subtitleFadeTimer = setTimeout(() => {
+        voiceState.subtitleFadeTimer = 0;
+        if (!voiceState.playing) {
+          pill.classList.remove("is-visible");
+        }
+      }, autoFadeMs);
+    }
+  }
+
+  function scheduleSubtitleFade(ms) {
+    const pill = $("quote-pill");
+    if (!pill) return;
+    if (voiceState.subtitleFadeTimer) {
+      clearTimeout(voiceState.subtitleFadeTimer);
+      voiceState.subtitleFadeTimer = 0;
+    }
+    voiceState.subtitleFadeTimer = setTimeout(() => {
+      voiceState.subtitleFadeTimer = 0;
+      if (!voiceState.playing) {
+        pill.classList.remove("is-visible");
+      }
+    }, Math.max(200, ms || 1500));
+  }
+
+  function stopVoicePlayback() {
+    if (voiceState.previewPlayTimer) {
+      clearTimeout(voiceState.previewPlayTimer);
+      voiceState.previewPlayTimer = 0;
+    }
+    if (voiceState.subtitleFadeTimer) {
+      clearTimeout(voiceState.subtitleFadeTimer);
+      voiceState.subtitleFadeTimer = 0;
+    }
+    if (voiceState.audio) {
+      try {
+        voiceState.audio.pause();
+        voiceState.audio.currentTime = 0;
+      } catch (_) {}
+    }
+    voiceState.playing = false;
+    updateVoiceUiState();
+    const pill = $("quote-pill");
+    if (pill) pill.classList.remove("is-visible");
+  }
+
+  function updateVoiceUiState() {
+    const muted = state.config.voiceEnabled === false;
+    const isPlaying = voiceState.playing && !muted;
+    const btnPlay = $("btn-play-voice");
+    const lblPlay = $("voice-btn-label");
+    const btnMute = $("btn-voice-mute");
+    const iconOn = $("icon-vol-on");
+    const iconOff = $("icon-vol-off");
+    const btnLang = $("btn-voice-lang");
+
+    if (btnPlay) btnPlay.classList.toggle("is-playing", isPlaying);
+    if (lblPlay) lblPlay.textContent = isPlaying ? t("voicePlaying") : t("voiceBtn");
+    if (btnMute) btnMute.classList.toggle("is-muted", muted);
+    if (iconOn) iconOn.classList.toggle("is-hidden", muted);
+    if (iconOff) iconOff.classList.toggle("is-hidden", !muted);
+    if (btnLang) btnLang.textContent = formatVoiceLangChip(getEffectiveVoiceLang());
+
+    if (voiceState.audio) {
+      voiceState.audio.volume = clampNum(state.config.voiceVolume, 0, 100, 85) / 100;
+    }
+  }
+
+  function syncSubtitleBubbleText() {
+    const tagEl = $("quote-tag");
+    const textEl = $("quote-text");
+    if (!tagEl || !textEl) return;
+
+    const ch = getActiveCharacter();
+    const isEn = state.lang === "en";
+    const clip = voiceState.activeClip;
+
+    if (clip && ch && Array.isArray(ch.voices) && ch.voices.some((v) => v.src === clip.src && v.id === clip.id)) {
+      const clipTag = isEn ? (clip.tagEn || clip.tagZh || t("tagVoice")) : (clip.tagZh || clip.tagEn || t("tagVoice"));
+      tagEl.textContent = voiceState.activeTagOverride === "poke" ? t("tagPoke") : clipTag;
+      textEl.textContent = isEn ? (clip.textEn || clip.textZh || "") : (clip.textZh || clip.textEn || "");
+      return;
+    }
+
+    const voices = ch && Array.isArray(ch.voices) ? ch.voices : [];
+    const effLang = getEffectiveVoiceLang();
+    const firstClip = voices.find((v) => !v.lang || String(v.lang).toLowerCase() === effLang) || voices[0] || null;
+    if (firstClip) {
+      tagEl.textContent = isEn ? (firstClip.tagEn || firstClip.tagZh || t("tagGreet")) : (firstClip.tagZh || firstClip.tagEn || t("tagGreet"));
+      textEl.textContent = isEn ? (firstClip.textEn || firstClip.textZh || "") : (firstClip.textZh || firstClip.textEn || "");
+      return;
+    }
+
+    const quotes = isEn
+      ? (ch && Array.isArray(ch.quotesEn) && ch.quotesEn.length ? ch.quotesEn : FALLBACK_CATALOG.characters[0].quotesEn)
+      : (ch && Array.isArray(ch.quotesZh) && ch.quotesZh.length ? ch.quotesZh : FALLBACK_CATALOG.characters[0].quotesZh);
+    tagEl.textContent = voiceState.activeTagOverride === "poke" ? t("tagPoke") : t("tagTalk");
+    textEl.textContent = quotes[state.quoteIndex % quotes.length] || "";
+  }
+
+  function pickNextVoiceClip(ch, sourceMode) {
+    const voices = ch && Array.isArray(ch.voices) ? ch.voices : [];
+    if (voices.length === 0) return null;
+
+    const effLang = getEffectiveVoiceLang();
+    let pool = voices.filter((v) => !v.lang || String(v.lang).toLowerCase() === effLang);
+    if (pool.length === 0) pool = voices;
+
+    const charKey = ch.id || "default";
+    const lastId = voiceState.lastClipIdByChar[charKey] || "";
+
+    if (sourceMode === "poke") {
+      const pokeClip = pool.find((v) => {
+        const key = `${v.id || ""} ${v.tagZh || ""} ${v.tagEn || ""}`.toLowerCase();
+        return /poke|touch|tap|戳/.test(key) && (v.id || v.src) !== lastId;
+      });
+      if (pokeClip) {
+        voiceState.lastClipIdByChar[charKey] = pokeClip.id || pokeClip.src;
+        return pokeClip;
+      }
+    }
+
+    let cursor = Number(voiceState.clipCursorByChar[charKey]) || 0;
+    let chosen = pool[cursor % pool.length];
+    if (pool.length > 1 && (chosen.id || chosen.src) === lastId) {
+      cursor += 1;
+      chosen = pool[cursor % pool.length];
+    }
+    voiceState.clipCursorByChar[charKey] = (cursor + 1) % pool.length;
+    voiceState.lastClipIdByChar[charKey] = chosen.id || chosen.src;
+    return chosen;
+  }
+
+  function playOperatorVoice(sourceMode, options) {
+    const opts = options || {};
+    const ch = getActiveCharacter();
+    const isPoke = sourceMode === "poke";
+
+    if (voiceState.previewPlayTimer) {
+      clearTimeout(voiceState.previewPlayTimer);
+      voiceState.previewPlayTimer = 0;
+    }
+
+    const clip = pickNextVoiceClip(ch, sourceMode);
+    voiceState.activeClip = clip;
+    voiceState.activeTagOverride = isPoke ? "poke" : "";
+
+    if (!clip) {
+      state.quoteIndex += 1;
+    }
+    syncSubtitleBubbleText();
+
+    if (state.config.voiceEnabled === false) {
+      showSubtitleBubble(3200);
+      updateVoiceUiState();
+      return;
+    }
+
+    if (voiceState.audio && clip && clip.src) {
+      const a = voiceState.audio;
+      showSubtitleBubble(0);
+      try {
+        a.pause();
+        a.src = clip.src;
+        a.volume = clampNum(state.config.voiceVolume, 0, 100, 85) / 100;
+        a.currentTime = 0;
+        const playPromise = a.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {
+            try { a.load(); } catch (_) {}
+            if (opts.allowPreviewFallback) {
+              voiceState.playing = true;
+              updateVoiceUiState();
+              showSubtitleBubble(0);
+              voiceState.previewPlayTimer = setTimeout(() => {
+                voiceState.previewPlayTimer = 0;
+                voiceState.playing = false;
+                updateVoiceUiState();
+                scheduleSubtitleFade(1800);
+              }, 4800);
+            } else {
+              voiceState.playing = false;
+              updateVoiceUiState();
+              scheduleSubtitleFade(2800);
+            }
+          });
+        }
+      } catch (_) {
+        voiceState.playing = false;
+        updateVoiceUiState();
+        scheduleSubtitleFade(2800);
+      }
+      return;
+    }
+
+    // Graceful visual-only fallback when character has no audio file bundled
+    showSubtitleBubble(3400);
+    updateVoiceUiState();
+  }
+
+  function spawnPokeRipple(clientX, clientY) {
+    const fxLayer = $("stage-fx-layer");
+    if (!fxLayer) return;
+    const rect = fxLayer.getBoundingClientRect();
+    const x = Math.round(clientX - rect.left);
+    const y = Math.round(clientY - rect.top);
+    const ring = document.createElement("span");
+    ring.className = "poke-ripple";
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    fxLayer.appendChild(ring);
+    const cleanup = () => {
+      if (ring.parentNode) ring.parentNode.removeChild(ring);
+    };
+    ring.addEventListener("animationend", cleanup, { once: true });
+    setTimeout(cleanup, 650);
+  }
+
+  function triggerHeroPoke(clientX, clientY, options) {
+    const opts = options || {};
+    if (typeof clientX === "number" && typeof clientY === "number") {
+      spawnPokeRipple(clientX, clientY);
+    }
+    const now = Date.now();
+    if (!opts.bypassCooldown && now - lastPokeMs < 350) return;
+    lastPokeMs = now;
+
     const heroImg = $("hero-img");
     if (heroImg && !heroImg.classList.contains("is-hidden")) {
       heroImg.classList.remove("is-poked");
       void heroImg.offsetWidth;
       heroImg.classList.add("is-poked");
     }
-    state.quoteIndex += 1;
-    renderHeroAndNameplate();
+    playOperatorVoice("poke", opts);
+  }
+
+  function showTransformHud(text, autoHideMs) {
+    const hud = $("stage-transform-hud");
+    const hudText = $("stage-transform-hud-text");
+    if (!hud || !hudText) return;
+    if (transformHudTimer) {
+      clearTimeout(transformHudTimer);
+      transformHudTimer = 0;
+    }
+    hudText.textContent = text;
+    hud.classList.add("is-visible");
+    if (autoHideMs > 0) {
+      transformHudTimer = setTimeout(() => {
+        transformHudTimer = 0;
+        hud.classList.remove("is-visible");
+      }, autoHideMs);
+    }
+  }
+
+  function resetHeroTransform() {
+    state.config.heroX = 0;
+    state.config.heroY = 0;
+    state.config.heroScale = 100;
+    applyStageTransformAndFx();
+    showTransformHud(t("transformHudReset"), 1600);
+    queueSaveConfig({ heroX: 0, heroY: 0, heroScale: 100 }, true);
+  }
+
+  function setupHeroStageGestures() {
+    const zone = $("hero-poke-zone");
+    const vp = $("launcher-viewport");
+    if (!zone || !vp) return;
+
+    let dragSession = null;
+
+    const endDrag = (ev, allowPoke) => {
+      if (!dragSession) return;
+      if (ev && ev.pointerId !== undefined && ev.pointerId !== dragSession.pointerId) return;
+      const wasMoved = dragSession.moved;
+      const pid = dragSession.pointerId;
+      const upX = ev ? ev.clientX : dragSession.startX;
+      const upY = ev ? ev.clientY : dragSession.startY;
+      dragSession = null;
+
+      if (wasMoved) {
+        isHeroDragging = false;
+        zone.classList.remove("is-dragging");
+        vp.classList.remove("is-hero-dragging");
+        try { zone.releasePointerCapture(pid); } catch (_) {}
+        showTransformHud(
+          t("transformHudPos", { x: Math.round(state.config.heroX || 0), y: Math.round(state.config.heroY || 0) }),
+          1600
+        );
+        queueSaveConfig({ heroX: state.config.heroX, heroY: state.config.heroY }, true);
+      } else if (allowPoke && !state.config.hideHero) {
+        triggerHeroPoke(upX, upY);
+      }
+    };
+
+    zone.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) return;
+      if (state.activeDrawer || state.config.hideHero) return;
+      dragSession = {
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        origX: Number(state.config.heroX) || 0,
+        origY: Number(state.config.heroY) || 0,
+        moved: false
+      };
+    });
+
+    zone.addEventListener("pointermove", (ev) => {
+      if (!dragSession || ev.pointerId !== dragSession.pointerId) return;
+      const dx = ev.clientX - dragSession.startX;
+      const dy = ev.clientY - dragSession.startY;
+
+      if (!dragSession.moved && Math.hypot(dx, dy) >= 6) {
+        dragSession.moved = true;
+        isHeroDragging = true;
+        zone.classList.add("is-dragging");
+        vp.classList.add("is-hero-dragging");
+        try { zone.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+
+      if (dragSession.moved) {
+        const nx = Math.round(clampNum(dragSession.origX + dx, -180, 180, 0));
+        const ny = Math.round(clampNum(dragSession.origY + dy, -120, 140, 0));
+        state.config.heroX = nx;
+        state.config.heroY = ny;
+        applyStageTransformAndFx();
+        showTransformHud(t("transformHudPos", { x: nx, y: ny }), 0);
+      }
+    });
+
+    zone.addEventListener("pointerup", (ev) => endDrag(ev, true));
+    zone.addEventListener("pointercancel", (ev) => endDrag(ev, false));
+
+    zone.addEventListener("dblclick", (ev) => {
+      if (ev.button !== 0 || state.activeDrawer || state.config.hideHero) return;
+      resetHeroTransform();
+    });
+
+    const handleStageWheel = (ev) => {
+      if (state.config.hideHero || !ev.deltaY) return;
+      if (!isHeroDragging) {
+        if (state.activeDrawer) return;
+        if (
+          ev.target &&
+          ev.target.closest &&
+          ev.target.closest(".slide-drawer, .slide-panel, .log-drawer, .panel-body, .dock-body, .log-list, select, textarea, input")
+        ) {
+          return;
+        }
+      }
+      ev.preventDefault();
+      const steps = clampNum(-ev.deltaY / 100, -3, 3, 0);
+      const factor = Math.pow(1.06, steps);
+      const curScale = Number(state.config.heroScale) || 100;
+      const nextScale = Math.round(clampNum(curScale * factor, 60, 160, 100));
+      state.config.heroScale = nextScale;
+      applyStageTransformAndFx();
+      showTransformHud(t("transformHudScale", { scale: nextScale }), isHeroDragging ? 0 : 1600);
+      queueSaveConfig({ heroScale: nextScale }, false);
+    };
+
+    zone.addEventListener("wheel", handleStageWheel, { passive: false });
+    global.addEventListener(
+      "wheel",
+      (ev) => {
+        if (isHeroDragging && ev.target !== zone) {
+          handleStageWheel(ev);
+        }
+      },
+      { passive: false }
+    );
   }
 
   /* ========================================================================
@@ -1476,68 +2030,93 @@
       }
     }
 
-    // Bottom-Left Compact Status Pill
+    // Bottom-Left Compact Status Pill + Topbar & Dock Live Dots
     const statusDot = $("status-dot");
+    const topDot = $("topbar-status-dot");
+    const dockDot = $("dock-live-dot");
     const statusText = $("status-summary-text");
+    let healthTone = "ok";
+    if (isBusy) {
+      healthTone = "busy";
+    } else if (isRunning) {
+      healthTone = "ok";
+    } else if (!cli.exeExists || cli.patchState !== "patched") {
+      healthTone = "warn";
+    }
+    if (topDot) topDot.className = "topbar-status-dot is-" + healthTone;
+    if (dockDot) dockDot.className = "dock-live-dot is-" + healthTone;
+
     if (statusDot && statusText) {
-      statusDot.className = "status-dot";
+      statusDot.className = "status-dot is-" + healthTone;
       if (isBusy) {
-        statusDot.classList.add("is-busy");
         statusText.textContent = t("statusBusy", { task: formatBusyTaskLabel(busyTask) });
       } else if (isRunning) {
-        statusDot.classList.add("is-ok");
         statusText.textContent = t("statusRunning");
       } else if (!cli.exeExists) {
-        statusDot.classList.add("is-warn");
         statusText.textContent = t("statusNeedClient");
       } else if (cli.patchState !== "patched") {
-        statusDot.classList.add("is-warn");
         statusText.textContent = t("statusNeedPatch");
       } else {
-        statusDot.classList.add("is-ok");
         statusText.textContent = t("statusReady", { ver });
       }
     }
 
-    // Card 1: 3-Dot Health Strip
-    const setHealth = (dotId, valId, tone, text) => {
+    // Tier 2 Card 1: 2×2 Environment Self-Check Pills
+    const setEnv = (dotId, valId, tone, text) => {
       const dot = $(dotId);
       const val = $(valId);
-      if (dot) dot.className = "health-dot" + (tone ? " is-" + tone : "");
+      if (dot) dot.className = "env-dot" + (tone ? " is-" + tone : "");
       if (val) val.textContent = text;
     };
 
-    if (proc.serverRunning || proc.gameListening) {
-      setHealth("dot-health-server", "val-health-server", "ok", t("valRunning"));
-    } else if (ws.serverDllExists) {
-      setHealth("dot-health-server", "val-health-server", "ok", t("valReady"));
+    if (cli.exeExists) {
+      const reg = cli.region && cli.region !== "Unknown" ? ` ${cli.region}` : "";
+      setEnv("dot-env-client", "val-env-client", "ok", `${ver}${reg}`);
     } else {
-      setHealth("dot-health-server", "val-health-server", "warn", t("valMissing"));
+      setEnv("dot-env-client", "val-env-client", "warn", t("valMissing"));
     }
 
     if (cli.patchState === "patched") {
-      setHealth("dot-health-patch", "val-health-patch", "ok", t("valPatched"));
+      setEnv("dot-env-patch", "val-env-patch", "ok", t("valPatched"));
     } else if (cli.patchState === "stale") {
-      setHealth("dot-health-patch", "val-health-patch", "warn", t("valStale"));
+      setEnv("dot-env-patch", "val-env-patch", "warn", t("valStale"));
     } else if (cli.exeExists) {
-      setHealth("dot-health-patch", "val-health-patch", "warn", t("valUnpatched"));
+      setEnv("dot-env-patch", "val-env-patch", "warn", t("valUnpatched"));
     } else {
-      setHealth("dot-health-patch", "val-health-patch", "", t("valMissing"));
+      setEnv("dot-env-patch", "val-env-patch", "", t("valMissing"));
+    }
+
+    if (proc.serverRunning || proc.gameListening) {
+      setEnv("dot-env-server", "val-env-server", "ok", t("valRunning"));
+    } else if (ws.serverDllExists) {
+      setEnv("dot-env-server", "val-env-server", "ok", t("valReady"));
+    } else {
+      setEnv("dot-env-server", "val-env-server", "warn", t("valMissing"));
     }
 
     const modTotal = Number(mods.totalCount) || 0;
     const modEnabled = Number(mods.enabledCount) || 0;
     if (mods.efmiDetected || cli.efmiDetected) {
-      setHealth("dot-health-efmi", "val-health-efmi", modEnabled > 0 ? "volt" : "ok", `${modEnabled}/${modTotal}`);
+      setEnv("dot-env-efmi", "val-env-efmi", modEnabled > 0 ? "volt" : "ok", `${modEnabled}/${modTotal}`);
     } else {
-      setHealth("dot-health-efmi", "val-health-efmi", "", t("valNotDetected"));
+      setEnv("dot-env-efmi", "val-env-efmi", "", t("valNotDetected"));
     }
 
-    // Card 1: 2 iOS Switches synced with Settings Launch Sub-page
-    if ($("chk-deck-overlay")) $("chk-deck-overlay").checked = Boolean(cfg.launchOverlay);
-    if ($("chk-deck-efmi")) $("chk-deck-efmi").checked = Boolean(cfg.enableEfmiMods);
+    // Tier 1 Inline Quick Chips + Tier 2 iOS Switches synced with Settings Launch Sub-page
+    const overlayOn = Boolean(cfg.launchOverlay);
+    const efmiOn = Boolean(cfg.enableEfmiMods);
+    if ($("btn-chip-overlay")) {
+      $("btn-chip-overlay").classList.toggle("is-active", overlayOn);
+      $("btn-chip-overlay").setAttribute("aria-pressed", String(overlayOn));
+    }
+    if ($("btn-chip-efmi")) {
+      $("btn-chip-efmi").classList.toggle("is-active", efmiOn);
+      $("btn-chip-efmi").setAttribute("aria-pressed", String(efmiOn));
+    }
+    if ($("chk-deck-overlay")) $("chk-deck-overlay").checked = overlayOn;
+    if ($("chk-deck-efmi")) $("chk-deck-efmi").checked = efmiOn;
     if ($("badge-overlay-live")) $("badge-overlay-live").classList.toggle("is-hidden", !proc.overlayRunning);
-    if ($("badge-efmi-dx11")) $("badge-efmi-dx11").classList.toggle("is-hidden", !cfg.enableEfmiMods);
+    if ($("badge-efmi-dx11")) $("badge-efmi-dx11").classList.toggle("is-hidden", !efmiOn);
 
     // Flagship Launch CTA Button
     const btnLaunch = $("btn-launch");
@@ -1569,9 +2148,11 @@
       if (ctaBadge) ctaBadge.textContent = "PLAY";
     }
 
-    // Whisper-Quiet Micro Row
-    if ($("btn-micro-server")) $("btn-micro-server").classList.toggle("is-active", Boolean(proc.serverRunning || proc.gameListening));
-    if ($("btn-micro-overlay")) $("btn-micro-overlay").classList.toggle("is-active", Boolean(proc.overlayRunning));
+    // Tier 2 Quick Tools live indicators
+    if ($("btn-quick-server")) $("btn-quick-server").classList.toggle("is-active", Boolean(proc.serverRunning || proc.gameListening));
+    if ($("btn-quick-overlay")) $("btn-quick-overlay").classList.toggle("is-active", Boolean(proc.overlayRunning));
+    if ($("btn-quick-logs")) $("btn-quick-logs").classList.toggle("is-active", Boolean(state.logOpen));
+    if ($("quick-logs-label")) $("quick-logs-label").textContent = state.logOpen ? t("quickLogsClose") : t("quickLogsOpen");
 
     // Settings Root Preview Badges
     const rendLabel = cfg.renderer === "d3d11" ? "DX11" : cfg.renderer === "vulkan" ? "Vulkan" : t("rendererAuto");
@@ -1892,26 +2473,50 @@
   }
 
   /* ========================================================================
-   * 8. DRAWER & APPLE-STYLE 2-LEVEL NAVIGATION CONTROLLER
+   * 8. 3-TIER PROGRESSIVE DRAWER, PURE MODE & APPLE 2-LEVEL NAVIGATION
    * ======================================================================== */
   function openDrawer(drawerName, options) {
     const opts = options || {};
-    state.activeDrawer = drawerName;
+    const next = !opts.forceOpen && drawerName && drawerName === state.activeDrawer ? "" : (drawerName || "");
+    if (next && state.pureMode) {
+      setPureMode(false);
+    }
+    state.activeDrawer = next;
+
     const vp = $("launcher-viewport");
     const scrim = $("panel-scrim");
+    const dock = $("command-deck");
     const studio = $("studio-panel");
     const settings = $("settings-panel");
 
-    const isStudio = drawerName === "studio";
-    const isSettings = drawerName === "settings";
+    const isDock = next === "dock";
+    const isStudio = next === "studio";
+    const isSettings = next === "settings";
 
-    if (vp) vp.classList.toggle("panel-open", isStudio || isSettings);
-    if (scrim) scrim.classList.toggle("is-hidden", !isStudio && !isSettings);
-    if (studio) studio.classList.toggle("is-hidden", !isStudio);
-    if (settings) settings.classList.toggle("is-hidden", !isSettings);
+    if (vp) {
+      vp.classList.toggle("panel-open", Boolean(next));
+      vp.setAttribute("data-panel", next);
+    }
+    if (scrim) scrim.classList.toggle("is-hidden", !next);
 
+    if (dock) {
+      dock.classList.toggle("is-open", isDock);
+      dock.setAttribute("aria-hidden", String(!isDock));
+    }
+    if (studio) {
+      studio.classList.toggle("is-hidden", !isStudio);
+      studio.setAttribute("aria-hidden", String(!isStudio));
+    }
+    if (settings) {
+      settings.classList.toggle("is-hidden", !isSettings);
+      settings.setAttribute("aria-hidden", String(!isSettings));
+    }
+
+    if ($("btn-toggle-dock")) {
+      $("btn-toggle-dock").classList.toggle("is-active", isDock);
+      $("btn-toggle-dock").setAttribute("aria-expanded", String(isDock));
+    }
     if ($("btn-open-studio")) $("btn-open-studio").classList.toggle("is-active", isStudio);
-    if ($("btn-open-settings")) $("btn-open-settings").classList.toggle("is-active", isSettings);
 
     if (isStudio && opts.studioTab) {
       switchStudioTab(opts.studioTab);
@@ -1922,7 +2527,21 @@
   }
 
   function closeDrawers() {
-    openDrawer("");
+    openDrawer("", { forceOpen: true });
+  }
+
+  function setPureMode(enabled) {
+    const next = Boolean(enabled);
+    state.pureMode = next;
+    if (next) {
+      if (state.activeDrawer) closeDrawers();
+      if (state.logOpen) setLogDrawerOpen(false);
+      const pill = $("quote-pill");
+      if (pill) pill.classList.remove("is-visible");
+    }
+    const vp = $("launcher-viewport");
+    if (vp) vp.classList.toggle("pure-mode", next);
+    if ($("btn-pure-mode")) $("btn-pure-mode").classList.toggle("is-active", next);
   }
 
   function switchStudioTab(tabName) {
@@ -1991,6 +2610,8 @@
       btn.classList.toggle("is-open", state.logOpen);
       btn.setAttribute("aria-expanded", state.logOpen ? "true" : "false");
     }
+    if ($("btn-quick-logs")) $("btn-quick-logs").classList.toggle("is-active", state.logOpen);
+    if ($("quick-logs-label")) $("quick-logs-label").textContent = state.logOpen ? t("quickLogsClose") : t("quickLogsOpen");
     if (state.logOpen) renderLogs();
   }
 
@@ -2132,7 +2753,7 @@
         const nx = ((ev.clientX - rect.left) / rect.width - 0.5) * 2;
         const ny = ((ev.clientY - rect.top) / rect.height - 0.5) * 2;
         if (particleEngine) particleEngine.setPointerOffset(nx, ny);
-        if (state.config.heroParallax !== false && !state.activeDrawer) {
+        if (state.config.heroParallax !== false && !state.activeDrawer && !isHeroDragging) {
           const tx = (nx * -9).toFixed(2);
           const ty = (ny * -5).toFixed(2);
           const ry = (nx * 1.4).toFixed(2);
@@ -2145,20 +2766,68 @@
       });
     }
 
-    // Click-to-poke & quote cycle
-    if ($("hero-poke-zone")) $("hero-poke-zone").addEventListener("click", triggerHeroPoke);
-    if ($("quote-pill")) $("quote-pill").addEventListener("click", triggerHeroPoke);
+    // Scheme A Direct Stage Manipulation (Poke / Drag / Wheel Zoom / Dblclick Reset)
+    setupHeroStageGestures();
+
+    // Operator Voice Strip & Quote Bubble Controls
+    if ($("btn-play-voice")) {
+      $("btn-play-voice").addEventListener("click", () => playOperatorVoice("button"));
+    }
+    if ($("quote-pill")) {
+      $("quote-pill").addEventListener("click", () => playOperatorVoice("quote"));
+    }
+    if ($("btn-voice-lang")) {
+      $("btn-voice-lang").addEventListener("click", () => {
+        const avail = getAvailableVoiceLangs();
+        const cur = getEffectiveVoiceLang();
+        if (avail.length <= 1) {
+          showToast(t("toastVoiceLangOnlyOne", { lang: formatVoiceLangName(cur) }), "ok");
+          return;
+        }
+        const idx = avail.indexOf(cur);
+        const next = avail[(idx + 1) % avail.length];
+        stopVoicePlayback();
+        voiceState.activeClip = null;
+        queueSaveConfig({ voiceLang: next }, true);
+        syncSubtitleBubbleText();
+        updateVoiceUiState();
+        showToast(t("toastVoiceLang", { lang: formatVoiceLangName(next) }), "ok");
+      });
+    }
+    if ($("btn-voice-mute")) {
+      $("btn-voice-mute").addEventListener("click", () => {
+        const nextEnabled = state.config.voiceEnabled === false;
+        if (!nextEnabled) stopVoicePlayback();
+        queueSaveConfig({ voiceEnabled: nextEnabled }, true);
+        updateVoiceUiState();
+        showToast(t(nextEnabled ? "toastVoiceOn" : "toastVoiceOff"), "ok");
+      });
+    }
     if ($("btn-switch-operator")) {
-      $("btn-switch-operator").addEventListener("click", () => openDrawer("studio", { studioTab: "operators" }));
+      $("btn-switch-operator").addEventListener("click", () => openDrawer("studio", { studioTab: "operators", forceOpen: true }));
     }
 
-    // Escape closes active drawer or log drawer
+    // Global Keyboard Shortcuts: Esc (exit Pure / Drawer / Log), H (Pure Mode), R (Reset Portrait Transform)
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
-        if (state.activeDrawer) {
+        if (state.pureMode) {
+          setPureMode(false);
+        } else if (state.activeDrawer) {
           closeDrawers();
         } else if (state.logOpen) {
           setLogDrawerOpen(false);
+        }
+        return;
+      }
+
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || isTypingElement(ev.target)) return;
+      if (ev.key === "h" || ev.key === "H") {
+        ev.preventDefault();
+        setPureMode(!state.pureMode);
+      } else if (ev.key === "r" || ev.key === "R") {
+        if (!state.config.hideHero) {
+          ev.preventDefault();
+          resetHeroTransform();
         }
       }
     });
@@ -2167,18 +2836,22 @@
   function bindTopbarAndDeckEvents() {
     if ($("btn-open-studio")) {
       $("btn-open-studio").addEventListener("click", () => {
-        if (state.activeDrawer === "studio") closeDrawers();
-        else openDrawer("studio", { studioTab: state.studioTab });
+        openDrawer("studio", { studioTab: state.studioTab });
       });
     }
-    if ($("btn-open-settings")) {
-      $("btn-open-settings").addEventListener("click", () => {
-        if (state.activeDrawer === "settings") closeDrawers();
-        else openDrawer("settings", { subpage: "root" });
+    if ($("btn-toggle-dock")) {
+      $("btn-toggle-dock").addEventListener("click", () => {
+        openDrawer("dock");
       });
     }
-    if ($("btn-toggle-lang")) {
-      $("btn-toggle-lang").addEventListener("click", () => {
+    if ($("btn-pure-mode")) {
+      $("btn-pure-mode").addEventListener("click", () => setPureMode(!state.pureMode));
+    }
+    if ($("btn-exit-pure")) {
+      $("btn-exit-pure").addEventListener("click", () => setPureMode(false));
+    }
+    if ($("btn-lang-toggle")) {
+      $("btn-lang-toggle").addEventListener("click", () => {
         state.lang = state.lang === "zh" ? "en" : "zh";
         applyI18nStatic();
         renderHeroAndNameplate();
@@ -2193,18 +2866,59 @@
 
     // Scrim & close buttons
     if ($("panel-scrim")) $("panel-scrim").addEventListener("click", closeDrawers);
+    if ($("btn-close-dock")) $("btn-close-dock").addEventListener("click", closeDrawers);
     if ($("btn-close-studio")) $("btn-close-studio").addEventListener("click", closeDrawers);
     if ($("btn-close-settings")) $("btn-close-settings").addEventListener("click", closeDrawers);
     if ($("btn-settings-back")) $("btn-settings-back").addEventListener("click", () => navigateSettings("root"));
 
-    // Health strip quick jump to Settings sub-pages
+    // Environment pills quick jump to Settings sub-pages
     document.querySelectorAll("[data-open-settings]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        openDrawer("settings", { subpage: btn.getAttribute("data-open-settings") || "root" });
+        openDrawer("settings", { subpage: btn.getAttribute("data-open-settings") || "root", forceOpen: true });
       });
     });
 
-    // Deck iOS switches
+    // Environment refresh button
+    if ($("btn-refresh-state")) {
+      $("btn-refresh-state").addEventListener("click", async () => {
+        try {
+          const [hostState, modsRes] = await Promise.all([
+            invokeHost("getState", {}),
+            invokeHost("listMods", {}).catch(() => null)
+          ]);
+          if (hostState) {
+            if (hostState.config) Object.assign(state.config, hostState.config);
+            if (hostState.processes) state.processes = hostState.processes;
+            if (hostState.client) state.client = hostState.client;
+            if (hostState.workspace) state.workspace = hostState.workspace;
+          }
+          if (modsRes) state.modsResult = modsRes;
+          renderStatusAndDeck();
+          renderMods();
+          showToast(t("toastEnvRefreshed"), "ok");
+        } catch (err) {
+          showToast(t("toastError", { msg: err.message }), "err");
+        }
+      });
+    }
+
+    // Tier 1 Bottom-Right Inline Quick Toggle Chips (Synced with Dock & Settings!)
+    if ($("btn-chip-overlay")) {
+      $("btn-chip-overlay").addEventListener("click", () => {
+        const next = !state.config.launchOverlay;
+        queueSaveConfig({ launchOverlay: next }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("btn-chip-efmi")) {
+      $("btn-chip-efmi").addEventListener("click", () => {
+        const next = !state.config.enableEfmiMods;
+        queueSaveConfig({ enableEfmiMods: next }, true);
+        renderStatusAndDeck();
+      });
+    }
+
+    // Tier 2 Deck iOS switches
     if ($("chk-deck-overlay")) {
       $("chk-deck-overlay").addEventListener("change", (ev) => {
         queueSaveConfig({ launchOverlay: Boolean(ev.target.checked) }, true);
@@ -2218,7 +2932,7 @@
       });
     }
 
-    // Quick 2×2 Action Grid
+    // Tier 2 Quick 2×3 Tools Grid
     if ($("btn-quick-webgm")) {
       $("btn-quick-webgm").addEventListener("click", () => {
         invokeHost("openWebGm", {})
@@ -2227,13 +2941,25 @@
       });
     }
     if ($("btn-quick-mods")) {
-      $("btn-quick-mods").addEventListener("click", () => openDrawer("settings", { subpage: "mods" }));
+      $("btn-quick-mods").addEventListener("click", () => openDrawer("settings", { subpage: "mods", forceOpen: true }));
     }
-    if ($("btn-quick-studio")) {
-      $("btn-quick-studio").addEventListener("click", () => openDrawer("studio", { studioTab: "operators" }));
+    if ($("btn-quick-server")) {
+      $("btn-quick-server").addEventListener("click", () => {
+        runBusyAction("starting", () => invokeHost("startServerOnly", {}, 60000), "toastServerToggled");
+      });
     }
-    if ($("btn-quick-client")) {
-      $("btn-quick-client").addEventListener("click", () => openDrawer("settings", { subpage: "client" }));
+    if ($("btn-quick-overlay")) {
+      $("btn-quick-overlay").addEventListener("click", () => {
+        invokeHost("toggleOverlay", {}, 30000)
+          .then(() => showToast(t("toastOverlayToggled"), "ok"))
+          .catch((e) => showToast(t("toastError", { msg: e.message }), "err"));
+      });
+    }
+    if ($("btn-quick-settings")) {
+      $("btn-quick-settings").addEventListener("click", () => openDrawer("settings", { subpage: "root", forceOpen: true }));
+    }
+    if ($("btn-quick-logs")) {
+      $("btn-quick-logs").addEventListener("click", () => setLogDrawerOpen(!state.logOpen));
     }
 
     // Flagship Launch / Stop CTA
@@ -2245,20 +2971,6 @@
         } else {
           runBusyAction("starting", () => invokeHost("startAll", {}, 120000), "toastStarted");
         }
-      });
-    }
-
-    // Whisper-Quiet Micro Secondary Row
-    if ($("btn-micro-server")) {
-      $("btn-micro-server").addEventListener("click", () => {
-        runBusyAction("starting", () => invokeHost("startServerOnly", {}, 60000), "toastServerToggled");
-      });
-    }
-    if ($("btn-micro-overlay")) {
-      $("btn-micro-overlay").addEventListener("click", () => {
-        invokeHost("toggleOverlay", {}, 30000)
-          .then(() => showToast(t("toastOverlayToggled"), "ok"))
-          .catch((e) => showToast(t("toastError", { msg: e.message }), "err"));
       });
     }
 
@@ -2314,6 +3026,9 @@
         const id = card.getAttribute("data-char-id");
         const ch = (state.catalog.characters || []).find((c) => c.id === id);
         if (!ch) return;
+        stopVoicePlayback();
+        voiceState.activeClip = null;
+        voiceState.activeTagOverride = "";
         state.quoteIndex = 0;
         queueSaveConfig({ selectedCharacterId: id, customHeroUrl: "", hideHero: false }, true);
         renderHeroAndNameplate();
@@ -2446,13 +3161,21 @@
     bindSlider("range-hero-x", "heroX");
     bindSlider("range-hero-y", "heroY");
     bindSlider("range-hero-scale", "heroScale");
+    bindSlider("range-voice-vol", "voiceVolume");
     bindSlider("range-bg-blur", "bgBlur");
     bindSlider("range-bg-bright", "bgBrightness");
 
+    if ($("range-voice-vol")) {
+      $("range-voice-vol").addEventListener("input", () => {
+        updateVoiceUiState();
+      });
+    }
+
     if ($("btn-reset-sliders")) {
       $("btn-reset-sliders").addEventListener("click", () => {
-        queueSaveConfig({ heroX: 0, heroY: 0, heroScale: 100, bgBlur: 0, bgBrightness: 96 }, true);
+        queueSaveConfig({ heroX: 0, heroY: 0, heroScale: 100, voiceVolume: 85, bgBlur: 0, bgBrightness: 96 }, true);
         applyStageTransformAndFx();
+        updateVoiceUiState();
         showToast(t("toastSaved"), "ok");
       });
     }
@@ -2787,6 +3510,7 @@
       particleEngine.setPreset(state.effectiveGlass === "light" ? "talos_light" : "dijiang_dark");
     }
 
+    setupVoiceAudio();
     bindWindowControlsAndParallax();
     bindTopbarAndDeckEvents();
     bindStudioEvents();
@@ -2827,18 +3551,28 @@
     renderMods();
     renderPreflight();
     renderLogs();
+    updateVoiceUiState();
 
-    // Optional deep-link drawer/sub-page via URL query params (?drawer=studio|settings|mods|client|...)
+    // Optional deep-link drawer/mode via URL query params (?dock=open, ?pure=1, ?poke=1, ?drawer=studio|settings|...)
     const qDrawer = BOOT.drawer;
-    if (qDrawer === "studio") {
-      openDrawer("studio", { studioTab: BOOT.studioTab || "operators" });
+    if (BOOT.pureMode) {
+      setPureMode(true);
+    } else if (BOOT.dockOpen) {
+      openDrawer("dock", { forceOpen: true });
+    } else if (qDrawer === "studio") {
+      openDrawer("studio", { studioTab: BOOT.studioTab || "operators", forceOpen: true });
     } else if (qDrawer === "settings") {
-      openDrawer("settings", { subpage: "root" });
+      openDrawer("settings", { subpage: "root", forceOpen: true });
     } else if (["launch", "client", "mods", "network", "maintenance"].includes(qDrawer)) {
-      openDrawer("settings", { subpage: qDrawer });
+      openDrawer("settings", { subpage: qDrawer, forceOpen: true });
     }
-    if (BOOT.logsOpen) {
+    if (BOOT.logsOpen && !BOOT.pureMode) {
       setLogDrawerOpen(true);
+    }
+    if (BOOT.pokeOnBoot && !BOOT.pureMode) {
+      setTimeout(() => {
+        triggerHeroPoke(undefined, undefined, { bypassCooldown: true, allowPreviewFallback: true });
+      }, 220);
     }
   }
 
