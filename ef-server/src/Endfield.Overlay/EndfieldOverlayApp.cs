@@ -1127,7 +1127,8 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     {
                         ImGui.TableNextRow();
                         ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(m.IsLeader ? $"[主] {m.TemplateId}" : m.TemplateId);
+                        var memberName = string.IsNullOrWhiteSpace(m.Name) ? m.TemplateId : m.Name;
+                        ImGui.TextUnformatted(m.IsLeader ? $"[主] {memberName}" : memberName);
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted($"{m.Level}");
                         ImGui.TableNextColumn();

@@ -915,6 +915,16 @@ public static class AdminConsoleHtml
     text-overflow: ellipsis;
   }
 
+  .cat-name {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .cat-info {
     font-family: var(--mono);
     font-size: 10.5px;
@@ -922,7 +932,7 @@ public static class AdminConsoleHtml
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    max-width: 140px;
+    max-width: 210px;
     flex-shrink: 0;
   }
 
@@ -2331,6 +2341,20 @@ public static class AdminConsoleHtml
     font-size: 11.5px;
     color: var(--muted);
     font-weight: 600;
+  }
+
+  .entity-name {
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .entity-code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--muted);
   }
 
   .r-pill {
@@ -3946,15 +3970,16 @@ public static class AdminConsoleHtml
             <button type="button" class="rar-pill-btn" data-char-rarity="5">5★</button>
             <button type="button" class="rar-pill-btn" data-char-rarity="4">4★</button>
           </div>
-          <input id="rosterCharFilter" class="roster-search" data-i18n-placeholder="roster.charFilterPh" placeholder="筛选干员 ID / 编号..." />
+          <input id="rosterCharFilter" class="roster-search" data-i18n-placeholder="roster.charFilterPh" placeholder="筛选干员名称 / ID / 编号..." />
           <button type="button" class="btn-dark sm" data-gm="char max all" data-i18n="roster.maxAllChars">全干员满级</button>
         </div>
       </div>
 
       <div class="roster-toolbar">
         <div class="mini-field grow" style="min-width:220px;">
-          <label for="addCharId" data-i18n="roster.addCharLbl">干员模板 ID</label>
-          <input id="addCharId" data-i18n-placeholder="roster.addCharPh" placeholder="例如 chr_0026_lastrite" />
+          <label for="addCharId" data-i18n="roster.addCharLbl">干员名称 / ID</label>
+          <input id="addCharId" list="charCatalogDatalist" data-i18n-placeholder="roster.addCharPh" placeholder="输入干员名或 ID（如 别礼 / chr_0026_lastrite）" />
+          <datalist id="charCatalogDatalist"></datalist>
         </div>
         <div class="mini-field" style="width:84px;">
           <label for="addCharLv" data-i18n="roster.lv">等级</label>
@@ -3996,15 +4021,16 @@ public static class AdminConsoleHtml
             <button type="button" class="rar-pill-btn" data-wpn-rarity="5">5★</button>
             <button type="button" class="rar-pill-btn" data-wpn-rarity="4">4★</button>
           </div>
-          <input id="rosterWpnFilter" class="roster-search" data-i18n-placeholder="roster.wpnFilterPh" placeholder="筛选武器 ID / 名称 / 持有者..." />
+          <input id="rosterWpnFilter" class="roster-search" data-i18n-placeholder="roster.wpnFilterPh" placeholder="筛选武器名称 / ID / 持有者..." />
           <button type="button" class="btn-dark sm" data-gm="weapon max all" data-i18n="roster.maxAllWpns">全武器满级</button>
         </div>
       </div>
 
       <div class="roster-toolbar">
         <div class="mini-field grow" style="min-width:220px;">
-          <label for="addWpnId" data-i18n="roster.addWpnLbl">武器模板 ID</label>
-          <input id="addWpnId" data-i18n-placeholder="roster.addWpnPh" placeholder="例如 wpn_claym_0013" />
+          <label for="addWpnId" data-i18n="roster.addWpnLbl">武器名称 / ID</label>
+          <input id="addWpnId" list="weaponCatalogDatalist" data-i18n-placeholder="roster.addWpnPh" placeholder="输入武器名或 ID（如 遗忘 / wpn_funnel_0009）" />
+          <datalist id="weaponCatalogDatalist"></datalist>
         </div>
         <div class="mini-field" style="width:84px;">
           <label for="addWpnLv" data-i18n="roster.lv">等级</label>
@@ -4678,10 +4704,10 @@ public static class AdminConsoleHtml
       'roster.maxAllShort': '全员满级',
       'roster.charTitle': '干员列表',
       'roster.filterCharAria': '按稀有度筛选干员',
-      'roster.charFilterPh': '筛选干员 ID / 编号...',
+      'roster.charFilterPh': '筛选干员名称 / ID / 编号...',
       'roster.maxAllChars': '全干员满级',
-      'roster.addCharLbl': '干员模板 ID',
-      'roster.addCharPh': '例如 chr_0026_lastrite',
+      'roster.addCharLbl': '干员名称 / ID',
+      'roster.addCharPh': '输入干员名或 ID（如 别礼 / chr_0026_lastrite）',
       'roster.lv': '等级',
       'roster.brk': '突破',
       'roster.pot': '潜能',
@@ -4693,10 +4719,10 @@ public static class AdminConsoleHtml
       'roster.thActions': '快捷操作',
       'roster.wpnTitle': '武器库',
       'roster.filterWpnAria': '按稀有度筛选武器',
-      'roster.wpnFilterPh': '筛选武器 ID / 名称 / 持有者...',
+      'roster.wpnFilterPh': '筛选武器名称 / ID / 持有者...',
       'roster.maxAllWpns': '全武器满级',
-      'roster.addWpnLbl': '武器模板 ID',
-      'roster.addWpnPh': '例如 wpn_claym_0013',
+      'roster.addWpnLbl': '武器名称 / ID',
+      'roster.addWpnPh': '输入武器名或 ID（如 遗忘 / wpn_funnel_0009）',
       'roster.addWpnBtn': '添加武器',
       'roster.thInst': '实例',
       'roster.thWpn': '武器',
@@ -5056,10 +5082,10 @@ public static class AdminConsoleHtml
       'roster.maxAllShort': 'MAX ALL',
       'roster.charTitle': 'OPERATOR ROSTER',
       'roster.filterCharAria': 'Filter operators by rarity',
-      'roster.charFilterPh': 'Filter charId / objId...',
+      'roster.charFilterPh': 'Filter operator name / ID / objId...',
       'roster.maxAllChars': 'Max All Chars',
-      'roster.addCharLbl': 'OPERATOR CHAR ID',
-      'roster.addCharPh': 'e.g. chr_0026_lastrite',
+      'roster.addCharLbl': 'OPERATOR NAME / ID',
+      'roster.addCharPh': 'Name or ID (e.g. Last Rite / chr_0026_lastrite)',
       'roster.lv': 'LEVEL',
       'roster.brk': 'BREAK',
       'roster.pot': 'POTENTIAL',
@@ -5071,10 +5097,10 @@ public static class AdminConsoleHtml
       'roster.thActions': 'Quick Actions',
       'roster.wpnTitle': 'ARSENAL & WEAPONS',
       'roster.filterWpnAria': 'Filter weapons by rarity',
-      'roster.wpnFilterPh': 'Filter weaponId / name / owner...',
+      'roster.wpnFilterPh': 'Filter weapon name / ID / owner...',
       'roster.maxAllWpns': 'Max All Weapons',
-      'roster.addWpnLbl': 'WEAPON ID',
-      'roster.addWpnPh': 'e.g. wpn_claym_0013',
+      'roster.addWpnLbl': 'WEAPON NAME / ID',
+      'roster.addWpnPh': 'Name or ID (e.g. Oblivion / wpn_funnel_0009)',
       'roster.addWpnBtn': 'ADD WEAPON',
       'roster.thInst': 'Inst',
       'roster.thWpn': 'Weapon',
@@ -5238,7 +5264,9 @@ public static class AdminConsoleHtml
     charNumToStr: {},
     itemNumToStr: {},
     charMetaByNum: {},
+    charMetaById: {},
     weaponMetaByNum: {},
+    weaponMetaById: {},
     levelNumToStr: {},
     levelStrSet: {},
     lastCatalog: null,
@@ -5287,6 +5315,121 @@ public static class AdminConsoleHtml
     return str;
   }
 
+  function getWeaponTypeLabel(wt) {
+    const isEn = getLang() === 'en';
+    switch (Number(wt)) {
+      case 1: return isEn ? 'Sword' : '单手剑';
+      case 2: return isEn ? 'Arts Unit' : '施术单元';
+      case 3: return isEn ? 'Greatsword' : '双手剑';
+      case 5: return isEn ? 'Polearm' : '长柄武器';
+      case 6: return isEn ? 'Handcannon' : '手铳';
+      default: return wt ? ('Wpn#' + wt) : '';
+    }
+  }
+
+  function getCharMeta(ref) {
+    if (ref === null || ref === undefined || ref === '') return null;
+    if (typeof ref === 'number' || /^\d+$/.test(String(ref))) {
+      const m = state.charMetaByNum[Number(ref)];
+      if (m) return m;
+    }
+    return state.charMetaById[String(ref)] || null;
+  }
+
+  function getWpnMeta(ref) {
+    if (ref === null || ref === undefined || ref === '') return null;
+    if (typeof ref === 'number' || /^\d+$/.test(String(ref))) {
+      const m = state.weaponMetaByNum[Number(ref)];
+      if (m) return m;
+    }
+    return state.weaponMetaById[String(ref)] || null;
+  }
+
+  function getCharDisplayName(ref) {
+    const m = getCharMeta(ref);
+    if (m) {
+      return getLang() === 'en' ? (m.engName || m.name || m.id) : (m.name || m.engName || m.id);
+    }
+    return state.charNumToStr[ref] || String(ref || '');
+  }
+
+  function getCharOtherName(ref) {
+    const m = getCharMeta(ref);
+    if (!m) return '';
+    return getLang() === 'en' ? (m.name || '') : (m.engName || '');
+  }
+
+  function getWpnDisplayName(ref) {
+    const m = getWpnMeta(ref);
+    if (m) {
+      return getLang() === 'en' ? (m.engName || m.name || m.id) : (m.name || m.engName || m.id);
+    }
+    return state.itemNumToStr[ref] || String(ref || '');
+  }
+
+  function getWpnOtherName(ref) {
+    const m = getWpnMeta(ref);
+    if (!m) return '';
+    return getLang() === 'en' ? (m.name || '') : (m.engName || '');
+  }
+
+  function resolveEntityInput(raw, metaById) {
+    const q = String(raw || '').trim();
+    if (!q) return '';
+    if (metaById[q]) return q;
+    const ql = q.toLowerCase();
+    const vals = Object.values(metaById);
+    for (const m of vals) {
+      if ((m.id || '').toLowerCase() === ql ||
+          (m.name || '').toLowerCase() === ql ||
+          (m.engName || '').toLowerCase() === ql) {
+        return m.id;
+      }
+    }
+    const partials = vals.filter(m =>
+      (m.id || '').toLowerCase().includes(ql) ||
+      (m.name || '').toLowerCase().includes(ql) ||
+      (m.engName || '').toLowerCase().includes(ql));
+    return partials.length === 1 ? partials[0].id : q;
+  }
+
+  function resolveCharInput(raw) {
+    return resolveEntityInput(raw, state.charMetaById);
+  }
+
+  function resolveWpnInput(raw) {
+    return resolveEntityInput(raw, state.weaponMetaById);
+  }
+
+  function populateCatalogDatalists() {
+    const charList = $('charCatalogDatalist');
+    if (charList) {
+      charList.innerHTML = Object.values(state.charMetaById)
+        .sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+        .map(c => {
+          const pri = getCharDisplayName(c.id);
+          const alt = getCharOtherName(c.id);
+          const parts = [pri];
+          if (alt && alt !== pri) parts.push(alt);
+          if (c.rarity) parts.push(c.rarity + '★');
+          return '<option value="' + esc(c.id) + '">' + esc(parts.join(' · ')) + '</option>';
+        }).join('');
+    }
+    const wpnList = $('weaponCatalogDatalist');
+    if (wpnList) {
+      wpnList.innerHTML = Object.values(state.weaponMetaById)
+        .sort((a, b) => (a.id || '').localeCompare(b.id || ''))
+        .map(w => {
+          const pri = getWpnDisplayName(w.id);
+          const alt = getWpnOtherName(w.id);
+          const parts = [pri];
+          if (alt && alt !== pri) parts.push(alt);
+          if (w.rarity) parts.push(w.rarity + '★');
+          return '<option value="' + esc(w.id) + '">' + esc(parts.join(' · ')) + '</option>';
+        }).join('');
+    }
+  }
+
   // Theme Toggle (Daylight Paper default, Tactical Dark secondary)
   function syncThemeLabel() {
     const theme = document.documentElement.getAttribute('data-theme') || 'light';
@@ -5321,7 +5464,7 @@ public static class AdminConsoleHtml
     const starters = Array.isArray(gc.starter_char_ids) ? gc.starter_char_ids : [];
     $('gachaStarterCount').textContent = t('gacha.starterCountFmt', { n: starters.length });
     $('gachaStarterChips').innerHTML = starters.length
-      ? ('<span class="ops-tag">' + esc(t('gacha.startersTag')) + '</span>' + starters.map(id => '<span class="badge">' + esc(id) + '</span>').join(''))
+      ? ('<span class="ops-tag">' + esc(t('gacha.startersTag')) + '</span>' + starters.map(id => '<span class="badge" title="' + esc(id) + '">' + esc(getCharDisplayName(id)) + '</span>').join(''))
       : '<span class="muted">' + esc(t('gacha.noStarters')) + '</span>';
   }
 
@@ -5370,7 +5513,10 @@ public static class AdminConsoleHtml
       renderBookmarks();
       renderRosterTables(state.currentSave);
     }
-    if (state.lastCatalog) renderCatalogList(state.lastCatalog);
+    if (state.lastCatalog) {
+      populateCatalogDatalists();
+      renderCatalogList(state.lastCatalog);
+    }
     if (state.lastWorldQuery) renderWorldEntities(state.lastWorldQuery.type, state.lastWorldQuery.data);
     if (state.lastUnhandled) renderUnhandledTable(state.lastUnhandled);
     if (state.activityConfig) renderActivityConfig();
@@ -5636,16 +5782,20 @@ public static class AdminConsoleHtml
     for (const c of (cat.characters || [])) {
       state.charNumToStr[c.numId] = c.id;
       state.charMetaByNum[c.numId] = c;
+      state.charMetaById[c.id] = c;
     }
     for (const w of (cat.weapons || [])) {
       state.itemNumToStr[w.numId] = w.id;
       state.weaponMetaByNum[w.numId] = w;
+      state.weaponMetaById[w.id] = w;
     }
     for (const lv of ((lvData && lvData.levels) || cat.levels || [])) {
       if (lv.numId) state.levelNumToStr[lv.numId] = lv.id;
       if (lv.id) state.levelStrSet[lv.id] = true;
     }
     state.lastCatalog = cat;
+    populateCatalogDatalists();
+    renderStatusDynamicLabels();
     renderCatalogList(cat);
   }
 
@@ -5663,35 +5813,47 @@ public static class AdminConsoleHtml
     const rows = [];
     if (f === 'ALL' || f === 'CHAR') {
       for (const c of (cat.characters || []).slice(0, f === 'ALL' ? 20 : 60)) {
-        rows.push({ kind: 'CHAR', id: c.id, info: t('cat.wpnType', { rar: c.rarity, wt: c.weaponType }) });
+        const display = getLang() === 'en' ? (c.engName || c.name || c.id) : (c.name || c.engName || c.id);
+        const wt = getWeaponTypeLabel(c.weaponType);
+        const parts = [];
+        if (display !== c.id) parts.push(c.id);
+        parts.push(c.rarity + '★' + (wt ? (' ' + wt) : ''));
+        rows.push({ kind: 'CHAR', id: c.id, label: display, info: parts.join(' · '), isName: display !== c.id });
       }
     }
     if (f === 'ALL' || f === 'WPN') {
       for (const w of (cat.weapons || []).slice(0, f === 'ALL' ? 20 : 60)) {
-        rows.push({ kind: 'WPN', id: w.id, info: w.rarity + '★ ' + (w.engName || '') });
+        const display = getLang() === 'en' ? (w.engName || w.name || w.id) : (w.name || w.engName || w.id);
+        const wt = getWeaponTypeLabel(w.weaponType);
+        const parts = [];
+        if (display !== w.id) parts.push(w.id);
+        parts.push(w.rarity + '★' + (wt ? (' ' + wt) : ''));
+        rows.push({ kind: 'WPN', id: w.id, label: display, info: parts.join(' · '), isName: display !== w.id });
       }
     }
     if (f === 'ALL' || f === 'ITEM') {
       for (const it of (cat.items || []).slice(0, f === 'ALL' ? 20 : 60)) {
-        rows.push({ kind: 'ITEM', id: it.id, info: it.name || t('cat.typeNum', { t: it.type }) });
+        const hasName = !!it.name;
+        rows.push({ kind: 'ITEM', id: it.id, label: it.name || it.id, info: hasName ? it.id : t('cat.typeNum', { t: it.type }), isName: hasName });
       }
     }
     if (f === 'ALL' || f === 'MSN') {
       for (const m of (cat.missions || []).slice(0, f === 'ALL' ? 14 : 50)) {
-        rows.push({ kind: 'MSN', id: m.id, info: 'T' + m.missionType + (m.levelId ? (' · ' + m.levelId) : '') });
+        rows.push({ kind: 'MSN', id: m.id, label: m.id, info: 'T' + m.missionType + (m.levelId ? (' · ' + m.levelId) : ''), isName: false });
       }
     }
     if (f === 'ALL' || f === 'FAC') {
       for (const fb of (cat.factoryBuildings || []).slice(0, f === 'ALL' ? 14 : 50)) {
-        rows.push({ kind: 'FAC', id: fb.id, info: fb.name || t('cat.typeNum', { t: fb.type }) });
+        const hasName = !!fb.name;
+        rows.push({ kind: 'FAC', id: fb.id, label: fb.name || fb.id, info: hasName ? fb.id : t('cat.typeNum', { t: fb.type }), isName: hasName });
       }
     }
     if (f === 'ALL' || f === 'TP') {
       for (const tp of (cat.teleports || []).slice(0, f === 'ALL' ? 14 : 50)) {
-        rows.push({ kind: 'TP', id: tp.id, info: tp.sceneId });
+        rows.push({ kind: 'TP', id: tp.id, label: tp.id, info: tp.sceneId, isName: false });
       }
       for (const lv of (cat.levels || []).slice(0, f === 'ALL' ? 12 : 40)) {
-        rows.push({ kind: 'LVL', id: lv.id, info: '#' + lv.numId });
+        rows.push({ kind: 'LVL', id: lv.id, label: lv.id, info: '#' + lv.numId, isName: false });
       }
     }
 
@@ -5701,8 +5863,9 @@ public static class AdminConsoleHtml
     }
     box.innerHTML = rows.map(r => {
       const kindLbl = t('cat.kind' + r.kind);
-      return '<div class="catalog-item" data-id="' + esc(r.id) + '" data-kind="' + esc(r.kind) + '" title="' + esc(r.id + ' — ' + r.info) + '">' +
-        '<span class="cat-main"><span class="kind-tag ' + esc(r.kind) + '">' + esc(kindLbl) + '</span><span class="cat-id">' + esc(r.id) + '</span></span>' +
+      const lblCls = r.isName ? 'cat-name' : 'cat-id';
+      return '<div class="catalog-item" data-id="' + esc(r.id) + '" data-kind="' + esc(r.kind) + '" title="' + esc(r.label + ' (' + r.id + ') — ' + r.info) + '">' +
+        '<span class="cat-main"><span class="kind-tag ' + esc(r.kind) + '">' + esc(kindLbl) + '</span><span class="' + lblCls + '">' + esc(r.label) + '</span></span>' +
         '<span class="cat-info">' + esc(r.info) + '</span>' +
       '</div>';
     }).join('');
@@ -6137,13 +6300,13 @@ public static class AdminConsoleHtml
     if (!s) return;
     const chars = s.charBag?.chars || [];
     const weapons = s.itemBag?.weapons || [];
-    const wpnOwner = {};
+    const wpnOwnerId = {};
     const wpnByInst = {};
     for (const w of weapons) {
-      wpnByInst[w.instId] = state.itemNumToStr[w.templateId] || ('#' + w.templateId);
+      wpnByInst[w.instId] = w.templateId;
     }
     for (const c of chars) {
-      if (c.weaponInstId) wpnOwner[c.weaponInstId] = state.charNumToStr[c.templateId] || ('#' + c.templateId);
+      if (c.weaponInstId) wpnOwnerId[c.weaponInstId] = c.templateId;
     }
 
     // Update 4-Tile Roster KPI Header Strip
@@ -6180,7 +6343,17 @@ public static class AdminConsoleHtml
       }
       if (!cFilter) return true;
       const cid = (state.charNumToStr[c.templateId] || String(c.templateId)).toLowerCase();
-      return cid.includes(cFilter) || String(c.objId).includes(cFilter);
+      const meta = state.charMetaByNum[c.templateId];
+      const cName = (meta?.name || '').toLowerCase();
+      const cEng = (meta?.engName || '').toLowerCase();
+      const eqWpnTpl = c.weaponInstId ? wpnByInst[c.weaponInstId] : null;
+      const eqWpnMeta = eqWpnTpl ? state.weaponMetaByNum[eqWpnTpl] : null;
+      const eqWpnId = eqWpnTpl ? (state.itemNumToStr[eqWpnTpl] || String(eqWpnTpl)).toLowerCase() : '';
+      const eqWpnName = (eqWpnMeta?.name || '').toLowerCase();
+      const eqWpnEng = (eqWpnMeta?.engName || '').toLowerCase();
+      return cid.includes(cFilter) || cName.includes(cFilter) || cEng.includes(cFilter) ||
+        eqWpnId.includes(cFilter) || eqWpnName.includes(cFilter) || eqWpnEng.includes(cFilter) ||
+        String(c.objId).includes(cFilter);
     });
 
     $('charCountBadge').textContent = (cFilter || cRar !== 'ALL')
@@ -6190,16 +6363,23 @@ public static class AdminConsoleHtml
     $('charTableBody').innerHTML = filteredChars.map(c => {
       const cid = state.charNumToStr[c.templateId] || String(c.templateId);
       const meta = state.charMetaByNum[c.templateId];
+      const displayName = getCharDisplayName(c.templateId);
       const rar = meta?.rarity || 0;
       const rCls = rar >= 6 ? 'r6' : (rar === 5 ? 'r5' : (rar === 4 ? 'r4' : (rar === 3 ? 'r3' : '')));
       const lvCls = Number(c.level) >= 90 ? ' max' : '';
       const brk = c.talents?.charBreak ?? 0;
+      const eqWpnTpl = c.weaponInstId ? wpnByInst[c.weaponInstId] : null;
+      const eqWpnId = eqWpnTpl ? (state.itemNumToStr[eqWpnTpl] || ('#' + eqWpnTpl)) : '';
+      const eqWpnName = eqWpnTpl ? getWpnDisplayName(eqWpnTpl) : '';
+      const eqWpnAlt = eqWpnTpl ? getWpnOtherName(eqWpnTpl) : '';
+      const eqWpnTip = eqWpnAlt && eqWpnAlt !== eqWpnName ? (eqWpnId + ' · ' + eqWpnAlt) : eqWpnId;
       const wpnStr = c.weaponInstId
-        ? ('<span class="wpn-chip"><span class="muted">#' + esc(c.weaponInstId) + '</span> ' + esc(wpnByInst[c.weaponInstId] || '') + '</span>')
+        ? ('<span class="wpn-chip" title="' + esc(eqWpnTip) + '"><span class="muted">#' + esc(c.weaponInstId) + '</span> ' + esc(eqWpnName) + '</span>')
         : '<span class="muted">—</span>';
+      const codeHtml = displayName !== cid ? ('<span class="entity-code">' + esc(cid) + '</span>') : '';
       return '<tr>' +
         '<td class="muted">#' + esc(c.objId) + '</td>' +
-        '<td><div class="entity-cell"><span class="rarity-bar ' + rCls + '"></span><span class="entity-id">' + esc(cid) + '</span>' + (rar ? '<span class="r-pill ' + rCls + '">' + rar + '★</span>' : '') + '</div></td>' +
+        '<td><div class="entity-cell"><span class="rarity-bar ' + rCls + '"></span><span class="entity-name">' + esc(displayName) + '</span>' + (rar ? '<span class="r-pill ' + rCls + '">' + rar + '★</span>' : '') + codeHtml + '</div></td>' +
         '<td><span class="lv-badge' + lvCls + '">LV ' + esc(c.level) + '</span></td>' +
         '<td><span class="brk-badge">B' + esc(brk) + '</span></td>' +
         '<td>' + renderPotentialPips(c.potentialLevel) + '</td>' +
@@ -6223,9 +6403,16 @@ public static class AdminConsoleHtml
       if (!wFilter) return true;
       const wid = (state.itemNumToStr[w.templateId] || String(w.templateId)).toLowerCase();
       const meta = state.weaponMetaByNum[w.templateId];
-      const eng = (meta?.engName || '').toLowerCase();
-      const owner = (wpnOwner[w.instId] || '').toLowerCase();
-      return wid.includes(wFilter) || eng.includes(wFilter) || owner.includes(wFilter) || String(w.instId).includes(wFilter);
+      const wName = (meta?.name || '').toLowerCase();
+      const wEng = (meta?.engName || '').toLowerCase();
+      const ownerTpl = wpnOwnerId[w.instId];
+      const ownerMeta = ownerTpl ? state.charMetaByNum[ownerTpl] : null;
+      const ownerId = ownerTpl ? (state.charNumToStr[ownerTpl] || String(ownerTpl)).toLowerCase() : '';
+      const ownerName = (ownerMeta?.name || '').toLowerCase();
+      const ownerEng = (ownerMeta?.engName || '').toLowerCase();
+      return wid.includes(wFilter) || wName.includes(wFilter) || wEng.includes(wFilter) ||
+        ownerId.includes(wFilter) || ownerName.includes(wFilter) || ownerEng.includes(wFilter) ||
+        String(w.instId).includes(wFilter);
     });
 
     $('wpnCountBadge').textContent = (wFilter || wRar !== 'ALL')
@@ -6235,16 +6422,20 @@ public static class AdminConsoleHtml
     $('weaponTableBody').innerHTML = filteredWpns.map(w => {
       const wid = state.itemNumToStr[w.templateId] || String(w.templateId);
       const meta = state.weaponMetaByNum[w.templateId];
+      const displayName = getWpnDisplayName(w.templateId);
       const rar = meta?.rarity || 0;
       const rCls = rar >= 6 ? 'r6' : (rar === 5 ? 'r5' : (rar === 4 ? 'r4' : (rar === 3 ? 'r3' : '')));
-      const eng = meta?.engName ? ('<span class="entity-sub">' + esc(meta.engName) + '</span>') : '';
+      const codeHtml = displayName !== wid ? ('<span class="entity-code">' + esc(wid) + '</span>') : '';
       const lvCls = Number(w.weaponLv) >= 90 ? ' max' : '';
-      const ownerHtml = wpnOwner[w.instId]
-        ? ('<span class="wpn-chip">' + esc(wpnOwner[w.instId]) + '</span>')
+      const ownerTpl = wpnOwnerId[w.instId];
+      const ownerId = ownerTpl ? (state.charNumToStr[ownerTpl] || ('#' + ownerTpl)) : '';
+      const ownerName = ownerTpl ? getCharDisplayName(ownerTpl) : '';
+      const ownerHtml = ownerTpl
+        ? ('<span class="wpn-chip" title="' + esc(ownerId) + '">' + esc(ownerName) + '</span>')
         : '<span class="muted">—</span>';
       return '<tr>' +
         '<td class="muted">#' + esc(w.instId) + '</td>' +
-        '<td><div class="entity-cell"><span class="rarity-bar ' + rCls + '"></span><span class="entity-id">' + esc(wid) + '</span>' + eng + (rar ? '<span class="r-pill ' + rCls + '">' + rar + '★</span>' : '') + '</div></td>' +
+        '<td><div class="entity-cell"><span class="rarity-bar ' + rCls + '"></span><span class="entity-name">' + esc(displayName) + '</span>' + (rar ? '<span class="r-pill ' + rCls + '">' + rar + '★</span>' : '') + codeHtml + '</div></td>' +
         '<td><span class="lv-badge' + lvCls + '">LV ' + esc(w.weaponLv) + '</span></td>' +
         '<td><span class="brk-badge">B' + esc(w.breakthroughLv) + '</span></td>' +
         '<td>' + renderRefinePips(w.refineLv) + '</td>' +
@@ -6945,13 +7136,13 @@ public static class AdminConsoleHtml
   });
 
   $('btnAddChar').addEventListener('click', () => {
-    const id = $('addCharId').value.trim();
+    const id = resolveCharInput($('addCharId').value);
     if (!id) return;
     runGm('char add ' + id + ' ' + ($('addCharLv').value || 1) + ' ' + ($('addCharPot').value || 0));
   });
 
   $('btnAddWpn').addEventListener('click', () => {
-    const id = $('addWpnId').value.trim();
+    const id = resolveWpnInput($('addWpnId').value);
     if (!id) return;
     runGm('weapon add ' + id + ' ' + ($('addWpnLv').value || 1) + ' ' + ($('addWpnBrk').value || 0) + ' ' + ($('addWpnRef').value || 0));
   });

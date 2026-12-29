@@ -78,6 +78,7 @@ public sealed class TeamMemberDto
 {
     [JsonPropertyName("objId")] public ulong ObjId { get; set; }
     [JsonPropertyName("templateId")] public string TemplateId { get; set; } = "";
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
     [JsonPropertyName("level")] public int Level { get; set; }
     [JsonPropertyName("hp")] public double Hp { get; set; }
     [JsonPropertyName("maxHp")] public double MaxHp { get; set; }

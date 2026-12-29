@@ -1073,10 +1073,13 @@ public static class TrainerEndpoints
                     hp = maxHp > 0.0 ? Math.Min(scaledHp, maxHp) : scaledHp;
                 }
 
+                var (charName, charEngName) = assets.ResolveCharacterNames(templateId);
                 team.Add(new
                 {
                     objId = charObjId,
                     templateId,
+                    name = charName,
+                    engName = charEngName,
                     level,
                     hp,
                     maxHp,

@@ -342,41 +342,46 @@ public static class AdminEndpoints
 
             var characters = assets.CharSkillMap.Keys
                 .OrderBy(id => id, StringComparer.Ordinal)
-                .Where(id => Matches(id))
                 .Select(id =>
                 {
                     assets.Characters.TryGetValue(id, out var data);
                     assets.CharStrToNum.TryGetValue(id, out var numId);
+                    var (name, engName) = assets.ResolveCharacterNames(id);
                     var defWpnNum = assets.ResolveDefaultWeaponTemplateId(id);
                     assets.ItemNumToStr.TryGetValue(defWpnNum, out var defWpnStr);
                     return new
                     {
                         id,
                         numId,
+                        name,
+                        engName,
                         rarity = data?.Rarity ?? 0,
                         weaponType = data?.WeaponType ?? 0,
                         profession = data?.Profession ?? 0,
                         defaultWeaponId = defWpnStr ?? ""
                     };
                 })
+                .Where(c => Matches(c.id, c.name, c.engName))
                 .ToList();
 
             var weapons = assets.Weapons.Values
                 .OrderBy(w => w.WeaponId, StringComparer.Ordinal)
-                .Where(w => Matches(w.WeaponId, w.EngName))
                 .Select(w =>
                 {
                     assets.ItemStrToNum.TryGetValue(w.WeaponId, out var numId);
+                    var (name, engName) = assets.ResolveWeaponNames(w.WeaponId);
                     return new
                     {
                         id = w.WeaponId,
                         numId,
-                        engName = w.EngName ?? "",
+                        name,
+                        engName,
                         rarity = w.Rarity,
                         weaponType = w.WeaponType,
                         maxLv = w.MaxLv
                     };
                 })
+                .Where(w => Matches(w.id, w.name, w.engName))
                 .ToList();
 
             var items = assets.Extracted.Items.Values

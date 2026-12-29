@@ -300,6 +300,66 @@ public sealed class AssetManager : IDisposable
         return Math.Min(best ?? highest, 15u);
     }
 
+    public (string Name, string EngName) ResolveCharacterNames(string charId)
+    {
+        if (string.IsNullOrWhiteSpace(charId))
+            return ("", "");
+
+        var engName = "";
+        if (Characters.TryGetValue(charId, out var c))
+            engName = !string.IsNullOrWhiteSpace(c.EngName) ? c.EngName.Trim() : (c.Name?.Trim() ?? "");
+
+        var cnName = "";
+        if (Extracted.Items.TryGetValue(charId, out var it))
+            cnName = it.Name?.Text?.Trim() ?? "";
+
+        if (string.Equals(charId, "chr_0002_endminm", StringComparison.OrdinalIgnoreCase))
+        {
+            cnName = string.IsNullOrEmpty(cnName) ? "管理员 (男)" : $"{cnName} (男)";
+            engName = string.IsNullOrEmpty(engName) ? "Endministrator (M)" : $"{engName} (M)";
+        }
+        else if (string.Equals(charId, "chr_0003_endminf", StringComparison.OrdinalIgnoreCase))
+        {
+            cnName = string.IsNullOrEmpty(cnName) ? "管理员 (女)" : $"{cnName} (女)";
+            engName = string.IsNullOrEmpty(engName) ? "Endministrator (F)" : $"{engName} (F)";
+        }
+        else if (string.Equals(charId, "chr_9000_endmin", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrEmpty(cnName))
+                cnName = "管理员";
+            if (string.IsNullOrEmpty(engName))
+                engName = "Endministrator";
+        }
+
+        if (string.IsNullOrEmpty(cnName))
+            cnName = engName;
+        if (string.IsNullOrEmpty(engName))
+            engName = cnName;
+
+        return (cnName, engName);
+    }
+
+    public (string Name, string EngName) ResolveWeaponNames(string weaponId)
+    {
+        if (string.IsNullOrWhiteSpace(weaponId))
+            return ("", "");
+
+        var engName = "";
+        if (Weapons.TryGetValue(weaponId, out var w))
+            engName = w.EngName?.Trim() ?? "";
+
+        var cnName = "";
+        if (Extracted.Items.TryGetValue(weaponId, out var it))
+            cnName = it.Name?.Text?.Trim() ?? "";
+
+        if (string.IsNullOrEmpty(cnName))
+            cnName = engName;
+        if (string.IsNullOrEmpty(engName))
+            engName = cnName;
+
+        return (cnName, engName);
+    }
+
     public int ResolveDefaultWeaponTemplateId(string charTemplateId)
     {
         if (CharWpnRecommends.TryGetValue(charTemplateId, out var rec) &&

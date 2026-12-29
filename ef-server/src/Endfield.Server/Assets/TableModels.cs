@@ -27,7 +27,9 @@ public sealed record CharacterData(
     [property: JsonPropertyName("rarity")] uint Rarity,
     [property: JsonPropertyName("weaponType")] uint WeaponType,
     [property: JsonPropertyName("profession")] uint Profession,
-    [property: JsonPropertyName("attributes")] List<AttributeDataPack> Attributes);
+    [property: JsonPropertyName("attributes")] List<AttributeDataPack> Attributes,
+    [property: JsonPropertyName("engName")] string? EngName = null,
+    [property: JsonPropertyName("name")] string? Name = null);
 
 public sealed record CharBreakStageData(
     [property: JsonPropertyName("breakStage")] uint BreakStage,

@@ -118,13 +118,25 @@ public sealed class M1GmConsoleAndBoxTests
 
             using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort}") };
 
-            // Search character by ID fragment
+            // Search character by ID fragment and verify localized CN/EN names
             var charResp = await adminHttp.GetAsync("/api/admin/catalog?q=lastrite");
             Assert.Equal(HttpStatusCode.OK, charResp.StatusCode);
             using (var doc = JsonDocument.Parse(await charResp.Content.ReadAsStringAsync()))
             {
                 var chars = doc.RootElement.GetProperty("characters").EnumerateArray().ToList();
-                Assert.Contains(chars, c => c.GetProperty("id").GetString() == "chr_0026_lastrite");
+                var lastrite = Assert.Single(chars, c => c.GetProperty("id").GetString() == "chr_0026_lastrite");
+                Assert.Equal("别礼", lastrite.GetProperty("name").GetString());
+                Assert.Equal("Last Rite", lastrite.GetProperty("engName").GetString());
+            }
+
+            // Search character by Chinese name
+            var charCnResp = await adminHttp.GetAsync("/api/admin/catalog?q=" + Uri.EscapeDataString("佩丽卡"));
+            Assert.Equal(HttpStatusCode.OK, charCnResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await charCnResp.Content.ReadAsStringAsync()))
+            {
+                var chars = doc.RootElement.GetProperty("characters").EnumerateArray().ToList();
+                var pelica = Assert.Single(chars, c => c.GetProperty("id").GetString() == "chr_0004_pelica");
+                Assert.Equal("Perlica", pelica.GetProperty("engName").GetString());
             }
 
             // Search weapon by ID
@@ -134,6 +146,16 @@ public sealed class M1GmConsoleAndBoxTests
             {
                 var wpns = doc.RootElement.GetProperty("weapons").EnumerateArray().ToList();
                 Assert.Contains(wpns, w => w.GetProperty("id").GetString() == "wpn_claym_0013");
+            }
+
+            // Search weapon by Chinese name
+            var wpnCnResp = await adminHttp.GetAsync("/api/admin/catalog?q=" + Uri.EscapeDataString("大雷斑"));
+            Assert.Equal(HttpStatusCode.OK, wpnCnResp.StatusCode);
+            using (var doc = JsonDocument.Parse(await wpnCnResp.Content.ReadAsStringAsync()))
+            {
+                var wpns = doc.RootElement.GetProperty("weapons").EnumerateArray().ToList();
+                var thunder = Assert.Single(wpns, w => w.GetProperty("id").GetString() == "wpn_claym_0007");
+                Assert.Equal("Thunderberge", thunder.GetProperty("engName").GetString());
             }
 
             // Search item by ID and verify table totals
