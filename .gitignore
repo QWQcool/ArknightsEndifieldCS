@@ -9,6 +9,7 @@ zig-out/
 logs/
 *.log
 tmp/
+patches/.backups/
 
 # Python caches & virtual environments
 __pycache__/

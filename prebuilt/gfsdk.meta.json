@@ -1,0 +1,11 @@
+{
+  "clientVersion": "1.7.2",
+  "dllName": "gfsdk.dll",
+  "sha256": "50b6c5031fffaae7adbd50f31e5b59f3e3cf41aad8fde258cb42fcf755b0805d",
+  "sizeBytes": 1103360,
+  "clientSubmoduleCommit": "2df2603b200c115c490b2021d9954c3751abe280",
+  "applyPatchesSha256": "6bcf4c2692e4c096898cfee1d6656b4dcbb8c937afcb82f73bcd894415d07029",
+  "builtAtUtc": "2026-12-29T13:37:25.6013562Z",
+  "exportsCount": 57,
+  "trainerHooks": 19
+}

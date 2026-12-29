@@ -3,6 +3,7 @@ param(
     [string]$Server = "New",
     [switch]$SkipServer,
     [switch]$SkipClient,
+    [switch]$UsePrebuilt,
     [ValidateSet("Debug", "ReleaseSafe", "ReleaseSmall", "ReleaseFast")]
     [string]$Optimize = "ReleaseSafe",
     [switch]$SkipBuild
@@ -15,29 +16,67 @@ $Root = Get-WorkspaceRoot
 $ServerDir = Join-Path $Root "server"
 $EfServerDir = Join-Path $Root "ef-server"
 $ClientDir = Join-Path $Root "client"
+$prebuiltDll = Join-Path $Root "prebuilt\gfsdk.dll"
+$prebuiltExists = Test-Path -LiteralPath $prebuiltDll -PathType Leaf
+$prebuiltIsPointer = $prebuiltExists -and (Test-IsGitLfsPointerFile -Path $prebuiltDll)
+$prebuiltValid = $prebuiltExists -and (-not $prebuiltIsPointer)
 
-# 1. Initialize submodules if missing
-if (-not (Test-Path -LiteralPath (Join-Path $ServerDir "build.zig") -PathType Leaf) -or
-    -not (Test-Path -LiteralPath (Join-Path $ClientDir "build.zig") -PathType Leaf)) {
-    Write-Host "==> Initializing submodules..." -ForegroundColor Cyan
-    git -C $Root submodule update --init --recursive
-    if ($LASTEXITCODE -ne 0) { throw "git submodule update failed" }
+$usingPrebuiltClient = $false
+if ((-not $SkipBuild) -and (-not $SkipClient)) {
+    if ($UsePrebuilt) {
+        if ($prebuiltIsPointer) {
+            throw "Prebuilt client patch DLL at $prebuiltDll is an unpulled Git LFS pointer. Run 'git lfs pull' first, or omit -UsePrebuilt to compile locally with Zig."
+        }
+        if (-not $prebuiltValid) {
+            throw "-UsePrebuilt was specified, but prebuilt\gfsdk.dll was not found at $prebuiltDll. Run 'git lfs pull' or omit -UsePrebuilt to compile locally with Zig."
+        }
+        $usingPrebuiltClient = $true
+        Write-Host "==> -UsePrebuilt enabled: using prebuilt\gfsdk.dll and skipping client Zig compile." -ForegroundColor Cyan
+    } elseif (($Server -eq "New") -and (-not (Get-ZigExe))) {
+        if ($prebuiltValid) {
+            $usingPrebuiltClient = $true
+            Write-Host "==> Zig $script:RequiredZigVersion is not installed and valid prebuilt\gfsdk.dll exists; skipping client Zig compile (using prebuilt DLL)." -ForegroundColor Cyan
+        } elseif ($prebuiltIsPointer) {
+            Write-Host "[WARN] prebuilt\gfsdk.dll is an unpulled Git LFS pointer (run 'git lfs pull' to skip Zig). Proceeding with local Zig build..." -ForegroundColor Yellow
+        }
+    }
 }
 
-# 2. Apply local compatibility / feature patches
-Write-Host "==> Applying local patches..." -ForegroundColor Cyan
-python (Join-Path $Root "patches\apply_patches.py")
-if ($LASTEXITCODE -ne 0) { throw "apply_patches.py failed" }
+$buildClientWithZig = (-not $SkipBuild) -and (-not $SkipClient) -and (-not $usingPrebuiltClient)
+$needZig = (-not $SkipBuild) -and ($buildClientWithZig -or ((-not $SkipServer) -and ($Server -in @("Legacy", "Both"))))
+$efAssetsReady = (Test-Path -LiteralPath (Join-Path $EfServerDir "assets\tables\CharacterTable.json") -PathType Leaf) -and
+                 (Test-Path -LiteralPath (Join-Path $EfServerDir "proto\endfield.proto") -PathType Leaf)
+$needSubmoduleAndPatches = $SkipBuild -or $needZig -or (-not $efAssetsReady)
 
-$needZig = (-not $SkipBuild) -and ((-not $SkipClient) -or ((-not $SkipServer) -and ($Server -in @("Legacy", "Both"))))
+if ($needSubmoduleAndPatches) {
+    # 1. Initialize submodules if missing
+    if (-not (Test-Path -LiteralPath (Join-Path $ServerDir "build.zig") -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $ClientDir "build.zig") -PathType Leaf)) {
+        Write-Host "==> Initializing submodules..." -ForegroundColor Cyan
+        git -C $Root submodule update --init --recursive
+        if ($LASTEXITCODE -ne 0) { throw "git submodule update failed" }
+    }
+
+    # 2. Apply local compatibility / feature patches
+    Write-Host "==> Applying local patches..." -ForegroundColor Cyan
+    python (Join-Path $Root "patches\apply_patches.py")
+    if ($LASTEXITCODE -ne 0) { throw "apply_patches.py failed" }
+}
+
 $ZigExe = if ($needZig) { Ensure-Zig } else { $null }
 
 if (-not $SkipBuild) {
     # 3. Build unified .NET 9 server (ef-server)
     if ((-not $SkipServer) -and ($Server -in @("New", "Both"))) {
-        Write-Host "==> Syncing assets into ef-server..." -ForegroundColor Cyan
-        python (Join-Path $EfServerDir "scripts\sync-assets.py")
-        if ($LASTEXITCODE -ne 0) { throw "ef-server sync-assets.py failed" }
+        $serverProtoExists = Test-Path -LiteralPath (Join-Path $ServerDir "proto\pb\endfield.proto") -PathType Leaf
+        $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+        if ((-not $efAssetsReady) -or ($serverProtoExists -and $pythonCmd)) {
+            Write-Host "==> Syncing assets into ef-server..." -ForegroundColor Cyan
+            python (Join-Path $EfServerDir "scripts\sync-assets.py")
+            if ($LASTEXITCODE -ne 0) { throw "ef-server sync-assets.py failed" }
+        } else {
+            Write-Host "==> Bundled ef-server assets already present; skipping sync-assets.py." -ForegroundColor DarkGray
+        }
 
         Write-Host "==> Building .NET 9 unified server (Release)..." -ForegroundColor Cyan
         dotnet build (Join-Path $EfServerDir "src\Endfield.Server\Endfield.Server.csproj") -c Release -v minimal
@@ -72,18 +111,27 @@ if (-not $SkipBuild) {
 
     # 5. Build LR/C (open-source proxy DLL with HgSdk* and GFSdk* exports)
     if (-not $SkipClient) {
-        Write-Host "==> Building LR/C client patch DLL ($Optimize)..." -ForegroundColor Cyan
-        Push-Location $ClientDir
-        try {
-            & $ZigExe build "-Doptimize=$Optimize"
-            if ($LASTEXITCODE -ne 0) { throw "LR/C zig build failed" }
-        } finally {
-            Pop-Location
-        }
+        if ($usingPrebuiltClient) {
+            $prebuiltSha = Get-FileSha256 -Path $prebuiltDll
+            $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
+            if ($prebuiltMetaSha -and ($prebuiltSha -ine $prebuiltMetaSha)) {
+                Write-Host "[WARN] prebuilt\gfsdk.dll SHA256 ($prebuiltSha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)." -ForegroundColor Yellow
+            }
+            Write-Host "==> Using prebuilt LR/C client patch DLL (skipping Zig compile): $prebuiltDll" -ForegroundColor Cyan
+        } else {
+            Write-Host "==> Building LR/C client patch DLL ($Optimize)..." -ForegroundColor Cyan
+            Push-Location $ClientDir
+            try {
+                & $ZigExe build "-Doptimize=$Optimize"
+                if ($LASTEXITCODE -ne 0) { throw "LR/C zig build failed" }
+            } finally {
+                Pop-Location
+            }
 
-        $patchDll = Join-Path $ClientDir "zig-out\bin\gfsdk.dll"
-        if (-not (Test-Path -LiteralPath $patchDll -PathType Leaf)) {
-            throw "Expected DLL missing after build: $patchDll"
+            $patchDll = Join-Path $ClientDir "zig-out\bin\gfsdk.dll"
+            if (-not (Test-Path -LiteralPath $patchDll -PathType Leaf)) {
+                throw "Expected DLL missing after build: $patchDll"
+            }
         }
     }
 }
@@ -99,6 +147,11 @@ if (-not $SkipBuild -and -not $SkipServer -and ($Server -in @("Legacy", "Both"))
     Write-Host "    Gamesv:   $(Join-Path $ServerDir 'zig-out\bin\lr-gamesv.exe')"
 }
 if (-not $SkipBuild -and -not $SkipClient) {
-    Write-Host "    Patch:    $(Join-Path $ClientDir 'zig-out\bin\gfsdk.dll')"
+    if ($usingPrebuiltClient) {
+        Write-Host "    Patch:    $prebuiltDll (prebuilt)"
+    } else {
+        Write-Host "    Patch:    $(Join-Path $ClientDir 'zig-out\bin\gfsdk.dll') (built)"
+    }
 }
 Write-Host "    Next:     .\scripts\test-server.ps1 -Server $Server"
+$global:LASTEXITCODE = 0

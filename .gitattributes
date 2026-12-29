@@ -7,3 +7,6 @@ ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.png filter=lfs diff=lfs mer
 ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.mp3 filter=lfs diff=lfs merge=lfs -text
 ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.ogg filter=lfs diff=lfs merge=lfs -text
 ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.wav filter=lfs diff=lfs merge=lfs -text
+
+# Prebuilt LR/C client proxy DLL (enables private server launch without Zig toolchain)
+prebuilt/*.dll filter=lfs diff=lfs merge=lfs -text

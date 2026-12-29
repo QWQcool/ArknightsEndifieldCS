@@ -157,6 +157,111 @@ function Test-HasLrcPatchBinarySignature {
     }
 }
 
+function Test-IsGitLfsPointerFile {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    try {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if ($item.Length -le 0 -or $item.Length -gt 1024) { return $false }
+        $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+        $fs = [System.IO.File]::Open($item.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+        try {
+            $bytes = New-Object byte[] $item.Length
+            $offset = 0
+            while ($offset -lt $bytes.Length) {
+                $read = $fs.Read($bytes, $offset, $bytes.Length - $offset)
+                if ($read -le 0) { break }
+                $offset += $read
+            }
+        } finally {
+            $fs.Dispose()
+        }
+        $text = [System.Text.Encoding]::UTF8.GetString($bytes, 0, $offset)
+        if ($text.Length -gt 0 -and [int]$text[0] -eq 0xFEFF) {
+            $text = $text.Substring(1)
+        }
+        return $text.StartsWith("version https://git-lfs.github.com/spec/v1", [System.StringComparison]::Ordinal)
+    } catch {
+        return $false
+    }
+}
+
+function Get-PrebuiltPatchMetaSha256 {
+    param([string]$Root = "")
+    if ([string]::IsNullOrWhiteSpace($Root)) {
+        $Root = Get-WorkspaceRoot
+    }
+    $metaPath = Join-Path $Root "prebuilt\gfsdk.meta.json"
+    if (-not (Test-Path -LiteralPath $metaPath -PathType Leaf)) {
+        return ""
+    }
+    try {
+        $raw = Get-Content -LiteralPath $metaPath -Raw -Encoding UTF8
+        $meta = $raw | ConvertFrom-Json
+        if ($meta -and $meta.sha256) {
+            $sha = ([string]$meta.sha256).Trim().ToUpperInvariant()
+            if ($sha.Length -eq 64 -and $sha -match '^[0-9A-F]{64}$') {
+                return $sha
+            }
+        }
+    } catch {
+        # Ignore malformed metadata; caller treats empty string as unavailable
+    }
+    return ""
+}
+
+function Resolve-EndfieldPatchDll {
+    param([string]$Root = "")
+    if ([string]::IsNullOrWhiteSpace($Root)) {
+        $Root = Get-WorkspaceRoot
+    }
+    $builtPath = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
+    $prebuiltPath = Join-Path $Root "prebuilt\gfsdk.dll"
+    $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
+
+    # Priority 1: locally built client\zig-out\bin\gfsdk.dll
+    if ((Test-Path -LiteralPath $builtPath -PathType Leaf) -and (-not (Test-IsGitLfsPointerFile -Path $builtPath))) {
+        $resolvedBuilt = (Resolve-Path -LiteralPath $builtPath).Path
+        return [PSCustomObject]@{
+            Path               = $resolvedBuilt
+            Source             = "built"
+            Sha256             = (Get-FileSha256 -Path $resolvedBuilt)
+            IsLfsPointer       = $false
+            PrebuiltMetaSha256 = $prebuiltMetaSha
+        }
+    }
+
+    # Priority 2: prebuilt\gfsdk.dll checked in via Git LFS
+    $prebuiltIsPointer = $false
+    if (Test-Path -LiteralPath $prebuiltPath -PathType Leaf) {
+        if (Test-IsGitLfsPointerFile -Path $prebuiltPath) {
+            $prebuiltIsPointer = $true
+        } else {
+            $resolvedPrebuilt = (Resolve-Path -LiteralPath $prebuiltPath).Path
+            $sha = Get-FileSha256 -Path $resolvedPrebuilt
+            if ($prebuiltMetaSha -and ($sha -ine $prebuiltMetaSha)) {
+                Write-Host "[WARN] prebuilt\gfsdk.dll SHA256 ($sha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)." -ForegroundColor Yellow
+            }
+            return [PSCustomObject]@{
+                Path               = $resolvedPrebuilt
+                Source             = "prebuilt"
+                Sha256             = $sha
+                IsLfsPointer       = $false
+                PrebuiltMetaSha256 = $prebuiltMetaSha
+            }
+        }
+    }
+
+    $missingPath = if ($prebuiltIsPointer) { (Resolve-Path -LiteralPath $prebuiltPath).Path } else { "" }
+    return [PSCustomObject]@{
+        Path               = $missingPath
+        Source             = "missing"
+        Sha256             = ""
+        IsLfsPointer       = $prebuiltIsPointer
+        PrebuiltMetaSha256 = $prebuiltMetaSha
+    }
+}
+
 function Test-IsKnownPatchDll {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
@@ -176,6 +281,10 @@ function Test-IsKnownPatchDll {
         if ($extra -and ($FileSha256 -ieq ([string]$extra).Trim())) {
             return $true
         }
+    }
+    $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256
+    if ($prebuiltMetaSha -and ($FileSha256 -ieq $prebuiltMetaSha)) {
+        return $true
     }
     $known = Get-KnownPatchHashes
     if ($known -and $known.Contains($FileSha256)) {

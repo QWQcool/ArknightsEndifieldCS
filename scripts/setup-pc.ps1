@@ -10,10 +10,15 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
 $Root = Get-WorkspaceRoot
-$PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
-if (-not (Test-Path -LiteralPath $PatchDll -PathType Leaf)) {
-    throw "Client patch DLL not found at $PatchDll. Run .\scripts\setup.ps1 first."
+$patchInfo = Resolve-EndfieldPatchDll -Root $Root
+if ($patchInfo.Source -eq "missing") {
+    if ($patchInfo.IsLfsPointer) {
+        throw "Prebuilt client patch DLL at $($patchInfo.Path) is an unpulled Git LFS pointer. Run 'git lfs pull' to fetch the prebuilt gfsdk.dll, or run '.\scripts\setup.ps1' to compile it locally with Zig."
+    }
+    throw "Client patch DLL not found (checked client\zig-out\bin\gfsdk.dll and prebuilt\gfsdk.dll). Run 'git lfs pull' or '.\scripts\setup.ps1' first."
 }
+$PatchDll = $patchInfo.Path
+Write-Host "==> Resolved client patch DLL ($($patchInfo.Source)): $PatchDll" -ForegroundColor DarkGray
 
 $running = Get-Process -Name "Endfield" -ErrorAction SilentlyContinue
 if ($running) {
@@ -76,7 +81,7 @@ foreach ($candidatePath in @($TargetDll, $BackupDll, $deployTmp, $rollbackTmp)) 
     }
 }
 
-$patchSha = Get-FileSha256 -Path $PatchDll
+$patchSha = $patchInfo.Sha256
 Add-KnownPatchHash -Sha256 $patchSha
 $currentTargetSha = Get-FileSha256 -Path $TargetDll
 
@@ -84,6 +89,13 @@ $extraKnownPatches = @()
 if ($prevState) {
     if ($prevState.patchedSha256) { $extraKnownPatches += [string]$prevState.patchedSha256 }
     if ($prevState.knownPatchSha256s) { $extraKnownPatches += @($prevState.knownPatchSha256s | ForEach-Object { [string]$_ }) }
+}
+if ($patchInfo.PrebuiltMetaSha256) {
+    $extraKnownPatches += $patchInfo.PrebuiltMetaSha256
+}
+$prebuiltDllPath = Join-Path $Root "prebuilt\gfsdk.dll"
+if ((Test-Path -LiteralPath $prebuiltDllPath -PathType Leaf) -and (-not (Test-IsGitLfsPointerFile -Path $prebuiltDllPath))) {
+    $extraKnownPatches += (Get-FileSha256 -Path $prebuiltDllPath)
 }
 
 $targetIsKnownPatch = Test-IsKnownPatchDll -FilePath $TargetDll -FileSha256 $currentTargetSha -BuiltPatchSha256 $patchSha -ExtraKnownPatchHashes $extraKnownPatches
@@ -147,7 +159,7 @@ if (-not (Test-Path -LiteralPath $BackupDll -PathType Leaf)) {
     }
 }
 
-Write-Host "==> Deploying open-source LR/C patch as $($sdk.Region) $($sdk.DllName)..." -ForegroundColor Cyan
+Write-Host "==> Deploying open-source LR/C patch ($($patchInfo.Source)) as $($sdk.Region) $($sdk.DllName)..." -ForegroundColor Cyan
 $targetReplaced = $false
 try {
     Copy-Item -LiteralPath $TargetDll -Destination $rollbackTmp -Force
@@ -175,6 +187,7 @@ try {
         gameDir          = $GameDir
         region           = $sdk.Region
         dllName          = $sdk.DllName
+        patchSource      = $patchInfo.Source
         targetDllPath    = $TargetDll
         backupDllPath    = $BackupDll
         originalSha256   = $originalSha
@@ -209,6 +222,7 @@ try {
 
 Write-Host ""
 Write-Host "==> Client patch installed!" -ForegroundColor Green
+Write-Host "    Source:   $($patchInfo.Source) ($PatchDll)"
 Write-Host "    Region:   $($sdk.Region)"
 Write-Host "    Target:   $TargetDll"
 Write-Host "    Backup:   $BackupDll"

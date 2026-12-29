@@ -14,8 +14,8 @@ if ($running) {
 }
 
 $Root = Get-WorkspaceRoot
-$PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
-$builtPatchSha = if (Test-Path -LiteralPath $PatchDll -PathType Leaf) { Get-FileSha256 -Path $PatchDll } else { "" }
+$patchInfo = Resolve-EndfieldPatchDll -Root $Root
+$builtPatchSha = if ($patchInfo.Source -ne "missing") { $patchInfo.Sha256 } else { "" }
 
 $statePath = Join-Path (Get-LocalStateDir) "client_state.json"
 $state = $null
@@ -93,6 +93,13 @@ if (-not (Test-Path -LiteralPath $backupDll -PathType Leaf)) {
 
 if ($expectedPatchedSha) {
     $extraKnownPatches += $expectedPatchedSha
+}
+if ($patchInfo.PrebuiltMetaSha256) {
+    $extraKnownPatches += $patchInfo.PrebuiltMetaSha256
+}
+$prebuiltDllPath = Join-Path $Root "prebuilt\gfsdk.dll"
+if ((Test-Path -LiteralPath $prebuiltDllPath -PathType Leaf) -and (-not (Test-IsGitLfsPointerFile -Path $prebuiltDllPath))) {
+    $extraKnownPatches += (Get-FileSha256 -Path $prebuiltDllPath)
 }
 
 $backupSha = Get-FileSha256 -Path $backupDll
