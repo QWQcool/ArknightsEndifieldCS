@@ -248,10 +248,10 @@ public sealed class ServerTrainerClient : IDisposable
     private ActionFeedback _lastFeedback = new(false, "Ready", DateTimeOffset.MinValue);
     private bool _disposed;
 
-    public ServerTrainerClient(string adminUrl = "http://127.0.0.1:10080", bool startBackgroundPolling = true)
+    public ServerTrainerClient(string adminUrl = "http://127.0.0.1:10088", bool startBackgroundPolling = true)
     {
         _adminUrl = string.IsNullOrWhiteSpace(adminUrl)
-            ? "http://127.0.0.1:10080"
+            ? "http://127.0.0.1:10088"
             : adminUrl.Trim().TrimEnd('/');
 
         _http = new HttpClient

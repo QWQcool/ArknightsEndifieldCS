@@ -3,7 +3,7 @@ param(
     [string]$Server = "New",
     [string]$ConfAddr = "127.0.0.1:10001",
     [string]$GameAddr = "127.0.0.1:30000",
-    [string]$AdminAddr = "127.0.0.1:10080"
+    [string]$AdminAddr = "127.0.0.1:10088"
 )
 
 $ErrorActionPreference = "Stop"

@@ -1,5 +1,5 @@
 param(
-    [string]$AdminAddr = "127.0.0.1:10080",
+    [string]$AdminAddr = "127.0.0.1:10088",
     [int]$BridgePort = 10081,
     [switch]$Rebuild,
     [switch]$SelfTest

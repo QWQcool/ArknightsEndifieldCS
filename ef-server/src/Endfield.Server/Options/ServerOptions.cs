@@ -7,7 +7,7 @@ public sealed class ServerOptions
 {
     public string ConfAddr { get; set; } = "127.0.0.1:10001";
     public string GameAddr { get; set; } = "127.0.0.1:30000";
-    public string AdminAddr { get; set; } = "127.0.0.1:10080";
+    public string AdminAddr { get; set; } = "127.0.0.1:10088";
     public string? PublicHost { get; set; }
     public bool EnableAdminConsole { get; set; } = true;
     public string ClientVersion { get; set; } = "1.7.2";

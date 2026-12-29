@@ -6,7 +6,7 @@ param(
     [string]$Region = "Auto",
     [string]$ConfAddr = "127.0.0.1:10001",
     [string]$GameAddr = "127.0.0.1:30000",
-    [string]$AdminAddr = "127.0.0.1:10080",
+    [string]$AdminAddr = "127.0.0.1:10088",
     [string]$PublicHost = "",
     [switch]$NoAdmin,
     [switch]$NoLaunch,
@@ -43,6 +43,7 @@ if (($Server -eq "New") -and (-not $NoAdmin) -and (Test-TcpPortListening -Addr $
 
 $Root = Get-WorkspaceRoot
 $EfServerDir = Join-Path $Root "ef-server"
+$EfServerCsproj = Join-Path $EfServerDir "src\Endfield.Server\Endfield.Server.csproj"
 $EfServerDll = Join-Path $EfServerDir "src\Endfield.Server\bin\Release\net9.0\Endfield.Server.dll"
 $OverlayCsproj = Join-Path $EfServerDir "src\Endfield.Overlay\Endfield.Overlay.csproj"
 $OverlayExe = Join-Path $EfServerDir "src\Endfield.Overlay\bin\Release\net9.0-windows\Endfield.Overlay.exe"
@@ -50,10 +51,13 @@ $ServerDir = Join-Path $Root "server"
 $BinDir = Join-Path $ServerDir "zig-out\bin"
 $ConfsvExe = Join-Path $BinDir "lr-confsv.exe"
 $GamesvExe = Join-Path $BinDir "lr-gamesv.exe"
-$PatchDll = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
 
 # 1. Auto-build if fresh clone or stale Release server binary
-$needsBuild = -not (Test-Path -LiteralPath $PatchDll -PathType Leaf)
+$patchInfo = Resolve-EndfieldPatchDll -Root $Root
+$needsFullSetup = ($patchInfo.Source -eq "missing")
+$needsAssetSync = $false
+$needsServerBuild = $false
+
 if ($Server -eq "New") {
     $assetsReady = Test-Path -LiteralPath (Join-Path $EfServerDir "assets\tables\CharacterTable.json") -PathType Leaf
     $fresh = Test-EndfieldServerBuildFresh -EfServerDir $EfServerDir -DllPath $EfServerDll
@@ -61,32 +65,64 @@ if ($Server -eq "New") {
         if ($NoBuild -and (Test-Path -LiteralPath $EfServerDll -PathType Leaf) -and $assetsReady) {
             Write-Host "[WARN] Release server DLL is STALE ($($fresh.Reason))." -ForegroundColor Yellow
             Write-Host "       DLL UTC: $($fresh.DllTimeUtc.ToString('u')) | Newest source UTC: $($fresh.NewestSourceUtc.ToString('u')) | Version: $($fresh.ProductVersion)" -ForegroundColor Yellow
-        } elseif (-not $NoBuild) {
+        } else {
             $lockers = Get-EndfieldDllLockingProcess -DllPath $EfServerDll
             if ($lockers) {
                 $pidList = ($lockers | ForEach-Object { if ($_.ProcessId -gt 0) { "PID $($_.ProcessId)" } else { $_.CommandLine } }) -join ", "
                 throw "Release server DLL is stale ($($fresh.Reason)) and currently locked by running process: $pidList. Stop it first or pass -NoBuild to launch with the existing DLL."
             }
-            if (-not $fresh.IsFresh -and (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
-                Write-Host "==> Release server DLL is stale ($($fresh.Reason)); rebuilding..." -ForegroundColor Cyan
+            if (-not $assetsReady) {
+                $needsAssetSync = $true
             }
-            $needsBuild = $true
-        } else {
-            $needsBuild = $true
+            if (-not $fresh.IsFresh) {
+                if (Test-Path -LiteralPath $EfServerDll -PathType Leaf) {
+                    Write-Host "==> Release server DLL is stale ($($fresh.Reason)); rebuilding..." -ForegroundColor Cyan
+                }
+                $needsServerBuild = $true
+            }
         }
     }
 } else {
     if (-not (Test-Path -LiteralPath $ConfsvExe -PathType Leaf) -or
         -not (Test-Path -LiteralPath $GamesvExe -PathType Leaf)) {
-        $needsBuild = $true
+        $needsFullSetup = $true
     }
 }
-if ($needsBuild) {
-    Write-Host "==> Build artifacts missing or stale (Server=$Server). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
+
+if ($needsFullSetup) {
+    if ($patchInfo.IsLfsPointer) {
+        Write-Host "[WARN] prebuilt\gfsdk.dll is an unpulled Git LFS pointer. Run 'git lfs pull' to fetch the prebuilt DLL without needing Zig." -ForegroundColor Yellow
+    }
+    Write-Host "==> Required build artifacts missing (Server=$Server, Patch=$($patchInfo.Source)). Running .\scripts\setup.ps1 automatically..." -ForegroundColor Cyan
     $global:LASTEXITCODE = 0
     & (Join-Path $PSScriptRoot "setup.ps1") -Server $Server
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Auto-setup failed." }
+    $patchInfo = Resolve-EndfieldPatchDll -Root $Root
+} elseif ($Server -eq "New") {
+    if ($needsAssetSync) {
+        Write-Host "==> Syncing assets into ef-server..." -ForegroundColor Cyan
+        $global:LASTEXITCODE = 0
+        & python (Join-Path $EfServerDir "scripts\sync-assets.py")
+        if ($LASTEXITCODE -ne 0) { throw "ef-server sync-assets.py failed." }
+    }
+    if ($needsServerBuild) {
+        Write-Host "==> Building .NET 9 unified server (Release) via dotnet build..." -ForegroundColor Cyan
+        $global:LASTEXITCODE = 0
+        & dotnet build $EfServerCsproj -c Release -v minimal
+        if ($LASTEXITCODE -ne 0) { throw "ef-server dotnet build failed." }
+        if (-not (Test-Path -LiteralPath $EfServerDll -PathType Leaf)) {
+            throw "Expected binary missing after build: $EfServerDll"
+        }
+    }
 }
+
+if ($patchInfo.Source -eq "missing") {
+    if ($patchInfo.IsLfsPointer) {
+        throw "Prebuilt client patch DLL at $($patchInfo.Path) is an unpulled Git LFS pointer. Run 'git lfs pull' or '.\scripts\setup.ps1'."
+    }
+    throw "Client patch DLL not found (checked client\zig-out\bin\gfsdk.dll and prebuilt\gfsdk.dll). Run 'git lfs pull' or '.\scripts\setup.ps1'."
+}
+Write-Host "==> Patch DLL:  $($patchInfo.Path) (Source: $($patchInfo.Source))" -ForegroundColor DarkGray
 if ($Server -eq "New") {
     $dllInfo = Get-EndfieldServerVersionInfo -DllPath $EfServerDll
     if ($dllInfo.Exists) {
@@ -142,7 +178,7 @@ if (Test-IsOfficialGamePath -Path $targetExe) {
 }
 
 # 4. Ensure open-source LR/C patch DLL is deployed and up to date
-$builtPatchSha = Get-FileSha256 -Path $PatchDll
+$resolvedPatchSha = $patchInfo.Sha256
 $needsPatch = $true
 if ($state -and
     $state.exePath -and
@@ -155,11 +191,11 @@ if ($state -and
     $currentDllSha = Get-FileSha256 -Path ([string]$state.targetDllPath)
     $stateShaMatches = (-not $state.patchedSha256) -or ([string]$state.patchedSha256 -ieq $currentDllSha)
     $regionDllMatches = (-not $state.dllName) -or ((Split-Path -Leaf ([string]$state.targetDllPath)) -ieq [string]$state.dllName)
-    if (($currentDllSha -ieq $builtPatchSha) -and $stateShaMatches -and $regionDllMatches) {
+    if (($currentDllSha -ieq $resolvedPatchSha) -and $stateShaMatches -and $regionDllMatches) {
         $needsPatch = $false
-        Write-Host "==> Client patch is up to date ($($state.region) $($state.dllName))." -ForegroundColor DarkGray
+        Write-Host "==> Client patch is up to date ($($state.region) $($state.dllName), source=$($patchInfo.Source))." -ForegroundColor DarkGray
     } else {
-        Write-Host "==> Rebuilt LR/C DLL or region mismatch detected; refreshing client patch (preserving .bak)..." -ForegroundColor Cyan
+        Write-Host "==> Updated LR/C DLL ($($patchInfo.Source)) or region mismatch detected; refreshing client patch (preserving .bak)..." -ForegroundColor Cyan
     }
 }
 

@@ -10,7 +10,7 @@ namespace Endfield.Overlay;
 
 internal static class Program
 {
-    private const string DefaultAdminUrl = "http://127.0.0.1:10080";
+    private const string DefaultAdminUrl = "http://127.0.0.1:10088";
     private const int DefaultBridgePort = 10081;
     private const string SingleInstanceMutexName = @"Local\Endfield.Overlay.SingleInstance.v1";
 
@@ -433,7 +433,7 @@ internal static class Program
     private static void RunBatch3StabilitySelfTests()
     {
         // 1. [O-P0-1] UID switch invalidates stale snapshots, increments generation, drops late responses, guards writes.
-        using (var server = new ServerTrainerClient("http://127.0.0.1:10080", startBackgroundPolling: false))
+        using (var server = new ServerTrainerClient("http://127.0.0.1:10088", startBackgroundPolling: false))
         {
             var gen1 = server.SelectionGeneration;
             var stateA = new TrainerStateResponse
