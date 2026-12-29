@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Net.Sockets;
 using Endfield.Proto;
 using Endfield.Server.Admin;
 using Endfield.Server.Game.Systems;
@@ -587,6 +588,32 @@ public sealed class PacketDispatcher
         {
             _logger.LogWarning(ex, "UID {Uid}: malformed protobuf for {MsgName} ({MsgId}).", ctx.Uid, MessageRegistry.GetCsName(msgId), msgId);
             return false;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (ObjectDisposedException)
+        {
+            throw;
+        }
+        catch (SocketException)
+        {
+            throw;
+        }
+        catch (IOException ex) when (ex.InnerException is SocketException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "UID {Uid}: unhandled exception in handler for {MsgName} (msgId={MsgId}); keeping session alive.",
+                ctx.Uid,
+                MessageRegistry.GetCsName(msgId),
+                msgId);
+            return true;
         }
     }
 }

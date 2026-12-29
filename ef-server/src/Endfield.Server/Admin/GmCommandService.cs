@@ -175,7 +175,7 @@ public sealed class GmCommandService
                     await fs.FlushAsync(ct);
                 }
 
-                File.Move(tempPath, gachaPath, overwrite: true);
+                await JsonPlayerStore.MoveFileWithRetryAsync(tempPath, gachaPath, ct);
             }
             finally
             {
@@ -285,7 +285,7 @@ public sealed class GmCommandService
                     await fs.FlushAsync(ct);
                 }
 
-                File.Move(tempPath, activityPath, overwrite: true);
+                await JsonPlayerStore.MoveFileWithRetryAsync(tempPath, activityPath, ct);
             }
             finally
             {

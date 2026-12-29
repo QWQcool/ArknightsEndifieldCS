@@ -32,6 +32,22 @@ public sealed class PlayerSessionContext
         internal set => _isSuperseded = value;
     }
 
+    private long _lastSaveTickMs = -1;
+    private long _moveDirtyVersion;
+    private long _moveSavedVersion;
+
+    public bool HasPendingMoveSave => Volatile.Read(ref _moveDirtyVersion) > Volatile.Read(ref _moveSavedVersion);
+
+    public void MarkMoveSavePending() => Interlocked.Increment(ref _moveDirtyVersion);
+
+    public bool ShouldPersistMoveNow(long minIntervalMs)
+    {
+        var last = Volatile.Read(ref _lastSaveTickMs);
+        return last < 0 || Environment.TickCount64 - last >= minIntervalMs;
+    }
+
+    public void DeferMoveSaveRetry() => Volatile.Write(ref _lastSaveTickMs, Environment.TickCount64);
+
     public PlayerSessionContext(
         GameSession session,
         PlayerSaveData player,
@@ -52,6 +68,26 @@ public sealed class PlayerSessionContext
     public ValueTask SendAsync(IMessage message, CancellationToken ct) =>
         Session.SendAsync(message, ct);
 
-    public Task SaveAsync(CancellationToken ct) =>
-        IsSuperseded ? Task.CompletedTask : Store.SaveAsync(Player, ct);
+    public async Task SaveAsync(CancellationToken ct)
+    {
+        if (IsSuperseded)
+            return;
+
+        var capturedMoveVersion = Volatile.Read(ref _moveDirtyVersion);
+        await Store.SaveAsync(Player, ct);
+        Volatile.Write(ref _lastSaveTickMs, Environment.TickCount64);
+        AdvanceSavedMoveVersion(capturedMoveVersion);
+    }
+
+    private void AdvanceSavedMoveVersion(long capturedVersion)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref _moveSavedVersion);
+            if (current >= capturedVersion)
+                return;
+            if (Interlocked.CompareExchange(ref _moveSavedVersion, capturedVersion, current) == current)
+                return;
+        }
+    }
 }

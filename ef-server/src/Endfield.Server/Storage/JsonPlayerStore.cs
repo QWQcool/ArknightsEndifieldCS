@@ -53,7 +53,7 @@ public sealed class JsonPlayerStore : IPlayerStore
                 var needsCorruptBackup = false;
                 try
                 {
-                    await using var fs = File.OpenRead(path);
+                    await using var fs = OpenSharedRead(path);
                     loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
                     if (loaded is null || loaded.CharBag.Chars.Count == 0)
                         needsCorruptBackup = true;
@@ -149,7 +149,7 @@ public sealed class JsonPlayerStore : IPlayerStore
             try
             {
                 PlayerSaveData? loaded;
-                await using (var fs = File.OpenRead(path))
+                await using (var fs = OpenSharedRead(path))
                 {
                     loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
                 }
@@ -343,7 +343,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         if (!File.Exists(path))
             return null;
 
-        await using var fs = File.OpenRead(path);
+        await using var fs = OpenSharedRead(path);
         var loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
         if (loaded is null || loaded.CharBag.Chars.Count == 0)
             return null;
@@ -383,6 +383,38 @@ public sealed class JsonPlayerStore : IPlayerStore
         return Path.Combine(_playersDir, $"{uid}.json");
     }
 
+    private static FileStream OpenSharedRead(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
+
+    internal static async Task MoveFileWithRetryAsync(
+        string sourcePath,
+        string targetPath,
+        CancellationToken ct,
+        int maxAttempts = 8,
+        int initialDelayMs = 15)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(sourcePath, targetPath, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < maxAttempts && IsTransientMoveException(ex))
+            {
+                var delayMs = Math.Min(initialDelayMs * (1 << (attempt - 1)), 250);
+                await Task.Delay(delayMs, ct);
+            }
+        }
+    }
+
+    private static bool IsTransientMoveException(Exception ex) =>
+        ex is UnauthorizedAccessException ||
+        (ex is IOException &&
+         ex is not FileNotFoundException &&
+         ex is not DirectoryNotFoundException &&
+         ex is not PathTooLongException);
+
     private static async Task WriteAtomicInternalAsync(string targetPath, PlayerSaveData player, CancellationToken ct)
     {
         var dir = Path.GetDirectoryName(targetPath)!;
@@ -397,7 +429,7 @@ public sealed class JsonPlayerStore : IPlayerStore
                 await fs.FlushAsync(ct);
             }
 
-            File.Move(tempPath, targetPath, overwrite: true);
+            await MoveFileWithRetryAsync(tempPath, targetPath, ct);
         }
         finally
         {
@@ -431,7 +463,7 @@ public sealed class JsonPlayerStore : IPlayerStore
             {
                 try
                 {
-                    await using var fs = File.OpenRead(filePath);
+                    await using var fs = OpenSharedRead(filePath);
                     using var doc = await JsonDocument.ParseAsync(fs, cancellationToken: ct);
                     var root = doc.RootElement;
                     if (root.ValueKind != JsonValueKind.Object)
@@ -632,9 +664,19 @@ public sealed class JsonPlayerStore : IPlayerStore
             _shareCodes[shareCode] = entry;
             Directory.CreateDirectory(Path.GetDirectoryName(_shareCodesPath)!);
             var tmp = $"{_shareCodesPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
-            var json = JsonSerializer.Serialize(_shareCodes, JsonOpts);
-            await File.WriteAllTextAsync(tmp, json, ct);
-            File.Move(tmp, _shareCodesPath, overwrite: true);
+            try
+            {
+                var json = JsonSerializer.Serialize(_shareCodes, JsonOpts);
+                await File.WriteAllTextAsync(tmp, json, ct);
+                await MoveFileWithRetryAsync(tmp, _shareCodesPath, ct);
+            }
+            finally
+            {
+                if (File.Exists(tmp))
+                {
+                    try { File.Delete(tmp); } catch { /* best effort cleanup */ }
+                }
+            }
         }
         finally
         {

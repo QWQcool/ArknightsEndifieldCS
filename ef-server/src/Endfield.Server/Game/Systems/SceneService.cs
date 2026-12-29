@@ -7,6 +7,7 @@ namespace Endfield.Server.Game.Systems;
 public sealed class SceneService
 {
     private const int ObjectsPerEnterViewMessage = 128;
+    public const long MoveSaveThrottleMs = 3000;
     private readonly ILogger<SceneService> _logger;
     private readonly TrainerStateStore _trainers;
     private readonly ActiveDungeonRegistry _activeDungeons;
@@ -448,7 +449,24 @@ public sealed class SceneService
         }
 
         if (sceneModified)
-            await ctx.SaveAsync(ct);
+        {
+            ctx.MarkMoveSavePending();
+            if (ctx.ShouldPersistMoveNow(MoveSaveThrottleMs))
+            {
+                try
+                {
+                    await ctx.SaveAsync(ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    ctx.DeferMoveSaveRetry();
+                    _logger.LogWarning(
+                        ex,
+                        "UID {Uid}: transient save failure during movement; keeping session alive and retrying later.",
+                        ctx.Uid);
+                }
+            }
+        }
     }
 
     public async Task OnSceneRepatriateAsync(PlayerSessionContext ctx, CS_SCENE_REPATRIATE req, CancellationToken ct)

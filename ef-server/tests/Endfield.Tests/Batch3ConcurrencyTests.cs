@@ -389,4 +389,272 @@ public sealed class Batch3ConcurrencyTests
             CleanupDir(storeDir);
         }
     }
+
+    [Fact]
+    public async Task JsonPlayerStore_SaveAsync_RetriesTransientExternalFileLock()
+    {
+        var storeDir = TestPaths.CreateTempDir("batch3_transient_lock");
+        const string uid = "lock01";
+        try
+        {
+            var opts = CreateOptions(0, 0, storeDir);
+            var assets = await CreateLoadedAssetsAsync(storeDir);
+            var store = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+
+            var player = await store.LoadOrCreateAsync(uid, assets);
+            var savePath = Path.Combine(storeDir, "players", $"{uid}.json");
+            Assert.True(File.Exists(savePath));
+
+            // Simulate an external reader (e.g., AV scanner / Git / IDE watcher) opening the file without FileShare.Delete.
+            var lockStream = new FileStream(savePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var releaseTask = Task.Run(async () =>
+            {
+                await Task.Delay(80);
+                lockStream.Dispose();
+            });
+
+            player.Base.RoleName = "AfterTransientLock";
+            await store.SaveAsync(player);
+            await releaseTask;
+
+            var reloaded = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(reloaded);
+            Assert.Equal("AfterTransientLock", reloaded!.Base.RoleName);
+            Assert.Empty(Directory.GetFiles(Path.Combine(storeDir, "players"), "*.tmp"));
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task SceneMove_ThrottlesRapidDiskSaves_AndSurvivesPersistentSaveFailure()
+    {
+        var storeDir = TestPaths.CreateTempDir("batch3_move_throttle");
+        const string uid = "move01";
+        try
+        {
+            var opts = CreateOptions(0, 0, storeDir);
+            var assets = await CreateLoadedAssetsAsync(storeDir);
+            var backing = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            var counting = new CountingFaultablePlayerStore(backing);
+            var player = await backing.LoadOrCreateAsync(uid, assets);
+
+            var sceneService = new SceneService(
+                NullLogger<SceneService>.Instance,
+                new TrainerStateStore(),
+                new ActiveDungeonRegistry());
+            var ctx = new PlayerSessionContext(null!, player, assets, counting);
+            sceneService.RespawnCharTeam(ctx);
+
+            var leaderId = player.CharBag.Teams[player.CharBag.CurrTeamIndex].LeaderObjId;
+            var levelId = player.Scene.LevelId;
+
+            // 1. 10 rapid walking packets should only trigger 1 immediate disk save, while updating memory every time.
+            for (int i = 1; i <= 10; i++)
+            {
+                await sceneService.OnMoveObjectMoveAsync(ctx, new CS_MOVE_OBJECT_MOVE
+                {
+                    MoveInfo =
+                    {
+                        new MOVE_OBJECT_MOVE_INFO
+                        {
+                            Objid = leaderId,
+                            SceneNumId = levelId,
+                            MotionInfo = new MOTION_INFO
+                            {
+                                Position = new VECTOR { X = i * 2f, Y = 5f, Z = -i * 3f },
+                                Rotation = new VECTOR { X = 0f, Y = 90f, Z = 0f },
+                                State = MOTION_STATE.MotionWalk
+                            }
+                        }
+                    }
+                }, CancellationToken.None);
+            }
+
+            Assert.Equal(1, counting.SaveCount);
+            Assert.True(ctx.HasPendingMoveSave);
+            Assert.Equal(20f, ctx.Player.Scene.Position[0]);
+            Assert.Equal(-30f, ctx.Player.Scene.Position[2]);
+
+            // 2. Even if SaveAsync throws UnauthorizedAccessException on a fresh context, OnMoveObjectMoveAsync must not throw
+            // and must back off retry rather than hammering disk on every subsequent move packet.
+            counting.ThrowOnSave = new UnauthorizedAccessException("Simulated external file lock");
+            var failingCtx = new PlayerSessionContext(null!, player, assets, counting);
+            sceneService.RespawnCharTeam(failingCtx);
+            int savesBeforeFailure = counting.SaveCount;
+
+            for (int i = 1; i <= 5; i++)
+            {
+                await sceneService.OnMoveObjectMoveAsync(failingCtx, new CS_MOVE_OBJECT_MOVE
+                {
+                    MoveInfo =
+                    {
+                        new MOVE_OBJECT_MOVE_INFO
+                        {
+                            Objid = leaderId,
+                            SceneNumId = levelId,
+                            MotionInfo = new MOTION_INFO
+                            {
+                                Position = new VECTOR { X = 100f + i, Y = 5f, Z = -100f - i },
+                                Rotation = new VECTOR { X = 0f, Y = 180f, Z = 0f },
+                                State = MOTION_STATE.MotionWalk
+                            }
+                        }
+                    }
+                }, CancellationToken.None);
+            }
+
+            Assert.Equal(savesBeforeFailure + 1, counting.SaveCount);
+            Assert.True(failingCtx.HasPendingMoveSave);
+            Assert.Equal(105f, failingCtx.Player.Scene.Position[0]);
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task Session_SurvivesSaveUnauthorizedAccess_AndFlushesPendingMoveOnFlushSync()
+    {
+        var (confPort, gamePort) = ReserveTwoPorts();
+        var storeDir = TestPaths.CreateTempDir("batch3_session_lock_survive");
+        const string uid = "locksess1";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var enterScene = sync.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enterScene.SceneNumId });
+            var selfScene = await client.ExpectAsync<SC_SELF_SCENE_INFO>();
+            var leaderId = selfScene.TeamInfo.CurLeaderId;
+
+            var savePath = Path.Combine(storeDir, "players", $"{uid}.json");
+            Assert.True(File.Exists(savePath));
+
+            // Hold a persistent non-delete read handle across the entire retry window so File.Move fails with UnauthorizedAccessException.
+            using (new FileStream(savePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                // Triggers SaveAsync inside CharBagHandlers (caught by PacketDispatcher without killing the session).
+                await client.SendAsync(new CS_CHAR_BAG_SET_TEAM_NAME { TeamIndex = 0, TeamName = "LockSurvive" });
+                var teamResp = await client.ExpectAsync<SC_CHAR_BAG_SET_TEAM_NAME>(TimeSpan.FromSeconds(5));
+                Assert.Equal("LockSurvive", teamResp.TeamName);
+
+                // Triggers SaveAsync inside SceneService (caught by SceneService without killing the session).
+                await client.SendAsync(new CS_MOVE_OBJECT_MOVE
+                {
+                    MoveInfo =
+                    {
+                        new MOVE_OBJECT_MOVE_INFO
+                        {
+                            Objid = leaderId,
+                            SceneNumId = enterScene.SceneNumId,
+                            MotionInfo = new MOTION_INFO
+                            {
+                                Position = new VECTOR { X = 42.5f, Y = 10f, Z = -24.5f },
+                                Rotation = new VECTOR { X = 0f, Y = 90f, Z = 0f },
+                                State = MOTION_STATE.MotionWalk
+                            }
+                        }
+                    }
+                });
+
+                // Wait for server to finish retry window and prove the exact same TCP session is still alive!
+                await client.SendAsync(new CS_PING { ClientTs = 77777 });
+                var pingResp = await client.ExpectAsync<SC_PING>(TimeSpan.FromSeconds(10));
+                Assert.Equal(77777UL, pingResp.ClientTs);
+            }
+
+            // Lock released: send another rapid walk (throttled) and flush via CS_FLUSH_SYNC -> final position persists to disk.
+            await client.SendAsync(new CS_MOVE_OBJECT_MOVE
+            {
+                MoveInfo =
+                {
+                    new MOVE_OBJECT_MOVE_INFO
+                    {
+                        Objid = leaderId,
+                        SceneNumId = enterScene.SceneNumId,
+                        MotionInfo = new MOTION_INFO
+                        {
+                            Position = new VECTOR { X = 77.5f, Y = 12.25f, Z = -88.5f },
+                            Rotation = new VECTOR { X = 0f, Y = 45f, Z = 0f },
+                            State = MOTION_STATE.MotionWalk
+                        }
+                    }
+                }
+            });
+            await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 88888 });
+            var flushResp = await client.ExpectAsync<SC_FLUSH_SYNC>(TimeSpan.FromSeconds(5));
+            Assert.Equal(88888UL, flushResp.ClientTs);
+
+            var persisted = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(persisted);
+            Assert.Equal(77.5f, persisted!.Scene.Position[0], 3);
+            Assert.Equal(12.25f, persisted.Scene.Position[1], 3);
+            Assert.Equal(-88.5f, persisted.Scene.Position[2], 3);
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    private sealed class CountingFaultablePlayerStore(IPlayerStore inner) : IPlayerStore
+    {
+        private int _saveCount;
+        public int SaveCount => Volatile.Read(ref _saveCount);
+        public Exception? ThrowOnSave { get; set; }
+
+        public Task<PlayerSaveData> LoadOrCreateAsync(string uid, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadOrCreateAsync(uid, assets, ct);
+
+        public Task<PlayerSaveData?> LoadIfExistsAsync(string uid, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadIfExistsAsync(uid, assets, ct);
+
+        public Task<string?> FindUidByRoleIdAsync(ulong roleId, CancellationToken ct = default) =>
+            inner.FindUidByRoleIdAsync(roleId, ct);
+
+        public Task<PlayerSaveData?> LoadByRoleIdAsync(ulong roleId, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadByRoleIdAsync(roleId, assets, ct);
+
+        public Task<IReadOnlyList<PlayerSaveData>> ListAllPlayersAsync(AssetManager assets, CancellationToken ct = default) =>
+            inner.ListAllPlayersAsync(assets, ct);
+
+        public Task SaveAsync(PlayerSaveData player, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref _saveCount);
+            if (ThrowOnSave is not null)
+                return Task.FromException(ThrowOnSave);
+            return inner.SaveAsync(player, ct);
+        }
+
+        public Task<bool> MutatePlayerAsync(string uid, AssetManager assets, PlayerSaveData? livePlayer, Func<PlayerSaveData, Task<bool>> mutator, CancellationToken ct = default) =>
+            inner.MutatePlayerAsync(uid, assets, livePlayer, mutator, ct);
+
+        public Task<bool> MutateTwoPlayersAsync(string uidA, string uidB, AssetManager assets, PlayerSaveData? liveA, PlayerSaveData? liveB, Func<PlayerSaveData, PlayerSaveData, Task<bool>> mutator, CancellationToken ct = default) =>
+            inner.MutateTwoPlayersAsync(uidA, uidB, assets, liveA, liveB, mutator, ct);
+
+        public Task RegisterShareCodeAsync(string shareCode, SharedBlueprintIndexEntry entry, CancellationToken ct = default) =>
+            inner.RegisterShareCodeAsync(shareCode, entry, ct);
+
+        public Task<SharedBlueprintIndexEntry?> ResolveShareCodeAsync(string shareCode, CancellationToken ct = default) =>
+            inner.ResolveShareCodeAsync(shareCode, ct);
+
+        public Task<bool> ExistsAsync(string uid, CancellationToken ct = default) =>
+            inner.ExistsAsync(uid, ct);
+
+        public Task<IReadOnlyList<string>> ListUidsAsync(CancellationToken ct = default) =>
+            inner.ListUidsAsync(ct);
+    }
 }

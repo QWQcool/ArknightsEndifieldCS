@@ -20,7 +20,7 @@ ArknightsEndifieldCS/
 │   │   ├── Endfield.Server/        # 单进程三端口（HTTP :10001 / TCP :30000 / Web GM :10080，456/473 CS_*）
 │   │   ├── Endfield.Overlay/       # 独立 .NET 9 DX11 透明 ImGui 悬浮修改器（轻量化 3D ESP 引擎 + 实时去虚化开关 + UIPI/路径守卫）
 │   │   └── Endfield.Launcher/      # .NET 9 WPF + WebView2CompositionControl 无边框透明破框毛玻璃启动器 V2.1（渐进折叠控制台 / 官方语音互动 / 纯净赏鉴模式 / EFMI Mod 管理）
-│   └── tests/Endfield.Tests/       # 82 项无头 TCP Protobuf + HTTP + 启动器服务与媒体校验 + 多客户端并发与重启持久化测试
+│   └── tests/Endfield.Tests/       # 85 项无头 TCP Protobuf + HTTP + 启动器服务与媒体校验 + 多客户端并发与重启持久化测试
 ├── docs/images/                    # 桌面启动器、Web GM 控制台与实机预览截图
 ├── server/                         # submodule -> QWQcool/Endfield-LR-S（Zig 参考实现，-Server Legacy）
 ├── client/                         # submodule -> LR/C（Zig 0.17.0 开源客户端补丁，零黑盒）
@@ -170,7 +170,7 @@ python ef-server\scripts\extract-client-tables.py --client-dir "D:\ArknightsEndi
 ### 5. 无头测试自检（无需启动游戏）
 
 ```powershell
-# 运行 82 项 xUnit E2E、启动器服务与媒体校验、重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
+# 运行 85 项 xUnit E2E、启动器服务与媒体校验、重启持久化测试 + 3 端口冒烟 + 端口隔离检查 + gfsdk.dll 57 导出校验
 .\scripts\test-server.ps1
 
 # 同时验收 .NET 9 新服务端与 Zig LR/S 参考服务端
