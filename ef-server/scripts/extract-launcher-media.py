@@ -21,10 +21,21 @@ assets into ef-server/src/Endfield.Launcher/Ui/assets/media/:
   3. Official High-Res 16:9 Scenic Wallpapers (`scenes/*.webp`)
      - Extracts official loading/orbital artwork (`bg_loading_dijiang_1`, etc.),
        strips loading-screen feathered side borders cleanly to exact 16:9 1080p.
-  4. Writes `catalog.json` conforming to the Endfield Launcher V2 schema.
+  4. Official Operator Voice Clips (`voices/<charId>/<slot>_<lang>.mp3`)
+     - Decrypts Endfield 1.7.2 Wwise `:)xD` PCK containers (`AudioJapanese` /
+       `AudioChinese` / `AudioEnglish` / `AudioKorean`) via clean-room AKPK
+       XOR stream cipher + FNV-1 64-bit external-source lookup
+     - Joins `CharacterTable.bytes` (`profileVoice`), `AudioDialog.bytes`
+       (`path`), and `I18nTextTable_{CN,EN}.bytes` for authentic CN/EN subtitles
+     - Decodes Wwise Vorbis/Opus `.wem` via `vgmstream-cli` + `ffmpeg` into
+       compact 64 kbps web-ready `.mp3` clips (~2–3 MB total for 12 operators)
+  5. Writes `catalog.json` conforming to the Endfield Launcher V2.1 schema.
 
 Dependencies:
   - Video extraction: Python 3.10+ stdlib + `ffmpeg` (zero extra pip packages)
+  - Voice extraction: Python 3.10+ stdlib + `ffmpeg` + `vgmstream-cli` (optional;
+    pre-bundled `voices/` are preserved cleanly if `vgmstream-cli` or local
+    audio VFS chunks are absent)
   - Texture2D portrait/scene extraction: `brotli`, `UnityPy`, `Pillow`
     (optional `cryptography` speeds up VFS ChaCha20 decryption).
     When invoked without Texture2D packages, video extraction still runs cleanly
@@ -36,6 +47,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -61,6 +73,96 @@ VFS_BLOCK_MANIFEST = "1CDDBF1F"
 VFS_BLOCK_TABLE = "42A8FCA6"
 VFS_BLOCK_VIDEO = "55FC21C6"
 VFS_BLOCK_BUNDLE = "7064D8E2"
+VFS_BLOCK_AUDIO_LANGS: tuple[tuple[str, str, str], ...] = (
+    # (short_code, vfs_block_id, wwise_external_folder)
+    ("jp", "F668D4EE", "japanese"),
+    ("cn", "E1E7D7CE", "chinese"),
+    ("en", "A31457D0", "english"),
+    ("kr", "E9D31017", "korean"),
+)
+
+# Curated 4-line operator voice slots (id, tagZh, tagEn, preferred voId suffixes)
+VOICE_SLOT_META: dict[str, tuple[str, str]] = {
+    "greet": ("招呼", "GREET"),
+    "poke": ("戳一下", "POKE"),
+    "talk": ("交谈", "TALK"),
+    "trust": ("信赖", "TRUST"),
+}
+
+CURATED_VOICE_SLOTS: dict[str, list[tuple[str, str]]] = {
+    "pelica": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "chrbark_join_01"),
+        ("talk", "sim_talk_lv02_01"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "laevat": [
+        ("greet", "sim_hello_max_01"),
+        ("poke", "mono_switch_02"),
+        ("talk", "sim_talk_lv01_01"),
+        ("trust", "chrup_promt02_01"),
+    ],
+    "lizhiyan": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "sim_hello_max_01"),
+        ("talk", "mono_switch_02"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "chen": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "mono_switch_02"),
+        ("talk", "sim_talk_lv01_01"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "aglina": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "mono_switch_01"),
+        ("talk", "sim_talk_lv01_01"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "zhuangfy": [
+        ("greet", "sim_hello_max_01"),
+        ("poke", "mono_switch_01"),
+        ("talk", "sim_talk_lv01_01"),
+        ("trust", "chrup_promt02_01"),
+    ],
+    "sweetpie": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "chrbark_join_01"),
+        ("talk", "mono_switch_02"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "yvonne": [
+        ("greet", "sim_hello_max_01"),
+        ("poke", "chrbark_join_01"),
+        ("talk", "sim_talk_lv02_02"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "ardelia": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "mono_switch_02"),
+        ("talk", "chrbark_join_02"),
+        ("trust", "chrup_promt02_01"),
+    ],
+    "lastrite": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "chrbark_join_02"),
+        ("talk", "sim_talk_lv02_02"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "typhoea": [
+        ("greet", "sim_hello_lower_01"),
+        ("poke", "chrbark_join_01"),
+        ("talk", "sim_talk_lv02_01"),
+        ("trust", "chrup_promt01_01"),
+    ],
+    "endminf": [
+        ("greet", "chrbark_join_01"),
+        ("poke", "mono_switch_01"),
+        ("talk", "chrup_promt03_01"),
+        ("trust", "chrup_promt02_01"),
+    ],
+}
 
 VFSAES_SBOX = bytes([
     0xE4, 0xB9, 0x45, 0x07, 0x92, 0x82, 0x2F, 0x43, 0xF5, 0xC9, 0x22, 0x25, 0xA9, 0x4F, 0x46, 0x6D,
@@ -1279,6 +1381,488 @@ def save_scenic_wallpaper_webp(img, out_path: Path, target_w: int = 1920, target
 
 
 # ---------------------------------------------------------------------------
+# Wwise :)xD PCK Decryptor, AKPK External-Source Index & SparkBuffer Reader
+# ---------------------------------------------------------------------------
+
+def wwise_fnv1_32(name: str) -> int:
+    """Standard Wwise lowercase 32-bit FNV-1 hash."""
+    h = 2166136261
+    for b in name.lower().encode("utf-8"):
+        h = ((h * 16777619) ^ b) & 0xFFFFFFFF
+    return h
+
+
+def wwise_fnv1_64(name: str) -> int:
+    """Standard Wwise lowercase 64-bit FNV-1 hash used by AKPK External Sources."""
+    h = 14695981039346656037
+    for b in name.lower().encode("utf-8"):
+        h = ((h * 1099511628211) ^ b) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def _akpk_keystream_word(idx: int) -> int:
+    """Endfield 1.7.2 AkSoundEngine 32-bit XOR stream word for :)xD Wwise PCKs."""
+    x = ((idx & 0xFF) ^ 0x9C5A0B29) * 0x04E11C23 & 0xFFFFFFFF
+    x = (x ^ ((idx >> 8) & 0xFF)) * 0x04E11C23 & 0xFFFFFFFF
+    x = (x ^ ((idx >> 16) & 0xFF)) * 0x04E11C23 & 0xFFFFFFFF
+    x = (x ^ ((idx >> 24) & 0xFF)) * 0x04E11C23 & 0xFFFFFFFF
+    return x
+
+
+def decrypt_akpk_buffer(buf: bytes, seed: int, offset: int = 0) -> bytes:
+    """Decrypt a :)xD AKPK header or embedded BNK/WEM payload in-place."""
+    out = bytearray(buf)
+    pos = 0
+    n = len(out)
+    cur_off = offset
+    while pos < n:
+        wb = struct.pack("<I", _akpk_keystream_word(((cur_off >> 2) + seed) & 0xFFFFFFFF))
+        rem = cur_off & 3
+        take = min(4 - rem, n - pos)
+        for j in range(take):
+            out[pos + j] ^= wb[rem + j]
+        pos += take
+        cur_off += take
+    return bytes(out)
+
+
+class AkpkExternalIndex:
+    """Lazy reader for encrypted :)xD (or plain AKPK) Wwise external-source WEMs."""
+
+    def __init__(self, vfs_block: EndfieldVfsBlock) -> None:
+        self.vfs_block = vfs_block
+        self.externals: dict[int, tuple[Path, int, int, bool]] = {}
+        self.available_pcks = 0
+        self._load()
+
+    def _load(self) -> None:
+        for fn, entry in sorted(self.vfs_block.entries.items()):
+            if not fn.lower().endswith(".pck"):
+                continue
+            try:
+                chk_path = self.vfs_block._resolve_chunk(entry.chunk_md5)
+            except FileNotFoundError:
+                continue
+            self.available_pcks += 1
+            with chk_path.open("rb") as f:
+                f.seek(entry.offset)
+                head = f.read(12)
+                if len(head) < 12:
+                    continue
+                magic, hdr_sz, _ver = struct.unpack("<4sII", head)
+                if magic not in (b":)xD", b"AKPK") or hdr_sz < 20:
+                    continue
+                is_enc = magic == b":)xD"
+                body = f.read(hdr_sz - 4)
+                if is_enc:
+                    body = decrypt_akpk_buffer(body, hdr_sz, 0)
+                lang_sz, bnk_sz, stm_sz, ext_sz = struct.unpack_from("<4I", body, 0)
+                pos = 16 + lang_sz + bnk_sz + stm_sz
+                if ext_sz >= 4 and pos + 4 <= len(body):
+                    ecnt = struct.unpack_from("<I", body, pos)[0]
+                    for i in range(ecnt):
+                        rec_off = pos + 4 + i * 24
+                        if rec_off + 24 > len(body):
+                            break
+                        eid, blk_sz, flen, start_blk, _lid = struct.unpack_from("<Q4I", body, rec_off)
+                        abs_off = entry.offset + start_blk * blk_sz
+                        self.externals[eid] = (chk_path, abs_off, flen, is_enc)
+
+    def read_wem(self, eid: int) -> bytes | None:
+        rec = self.externals.get(eid)
+        if rec is None:
+            return None
+        chk_path, abs_off, flen, is_enc = rec
+        with chk_path.open("rb") as f:
+            f.seek(abs_off)
+            raw = f.read(flen)
+        if len(raw) != flen:
+            raise IOError(f"Short read on WEM external 0x{eid:016x}: {len(raw)}/{flen}")
+        if is_enc:
+            raw = decrypt_akpk_buffer(raw, eid & 0xFFFFFFFF, 0)
+        return raw
+
+
+_SPARK_ALIGN = {0: 1, 1: 1, 2: 4, 3: 8, 4: 4, 5: 8, 6: 4, 7: 4, 8: 4, 9: 4, 10: 4}
+
+
+def _spark_align(pos: int, alignment: int) -> int:
+    return (pos + alignment - 1) & ~(alignment - 1) if alignment > 1 else pos
+
+
+def _spark_cstr(data: bytes, pos: int) -> tuple[str, int]:
+    end = data.index(0, pos)
+    return data[pos:end].decode("utf-8"), end + 1
+
+
+def _parse_sparkbuffer(data: bytes) -> Any:
+    """Minimal self-contained SparkBuffer decoder for TableCfg/*.bytes."""
+    type_defs_ptr, root_def_ptr, data_ptr = struct.unpack_from("<iii", data, 0)
+    pos = _spark_align(type_defs_ptr, 4)
+    type_cnt = struct.unpack_from("<i", data, pos)[0]
+    pos += 4
+
+    beans: dict[int, list[tuple[str, int, int, int | None, int | None, int | None, int | None]]] = {}
+    for _ in range(type_cnt):
+        tag = data[pos]
+        pos = _spark_align(pos + 1, 4)
+        if tag == 8:  # BEAN
+            th = struct.unpack_from("<i", data, pos)[0]
+            pos += 4
+            _, pos = _spark_cstr(data, pos)
+            pos = _spark_align(pos, 4)
+            fcnt = struct.unpack_from("<i", data, pos)[0]
+            pos += 4
+            fields = []
+            coff = 0
+            for _ in range(fcnt):
+                fname, pos = _spark_cstr(data, pos)
+                ftype = data[pos]
+                pos += 1
+                s1 = s2 = t1 = t2 = None
+                if ftype in (6, 8):
+                    pos = _spark_align(pos, 4)
+                    t1 = struct.unpack_from("<i", data, pos)[0]
+                    pos += 4
+                elif ftype == 9:
+                    s1 = data[pos]
+                    pos += 1
+                    if s1 in (6, 8):
+                        pos = _spark_align(pos, 4)
+                        t1 = struct.unpack_from("<i", data, pos)[0]
+                        pos += 4
+                elif ftype == 10:
+                    s1 = data[pos]
+                    pos += 1
+                    if s1 in (6, 8):
+                        pos = _spark_align(pos, 4)
+                        t1 = struct.unpack_from("<i", data, pos)[0]
+                        pos += 4
+                    s2 = data[pos]
+                    pos += 1
+                    if s2 in (6, 8):
+                        pos = _spark_align(pos, 4)
+                        t2 = struct.unpack_from("<i", data, pos)[0]
+                        pos += 4
+                coff = _spark_align(coff, _SPARK_ALIGN[ftype])
+                fields.append((fname, ftype, coff, s1, t1, s2, t2))
+                coff += _SPARK_ALIGN[ftype]
+            beans[th] = fields
+        elif tag == 6:  # ENUM
+            pos += 4
+            _, pos = _spark_cstr(data, pos)
+            pos = _spark_align(pos, 4)
+            icnt = struct.unpack_from("<i", data, pos)[0]
+            pos += 4
+            for _ in range(icnt):
+                _, pos = _spark_cstr(data, pos)
+                pos = _spark_align(pos, 4) + 4
+        else:
+            raise ValueError(f"Unknown SparkBuffer typedef tag: {tag}")
+
+    pos = root_def_ptr
+    rtype = data[pos]
+    pos += 1
+    _, pos = _spark_cstr(data, pos)
+    rs1 = rs2 = rt1 = rt2 = None
+    if rtype in (6, 8):
+        pos = _spark_align(pos, 4)
+        rt1 = struct.unpack_from("<i", data, pos)[0]
+    elif rtype == 9:
+        rs1 = data[pos]
+        pos += 1
+        if rs1 in (6, 8):
+            pos = _spark_align(pos, 4)
+            rt1 = struct.unpack_from("<i", data, pos)[0]
+    elif rtype == 10:
+        rs1 = data[pos]
+        pos += 1
+        if rs1 in (6, 8):
+            pos = _spark_align(pos, 4)
+            rt1 = struct.unpack_from("<i", data, pos)[0]
+            pos += 4
+        rs2 = data[pos]
+        pos += 1
+        if rs2 in (6, 8):
+            pos = _spark_align(pos, 4)
+            rt2 = struct.unpack_from("<i", data, pos)[0]
+
+    def read_elem(ft: int, p: int, s1: int | None = None, t1: int | None = None,
+                  s2: int | None = None, t2: int | None = None) -> tuple[Any, int]:
+        p = _spark_align(p, _SPARK_ALIGN[ft])
+        if ft == 0:
+            return (data[p] != 0), p + 1
+        if ft == 1:
+            return data[p], p + 1
+        if ft in (2, 6):
+            return struct.unpack_from("<i", data, p)[0], p + 4
+        if ft == 3:
+            return struct.unpack_from("<q", data, p)[0], p + 8
+        if ft == 4:
+            return struct.unpack_from("<f", data, p)[0], p + 4
+        if ft == 5:
+            return struct.unpack_from("<d", data, p)[0], p + 8
+        if ft == 7:
+            off = struct.unpack_from("<i", data, p)[0]
+            return ("", p + 4) if off < 0 else (_spark_cstr(data, off)[0], p + 4)
+        if ft == 8:
+            off = struct.unpack_from("<i", data, p)[0]
+            return (None, p + 4) if off < 0 else (read_bean(off, t1), p + 4)  # type: ignore[arg-type]
+        if ft == 9:
+            off = struct.unpack_from("<i", data, p)[0]
+            return ([], p + 4) if off < 0 else (read_arr(off, s1, t1), p + 4)  # type: ignore[arg-type]
+        if ft == 10:
+            off = struct.unpack_from("<i", data, p)[0]
+            return ({}, p + 4) if off < 0 else (read_map(off, s1, t1, s2, t2), p + 4)  # type: ignore[arg-type]
+        raise ValueError(f"Unsupported SparkBuffer type: {ft}")
+
+    def read_bean(addr: int, th: int) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for fname, ftype, foff, s1, t1, s2, t2 in beans[th]:
+            out[fname], _ = read_elem(ftype, addr + foff, s1, t1, s2, t2)
+        return out
+
+    def read_arr(addr: int, et: int, eh: int | None) -> list[Any]:
+        cnt = struct.unpack_from("<i", data, addr)[0]
+        p = addr + 4
+        res = []
+        for _ in range(cnt):
+            v, p = read_elem(et, p, t1=eh)
+            res.append(v)
+        return res
+
+    def read_map(addr: int, kt: int, kh: int | None, vt: int, vh: int | None) -> dict[str, Any]:
+        slots = struct.unpack_from("<i", data, addr)[0]
+        p = addr + 4
+        res: dict[str, Any] = {}
+        for _ in range(slots):
+            soff, bsz = struct.unpack_from("<ii", data, p)
+            p += 8
+            if bsz <= 0:
+                continue
+            ep = soff
+            for _ in range(bsz):
+                k, ep = read_elem(kt, ep, t1=kh)
+                v, ep = read_elem(vt, ep, t1=vh)
+                res[str(k)] = v
+        return res
+
+    if rtype == 8:
+        return read_bean(data_ptr, rt1)  # type: ignore[arg-type]
+    if rtype == 9:
+        return read_arr(data_ptr, rs1, rt1)  # type: ignore[arg-type]
+    return read_map(data_ptr, rs1, rt1, rs2, rt2)  # type: ignore[arg-type]
+
+
+def _load_i18n_map(table_vfs: EndfieldVfsBlock, lang: str) -> dict[int, str]:
+    vfs_path = f"Data/TableCfg/I18nTextTable_{lang}.bytes"
+    if vfs_path not in table_vfs.entries:
+        return {}
+    data = table_vfs.read_file(vfs_path, verify_md5=False)
+    _, _, data_ptr = struct.unpack_from("<iii", data, 0)
+    slots = struct.unpack_from("<i", data, data_ptr)[0]
+    p = data_ptr + 4
+    out: dict[int, str] = {}
+    for _ in range(slots):
+        soff, bsz = struct.unpack_from("<ii", data, p)
+        p += 8
+        if bsz <= 0:
+            continue
+        ep = soff
+        for _ in range(bsz):
+            ep = (ep + 7) & ~7
+            key = struct.unpack_from("<q", data, ep)[0]
+            ep += 8
+            str_off = struct.unpack_from("<i", data, ep)[0]
+            ep += 4
+            if str_off >= 0:
+                end = data.index(0, str_off)
+                out[key] = data[str_off:end].decode("utf-8")
+    return out
+
+
+def _clean_voice_subtitle(text: str) -> str:
+    """Strip Unity rich-text markup & collapse whitespace while keeping official phrasing."""
+    cleaned = re.sub(r"<[^>]+>", "", text or "")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned
+
+
+def resolve_vgmstream(explicit: str | None) -> str | None:
+    if explicit and Path(explicit).is_file():
+        return explicit
+    found = shutil.which("vgmstream-cli")
+    if found:
+        return found
+    tmp = os.environ.get("TEMP") or os.environ.get("TMP") or ""
+    candidates = [
+        Path(tmp) / "ef_vgmstream" / "vgmstream-cli.exe" if tmp else None,
+        Path(tmp) / "vgmstream" / "vgmstream-cli.exe" if tmp else None,
+    ]
+    for c in candidates:
+        if c and c.is_file():
+            return str(c)
+    return None
+
+
+def transcode_wem_to_mp3(
+    ffmpeg: str,
+    vgmstream: str | None,
+    wem_bytes: bytes,
+    out_mp3: Path,
+    bitrate: str = "64k",
+) -> None:
+    """Decode a Wwise .wem (Vorbis/Opus/PCM) and encode a clean mono 48kHz .mp3."""
+    if len(wem_bytes) < 44 or wem_bytes[:4] != b"RIFF":
+        raise ValueError("Invalid decrypted WEM payload (missing RIFF header)")
+    fmt_tag = struct.unpack_from("<H", wem_bytes, 20)[0]
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="ef_wem_") as td:
+        wem_path = Path(td) / "clip.wem"
+        wav_path = Path(td) / "clip.wav"
+        wem_path.write_bytes(wem_bytes)
+
+        src_audio: Path
+        if fmt_tag == 0x0001:  # Plain PCM
+            src_audio = wem_path
+        else:
+            if not vgmstream:
+                raise FileNotFoundError(
+                    f"WEM codec 0x{fmt_tag:04X} requires vgmstream-cli (not found on PATH or --vgmstream)."
+                )
+            vres = subprocess.run(
+                [vgmstream, "-i", "-o", str(wav_path), str(wem_path)],
+                capture_output=True,
+                text=True,
+            )
+            if vres.returncode != 0 or not wav_path.is_file():
+                raise RuntimeError(
+                    f"vgmstream-cli failed for {out_mp3.name}: {(vres.stderr or vres.stdout).strip()}"
+                )
+            src_audio = wav_path
+
+        fres = subprocess.run(
+            [
+                ffmpeg, "-y", "-loglevel", "error",
+                "-i", str(src_audio),
+                "-vn",
+                "-ac", "1",
+                "-ar", "48000",
+                "-c:a", "libmp3lame",
+                "-b:a", bitrate,
+                "-map_metadata", "-1",
+                str(out_mp3),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if fres.returncode != 0 or not out_mp3.is_file():
+            raise RuntimeError(f"ffmpeg MP3 encode failed for {out_mp3.name}: {fres.stderr.strip()}")
+
+
+def extract_curated_voices(
+    data_root: Path,
+    out_dir: Path,
+    ffmpeg: str,
+    vgmstream: str | None,
+) -> tuple[list[str], dict[str, list[dict[str, str]]]]:
+    """Extract curated official operator voice clips across all locally installed audio packs."""
+    lang_indices: list[tuple[str, str, AkpkExternalIndex]] = []
+    for lang_code, block_id, wwise_folder in VFS_BLOCK_AUDIO_LANGS:
+        try:
+            vb = EndfieldVfsBlock(data_root, block_id)
+        except FileNotFoundError:
+            continue
+        idx = AkpkExternalIndex(vb)
+        if idx.externals:
+            lang_indices.append((lang_code, wwise_folder, idx))
+            print(
+                f"[voice] Loaded VFS block {block_id} ({vb.block_name}): "
+                f"{idx.available_pcks} PCKs, {len(idx.externals)} external WEMs"
+            )
+
+    if not lang_indices:
+        print("[warn] No local Endfield audio PCK chunks found; skipping voice extraction.")
+        return [], {}
+
+    if not vgmstream:
+        print(
+            "[warn] vgmstream-cli not found (pass --vgmstream or add to PATH); "
+            "skipping WEM transcoding and preserving any pre-bundled voices."
+        )
+        return [], {}
+
+    vb_tbl = EndfieldVfsBlock(data_root, VFS_BLOCK_TABLE)
+    i18n_cn = _load_i18n_map(vb_tbl, "CN")
+    i18n_en = _load_i18n_map(vb_tbl, "EN")
+    char_table: dict[str, Any] = _parse_sparkbuffer(vb_tbl.read_file("Data/TableCfg/CharacterTable.bytes"))
+    audio_dialog: dict[str, Any] = _parse_sparkbuffer(vb_tbl.read_file("Data/TableCfg/AudioDialog.bytes"))
+
+    voices_by_char: dict[str, list[dict[str, str]]] = {}
+    used_langs: list[str] = []
+
+    for ch in CURATED_CHARACTERS:
+        cid = ch["id"]
+        chr_id = ch["chrId"]
+        char_rec = char_table.get(chr_id)
+        if not isinstance(char_rec, dict):
+            continue
+        pv_by_suffix: dict[str, dict[str, Any]] = {}
+        for pv in char_rec.get("profileVoice") or []:
+            vid = pv.get("voId") or ""
+            suf = vid[len(chr_id) + 1 :] if vid.startswith(chr_id + "_") else vid
+            pv_by_suffix[suf] = pv
+
+        char_voices: list[dict[str, str]] = []
+        slots = CURATED_VOICE_SLOTS.get(cid, [])
+        for slot_id, suffix in slots:
+            pv = pv_by_suffix.get(suffix)
+            if not pv:
+                print(f"[warn] Missing profileVoice suffix '{suffix}' for {chr_id}")
+                continue
+            vo_id = pv["voId"]
+            h32 = wwise_fnv1_32(vo_id)
+            h32s = h32 - 0x100000000 if h32 >= 0x80000000 else h32
+            dlg = audio_dialog.get(str(h32s)) or audio_dialog.get(str(h32))
+            if not dlg or not dlg.get("path"):
+                print(f"[warn] Missing AudioDialog path for {vo_id}")
+                continue
+
+            desc_id = (pv.get("voiceDesc") or {}).get("id", 0)
+            text_zh = _clean_voice_subtitle(i18n_cn.get(desc_id, ""))
+            text_en = _clean_voice_subtitle(i18n_en.get(desc_id, ""))
+            tag_zh, tag_en = VOICE_SLOT_META[slot_id]
+
+            for lang_code, wwise_folder, idx in lang_indices:
+                ext_path = f"voice/{wwise_folder}/{dlg['path']}"
+                eid = wwise_fnv1_64(ext_path)
+                wem_bytes = idx.read_wem(eid)
+                if not wem_bytes:
+                    continue
+                rel_mp3 = f"voices/{cid}/{slot_id}_{lang_code}.mp3"
+                out_mp3 = out_dir / rel_mp3
+                transcode_wem_to_mp3(ffmpeg, vgmstream, wem_bytes, out_mp3)
+                if lang_code not in used_langs:
+                    used_langs.append(lang_code)
+                char_voices.append({
+                    "id": slot_id,
+                    "tagZh": tag_zh,
+                    "tagEn": tag_en,
+                    "textZh": text_zh,
+                    "textEn": text_en,
+                    "lang": lang_code,
+                    "src": f"assets/media/{rel_mp3}",
+                })
+        voices_by_char[cid] = char_voices
+        if char_voices:
+            kb = sum((out_dir / v["src"].removeprefix("assets/media/")).stat().st_size for v in char_voices) / 1024.0
+            print(f"[voice] Extracted {len(char_voices)} clips for '{cid}' ({kb:.0f} KB)")
+
+    return used_langs, voices_by_char
+
+
+# ---------------------------------------------------------------------------
 # Main Extraction Pipeline
 # ---------------------------------------------------------------------------
 
@@ -1324,6 +1908,31 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Optional explicit path to ffmpeg executable.",
     )
+    parser.add_argument(
+        "--vgmstream",
+        type=str,
+        default=None,
+        help="Optional explicit path to vgmstream-cli executable for Wwise Vorbis/Opus WEM decoding.",
+    )
+    parser.add_argument(
+        "--include-voices",
+        dest="include_voices",
+        action="store_true",
+        default=True,
+        help="Extract official operator voice clips from Wwise :)xD PCKs (default: enabled).",
+    )
+    parser.add_argument(
+        "--no-voices",
+        dest="include_voices",
+        action="store_false",
+        help="Skip operator voice extraction and preserve any pre-bundled voice entries.",
+    )
+    parser.add_argument(
+        "--voices-only",
+        action="store_true",
+        default=False,
+        help="Extract official operator voices only and merge them into existing catalog.json.",
+    )
     args = parser.parse_args(argv)
 
     data_root = args.client_dir.resolve() / "Endfield_Data"
@@ -1332,16 +1941,59 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     ffmpeg = resolve_ffmpeg(args.ffmpeg)
+    vgmstream = resolve_vgmstream(args.vgmstream)
     out_dir: Path = args.out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "characters").mkdir(exist_ok=True)
     (out_dir / "videos").mkdir(exist_ok=True)
     (out_dir / "scenes").mkdir(exist_ok=True)
+    (out_dir / "voices").mkdir(exist_ok=True)
 
-    print(f"[media] Client: {args.client_dir.resolve()}")
-    print(f"[media] Output: {out_dir}")
-    print(f"[media] Mode:   {args.mode}")
-    print(f"[media] FFmpeg: {ffmpeg}")
+    print(f"[media] Client:    {args.client_dir.resolve()}")
+    print(f"[media] Output:    {out_dir}")
+    print(f"[media] Mode:      {'voices-only' if args.voices_only else args.mode}")
+    print(f"[media] FFmpeg:    {ffmpeg}")
+    print(f"[media] vgmstream: {vgmstream or '(not found)'}")
+
+    catalog_path = out_dir / "catalog.json"
+    existing_catalog: dict[str, Any] = {}
+    if catalog_path.is_file():
+        try:
+            existing_catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        except Exception:
+            existing_catalog = {}
+
+    if args.voices_only:
+        if not existing_catalog.get("characters"):
+            print(f"[error] --voices-only requires an existing {catalog_path}", file=sys.stderr)
+            return 1
+        voice_langs, voices_by_char = extract_curated_voices(data_root, out_dir, ffmpeg, vgmstream)
+        if not voice_langs:
+            print("[error] No voices extracted (check audio VFS packs and vgmstream-cli).", file=sys.stderr)
+            return 1
+        updated_chars: list[dict[str, Any]] = []
+        for ch_entry in existing_catalog["characters"]:
+            cid = ch_entry.get("id", "")
+            merged = dict(ch_entry)
+            if cid in voices_by_char:
+                merged["voices"] = voices_by_char[cid]
+            updated_chars.append(merged)
+        out_catalog: dict[str, Any] = {
+            "version": existing_catalog.get("version", 1),
+            "defaultCharacterId": existing_catalog.get("defaultCharacterId", "pelica"),
+            "defaultSceneId": existing_catalog.get("defaultSceneId", "dijiang_orbit"),
+            "voiceLangs": voice_langs,
+            "characters": updated_chars,
+            "scenes": existing_catalog.get("scenes", []),
+        }
+        catalog_path.write_text(json.dumps(out_catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        voice_files = list((out_dir / "voices").rglob("*.mp3"))
+        voice_bytes = sum(p.stat().st_size for p in voice_files)
+        print(
+            f"[done] Updated {catalog_path.name} with {len(voice_files)} official voice clips "
+            f"(langs={voice_langs}, {voice_bytes / 1024 / 1024:.2f} MB)."
+        )
+        return 0
 
     # ------------------------------------------------------------------
     # Step 1: Extract Official Looping Videos from VFS 55FC21C6
@@ -1531,9 +2183,34 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[art] --mode all: extracted {count} additional portraits into characters/all/.")
 
     # ------------------------------------------------------------------
-    # Step 3: Write catalog.json
+    # Step 3: Extract Curated Official Operator Voices (Optional)
     # ------------------------------------------------------------------
-    catalog = {
+    voice_langs: list[str] = []
+    voices_by_char: dict[str, list[dict[str, str]]] = {}
+    if args.include_voices:
+        voice_langs, voices_by_char = extract_curated_voices(data_root, out_dir, ffmpeg, vgmstream)
+
+    # Preserve pre-bundled voice entries if extraction was skipped or unavailable
+    if not voice_langs and existing_catalog.get("voiceLangs"):
+        voice_langs = list(existing_catalog["voiceLangs"])
+        for old_ch in existing_catalog.get("characters") or []:
+            oid = old_ch.get("id", "")
+            old_voices = [
+                v for v in (old_ch.get("voices") or [])
+                if (out_dir / v.get("src", "").removeprefix("assets/media/")).is_file()
+            ]
+            if oid and old_voices:
+                voices_by_char[oid] = old_voices
+
+    for entry in characters_catalog:
+        cid = entry["id"]
+        if cid in voices_by_char:
+            entry["voices"] = voices_by_char[cid]
+
+    # ------------------------------------------------------------------
+    # Step 4: Write catalog.json
+    # ------------------------------------------------------------------
+    catalog: dict[str, Any] = {
         "version": 1,
         "defaultCharacterId": "pelica" if any(c["id"] == "pelica" for c in characters_catalog) else (
             characters_catalog[0]["id"] if characters_catalog else ""
@@ -1541,16 +2218,19 @@ def main(argv: list[str] | None = None) -> int:
         "defaultSceneId": "dijiang_orbit" if any(s["id"] == "dijiang_orbit" for s in scenes_catalog) else (
             scenes_catalog[0]["id"] if scenes_catalog else ""
         ),
-        "characters": characters_catalog,
-        "scenes": scenes_catalog,
     }
-    catalog_path = out_dir / "catalog.json"
+    if voice_langs:
+        catalog["voiceLangs"] = voice_langs
+    catalog["characters"] = characters_catalog
+    catalog["scenes"] = scenes_catalog
     catalog_path.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     total_bytes = sum(p.stat().st_size for p in out_dir.rglob("*") if p.is_file())
+    total_voices = sum(len(c.get("voices") or []) for c in characters_catalog)
     print(
         f"[done] Wrote {catalog_path.name}: {len(characters_catalog)} characters, "
-        f"{len(scenes_catalog)} scenes, {len(extracted_char_videos)} operator videos | "
+        f"{len(scenes_catalog)} scenes, {len(extracted_char_videos)} operator videos, "
+        f"{total_voices} voices ({voice_langs}) | "
         f"Total footprint: {total_bytes / 1024 / 1024:.2f} MB"
     )
     return 0
