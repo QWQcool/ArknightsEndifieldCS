@@ -37,6 +37,22 @@ public static class DefaultPlayerFactory
         ("item_domain_jinlong_coupon", 999_999)
     ];
 
+    /// <summary>
+    /// Exploration bottles (EmptyBottleTable + clear water bottle for WaterGun) and industrial explosives
+    /// (GeneralAbilityTable Bomb useItem) seeded into FactoryDepot for endgame saves (storageSpace == 3).
+    /// </summary>
+    public static readonly (string Id, int Count)[] DefaultEndgameFactoryTools =
+    [
+        ("item_glass_bottle", 50),
+        ("item_glass_enr_bottle", 50),
+        ("item_iron_bottle", 50),
+        ("item_iron_enr_bottle", 50),
+        ("item_copper_bottle", 50),
+        ("item_copper_enr_bottle", 50),
+        ("item_fbottle_iron_water", 20),
+        ("item_proc_bomb_1", 50)
+    ];
+
     public const int BitsetMaxValue = 695;
     public const int BitsetTypeCount = 134;
 
@@ -445,6 +461,7 @@ public static class DefaultPlayerFactory
 
         EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 3);
         EnsureWalletAndDepotsInitialized(player, assets);
+        EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
     }
 
@@ -648,6 +665,8 @@ public static class DefaultPlayerFactory
         }
 
         EnsureWalletAndDepotsInitialized(player, assets);
+        var unlockedMerged = EnsureEndgameUnlockedSystems(player);
+        var toolsSeeded = EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
         EnsureCanonicalEndmin(player, assets);
         ReconcileDuplicateDepots(player, assets);
@@ -670,7 +689,73 @@ public static class DefaultPlayerFactory
             }
         }
 
-        return wasOldSchema;
+        return wasOldSchema || unlockedMerged || toolsSeeded;
+    }
+
+    /// <summary>
+    /// Ensures non-story saves have all 115 non-None <c>Beyond.GEnums.UnlockSystemType</c> IDs
+    /// (including GeneralAbility radial wheel tools 58/62/63/64/71/72 and 605).
+    /// </summary>
+    public static bool EnsureEndgameUnlockedSystems(PlayerSaveData player)
+    {
+        if (string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var unlockedSys = new HashSet<int>(player.UnlockedSystems);
+        var addedAny = false;
+        foreach (var sysId in DefaultUnlockedSystems)
+        {
+            if (unlockedSys.Add(sysId))
+                addedAny = true;
+        }
+
+        if (addedAny)
+            player.UnlockedSystems = unlockedSys.OrderBy(x => x).ToList();
+
+        return addedAny;
+    }
+
+    /// <summary>
+    /// Idempotently seeds starter bottles (for FluidInteract / WaterGun on map02) and industrial explosives
+    /// (for Bomb on the radial wheel) into regional FactoryDepots for endgame saves that have none yet.
+    /// Does not modify BagGrids so existing bag-capacity and empty-bag invariants remain intact.
+    /// </summary>
+    public static bool EnsureEndgameFactoryToolsSeeded(PlayerSaveData player, AssetManager assets)
+    {
+        if (string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // If the save already owns any starter bottle or bomb in any FactoryDepot or BagGrid, leave it untouched.
+        foreach (var (toolId, _) in DefaultEndgameFactoryTools)
+        {
+            if (player.ItemBag.BagGrids.Values.Any(g => g.Count > 0 && string.Equals(g.Id, toolId, StringComparison.Ordinal)))
+                return false;
+
+            foreach (var depot in player.ItemBag.FactoryDepot.Values)
+            {
+                if (depot.TryGetValue(toolId, out var count) && count > 0)
+                    return false;
+            }
+        }
+
+        var domainIds = assets.Domains.Count > 0
+            ? (IEnumerable<string>)assets.Domains.Keys
+            : ["domain_1", "domain_2"];
+
+        var seededAny = false;
+        foreach (var domainId in domainIds)
+        {
+            var depot = player.ItemBag.GetOrAddFactoryDepot(domainId);
+            foreach (var (toolId, count) in DefaultEndgameFactoryTools)
+            {
+                if (assets.Extracted.Items.Count > 0 && !assets.Extracted.Items.ContainsKey(toolId))
+                    continue;
+                if (depot.TryAdd(toolId, count))
+                    seededAny = true;
+            }
+        }
+
+        return seededAny;
     }
 
     public static void EnsureWalletAndDepotsInitialized(PlayerSaveData player, AssetManager assets)

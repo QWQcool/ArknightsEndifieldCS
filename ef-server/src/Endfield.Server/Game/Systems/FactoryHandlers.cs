@@ -17,9 +17,82 @@ public sealed class FactoryHandlers
 
     private const int DefaultBagGridLimit = 100;
     private const int DefaultCacheStackLimit = 50;
+    private const int DefaultBottleStackLimit = 50;
     private const int MaxQuickbarSlotIndex = 63;
     private const int MaxCraftMultiplier = 100_000;
     private const uint ComponentIdStride = 10;
+
+    private const string DefaultLiquidWaterId = "item_liquid_water";
+
+    // Verified against EmptyBottleTable.bytes / FullBottleTable.bytes / LiquidTable.bytes (67 entries total).
+    private static readonly Dictionary<string, (string FullPrefix, int Capacity, string? OnlyLiquidId)> EmptyBottleSpecs =
+        new(StringComparer.Ordinal)
+        {
+            ["item_glass_bottle"] = ("item_fbottle_glass_", 1, null),
+            ["item_glass_enr_bottle"] = ("item_fbottle_glassenr_", 1, null),
+            ["item_iron_bottle"] = ("item_fbottle_iron_", 1, null),
+            ["item_iron_enr_bottle"] = ("item_fbottle_ironenr_", 1, null),
+            ["item_copper_bottle"] = ("item_fbottle_copper_", 1, null),
+            ["item_copper_enr_bottle"] = ("item_fbottle_copperenr_", 1, null),
+            ["item_activity_xiranite_enr_bottle"] = ("item_fbottle_xiranenr_", 5, "item_liquid_plant_grass_2")
+        };
+
+    private static readonly Dictionary<string, string> LiquidIdToBottleSuffix =
+        new(StringComparer.Ordinal)
+        {
+            ["item_liquid_water"] = "water",
+            ["item_liquid_acid"] = "acid",
+            ["item_liquid_sewage"] = "sewage",
+            ["item_liquid_plant_grass_1"] = "grass_1",
+            ["item_liquid_plant_grass_2"] = "grass_2",
+            ["item_liquid_xiranite"] = "xiranite",
+            ["item_liquid_xiranite_enr"] = "xiranite_enr",
+            ["item_liquid_xiranite_poly"] = "xiranite_poly",
+            ["item_liquid_xiranite_lowpoly"] = "xiranite_lowpoly",
+            ["item_liquid_copper"] = "copper",
+            ["item_liquid_copper_enr"] = "copper_enr"
+        };
+
+    private static readonly Dictionary<string, string> BottleSuffixToLiquidId =
+        LiquidIdToBottleSuffix.ToDictionary(kv => kv.Value, kv => kv.Key, StringComparer.Ordinal);
+
+    private static readonly (string Prefix, string EmptyBottleId, int Capacity)[] FilledBottlePrefixes =
+    [
+        ("item_fbottle_copperenr_", "item_copper_enr_bottle", 1),
+        ("item_fbottle_copper_", "item_copper_bottle", 1),
+        ("item_fbottle_glassenr_", "item_glass_enr_bottle", 1),
+        ("item_fbottle_glass_", "item_glass_bottle", 1),
+        ("item_fbottle_ironenr_", "item_iron_enr_bottle", 1),
+        ("item_fbottle_iron_", "item_iron_bottle", 1),
+        ("item_fbottle_xiranenr_", "item_activity_xiranite_enr_bottle", 5)
+    ];
+
+    // All non-water LevelWaterVolumeData IDs extracted from map02 LevelData; all other water volumes are item_liquid_water.
+    private static readonly Dictionary<string, string> KnownNonWaterLiquidBodyIds =
+        new(StringComparer.Ordinal)
+        {
+            // Acid pools (map02_lv002/004/005/006/007/011)
+            ["22800680001"] = "item_liquid_acid",
+            ["23400070001"] = "item_liquid_acid",
+            ["23200030001"] = "item_liquid_acid",
+            ["23200030002"] = "item_liquid_acid",
+            ["23200030003"] = "item_liquid_acid",
+            ["25000110001"] = "item_liquid_acid",
+            ["10200270001"] = "item_liquid_acid",
+            ["42200071005"] = "item_liquid_acid",
+            // Sewage pools (map02_lv003/005)
+            ["23300000003"] = "item_liquid_sewage",
+            ["23200010000"] = "item_liquid_sewage",
+            ["23200010001"] = "item_liquid_sewage",
+            ["23200010003"] = "item_liquid_sewage",
+            ["23200010004"] = "item_liquid_sewage",
+            // Xiranite pools (map02_lv008)
+            ["23100010111"] = "item_liquid_xiranite",
+            ["23100010112"] = "item_liquid_xiranite",
+            ["23100010113"] = "item_liquid_xiranite",
+            ["23100020031"] = "item_liquid_xiranite",
+            ["23100030031"] = "item_liquid_xiranite"
+        };
 
     private readonly InventoryService _inventory;
     private readonly ILogger<FactoryHandlers> _logger;
@@ -716,6 +789,401 @@ public sealed class FactoryHandlers
                     stateMutated = true;
                 }
                 ret.MoveItemCacheToCache = new SCD_FACTORY_OP_RET_MOVE_ITEM_CACHE_TO_CACHE();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.TakeOutFluidFromLiquidBody:
+            {
+                var reqOp = req.TakeOutFluidFromLiquidBody;
+                var opRet = new SCD_FACTORY_OP_RET_TAKE_OUT_FLUID_FROM_LIQUID_BODY
+                {
+                    Ret = RET_FLUID_WITH_LIQUID_BODY.None
+                };
+
+                var liquidId = ResolveLiquidBodyItemId(chapter, reqOp.LiquidBodyInstKey);
+                var touchedIndices = new HashSet<int>();
+                var deletedIndices = new HashSet<int>();
+                var costBottles = new Dictionary<string, int>(StringComparer.Ordinal);
+                var gainBottles = new Dictionary<string, int>(StringComparer.Ordinal);
+                var totalProcessed = 0;
+                var totalLiquid = 0;
+                var partialByBag = false;
+
+                foreach (var bundle in reqOp.BottleItems)
+                {
+                    if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0)
+                        continue;
+                    if (!TryResolveFilledBottleId(bundle.Id, liquidId, out var filledBottleId, out var capacity))
+                        continue;
+
+                    var available = CountItemInBag(ctx.Player.ItemBag, bundle.Id);
+                    var desired = Math.Min(bundle.Count, available);
+                    if (desired <= 0)
+                        continue;
+
+                    var targetMaxStack = GetMaxBackpackStack(filledBottleId, ctx.Assets);
+                    var fillable = ComputeMaxConvertibleInBag(
+                        ctx.Player.ItemBag,
+                        bundle.Id,
+                        filledBottleId,
+                        desired,
+                        targetMaxStack);
+                    if (fillable < desired)
+                        partialByBag = true;
+                    if (fillable <= 0)
+                        continue;
+
+                    var consumed = ConsumeItemFromBag(
+                        ctx.Player.ItemBag,
+                        bundle.Id,
+                        fillable,
+                        touchedIndices,
+                        deletedIndices);
+                    if (consumed <= 0)
+                        continue;
+
+                    var added = AddItemToBagRespectingStack(
+                        ctx.Player.ItemBag,
+                        filledBottleId,
+                        consumed,
+                        targetMaxStack,
+                        touchedIndices,
+                        deletedIndices);
+                    if (added < consumed)
+                        partialByBag = true;
+
+                    costBottles[bundle.Id] = costBottles.GetValueOrDefault(bundle.Id) + consumed;
+                    gainBottles[filledBottleId] = gainBottles.GetValueOrDefault(filledBottleId) + added;
+                    totalProcessed += consumed;
+                    totalLiquid += consumed * capacity;
+                }
+
+                if (touchedIndices.Count > 0 || deletedIndices.Count > 0)
+                {
+                    await SendBagGridDeltaAsync(ctx, chapterId, touchedIndices, deletedIndices, ct);
+                    stateMutated = true;
+                }
+
+                foreach (var (id, cnt) in costBottles)
+                    opRet.CostBottleItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                foreach (var (id, cnt) in gainBottles)
+                    opRet.GainBottleWaterItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                opRet.CostLiquid = totalLiquid;
+                opRet.Ret = totalProcessed <= 0
+                    ? RET_FLUID_WITH_LIQUID_BODY.None
+                    : (partialByBag ? RET_FLUID_WITH_LIQUID_BODY.PartialByBag : RET_FLUID_WITH_LIQUID_BODY.Ok);
+
+                ret.TakeOutFluidFromLiquidBody = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.PutInFluidToLiquidBody:
+            {
+                var reqOp = req.PutInFluidToLiquidBody;
+                var opRet = new SCD_FACTORY_OP_RET_PUT_IN_FLUID_TO_LIQUID_BODY
+                {
+                    Ret = RET_FLUID_WITH_LIQUID_BODY.None
+                };
+
+                var touchedIndices = new HashSet<int>();
+                var deletedIndices = new HashSet<int>();
+                var costBottles = new Dictionary<string, int>(StringComparer.Ordinal);
+                var gainBottles = new Dictionary<string, int>(StringComparer.Ordinal);
+                var totalProcessed = 0;
+                var totalLiquid = 0;
+                var partialByBag = false;
+
+                foreach (var bundle in reqOp.BottleWaterItems)
+                {
+                    if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0)
+                        continue;
+                    if (!TryResolveFullBottleInfo(bundle.Id, out var emptyBottleId, out _, out var capacity))
+                        continue;
+
+                    var available = CountItemInBag(ctx.Player.ItemBag, bundle.Id);
+                    var desired = Math.Min(bundle.Count, available);
+                    if (desired <= 0)
+                        continue;
+
+                    var targetMaxStack = GetMaxBackpackStack(emptyBottleId, ctx.Assets);
+                    var convertible = ComputeMaxConvertibleInBag(
+                        ctx.Player.ItemBag,
+                        bundle.Id,
+                        emptyBottleId,
+                        desired,
+                        targetMaxStack);
+                    if (convertible < desired)
+                        partialByBag = true;
+                    if (convertible <= 0)
+                        continue;
+
+                    var consumed = ConsumeItemFromBag(
+                        ctx.Player.ItemBag,
+                        bundle.Id,
+                        convertible,
+                        touchedIndices,
+                        deletedIndices);
+                    if (consumed <= 0)
+                        continue;
+
+                    var added = AddItemToBagRespectingStack(
+                        ctx.Player.ItemBag,
+                        emptyBottleId,
+                        consumed,
+                        targetMaxStack,
+                        touchedIndices,
+                        deletedIndices);
+                    if (added < consumed)
+                        partialByBag = true;
+
+                    costBottles[bundle.Id] = costBottles.GetValueOrDefault(bundle.Id) + consumed;
+                    gainBottles[emptyBottleId] = gainBottles.GetValueOrDefault(emptyBottleId) + added;
+                    totalProcessed += consumed;
+                    totalLiquid += consumed * capacity;
+                }
+
+                if (touchedIndices.Count > 0 || deletedIndices.Count > 0)
+                {
+                    await SendBagGridDeltaAsync(ctx, chapterId, touchedIndices, deletedIndices, ct);
+                    stateMutated = true;
+                }
+
+                foreach (var (id, cnt) in costBottles)
+                    opRet.CostBottleWaterItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                foreach (var (id, cnt) in gainBottles)
+                    opRet.GainBottleItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                opRet.GainLiquid = totalLiquid;
+                opRet.Ret = totalProcessed <= 0
+                    ? RET_FLUID_WITH_LIQUID_BODY.None
+                    : (partialByBag ? RET_FLUID_WITH_LIQUID_BODY.PartialByBag : RET_FLUID_WITH_LIQUID_BODY.Ok);
+
+                ret.PutInFluidToLiquidBody = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithBag:
+            {
+                var f = req.FillingFluidComWithBag;
+                var node = FindNodeByComponentOrNodeId(chapter, f.ComponentId);
+                if (node is null ||
+                    !ctx.Player.ItemBag.BagGrids.TryGetValue(f.BagGridIndex, out var grid) ||
+                    string.IsNullOrWhiteSpace(grid.Id) ||
+                    grid.Count <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Target fluid component or bag grid not found.";
+                    ret.FillingFluidComWithBag = new SCD_FACTORY_OP_RET_FILLING_FLUID_COM_WITH_BAG();
+                    break;
+                }
+
+                var touchedIndices = new HashSet<int>();
+                var deletedIndices = new HashSet<int>();
+                if (TryResolveFullBottleInfo(grid.Id, out var emptyBottleId, out var liquidId, out var capacity))
+                {
+                    var existingLiquid = FindNodeLiquidItemId(node);
+                    if (!string.IsNullOrEmpty(existingLiquid) &&
+                        !string.Equals(existingLiquid, liquidId, StringComparison.Ordinal))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"Fluid container already holds '{existingLiquid}', cannot mix '{liquidId}'.";
+                    }
+                    else
+                    {
+                        var qty = grid.Count;
+                        grid.Id = emptyBottleId;
+                        touchedIndices.Add(grid.GridIndex);
+                        AddToNodeCache(node, liquidId, qty * capacity);
+                        modifiedNodes.Add(node);
+                        stateMutated = true;
+                    }
+                }
+                else if (EmptyBottleSpecs.ContainsKey(grid.Id))
+                {
+                    var heldLiquid = FindNodeLiquidItemId(node);
+                    if (string.IsNullOrEmpty(heldLiquid) ||
+                        !node.CacheItems.TryGetValue(heldLiquid, out var availLiquid) ||
+                        availLiquid <= 0 ||
+                        !TryResolveFilledBottleId(grid.Id, heldLiquid, out var filledId, out var cap))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "Fluid container has no compatible liquid to take out.";
+                    }
+                    else
+                    {
+                        var maxByLiquid = availLiquid / Math.Max(1, cap);
+                        var desired = Math.Min(grid.Count, maxByLiquid);
+                        var targetMaxStack = GetMaxBackpackStack(filledId, ctx.Assets);
+                        var fillable = desired > 0
+                            ? ComputeMaxSingleGridConvertibleInBag(ctx.Player.ItemBag, grid, filledId, desired, targetMaxStack)
+                            : 0;
+                        if (fillable <= 0)
+                        {
+                            ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                            ret.ErrMessage = "Insufficient fluid or bag space.";
+                        }
+                        else if (fillable == grid.Count && grid.Count <= targetMaxStack)
+                        {
+                            grid.Id = filledId;
+                            touchedIndices.Add(grid.GridIndex);
+                            RemoveFromNodeCache(node, heldLiquid, fillable * cap);
+                            modifiedNodes.Add(node);
+                            stateMutated = true;
+                        }
+                        else if (fillable == grid.Count)
+                        {
+                            var origCount = grid.Count;
+                            var origId = grid.Id;
+                            var origIdx = grid.GridIndex;
+                            ctx.Player.ItemBag.BagGrids.Remove(origIdx);
+                            deletedIndices.Add(origIdx);
+                            var added = AddItemToBagRespectingStack(
+                                ctx.Player.ItemBag,
+                                filledId,
+                                origCount,
+                                targetMaxStack,
+                                touchedIndices,
+                                deletedIndices);
+                            if (added < origCount)
+                            {
+                                var leftover = origCount - added;
+                                if (!ctx.Player.ItemBag.BagGrids.ContainsKey(origIdx))
+                                {
+                                    ctx.Player.ItemBag.BagGrids[origIdx] = new BagGridRecord
+                                    {
+                                        GridIndex = origIdx,
+                                        Id = origId,
+                                        Count = leftover
+                                    };
+                                    deletedIndices.Remove(origIdx);
+                                    touchedIndices.Add(origIdx);
+                                }
+                            }
+                            if (added > 0)
+                            {
+                                RemoveFromNodeCache(node, heldLiquid, added * cap);
+                                modifiedNodes.Add(node);
+                                stateMutated = true;
+                            }
+                            else
+                            {
+                                ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                                ret.ErrMessage = "Insufficient fluid or bag space.";
+                            }
+                        }
+                        else
+                        {
+                            var added = AddItemToBagRespectingStack(
+                                ctx.Player.ItemBag,
+                                filledId,
+                                fillable,
+                                targetMaxStack,
+                                touchedIndices,
+                                deletedIndices);
+                            if (added <= 0)
+                            {
+                                ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                                ret.ErrMessage = "Insufficient fluid or bag space.";
+                            }
+                            else
+                            {
+                                grid.Count -= added;
+                                touchedIndices.Add(grid.GridIndex);
+                                RemoveFromNodeCache(node, heldLiquid, added * cap);
+                                modifiedNodes.Add(node);
+                                stateMutated = true;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Item '{grid.Id}' is not a valid bottle.";
+                }
+
+                if (touchedIndices.Count > 0 || deletedIndices.Count > 0)
+                    await SendBagGridDeltaAsync(ctx, chapterId, touchedIndices, deletedIndices, ct);
+
+                ret.FillingFluidComWithBag = new SCD_FACTORY_OP_RET_FILLING_FLUID_COM_WITH_BAG();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithDepot:
+            {
+                var f = req.FillingFluidComWithDepot;
+                var node = FindNodeByComponentOrNodeId(chapter, f.ComponentId);
+                if (node is null || string.IsNullOrWhiteSpace(f.ItemId))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Target fluid component or item_id not found.";
+                    ret.FillingFluidComWithDepot = new SCD_FACTORY_OP_RET_FILLING_FLUID_COM_WITH_DEPOT();
+                    break;
+                }
+
+                var avail = _inventory.GetFactoryDepotCount(ctx.Player, chapterId, f.ItemId);
+                if (avail <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Item '{f.ItemId}' not available in factory depot.";
+                    ret.FillingFluidComWithDepot = new SCD_FACTORY_OP_RET_FILLING_FLUID_COM_WITH_DEPOT();
+                    break;
+                }
+
+                if (TryResolveFullBottleInfo(f.ItemId, out var emptyId, out var liquidId, out var cap))
+                {
+                    var existingLiquid = FindNodeLiquidItemId(node);
+                    if (!string.IsNullOrEmpty(existingLiquid) &&
+                        !string.Equals(existingLiquid, liquidId, StringComparison.Ordinal))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"Fluid container already holds '{existingLiquid}', cannot mix '{liquidId}'.";
+                    }
+                    else
+                    {
+                        var qty = Math.Min(avail, DefaultBottleStackLimit);
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, f.ItemId, -qty, ct);
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, emptyId, qty, ct);
+                        AddToNodeCache(node, liquidId, qty * cap);
+                        modifiedNodes.Add(node);
+                        stateMutated = true;
+                    }
+                }
+                else if (EmptyBottleSpecs.ContainsKey(f.ItemId))
+                {
+                    var heldLiquid = FindNodeLiquidItemId(node);
+                    if (string.IsNullOrEmpty(heldLiquid) ||
+                        !node.CacheItems.TryGetValue(heldLiquid, out var availLiquid) ||
+                        availLiquid <= 0 ||
+                        !TryResolveFilledBottleId(f.ItemId, heldLiquid, out var filledId, out var fillCap))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "Fluid container has no compatible liquid to take out.";
+                    }
+                    else
+                    {
+                        var qty = Math.Min(Math.Min(avail, DefaultBottleStackLimit), availLiquid / Math.Max(1, fillCap));
+                        if (qty <= 0)
+                        {
+                            ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                            ret.ErrMessage = "Insufficient fluid in container.";
+                        }
+                        else
+                        {
+                            await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, f.ItemId, -qty, ct);
+                            await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, filledId, qty, ct);
+                            RemoveFromNodeCache(node, heldLiquid, qty * fillCap);
+                            modifiedNodes.Add(node);
+                            stateMutated = true;
+                        }
+                    }
+                }
+                else
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Item '{f.ItemId}' is not a valid bottle.";
+                }
+
+                ret.FillingFluidComWithDepot = new SCD_FACTORY_OP_RET_FILLING_FLUID_COM_WITH_DEPOT();
                 break;
             }
 
@@ -1617,6 +2085,10 @@ public sealed class FactoryHandlers
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemBagToCache => FACTORY_OP_TYPE.MoveItemBagToCache,
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemCacheToBag => FACTORY_OP_TYPE.MoveItemCacheToBag,
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemCacheToCache => FACTORY_OP_TYPE.MoveItemCacheToCache,
+        CS_FACTORY_OP.OpPayloadOneofCase.TakeOutFluidFromLiquidBody => FACTORY_OP_TYPE.TakeOutFluidFromLiquidBody,
+        CS_FACTORY_OP.OpPayloadOneofCase.PutInFluidToLiquidBody => FACTORY_OP_TYPE.PutInFluidToLiquidBody,
+        CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithBag => FACTORY_OP_TYPE.FillingFluidComWithBag,
+        CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithDepot => FACTORY_OP_TYPE.FillingFluidComWithDepot,
         _ => FACTORY_OP_TYPE.None
     };
 
@@ -1757,6 +2229,358 @@ public sealed class FactoryHandlers
             node.CacheItems.Remove(itemId);
         else
             node.CacheItems[itemId] = next;
+    }
+
+    public static string ResolveLiquidBodyItemId(FactoryChapterState chapter, string? liquidBodyInstKey)
+    {
+        if (!string.IsNullOrWhiteSpace(liquidBodyInstKey))
+        {
+            var key = liquidBodyInstKey.Trim();
+
+            var node = chapter.Nodes.FirstOrDefault(n =>
+                (!string.IsNullOrEmpty(n.InstKey) && string.Equals(n.InstKey, key, StringComparison.Ordinal)) ||
+                string.Equals(n.NodeId.ToString(), key, StringComparison.Ordinal));
+            if (node is not null)
+            {
+                var nodeLiquid = FindNodeLiquidItemId(node);
+                if (!string.IsNullOrEmpty(nodeLiquid))
+                    return nodeLiquid;
+            }
+
+            if (KnownNonWaterLiquidBodyIds.TryGetValue(key, out var exactLiquid))
+                return exactLiquid;
+
+            foreach (var (volumeId, mappedLiquid) in KnownNonWaterLiquidBodyIds)
+            {
+                if (key.Contains(volumeId, StringComparison.Ordinal))
+                    return mappedLiquid;
+            }
+
+            if (LiquidIdToBottleSuffix.ContainsKey(key))
+                return key;
+
+            var lower = key.ToLowerInvariant();
+            if (lower.Contains("xiranite_enr", StringComparison.Ordinal)) return "item_liquid_xiranite_enr";
+            if (lower.Contains("xiranite_lowpoly", StringComparison.Ordinal)) return "item_liquid_xiranite_lowpoly";
+            if (lower.Contains("xiranite_poly", StringComparison.Ordinal)) return "item_liquid_xiranite_poly";
+            if (lower.Contains("xiranite", StringComparison.Ordinal)) return "item_liquid_xiranite";
+            if (lower.Contains("sewage", StringComparison.Ordinal)) return "item_liquid_sewage";
+            if (lower.Contains("acid", StringComparison.Ordinal)) return "item_liquid_acid";
+            if (lower.Contains("grass_2", StringComparison.Ordinal)) return "item_liquid_plant_grass_2";
+            if (lower.Contains("grass_1", StringComparison.Ordinal)) return "item_liquid_plant_grass_1";
+            if (lower.Contains("copper_enr", StringComparison.Ordinal)) return "item_liquid_copper_enr";
+            if (lower.Contains("copper", StringComparison.Ordinal)) return "item_liquid_copper";
+        }
+
+        return DefaultLiquidWaterId;
+    }
+
+    public static bool TryResolveFilledBottleId(
+        string emptyBottleId,
+        string liquidId,
+        out string filledBottleId,
+        out int liquidCapacity)
+    {
+        if (!string.IsNullOrWhiteSpace(emptyBottleId) &&
+            !string.IsNullOrWhiteSpace(liquidId) &&
+            EmptyBottleSpecs.TryGetValue(emptyBottleId, out var spec) &&
+            (spec.OnlyLiquidId is null || string.Equals(spec.OnlyLiquidId, liquidId, StringComparison.Ordinal)) &&
+            LiquidIdToBottleSuffix.TryGetValue(liquidId, out var suffix))
+        {
+            filledBottleId = spec.FullPrefix + suffix;
+            liquidCapacity = spec.Capacity;
+            return true;
+        }
+
+        filledBottleId = "";
+        liquidCapacity = 0;
+        return false;
+    }
+
+    public static bool TryResolveFullBottleInfo(
+        string filledBottleId,
+        out string emptyBottleId,
+        out string liquidId,
+        out int liquidCapacity)
+    {
+        if (!string.IsNullOrWhiteSpace(filledBottleId))
+        {
+            foreach (var (prefix, candidateEmptyId, capacity) in FilledBottlePrefixes)
+            {
+                if (filledBottleId.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    var suffix = filledBottleId[prefix.Length..];
+                    if (BottleSuffixToLiquidId.TryGetValue(suffix, out var mappedLiquid))
+                    {
+                        emptyBottleId = candidateEmptyId;
+                        liquidId = mappedLiquid;
+                        liquidCapacity = capacity;
+                        return true;
+                    }
+                }
+            }
+        }
+
+        emptyBottleId = "";
+        liquidId = "";
+        liquidCapacity = 0;
+        return false;
+    }
+
+    private static string? FindNodeLiquidItemId(FactoryNodeRecord node)
+    {
+        foreach (var (itemId, count) in node.CacheItems)
+        {
+            if (count > 0 && LiquidIdToBottleSuffix.ContainsKey(itemId))
+                return itemId;
+        }
+        return null;
+    }
+
+    private static int GetMaxBackpackStack(string itemId, AssetManager assets)
+    {
+        if (assets.Extracted.Items.TryGetValue(itemId, out var entry))
+        {
+            if (entry.MaxBackpackStackCount > 0)
+                return entry.MaxBackpackStackCount;
+            if (entry.MaxStackCount > 0)
+                return entry.MaxStackCount;
+        }
+
+        return DefaultBottleStackLimit;
+    }
+
+    private static int CountItemInBag(PlayerItemBagData bag, string itemId)
+    {
+        var total = 0;
+        foreach (var grid in bag.BagGrids.Values)
+        {
+            if (grid.Count > 0 && string.Equals(grid.Id, itemId, StringComparison.Ordinal))
+                total += grid.Count;
+        }
+        return total;
+    }
+
+    private static int ComputeMaxSingleGridConvertibleInBag(
+        PlayerItemBagData bag,
+        BagGridRecord sourceGrid,
+        string targetItemId,
+        int desired,
+        int targetMaxStack)
+    {
+        if (desired <= 0 || sourceGrid.Count <= 0)
+            return 0;
+
+        var clampedDesired = Math.Min(desired, sourceGrid.Count);
+        var stackCap = Math.Max(1, targetMaxStack);
+
+        // Full-grid in-place swap requires 0 extra bag slots when the stack fits in one grid.
+        if (clampedDesired == sourceGrid.Count && sourceGrid.Count <= stackCap)
+            return clampedDesired;
+
+        var occupiedSlots = 0;
+        var existingTargetSpace = 0;
+        foreach (var grid in bag.BagGrids.Values)
+        {
+            if (grid.Count <= 0)
+                continue;
+            occupiedSlots++;
+            if (string.Equals(grid.Id, targetItemId, StringComparison.Ordinal))
+                existingTargetSpace += Math.Max(0, stackCap - grid.Count);
+        }
+
+        var freeSlots = Math.Max(0, DefaultBagGridLimit - occupiedSlots);
+
+        if (clampedDesired == sourceGrid.Count)
+        {
+            var capacityWhenEmptied = existingTargetSpace + (long)(freeSlots + 1) * stackCap;
+            if (clampedDesired <= capacityWhenEmptied)
+                return clampedDesired;
+        }
+
+        var partialCapacity = existingTargetSpace + (long)freeSlots * stackCap;
+        return (int)Math.Min(clampedDesired, partialCapacity);
+    }
+
+    private static int ComputeMaxConvertibleInBag(
+        PlayerItemBagData bag,
+        string sourceItemId,
+        string targetItemId,
+        int desired,
+        int targetMaxStack)
+    {
+        if (desired <= 0)
+            return 0;
+
+        var stackCap = Math.Max(1, targetMaxStack);
+        var sourceCounts = new List<int>();
+        var occupiedSlots = 0;
+        var existingTargetSpace = 0;
+
+        foreach (var grid in bag.BagGrids.Values.OrderBy(g => g.GridIndex))
+        {
+            if (grid.Count <= 0)
+                continue;
+            occupiedSlots++;
+            if (string.Equals(grid.Id, sourceItemId, StringComparison.Ordinal))
+                sourceCounts.Add(grid.Count);
+            if (string.Equals(grid.Id, targetItemId, StringComparison.Ordinal))
+                existingTargetSpace += Math.Max(0, stackCap - grid.Count);
+        }
+
+        var freeSlots = Math.Max(0, DefaultBagGridLimit - occupiedSlots);
+
+        int FreedSlotsFor(int count)
+        {
+            var rem = count;
+            var freed = 0;
+            foreach (var c in sourceCounts)
+            {
+                if (rem <= 0) break;
+                if (rem >= c)
+                {
+                    rem -= c;
+                    freed++;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            return freed;
+        }
+
+        for (var k = desired; k >= 1; k--)
+        {
+            var totalCapacity = existingTargetSpace + (long)(freeSlots + FreedSlotsFor(k)) * stackCap;
+            if (k <= totalCapacity)
+                return k;
+        }
+
+        return 0;
+    }
+
+    private static int ConsumeItemFromBag(
+        PlayerItemBagData bag,
+        string itemId,
+        int count,
+        HashSet<int> touchedIndices,
+        HashSet<int> deletedIndices)
+    {
+        var remaining = count;
+        foreach (var idx in bag.BagGrids.Keys.OrderBy(k => k).ToList())
+        {
+            if (remaining <= 0)
+                break;
+
+            var grid = bag.BagGrids[idx];
+            if (grid.Count <= 0 || !string.Equals(grid.Id, itemId, StringComparison.Ordinal))
+                continue;
+
+            var take = Math.Min(grid.Count, remaining);
+            grid.Count -= take;
+            remaining -= take;
+
+            if (grid.Count <= 0)
+            {
+                bag.BagGrids.Remove(idx);
+                touchedIndices.Remove(idx);
+                deletedIndices.Add(idx);
+            }
+            else
+            {
+                deletedIndices.Remove(idx);
+                touchedIndices.Add(idx);
+            }
+        }
+
+        return count - remaining;
+    }
+
+    private static int AddItemToBagRespectingStack(
+        PlayerItemBagData bag,
+        string itemId,
+        int count,
+        int maxStack,
+        HashSet<int> touchedIndices,
+        HashSet<int> deletedIndices)
+    {
+        var stackCap = Math.Max(1, maxStack);
+        var remaining = count;
+
+        foreach (var idx in bag.BagGrids.Keys.OrderBy(k => k).ToList())
+        {
+            if (remaining <= 0)
+                break;
+
+            var grid = bag.BagGrids[idx];
+            if (grid.Count <= 0 || !string.Equals(grid.Id, itemId, StringComparison.Ordinal))
+                continue;
+
+            var space = Math.Max(0, stackCap - grid.Count);
+            if (space <= 0)
+                continue;
+
+            var add = Math.Min(space, remaining);
+            grid.Count += add;
+            remaining -= add;
+            deletedIndices.Remove(idx);
+            touchedIndices.Add(idx);
+        }
+
+        for (var idx = 0; idx < DefaultBagGridLimit && remaining > 0; idx++)
+        {
+            if (bag.BagGrids.TryGetValue(idx, out var slot) && slot.Count > 0)
+                continue;
+
+            var add = Math.Min(stackCap, remaining);
+            bag.BagGrids[idx] = new BagGridRecord
+            {
+                GridIndex = idx,
+                Id = itemId,
+                Count = add
+            };
+            remaining -= add;
+            deletedIndices.Remove(idx);
+            touchedIndices.Add(idx);
+        }
+
+        return count - remaining;
+    }
+
+    private static ValueTask SendBagGridDeltaAsync(
+        PlayerSessionContext ctx,
+        string chapterId,
+        HashSet<int> touchedIndices,
+        HashSet<int> deletedIndices,
+        CancellationToken ct)
+    {
+        var bagMod = new SCD_ITEM_BAG_MODIFY { GridLimit = DefaultBagGridLimit };
+        foreach (var idx in touchedIndices.OrderBy(i => i))
+        {
+            if (ctx.Player.ItemBag.BagGrids.TryGetValue(idx, out var g) && g.Count > 0)
+            {
+                bagMod.Grids.Add(new SCD_ITEM_GRID
+                {
+                    GridIndex = g.GridIndex,
+                    Id = g.Id,
+                    Count = g.Count
+                });
+            }
+        }
+
+        foreach (var idx in deletedIndices.OrderBy(i => i))
+        {
+            if (!ctx.Player.ItemBag.BagGrids.ContainsKey(idx))
+                bagMod.DelList.Add(idx);
+        }
+
+        return ctx.SendAsync(new SC_ITEM_BAG_SCOPE_MODIFY
+        {
+            ScopeName = 1,
+            CurrentChapterId = chapterId,
+            Bag = bagMod
+        }, ct);
     }
 
     private static BagGridRecord? TryAddToBagGrid(
