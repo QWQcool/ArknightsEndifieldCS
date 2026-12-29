@@ -28,6 +28,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private bool _menuOpen = true;
     private bool _initialWindowSetupDone;
     private bool _gameMinimized;
+    private bool _espPollingActive;
     private GameAttachResult _attach = GameAttachResult.Empty;
     private nint TrackedHwnd => _attach.Status == GameWindowStatus.Attached ? _attach.Hwnd : nint.Zero;
     private long _nextHwndScanTick;
@@ -49,6 +50,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private bool _noCost;
     private bool _infUlt;
     private bool _infAtb;
+    private bool _noDither = true;
     private float _flySpeedEdit = 15f;
     private float _speedMultEdit = 1f;
     private float _timeScaleEdit = 1f;
@@ -159,6 +161,15 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         colors[(int)ImGuiCol.PlotHistogram] = new Vector4(0.92f, 0.76f, 0.26f, 0.90f);
     }
 
+    internal static int ComputeIdleSleepMs(bool gameMinimized, bool menuOpen, bool espEnabled)
+    {
+        if (gameMinimized)
+            return 120;
+        if (!menuOpen && !espEnabled)
+            return 65;
+        return 0;
+    }
+
     protected override void Render()
     {
         var now = Environment.TickCount64;
@@ -167,29 +178,48 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         _hasSnap = _shm.Read(out _lastSnap);
         SyncBridgeControlsFromSnapshot(now);
-        _server.ConfigureEspPolling(_esp.Enabled, _esp.BuildCategoriesQuery(), _esp.DetailMode);
+        if (_esp.Enabled)
+        {
+            _server.ConfigureEspPolling(true, _esp.BuildCategoriesQuery(), _esp.DetailMode);
+            _espPollingActive = true;
+        }
+        else if (_espPollingActive)
+        {
+            _server.DisableEspPolling();
+            _espPollingActive = false;
+        }
         TickAutoKillAura(now);
 
         var overlaySize = Size;
-        if (!_gameMinimized)
+        var espSnap = _server.EspSnapshot;
+        if (!_gameMinimized && _esp.Enabled)
         {
             EspRenderer.RenderEsp(
                 in _lastSnap,
                 _hasSnap,
-                _server.EspSnapshot,
+                espSnap,
                 _esp,
                 overlaySize.Width,
                 overlaySize.Height);
+        }
+        else
+        {
+            EspRenderer.ResetFrameStats(espSnap?.Entities.Count ?? 0);
         }
 
         if (!_menuOpen)
         {
             if (!_gameMinimized)
                 EspRenderer.RenderWatermark();
-            return;
+        }
+        else if (!_gameMinimized)
+        {
+            RenderMainWindow();
         }
 
-        RenderMainWindow();
+        var idleSleepMs = ComputeIdleSleepMs(_gameMinimized, _menuOpen, _esp.Enabled);
+        if (idleSleepMs > 0)
+            Thread.Sleep(idleSleepMs);
     }
 
     private void SyncOverlayBounds(bool force)
@@ -283,6 +313,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         _noCost = _lastSnap.HasFlag(BridgeFlags.NoCost);
         _infUlt = _lastSnap.HasFlag(BridgeFlags.InfUlt);
         _infAtb = _lastSnap.HasFlag(BridgeFlags.InfAtb);
+        _noDither = _lastSnap.HasFlag(BridgeFlags.NoDither);
 
         if (!ImGui.IsAnyItemActive())
         {
@@ -772,6 +803,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             }
 
             ImGui.Spacing();
+            if (ImGui.Checkbox("完整去镜头虚化 (拉近 / 仰视 / 队友)", ref _noDither))
+            {
+                _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
+                _bridge.SendCommandFireAndForget(_noDither ? "SET no_dither 1" : "SET no_dither 0");
+            }
+
+            ImGui.Spacing();
             ImGui.Separator();
             if (ImGui.Button("一键重置客户端修改"))
             {
@@ -781,6 +819,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 _noCost = false;
                 _infUlt = false;
                 _infAtb = false;
+                _noDither = true;
                 _flySpeedEdit = 15f;
                 _speedMultEdit = 1f;
                 _timeScaleEdit = 1f;
@@ -842,6 +881,11 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         if (ImGui.SliderFloat("最大距离", ref maxDist, 20f, 500f, "%.0f m"))
             _esp.MaxDistance = maxDist;
 
+        var maxMarkers = _esp.MaxVisibleMarkers;
+        ImGui.SetNextItemWidth(240f);
+        if (ImGui.SliderInt("最大渲染标记数", ref maxMarkers, 10, 300))
+            _esp.MaxVisibleMarkers = maxMarkers;
+
         var showName = _esp.ShowName;
         if (ImGui.Checkbox("显示名称", ref showName)) _esp.ShowName = showName;
         ImGui.SameLine();
@@ -850,6 +894,9 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         ImGui.SameLine();
         var snaplines = _esp.ShowSnaplines;
         if (ImGui.Checkbox("中心连线", ref snaplines)) _esp.ShowSnaplines = snaplines;
+        ImGui.SameLine();
+        var enableLod = _esp.EnableDistanceLod;
+        if (ImGui.Checkbox("距离 LOD 简化", ref enableLod)) _esp.EnableDistanceLod = enableLod;
 
         ImGui.TextUnformatted("数据模式:");
         ImGui.SameLine();
@@ -861,7 +908,10 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
         ImGui.Separator();
         var espResp = _server.EspSnapshot;
-        var countText = espResp is null ? "暂无数据 (请开启透视总开关)" : $"匹配目标: {espResp.ReturnedCount} / {espResp.TotalMatched} (场景 {espResp.SceneId})";
+        var totalMarkers = espResp?.Entities.Count ?? 0;
+        var countText = espResp is null
+            ? "暂无数据 (请开启透视总开关)"
+            : $"当前渲染: {EspRenderer.LastRenderedCount} / {totalMarkers}  |  匹配: {espResp.ReturnedCount} / {espResp.TotalMatched} ({espResp.SceneId})";
         ImGui.TextColored(AccentGold, $"最近目标列表  {countText}");
 
         if (ImGui.BeginChild("EspList", new Vector2(0f, -6f), ImGuiChildFlags.Borders))
@@ -1137,7 +1187,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                     if (_lastSnap.LastErrorCode != 0)
                         ImGui.TextColored(ColorWarn, $"最后错误: {BridgeDiagnostics.FormatError(_lastSnap.LastErrorCode)} ({_lastSnap.LastErrorCode})");
                     ImGui.TextUnformatted($"帧数: {_lastSnap.FrameCounter}  |  Seq: {_lastSnap.Seq}  |  时间戳: {_lastSnap.TimestampMs}");
-                    ImGui.TextUnformatted($"标志: InGame={_lastSnap.HasFlag(BridgeFlags.InGameplay)} Cam={_lastSnap.HasFlag(BridgeFlags.CameraValid)} Player={_lastSnap.HasFlag(BridgeFlags.PlayerValid)} InfUlt={_lastSnap.HasFlag(BridgeFlags.InfUlt)} InfAtb={_lastSnap.HasFlag(BridgeFlags.InfAtb)} CamSensActive={_lastSnap.HasFlag(BridgeFlags.CameraSensActive)}");
+                    ImGui.TextUnformatted($"标志: InGame={_lastSnap.HasFlag(BridgeFlags.InGameplay)} Cam={_lastSnap.HasFlag(BridgeFlags.CameraValid)} Player={_lastSnap.HasFlag(BridgeFlags.PlayerValid)} InfUlt={_lastSnap.HasFlag(BridgeFlags.InfUlt)} InfAtb={_lastSnap.HasFlag(BridgeFlags.InfAtb)} CamSensActive={_lastSnap.HasFlag(BridgeFlags.CameraSensActive)} NoDither={_lastSnap.HasFlag(BridgeFlags.NoDither)}");
                     ImGui.TextUnformatted($"相机坐标: ({cp[0]:F2}, {cp[1]:F2}, {cp[2]:F2})  |  FOV: {_lastSnap.Fov:F1}  |  伤害倍率: {_lastSnap.DamageMult:0.##}x");
                     ImGui.TextUnformatted($"角色坐标: ({pp[0]:F2}, {pp[1]:F2}, {pp[2]:F2})");
                     ImGui.TextUnformatted($"分辨率: {_lastSnap.ScreenWidth}x{_lastSnap.ScreenHeight}");
@@ -1156,7 +1206,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.Spacing();
             ImGui.Separator();
             ImGui.TextColored(AccentGold, "渲染与窗口");
-            ImGui.TextUnformatted($"Overlay FPS: {ImGui.GetIO().Framerate:F1}");
+            var pacingMode = ComputeIdleSleepMs(_gameMinimized, _menuOpen, _esp.Enabled) switch
+            {
+                >= 120 => "最小化休眠 (~8 FPS)",
+                > 0 => "隐藏节能 (~15 FPS)",
+                _ => "活跃 (VSync)"
+            };
+            ImGui.TextUnformatted($"Overlay FPS: {ImGui.GetIO().Framerate:F1}  |  节流模式: {pacingMode}  |  标签缓存: {EspRenderer.LabelCacheCount}");
             ImGui.TextUnformatted($"窗口尺寸: {Size.Width}x{Size.Height} @ ({Position.X}, {Position.Y})");
             ImGui.TextUnformatted($"附着状态: {_attach.Status}  |  {_attach.DiagnosticMessage}");
             ImGui.TextUnformatted($"目标句柄: {(_attach.Hwnd != nint.Zero ? $"0x{_attach.Hwnd:X}" : "无 (使用主屏)")}");

@@ -84,6 +84,7 @@ public enum BridgeFlags : uint
     InfUlt = 1u << 9,
     InfAtb = 1u << 10,
     CameraSensActive = 1u << 11,
+    NoDither = 1u << 12,
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]

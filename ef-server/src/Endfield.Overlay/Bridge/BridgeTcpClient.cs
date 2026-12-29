@@ -76,6 +76,9 @@ public sealed class BridgeTcpClient : IDisposable
     public Task<string?> SetCamSensAsync(float sens) =>
         SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET cam_sens {sens:0.##}"), allowRetry: true);
 
+    public Task<string?> SetNoDitherAsync(bool enabled) =>
+        SendCommandAsync(enabled ? "SET no_dither 1" : "SET no_dither 0", allowRetry: true);
+
     public Task<string?> SetTimeScaleAsync(float scale) =>
         SendCommandAsync(string.Create(CultureInfo.InvariantCulture, $"SET timescale {scale:0.##}"), allowRetry: true);
 

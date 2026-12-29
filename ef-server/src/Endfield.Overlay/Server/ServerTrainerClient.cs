@@ -202,7 +202,7 @@ public sealed class ServerTrainerClient : IDisposable
     private volatile string _espDetail = "marks";
     private volatile bool _includeAllTeleports;
 
-    private int _espRefreshRequested = 1;
+    private int _espRefreshRequested;
     private int _teleportsRefreshRequested;
     private int _lastObservedSceneNumId;
 
@@ -241,21 +241,34 @@ public sealed class ServerTrainerClient : IDisposable
         if (string.Equals(_selectedUid, normalized, StringComparison.Ordinal))
             return;
         _selectedUid = normalized;
-        Interlocked.Exchange(ref _espRefreshRequested, 1);
+        if (_espEnabled)
+            Interlocked.Exchange(ref _espRefreshRequested, 1);
         Interlocked.Exchange(ref _teleportsRefreshRequested, 1);
+    }
+
+    public void DisableEspPolling()
+    {
+        _espEnabled = false;
+        Interlocked.Exchange(ref _espRefreshRequested, 0);
     }
 
     public void ConfigureEspPolling(bool enabled, string categories, string detail)
     {
+        if (!enabled)
+        {
+            DisableEspPolling();
+            return;
+        }
+
         var catChanged = !string.Equals(_espCategories, categories, StringComparison.Ordinal);
         var detailChanged = !string.Equals(_espDetail, detail, StringComparison.Ordinal);
-        var newlyEnabled = !_espEnabled && enabled;
+        var newlyEnabled = !_espEnabled;
 
-        _espEnabled = enabled;
         _espCategories = categories;
         _espDetail = detail;
+        _espEnabled = true;
 
-        if (enabled && (newlyEnabled || catChanged || detailChanged))
+        if (newlyEnabled || catChanged || detailChanged)
             Interlocked.Exchange(ref _espRefreshRequested, 1);
     }
 
@@ -378,7 +391,7 @@ public sealed class ServerTrainerClient : IDisposable
             var msg = GetString(root, "message") ?? GetString(root, "error") ?? $"Teleport HTTP {(int)resp.StatusCode}";
             var ok = resp.IsSuccessStatusCode && GetBool(root, "ok");
             SetFeedback(!ok, msg);
-            if (ok)
+            if (ok && _espEnabled)
                 Interlocked.Exchange(ref _espRefreshRequested, 1);
             return ok;
         }
@@ -422,7 +435,8 @@ public sealed class ServerTrainerClient : IDisposable
             if (killed > 0)
             {
                 SetFeedback(false, $"已清理 {killed} 名敌人 (Gold +{gold}, Exp +{exp})");
-                Interlocked.Exchange(ref _espRefreshRequested, 1);
+                if (_espEnabled)
+                    Interlocked.Exchange(ref _espRefreshRequested, 1);
             }
             return true;
         }
@@ -662,10 +676,15 @@ public sealed class ServerTrainerClient : IDisposable
 
     private async Task PollEspAsync(CancellationToken ct)
     {
+        if (!_espEnabled)
+            return;
+
         try
         {
             var uid = ResolveEffectiveUid() ?? "";
             var cats = _espCategories;
+            if (string.Equals(cats, "none", StringComparison.Ordinal))
+                return;
             var detail = _espDetail;
             var url =
                 $"api/admin/trainer/esp-entities?uid={Uri.EscapeDataString(uid)}&categories={Uri.EscapeDataString(cats)}&detail={Uri.EscapeDataString(detail)}&limit=1500";
