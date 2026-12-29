@@ -1,0 +1,443 @@
+{
+  "version": 1,
+  "defaultCharacterId": "pelica",
+  "defaultSceneId": "dijiang_orbit",
+  "characters": [
+    {
+      "id": "pelica",
+      "name": "佩丽卡",
+      "enName": "PERLICA",
+      "title": "终末地工业 · 监督官",
+      "enTitle": "ENDFIELD INDUSTRIES · SUPERVISOR",
+      "rarity": 5,
+      "accent": "#FFE600",
+      "portrait": "assets/media/characters/pelica.webp",
+      "thumb": "assets/media/characters/pelica_thumb.webp",
+      "video": "assets/media/videos/pelica.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "指挥权限暂时交给你了，管理员。",
+        "带领我们更进一步吧，管理员。",
+        "感谢你的认可，管理员。我会继续努力的。"
+      ],
+      "quotesEn": [
+        "Transferring command authority now, Endministrator.",
+        "Lead us in our next step forward, Endministrator.",
+        "Your approval is much appreciated, Endministrator. I shall carry on with greater effort."
+      ]
+    },
+    {
+      "id": "laevat",
+      "name": "莱万汀",
+      "enName": "LAEVATAIN",
+      "title": "终末地工业 · 炽焰突击",
+      "enTitle": "ENDFIELD INDUSTRIES · STRIKER",
+      "rarity": 6,
+      "accent": "#FF5733",
+      "portrait": "assets/media/characters/laevat.webp",
+      "thumb": "assets/media/characters/laevat_thumb.webp",
+      "video": "assets/media/videos/laevat.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "按我晋升后的权限，可以要求马上举行一对一谈话了对吧？走，现在陪我去吹吹风。",
+        "只不过是碰见了一些碍眼的家伙，顺便把它们都烧成了灰而已。",
+        "如果是代表了共同的记忆，那我可以留下它，作为一种证明。"
+      ],
+      "quotesEn": [
+        "Now that I've been promoted, I can call a one-on-one meeting, right? Let's take a walk.",
+        "All I did was run into a bunch of troublesome things and turn them all to ash.",
+        "If it represents the memories we made together, I'll keep it as proof."
+      ]
+    },
+    {
+      "id": "lizhiyan",
+      "name": "诀",
+      "enName": "ARCANE",
+      "title": "宏山应龙特勤队 · 队长",
+      "enTitle": "HONGSHAN YINGLUNG · TASK LEADER",
+      "rarity": 6,
+      "accent": "#38BDF8",
+      "portrait": "assets/media/characters/lizhiyan.webp",
+      "thumb": "assets/media/characters/lizhiyan_thumb.webp",
+      "video": "assets/media/videos/lizhiyan.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "比起褒奖，我想得到更多的任务。我不想习惯清闲的生活……我想帮上你的忙。",
+        "感谢任命……成为队长后，我很少经历这样的场合，还有些新奇。",
+        "也许下次，我可以邀请你去宏山的应龙特勤队总部参观。"
+      ],
+      "quotesEn": [
+        "I'd rather keep busy with more missions. Idleness doesn't suit me... I want to help you.",
+        "Thank you for the honor... I don't often get to be in situations like this as Task Leader.",
+        "Maybe next time, I could give you a tour of Yinglung HQ in Hongshan."
+      ]
+    },
+    {
+      "id": "chen",
+      "name": "陈千语",
+      "enName": "CHEN QIANYU",
+      "title": "终末地工业 · 危机处理小组",
+      "enTitle": "ENDFIELD INDUSTRIES · CRISIS TEAM",
+      "rarity": 5,
+      "accent": "#38BDF8",
+      "portrait": "assets/media/characters/chen.webp",
+      "thumb": "assets/media/characters/chen_thumb.webp",
+      "video": "assets/media/videos/chen.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "轮到我们了？该出手时就出手嘛。",
+        "来自终末地的认可，当然得是你这个核心人物亲口告诉我我才能放心啦。",
+        "我在谈剑堂可是提前毕业的——嘿嘿，在那边我一直是第一哦！"
+      ],
+      "quotesEn": [
+        "Our turn already? Nice. One should strike when the timing is right.",
+        "I'll only rest easy when my approval from Endfield is personally delivered by you, Endmin!",
+        "I actually skipped a few years in Tanjian Hall. Heheh, I was always top of my class!"
+      ]
+    },
+    {
+      "id": "aglina",
+      "name": "洁尔佩塔",
+      "enName": "GILBERTA",
+      "title": "终末地工业 · 重力术师",
+      "enTitle": "ENDFIELD INDUSTRIES · SUPPORTER",
+      "rarity": 6,
+      "accent": "#F472B6",
+      "portrait": "assets/media/characters/aglina.webp",
+      "thumb": "assets/media/characters/aglina_thumb.webp",
+      "video": "assets/media/videos/aglina.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "今天的塔罗斯，会闪烁着什么样的光彩呢？",
+        "要前往下一个目的地了吗？",
+        "嘿嘿，我已经打包好行李了，什么时候出发？"
+      ],
+      "quotesEn": [
+        "Hmm. What colors will Talos be sparkling in today?",
+        "Heading towards our next destination?",
+        "Heheh. I've got everything packed and ready. When are we setting off?"
+      ]
+    },
+    {
+      "id": "zhuangfy",
+      "name": "庄方宜",
+      "enName": "ZHUANG FANGYI",
+      "title": "终末地工业 · 首席术师",
+      "enTitle": "ENDFIELD INDUSTRIES · CASTER",
+      "rarity": 6,
+      "accent": "#34D399",
+      "portrait": "assets/media/characters/zhuangfy.webp",
+      "thumb": "assets/media/characters/zhuangfy_thumb.webp",
+      "video": "assets/media/videos/zhuangfy.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "你找我帮忙，想必是遇上棘手的问题了，直说就好。",
+        "上次外出执行任务……都是好几年前了，但愿别生疏。",
+        "都是分内事……不用客气。"
+      ],
+      "quotesEn": [
+        "Since you've sought my aid, I assume it's a tricky matter. How may I help?",
+        "It's been years since I last embarked on a mission... Hopefully I haven't lost my touch.",
+        "I only did what I should — such courtesy is unnecessary."
+      ]
+    },
+    {
+      "id": "sweetpie",
+      "name": "小刻",
+      "enName": "KAY",
+      "title": "罗德岛 · 荒野游侠",
+      "enTitle": "RHODES ISLAND · WANDERER",
+      "rarity": 6,
+      "accent": "#FB923C",
+      "portrait": "assets/media/characters/sweetpie.webp",
+      "thumb": "assets/media/characters/sweetpie_thumb.webp",
+      "video": "assets/media/videos/sweetpie.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "小刻来啦！有什么好吃的？",
+        "准备出发啦，干粮不够的话，小刻可以分点蜜饼给你！",
+        "晋升？那就给小刻挑一把武器当作奖励怎么样？"
+      ],
+      "quotesEn": [
+        "Ta-da, here I am! Got anything yummy?",
+        "Let's roll! If you're short on nibbles, I'll sneak you some of my honey biscuits!",
+        "A promotion? Then how about a new weapon for me as a little reward?"
+      ]
+    },
+    {
+      "id": "yvonne",
+      "name": "伊冯",
+      "enName": "YVONNE",
+      "title": "终末地工业 · 工程研发",
+      "enTitle": "ENDFIELD INDUSTRIES · R&D DIVISION",
+      "rarity": 6,
+      "accent": "#EC4899",
+      "portrait": "assets/media/characters/yvonne.webp",
+      "thumb": "assets/media/characters/yvonne_thumb.webp",
+      "video": "assets/media/videos/yvonne.webm",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "终于想起来叫我了？嗯哼，一定发生了什么大事吧。",
+        "来了来了，设备上的问题就全都交给我吧。",
+        "给我升职？眼光不错嘛，管理员！"
+      ],
+      "quotesEn": [
+        "Finally decided to call me up? Hehe, I bet you got a sticky situation on your hands.",
+        "I'm here. If you got equipment issues, leave them to me.",
+        "I'm getting promoted? Wooo, you've got an eye for talent, Endmin!"
+      ]
+    },
+    {
+      "id": "ardelia",
+      "name": "艾尔黛拉",
+      "enName": "ARDELIA",
+      "title": "终末地工业 · 地质勘探",
+      "enTitle": "ENDFIELD INDUSTRIES · GEOLOGY",
+      "rarity": 6,
+      "accent": "#FDA4AF",
+      "portrait": "assets/media/characters/ardelia.webp",
+      "thumb": "assets/media/characters/ardelia_thumb.webp",
+      "video": "",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "前辈，我准备好需要的勘探工具了，我们随时可以出发。",
+        "如果前辈陪着我的话……就让人放心多了。",
+        "嗯！要朝着一个方向努力，不断探索，不断进步！"
+      ],
+      "quotesEn": [
+        "I've readied the prospecting tools, Professor. We can set off anytime.",
+        "I feel much safer when Professor's here with me.",
+        "Okay, Ardelia! Focus on that one path! Keep exploring, and keep improving!"
+      ]
+    },
+    {
+      "id": "lastrite",
+      "name": "别礼",
+      "enName": "LAST RITE",
+      "title": "终末地工业 · 凛霜剑士",
+      "enTitle": "ENDFIELD INDUSTRIES · CRYO GUARD",
+      "rarity": 6,
+      "accent": "#60A5FA",
+      "portrait": "assets/media/characters/lastrite.webp",
+      "thumb": "assets/media/characters/lastrite_thumb.webp",
+      "video": "",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "别礼，准备出击！……是要出击了对吧？",
+        "晋升？！真、真的可以吗？！",
+        "只要有大家在身边，我就不会再退缩了。"
+      ],
+      "quotesEn": [
+        "Last Rite, prepare to strike...! Um... We're attacking, right?",
+        "Pro... motion? Really?! F-for me?",
+        "With everyone beside me, I won't ever back down again."
+      ]
+    },
+    {
+      "id": "typhoea",
+      "name": "提弗洛斯",
+      "enName": "TYPHOEUS",
+      "title": "终末地工业 · 极地猎手",
+      "enTitle": "ENDFIELD INDUSTRIES · MARKSMAN",
+      "rarity": 6,
+      "accent": "#A78BFA",
+      "portrait": "assets/media/characters/typhoea.webp",
+      "thumb": "assets/media/characters/typhoea_thumb.webp",
+      "video": "",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "说吧，你要委托我做什么？",
+        "突击测试，野外哪些食物可以生吃？最好别生吃。很好，你过关了。",
+        "好吧，很高兴你能把我当作合格的伙伴。"
+      ],
+      "quotesEn": [
+        "Got a mission for me? Go on, say it.",
+        "Pop quiz: What wild forage can you eat raw? Ideally none. Correct, you passed.",
+        "Alright then. I'm glad you're treating me as a good companion."
+      ]
+    },
+    {
+      "id": "endminf",
+      "name": "管理员",
+      "enName": "ENDMINISTRATOR",
+      "title": "终末地工业 · 协议核心",
+      "enTitle": "ENDFIELD INDUSTRIES · ENDMINISTRATOR",
+      "rarity": 6,
+      "accent": "#FFE600",
+      "portrait": "assets/media/characters/endminf.webp",
+      "thumb": "assets/media/characters/endminf_thumb.webp",
+      "video": "",
+      "anchor": {
+        "x": 0,
+        "y": 0,
+        "scale": 100
+      },
+      "quotesZh": [
+        "过去和现在……必须合二为一。",
+        "我常在梦中遇见一片无垠的海，令人怀念……也让我再一次下定决心。",
+        "帝江号已抵达塔卫二同步轨道，全员准备就绪。"
+      ],
+      "quotesEn": [
+        "The past and the present must become one.",
+        "Time and again I've dreamed of a boundless sea — one that strengthens my resolve.",
+        "OMV Dijiang has reached Talos-II synchronous orbit. All personnel standing by."
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "dijiang_orbit",
+      "name": "帝江号 · 轨道星环",
+      "enName": "OMV DIJIANG · ORBITAL RADAR",
+      "type": "video",
+      "src": "assets/media/videos/dijiang_orbit.webm",
+      "poster": "assets/media/scenes/dijiang_orbit.webp",
+      "glassTone": "dark",
+      "taglineZh": "深空轨道 · 帝江号暗色毛玻璃",
+      "taglineEn": "Deep Space · Dijiang Smoked Glass"
+    },
+    {
+      "id": "arcane_cyber",
+      "name": "宏山秘阵 · 青冥流光",
+      "enName": "HONGSHAN · ARCANE MATRIX",
+      "type": "video",
+      "src": "assets/media/videos/arcane_loop.webm",
+      "poster": "assets/media/scenes/arcane_cyber.webp",
+      "glassTone": "dark",
+      "taglineZh": "暗夜矩阵 · 霓虹青蓝动态循环",
+      "taglineEn": "Midnight Matrix · Neon Cyan Loop"
+    },
+    {
+      "id": "bp_arsenal",
+      "name": "协议军械 · 战术检视",
+      "enName": "PROTOCOL ARSENAL · INTRO",
+      "type": "video",
+      "src": "assets/media/videos/bp_intro.webm",
+      "poster": "assets/media/scenes/bp_arsenal.webp",
+      "glassTone": "light",
+      "taglineZh": "终末地工业 · 浅霜军械动态检视",
+      "taglineEn": "Endfield Armory · Kinetic Intro"
+    },
+    {
+      "id": "talos_frost",
+      "name": "塔卫二 · 极地星环",
+      "enName": "TALOS-II · POLAR RING",
+      "type": "video",
+      "src": "assets/media/videos/talos_frost.webm",
+      "poster": "assets/media/scenes/talos_frost.webp",
+      "glassTone": "light",
+      "taglineZh": "浅霜明昼 · 冰原与天穹星环",
+      "taglineEn": "Talos-II Frost · Glacial Ring Sky"
+    },
+    {
+      "id": "wuling_spire",
+      "name": "武陵新城 · 翠晶花树",
+      "enName": "WULING · EMERALD SPIRE",
+      "type": "video",
+      "src": "assets/media/videos/wuling_spire.webm",
+      "poster": "assets/media/scenes/wuling_spire.webp",
+      "glassTone": "light",
+      "taglineZh": "明昼微风 · 武陵樱花与源石树",
+      "taglineEn": "Daylight Breeze · Wuling Blossoms"
+    },
+    {
+      "id": "sweetpie_meadow",
+      "name": "塔卫二 · 蜜饼林地",
+      "enName": "TALOS-II · SUNLIT MEADOW",
+      "type": "video",
+      "src": "assets/media/videos/gacha_sweetpie.webm",
+      "poster": "assets/media/scenes/sweetpie_meadow.webp",
+      "glassTone": "light",
+      "taglineZh": "明昼光影 · 奇幻林地实机预览",
+      "taglineEn": "Sunlit Woods · Official Preview"
+    },
+    {
+      "id": "dijiang_station",
+      "name": "帝江号 · 轨道全景",
+      "enName": "OMV DIJIANG · ORBITAL SHIP",
+      "type": "image",
+      "src": "assets/media/scenes/dijiang_station.webp",
+      "poster": "assets/media/scenes/dijiang_station.webp",
+      "glassTone": "dark",
+      "taglineZh": "静谧深空 · 帝江号星环舰影",
+      "taglineEn": "Deep Space · OMV Dijiang Silhouette"
+    },
+    {
+      "id": "azure_sanctum",
+      "name": "武陵秘境 · 青澜花海",
+      "enName": "WULING · AZURE SANCTUM",
+      "type": "image",
+      "src": "assets/media/scenes/azure_sanctum.webp",
+      "poster": "assets/media/scenes/azure_sanctum.webp",
+      "glassTone": "dark",
+      "taglineZh": "幽蓝秘境 · 暗色毛玻璃绝配",
+      "taglineEn": "Azure Ruins · Smoked Glass Backdrop"
+    },
+    {
+      "id": "talos_valley",
+      "name": "塔卫二 · 四号谷地",
+      "enName": "TALOS-II · VALLEY IV",
+      "type": "image",
+      "src": "assets/media/scenes/talos_valley.webp",
+      "poster": "assets/media/scenes/talos_valley.webp",
+      "glassTone": "light",
+      "taglineZh": "澄空浅霜 · 终末地前哨站全景",
+      "taglineEn": "Clear Sky · Valley IV Outpost"
+    },
+    {
+      "id": "frost_ruins",
+      "name": "凛霜遗迹 · 极地断剑",
+      "enName": "TALOS-II · FROST RUINS",
+      "type": "image",
+      "src": "assets/media/scenes/frost_ruins.webp",
+      "poster": "assets/media/scenes/frost_ruins.webp",
+      "glassTone": "light",
+      "taglineZh": "极地冰霜 · 浅霜玻璃静景",
+      "taglineEn": "Glacial Ruins · Frost Glass Still"
+    }
+  ]
+}

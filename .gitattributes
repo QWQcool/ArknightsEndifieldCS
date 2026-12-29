@@ -1,0 +1,6 @@
+# Git LFS tracking strictly scoped to bundled Endfield Launcher V2 official media.
+# Never track docs/images/* so GitHub README renders raw PNG/JPG previews directly.
+ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.webm filter=lfs diff=lfs merge=lfs -text
+ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.mp4 filter=lfs diff=lfs merge=lfs -text
+ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.webp filter=lfs diff=lfs merge=lfs -text
+ef-server/src/Endfield.Launcher/Ui/assets/media/**/*.png filter=lfs diff=lfs merge=lfs -text
