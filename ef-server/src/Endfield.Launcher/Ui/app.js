@@ -154,7 +154,7 @@
       optEfmiCompat: "EFMI 皮肤兼容模式",
       optEfmiCompatSub: "自动切至 DX11 并检测 d3d11.dll 共存",
       optAutoGm: "启动后自动打开 Web GM",
-      optAutoGmSub: "在浏览器打开本地 :10080 GM 面板",
+      optAutoGmSub: "在浏览器打开本地 :10088 GM 面板",
       granularLaunchTitle: "独立组件控制",
       granularLaunchHint: "按需单独启停",
       btnServerOnly: "仅启服务端",
@@ -162,7 +162,7 @@
       btnToggleOverlay: "启动 / 关闭悬浮修改器",
       clientPathTitle: "当前客户端路径",
       btnBrowse: "浏览",
-      officialDirWarn: "检测到当前为官服原目录，建议使用下方 NTFS Junction 安全克隆隔离游玩。",
+      officialDirWarn: "当前为官服原目录（单目录原地模式）：已受原版 .bak 备份与官服安全护栏保护，切官服自动还原；如需双目录物理隔离，也可按需展开下方 Junction 克隆。",
       cloneTitle: "NTFS Junction 安全克隆",
       cloneBadge: "零空间占用 ▾",
       cloneSourceLabel: "源目录（官服客户端目录）",
@@ -172,7 +172,7 @@
       btnRunClone: "一键克隆并切换至副本",
       patchCardTitle: "LR/C SDK 补丁与校验",
       hashBackupLabel: "原版 .bak 备份",
-      hashBuiltLabel: "本地编译 gfsdk.dll",
+      hashBuiltLabel: "补丁源 gfsdk.dll",
       btnApplyPatch: "部署补丁",
       btnRestorePatch: "安全还原",
       btnRebuildAll: "重编全套",
@@ -192,8 +192,9 @@
       publicHostPlaceholder: "留空表示仅本机 127.0.0.1",
       remoteConfLabel: "远程 Conf URL（可选 lrc_server.txt）",
       portsTitle: "本地监听端口",
+      adminPortUnsafeWarn: "端口 10080 会被 Edge/Chrome 以 ERR_UNSAFE_PORT 拦截，建议改用 10088",
       optNoAdmin: "禁用 Web GM (--no-admin)",
-      optNoAdminSub: "不监听 :10080 管理接口",
+      optNoAdminSub: "不监听 :10088 管理接口",
       btnSaveNetwork: "保存网络设置",
       foldersTitle: "快捷打开目录",
       folderGame: "游戏目录",
@@ -209,7 +210,7 @@
       dropHeroTitle: "设为看板立绘",
       dropBgTitle: "设为动态背景",
       // Dynamic UI strings
-      ctaLaunchMain: "启动游戏",
+      ctaLaunchMain: "启动终末地",
       ctaLaunchSub: "本地私服 · v{ver}",
       ctaStopMain: "停止服务",
       ctaStopSub: "私服 / 游戏 / 悬浮窗运行中",
@@ -223,8 +224,14 @@
       statusBusy: "正在执行：{task}",
       valReady: "就绪",
       valRunning: "运行中",
+      valStopped: "未运行",
+      valNotBuilt: "未编译",
       valConflict: "端口冲突",
       valMissing: "未就绪",
+      tipServerRunning: "Endfield.Server 本地服务端正在运行中",
+      tipServerStoppedReady: "本地服务端当前未运行（DLL 已编译就绪，启动游戏或打开 Web GM 时会自动启动）",
+      tipServerNotBuilt: "尚未检测到 Endfield.Server.dll，请先编译本地服务端",
+      tipServerConflict: "本地端口被占用：{detail}",
       valPatched: "已就绪",
       valStale: "需更新",
       valUnpatched: "待部署",
@@ -273,6 +280,8 @@
       toastGameLaunched: "已启动 Endfield.exe 客户端",
       toastOverlayToggled: "悬浮修改器状态已切换",
       toastWebGmOpened: "已在浏览器打开 Web GM 控制台",
+      toastWebGmAutoStarting: "正在自动启动本地服务端并打开 Web GM 控制台...",
+      toastWebGmAutoStarted: "已自动启动本地服务端并打开 Web GM 控制台",
       toastFolderOpened: "已打开目录：{target}",
       toastError: "操作失败：{msg}",
       toastInitFailed: "加载配置失败，已禁止自动覆写：{msg}",
@@ -281,13 +290,141 @@
       confirmForcePatch: "备份 / 原版 DLL 校验未通过：\n\n{reason}\n\n强行覆盖前将自动留存时间戳备份。\n确认已核对客户端版本并继续强制部署补丁吗？",
       cloneNeedDirs: "请先填写源目录与目标目录",
       taskStarting: "启动私服与游戏",
+      taskStartingServer: "启动本地服务端",
       taskStopping: "停止全部进程",
       taskPatch: "部署 LR/C 补丁",
       taskRestore: "还原原版备份",
       taskRebuild: "重编服务端与组件",
       taskPreflight: "运行 5 项体检",
       taskClone: "克隆隔离客户端",
-      taskExtract: "解包本机官方素材"
+      taskExtract: "解包本机官方素材",
+      taskOfficialLaunch: "安全启动官服",
+      taskRestoreStash: "恢复暂存文件",
+      taskPullLfs: "拉取 Git LFS 文件",
+      taskDetectClient: "探测本地客户端",
+      // Block C: Official / Private Dual-Mode & Guardrails
+      modePrivate: "私服",
+      modeOfficial: "官服",
+      launchModeLabel: "启动模式",
+      chipGuardrails: "官服护栏",
+      chipGuardrailsTitle: "点击配置官服启动护栏与暂存策略",
+      guardrailsActive: "护栏已开",
+      guardrailsRelaxed: "部分关闭",
+      guardrailsStashFmt: "暂存 {n} 项",
+      btnGuardrailSettings: "护栏设置",
+      stageAutoRestoreStash: "将自动还原暂存",
+      stageAutoRestoreStashFmt: "将自动还原暂存 ({n})",
+      stageStashPillTitle: "点击查看或立即恢复官服暂存文件",
+      ctaOfficialMain: "启动官服",
+      ctaOfficialSubLauncher: "鹰角官方启动器",
+      ctaOfficialSubExe: "直启游戏客户端",
+      ctaLaunchSubStash: "本地私服 · 将自动还原 {n} 项",
+      menuOfficial: "官服启动与安全护栏",
+      menuOfficialSub: "鹰角启动器 · 原版还原 · 暂存防残留",
+      officialTargetTitle: "官服启动方式",
+      officialTargetLauncher: "鹰角官方启动器",
+      officialTargetExe: "直接启动 Endfield.exe",
+      officialTargetDesc: "推荐使用鹰角官方启动器自动接收官服热更；也可直接唤起游戏客户端。",
+      officialDirShared: "共用目录",
+      officialDirSeparate: "独立目录",
+      officialDirSharedModal: "共用目录 · 护栏自动切换",
+      officialDirSeparateModal: "独立官服目录",
+      officialPathsTitle: "官服启动器与客户端路径",
+      officialLauncherPathLabel: "鹰角官方启动器 (Launcher.exe)",
+      officialLauncherPlaceholder: "留空自动探测 Hypergryph Launcher.exe",
+      btnAutoDetect: "自动探测",
+      officialLauncherDetectedFmt: "已自动探测：{path}",
+      officialLauncherNotFound: "未检测到官方启动器，请点击自动探测或手动浏览",
+      officialDirStatusSharedFmt: "当前与私服共用目录（自动还原/暂存）：{path}",
+      officialDirStatusIsolatedFmt: "当前使用独立官服目录：{path}",
+      officialDirUnconfigured: "未配置客户端路径",
+      officialDualDirTitle: "双目录 / Junction 隔离配置（可选）",
+      officialDualDirOptional: "可选",
+      officialDualDirConfigured: "已配置独立路径",
+      officialExePathLabel: "独立官服 Endfield.exe（可选）",
+      officialExePlaceholder: "留空则与私服共用目录",
+      btnClearSharedDir: "清空共用目录",
+      officialExeHelperNote: "留空则与私服共用目录并自动还原/暂存；双目录克隆玩家可单独指定官服路径。",
+      guardRestoreSdk: "启动前自动还原原版 hgsdk.dll",
+      guardRestoreSdkSub: "强推荐开启 · 防止携带私服补丁进入官服",
+      guardStopOverlay: "启动前自动关闭悬浮窗",
+      guardStopOverlaySub: "关闭 Endfield.Overlay 避免进程注入冲突",
+      guardStopServer: "启动前自动停止本地私服",
+      guardStopServerSub: "停止 Endfield.Server 释放本地端口",
+      guardCleanResidue: "清理 lrc.log 并暂存私服配置",
+      guardCleanResidueSub: "无损暂存 lrc_server.txt 等私服残留文件",
+      guardConfirmModal: "每次启动官服前弹安全确认卡",
+      guardConfirmModalSub: "展示每项护栏检查结果并确认后再启动",
+      guardEfmiPolicyTitle: "EFMI 皮肤文件处理策略",
+      efmiPolicyStash: "自动暂存还原",
+      efmiPolicyWarn: "仅提示",
+      efmiPolicyKeep: "不处理",
+      efmiPolicyStashDesc: "启动官服时自动暂存 d3d11.dll 与 d3dx.ini，切回私服启动时自动无损还原。",
+      efmiPolicyWarnDesc: "启动官服前仅在安全确认卡中提示 EFMI 文件存在，不自动移动。",
+      efmiPolicyKeepDesc: "保留目录中的 EFMI 文件不做处理（请自行确认官服兼容性）。",
+      officialStashTitle: "官服暂存区状态",
+      officialStashIdleBadge: "空闲",
+      officialStashActiveBadge: "暂存 {n} 项",
+      officialStashEmptyDesc: "当前无暂存文件，所有私服配置与 EFMI 文件均在游戏目录原位。",
+      officialStashActiveDesc: "当前已无损暂存 {n} 个私服/EFMI 文件，切回私服启动时将自动还原。",
+      btnRestoreStashNow: "立即恢复暂存文件",
+      officialModalTitle: "官服启动前安全核验",
+      officialModalTargetLabel: "启动目标",
+      officialModalSkipAsk: "以后同类情况自动执行不再询问",
+      officialModalEmptySteps: "所有护栏检查已通过，可直接安全启动官服。",
+      officialModalLoading: "正在核验官服环境与安全护栏...",
+      btnCancel: "取消",
+      btnConfirmOfficialLaunch: "安全启动官服",
+      sevAction: "将执行",
+      sevWarn: "提醒",
+      sevOk: "已就绪",
+      sevBlock: "阻止",
+      // Block A & D: Prebuilt Patch Source, Onboarding & Version Drift
+      patchSrcBuilt: "本地编译",
+      patchSrcPrebuilt: "预编译 prebuilt",
+      patchSrcMissing: "缺失",
+      versionDriftShort: "客户端版本漂移",
+      btnQuickPreflight: "体检",
+      btnRunPreflightShort: "运行体检",
+      btnReopenOnboarding: "打开新人向导 / 环境体检",
+      onboardingReopenTitle: "打开新人向导 / 环境体检",
+      onboardingReopenShort: "向导",
+      onboardingTitle: "环境初始化向导",
+      onboardingCollapseTitle: "折叠 / 展开向导",
+      onboardingDismissTitle: "不再显示（可在客户端设置中重新打开）",
+      onboardClientTitle: "游戏客户端 (Endfield.exe)",
+      onboardClientReady: "已就绪 · v{ver}",
+      onboardClientDetected: "已探测到官服目录：{path}",
+      onboardClientMissing: "尚未配置本地 Endfield.exe 路径",
+      onboardActUseOfficial: "使用官服目录(原地)",
+      onboardActClone: "创建 Junction 克隆(<1GB)",
+      onboardActBrowse: "手动选择",
+      onboardActDetect: "自动探测",
+      onboardPatchTitle: "私服补丁 (gfsdk.dll)",
+      onboardPatchBuilt: "已就绪 · 本地编译 built",
+      onboardPatchPrebuilt: "已就绪 · 预编译 prebuilt",
+      onboardPatchLfs: "预编译补丁为 Git LFS 指针，需拉取实体文件",
+      onboardPatchMissing: "未检测到可用 gfsdk.dll，可拉取或一键编译",
+      onboardActPullLfs: "拉取 Git LFS",
+      onboardActCompile: "一键编译",
+      onboardServerTitle: "服务端产物 (Endfield.Server)",
+      onboardServerReady: "已就绪 · 服务端与游戏资源表齐全",
+      onboardServerMissing: "缺少 Endfield.Server 编译产物或游戏数据表",
+      onboardActInitBuild: "一键初始化编译",
+      onboardMediaTitle: "立绘与双语语音 (Git LFS)",
+      onboardMediaReady: "已就绪 · 立绘 / 动态视频 / 中日双语语音",
+      onboardMediaLfs: "发现 {n} 个 Git LFS 指针文件，拉取后立绘与语音即可离线使用",
+      onboardActExtract: "离线提取",
+      toastOfficialLaunched: "已安全启动官服（{target}）",
+      toastOfficialLaunchedStashed: "已暂存 {n} 项并安全启动官服",
+      toastStashRestored: "已从暂存区恢复 {n} 个文件",
+      toastStashNone: "当前暂存区没有需要恢复的文件",
+      toastLfsPulled: "Git LFS 资源拉取完成，补丁与素材已刷新",
+      toastClientDetected: "已自动探测并更新客户端路径",
+      toastClientDetectNone: "未在默认路径检测到官服客户端，请手动浏览选择",
+      toastModePrivate: "已切换至本地私服模式",
+      toastModeOfficial: "已切换至官服安全模式",
+      toastSharedDirCleared: "已清空独立路径，官服将与私服共用目录"
     },
     en: {
       fallbackHint: "Drop a transparent portrait or pick an operator",
@@ -410,7 +547,7 @@
       optEfmiCompat: "EFMI Skin Compatibility",
       optEfmiCompatSub: "Auto DX11 & d3d11.dll coexistence guard",
       optAutoGm: "Auto-Open Web GM Console",
-      optAutoGmSub: "Open local :10080 Web GM after launch",
+      optAutoGmSub: "Open local :10088 Web GM after launch",
       granularLaunchTitle: "Granular Process Controls",
       granularLaunchHint: "Start components independently",
       btnServerOnly: "Server Only",
@@ -418,7 +555,7 @@
       btnToggleOverlay: "Toggle Overlay Trainer",
       clientPathTitle: "Active Client Executable",
       btnBrowse: "Browse",
-      officialDirWarn: "Official launcher directory detected. Use NTFS Junction Clone below for isolated play.",
+      officialDirWarn: "Official client directory (in-place mode): protected by original .bak backup & Official Guardrails (auto-restores for Official). Expand Junction Clone below only if you prefer dual-directory isolation.",
       cloneTitle: "NTFS Junction Safe Clone",
       cloneBadge: "Zero Extra Space ▾",
       cloneSourceLabel: "Source Directory (Official Client)",
@@ -428,7 +565,7 @@
       btnRunClone: "Clone & Switch to Copy",
       patchCardTitle: "LR/C SDK Patch & SHA256",
       hashBackupLabel: "Original .bak Backup",
-      hashBuiltLabel: "Local Built gfsdk.dll",
+      hashBuiltLabel: "Patch gfsdk.dll",
       btnApplyPatch: "Deploy Patch",
       btnRestorePatch: "Restore .bak",
       btnRebuildAll: "Rebuild All",
@@ -448,8 +585,9 @@
       publicHostPlaceholder: "Blank = localhost 127.0.0.1 only",
       remoteConfLabel: "Remote Conf URL (optional lrc_server.txt)",
       portsTitle: "Local Listening Ports",
+      adminPortUnsafeWarn: "Port 10080 is blocked by Edge/Chrome (ERR_UNSAFE_PORT); use 10088 instead.",
       optNoAdmin: "Disable Web GM (--no-admin)",
-      optNoAdminSub: "Do not expose :10080 admin HTTP port",
+      optNoAdminSub: "Do not expose :10088 admin HTTP port",
       btnSaveNetwork: "Save Network Settings",
       foldersTitle: "Quick Open Folders",
       folderGame: "Game Folder",
@@ -465,7 +603,7 @@
       dropHeroTitle: "Set as Stage Portrait",
       dropBgTitle: "Set as Dynamic Backdrop",
       // Dynamic UI strings
-      ctaLaunchMain: "LAUNCH GAME",
+      ctaLaunchMain: "LAUNCH ENDFIELD",
       ctaLaunchSub: "Local Server · v{ver}",
       ctaStopMain: "STOP SERVICES",
       ctaStopSub: "Server / Game / Overlay active",
@@ -479,8 +617,14 @@
       statusBusy: "Running: {task}",
       valReady: "Ready",
       valRunning: "Running",
+      valStopped: "Stopped",
+      valNotBuilt: "Not Built",
       valConflict: "Conflict",
       valMissing: "Missing",
+      tipServerRunning: "Endfield.Server is currently running",
+      tipServerStoppedReady: "Server is stopped (DLL is built and ready; auto-starts on Launch or Web GM)",
+      tipServerNotBuilt: "Endfield.Server.dll not found; build the local server first",
+      tipServerConflict: "Local port conflict: {detail}",
       valPatched: "Ready",
       valStale: "Update",
       valUnpatched: "Pending",
@@ -529,6 +673,8 @@
       toastGameLaunched: "Launched Endfield.exe client",
       toastOverlayToggled: "Overlay trainer toggled",
       toastWebGmOpened: "Opened Web GM console in browser",
+      toastWebGmAutoStarting: "Starting local server and opening Web GM Console...",
+      toastWebGmAutoStarted: "Server started and Web GM Console opened",
       toastFolderOpened: "Opened folder: {target}",
       toastError: "Action failed: {msg}",
       toastInitFailed: "Failed to load config (writes locked to prevent overwrite): {msg}",
@@ -537,13 +683,141 @@
       confirmForcePatch: "Backup / original DLL verification failed:\n\n{reason}\n\nA timestamped backup will be saved before overwriting.\nHave you verified your client version and want to force-deploy the patch?",
       cloneNeedDirs: "Please select both source and target directories",
       taskStarting: "Starting Server & Game",
+      taskStartingServer: "Starting Local Server",
       taskStopping: "Stopping Services",
       taskPatch: "Deploying SDK Patch",
       taskRestore: "Restoring Backup",
       taskRebuild: "Rebuilding Components",
       taskPreflight: "Running 5-Check Preflight",
       taskClone: "Cloning Client",
-      taskExtract: "Extracting Client Media"
+      taskExtract: "Extracting Client Media",
+      taskOfficialLaunch: "Launching Official",
+      taskRestoreStash: "Restoring Stashed Files",
+      taskPullLfs: "Pulling Git LFS",
+      taskDetectClient: "Detecting Client",
+      // Block C: Official / Private Dual-Mode & Guardrails
+      modePrivate: "Private",
+      modeOfficial: "Official",
+      launchModeLabel: "Launch Mode",
+      chipGuardrails: "Guardrails",
+      chipGuardrailsTitle: "Configure Official launch safety guardrails & stash policy",
+      guardrailsActive: "Protected",
+      guardrailsRelaxed: "Partial",
+      guardrailsStashFmt: "Stash {n}",
+      btnGuardrailSettings: "Guardrails",
+      stageAutoRestoreStash: "Auto-restore stash",
+      stageAutoRestoreStashFmt: "Auto-restore stash ({n})",
+      stageStashPillTitle: "Click to inspect or restore stashed official files",
+      ctaOfficialMain: "LAUNCH OFFICIAL",
+      ctaOfficialSubLauncher: "Hypergryph Launcher",
+      ctaOfficialSubExe: "Direct Endfield.exe",
+      ctaLaunchSubStash: "Private · Auto-restore {n}",
+      menuOfficial: "Official & Guardrails",
+      menuOfficialSub: "Hypergryph Launcher · SDK Restore · Stash",
+      officialTargetTitle: "Official Launch Target",
+      officialTargetLauncher: "Hypergryph Launcher",
+      officialTargetExe: "Direct Endfield.exe",
+      officialTargetDesc: "Hypergryph Launcher is recommended for official updates; direct exe launch is also supported.",
+      officialDirShared: "Shared Dir",
+      officialDirSeparate: "Separate Dir",
+      officialDirSharedModal: "Shared Dir · Guarded",
+      officialDirSeparateModal: "Separate Official Dir",
+      officialPathsTitle: "Official Launcher & Client Paths",
+      officialLauncherPathLabel: "Hypergryph Official Launcher (Launcher.exe)",
+      officialLauncherPlaceholder: "Blank = auto-detect Hypergryph Launcher.exe",
+      btnAutoDetect: "Auto-Detect",
+      officialLauncherDetectedFmt: "Auto-detected: {path}",
+      officialLauncherNotFound: "Hypergryph Launcher not detected; click Auto-Detect or Browse",
+      officialDirStatusSharedFmt: "Sharing directory with Private mode (auto-restore/stash): {path}",
+      officialDirStatusIsolatedFmt: "Using isolated Official directory: {path}",
+      officialDirUnconfigured: "Client path not configured",
+      officialDualDirTitle: "Dual-Directory / Junction Isolation (Optional)",
+      officialDualDirOptional: "Optional",
+      officialDualDirConfigured: "Isolated Path Set",
+      officialExePathLabel: "Separate Official Endfield.exe (Optional)",
+      officialExePlaceholder: "Blank = share private client directory",
+      btnClearSharedDir: "Share Private Dir",
+      officialExeHelperNote: "Leave blank to share the private directory with automatic restore/stash; dual-dir clone users can set a separate official path.",
+      guardRestoreSdk: "Auto-restore original hgsdk.dll",
+      guardRestoreSdkSub: "Strongly recommended · prevents patched SDK on official",
+      guardStopOverlay: "Auto-stop Overlay Trainer",
+      guardStopOverlaySub: "Stop Endfield.Overlay before official launch",
+      guardStopServer: "Auto-stop local private server",
+      guardStopServerSub: "Stop Endfield.Server to free local ports",
+      guardCleanResidue: "Clean lrc.log & stash private config",
+      guardCleanResidueSub: "Losslessly stash lrc_server.txt and overlay files",
+      guardConfirmModal: "Show safety confirmation before launch",
+      guardConfirmModalSub: "Preview every guardrail step & target path first",
+      guardEfmiPolicyTitle: "EFMI Skin Files Policy",
+      efmiPolicyStash: "Auto Stash",
+      efmiPolicyWarn: "Warn Only",
+      efmiPolicyKeep: "Keep",
+      efmiPolicyStashDesc: "Automatically stash d3d11.dll & d3dx.ini for Official, and auto-restore when launching Private mode.",
+      efmiPolicyWarnDesc: "Show a warning in the pre-flight modal when EFMI files exist without moving them.",
+      efmiPolicyKeepDesc: "Leave EFMI files untouched in the directory (verify official compatibility yourself).",
+      officialStashTitle: "Official Stash Status",
+      officialStashIdleBadge: "Idle",
+      officialStashActiveBadge: "{n} Stashed",
+      officialStashEmptyDesc: "No stashed files. All private config and EFMI files are in place.",
+      officialStashActiveDesc: "{n} private/EFMI file(s) safely stashed; auto-restored when returning to Private mode.",
+      btnRestoreStashNow: "Restore Stashed Files Now",
+      officialModalTitle: "Official Launch Safety Check",
+      officialModalTargetLabel: "Launch Target",
+      officialModalSkipAsk: "Don't ask again for routine clean launches",
+      officialModalEmptySteps: "All safety checks passed. Ready to launch Official cleanly.",
+      officialModalLoading: "Inspecting official environment & guardrails...",
+      btnCancel: "Cancel",
+      btnConfirmOfficialLaunch: "Safe Launch Official",
+      sevAction: "ACTION",
+      sevWarn: "WARN",
+      sevOk: "OK",
+      sevBlock: "BLOCK",
+      // Block A & D: Prebuilt Patch Source, Onboarding & Version Drift
+      patchSrcBuilt: "Built",
+      patchSrcPrebuilt: "Prebuilt",
+      patchSrcMissing: "Missing",
+      versionDriftShort: "Client version drift",
+      btnQuickPreflight: "Check",
+      btnRunPreflightShort: "Preflight",
+      btnReopenOnboarding: "Open Onboarding / Health Guide",
+      onboardingReopenTitle: "Open First-Run Onboarding / Environment Health",
+      onboardingReopenShort: "Guide",
+      onboardingTitle: "Environment Setup Guide",
+      onboardingCollapseTitle: "Collapse / Expand Guide",
+      onboardingDismissTitle: "Dismiss (re-open anytime in Client settings)",
+      onboardClientTitle: "Game Client (Endfield.exe)",
+      onboardClientReady: "Ready · v{ver}",
+      onboardClientDetected: "Detected official dir: {path}",
+      onboardClientMissing: "Endfield.exe path is not configured yet",
+      onboardActUseOfficial: "Use Official Dir",
+      onboardActClone: "Junction Clone (<1GB)",
+      onboardActBrowse: "Browse",
+      onboardActDetect: "Auto-Detect",
+      onboardPatchTitle: "Private Patch (gfsdk.dll)",
+      onboardPatchBuilt: "Ready · Local built",
+      onboardPatchPrebuilt: "Ready · Prebuilt",
+      onboardPatchLfs: "Prebuilt DLL is a Git LFS pointer; pull required",
+      onboardPatchMissing: "No gfsdk.dll found; pull prebuilt or compile",
+      onboardActPullLfs: "Pull Git LFS",
+      onboardActCompile: "Build Patch",
+      onboardServerTitle: "Server Build (Endfield.Server)",
+      onboardServerReady: "Ready · Server DLL & data assets ready",
+      onboardServerMissing: "Missing compiled Endfield.Server or data tables",
+      onboardActInitBuild: "Init & Build",
+      onboardMediaTitle: "Art & Bilingual Voice (Git LFS)",
+      onboardMediaReady: "Ready · Art / Video / CN & JP voices",
+      onboardMediaLfs: "{n} Git LFS pointer file(s) found; pull for offline art & voices",
+      onboardActExtract: "Extract Local",
+      toastOfficialLaunched: "Official client launched safely ({target})",
+      toastOfficialLaunchedStashed: "Stashed {n} file(s) and launched Official",
+      toastStashRestored: "Restored {n} file(s) from official stash",
+      toastStashNone: "No stashed files to restore",
+      toastLfsPulled: "Git LFS pull complete; patch & media refreshed",
+      toastClientDetected: "Client paths auto-detected and applied",
+      toastClientDetectNone: "Official client not found automatically; please browse",
+      toastModePrivate: "Switched to Private Server mode",
+      toastModeOfficial: "Switched to Official Safe mode",
+      toastSharedDirCleared: "Cleared separate path; Official now shares private dir"
     }
   };
 
@@ -612,7 +886,7 @@
       region: "Auto",
       confAddr: "127.0.0.1:10001",
       gameAddr: "127.0.0.1:30000",
-      adminAddr: "127.0.0.1:10080",
+      adminAddr: "127.0.0.1:10088",
       publicHost: "",
       remoteConfUrl: "",
       renderer: "auto",
@@ -640,7 +914,18 @@
       customBgIsVideo: false,
       voiceEnabled: true,
       voiceLang: "auto",
-      voiceVolume: 85
+      voiceVolume: 85,
+      launchMode: "private",
+      officialExePath: "",
+      officialLauncherPath: "",
+      officialLaunchTarget: "launcher",
+      officialRestoreSdk: true,
+      officialStopOverlay: true,
+      officialStopServer: true,
+      officialCleanResidue: true,
+      officialEfmiPolicy: "stash",
+      officialConfirmBeforeLaunch: true,
+      onboardingDismissed: false
     };
   }
 
@@ -657,8 +942,8 @@
       portConflictDetail: "",
       confAddr: "127.0.0.1:10001",
       gameAddr: "127.0.0.1:30000",
-      adminAddr: "127.0.0.1:10080",
-      adminUrl: "http://127.0.0.1:10080",
+      adminAddr: "127.0.0.1:10088",
+      adminUrl: "http://127.0.0.1:10088",
       gameRunning: false,
       gamePid: null,
       overlayRunning: false,
@@ -696,7 +981,19 @@
       effectiveGameArgs: [],
       clientVersion: "1.7.2",
       resVersion: "",
-      customServerUrl: ""
+      customServerUrl: "",
+      patchSource: "missing",
+      patchDllPath: "",
+      patchDllIsLfsPointer: false,
+      detectedGameVersion: "",
+      versionDriftWarning: "",
+      officialExePathResolved: "",
+      officialGameDir: "",
+      officialIsSharedDir: false,
+      officialLauncherPathResolved: "",
+      officialLauncherExists: false,
+      officialStashActive: false,
+      officialStashCount: 0
     };
   }
 
@@ -710,7 +1007,17 @@
       patchDllExists: false,
       patchDllSha256: "",
       assetsReady: false,
-      launcherVersion: "1.7.2"
+      launcherVersion: "1.7.2",
+      patchDllSource: "missing",
+      prebuiltDllExists: false,
+      prebuiltDllIsLfsPointer: false,
+      mediaHasLfsPointers: false,
+      mediaLfsPointerCount: 0,
+      gitLfsAvailable: false,
+      dotnetAvailable: false,
+      detectedOfficialExePath: "",
+      detectedOfficialLauncherPath: "",
+      onboardingNeedsAttention: false
     };
   }
 
@@ -720,7 +1027,7 @@
       region: "Auto",
       confAddr: "127.0.0.1:10001",
       gameAddr: "127.0.0.1:30000",
-      adminAddr: "127.0.0.1:10080",
+      adminAddr: "127.0.0.1:10088",
       publicHost: "",
       remoteConfUrl: "",
       renderer: "auto",
@@ -748,7 +1055,18 @@
       customBgIsVideo: false,
       voiceEnabled: true,
       voiceLang: "auto",
-      voiceVolume: 85
+      voiceVolume: 85,
+      launchMode: "private",
+      officialExePath: "",
+      officialLauncherPath: "",
+      officialLaunchTarget: "launcher",
+      officialRestoreSdk: true,
+      officialStopOverlay: true,
+      officialStopServer: true,
+      officialCleanResidue: true,
+      officialEfmiPolicy: "stash",
+      officialConfirmBeforeLaunch: true,
+      onboardingDismissed: false
     };
   }
 
@@ -763,8 +1081,8 @@
       adminListening: false,
       confAddr: "127.0.0.1:10001",
       gameAddr: "127.0.0.1:30000",
-      adminAddr: "127.0.0.1:10080",
-      adminUrl: "http://127.0.0.1:10080",
+      adminAddr: "127.0.0.1:10088",
+      adminUrl: "http://127.0.0.1:10088",
       gameRunning: false,
       gamePid: null,
       overlayRunning: false,
@@ -797,7 +1115,19 @@
       effectiveGameArgs: ["-force-d3d11"],
       clientVersion: "1.7.2",
       resVersion: "1.7.2.429",
-      customServerUrl: ""
+      customServerUrl: "",
+      patchSource: "prebuilt",
+      patchDllPath: "D:\\ArknightsEndifieldCS\\prebuilt\\gfsdk.dll",
+      patchDllIsLfsPointer: false,
+      detectedGameVersion: "1.7.2",
+      versionDriftWarning: "",
+      officialExePathResolved: "D:\\ArknightsEndifieldClient_1.7.2\\Endfield.exe",
+      officialGameDir: "D:\\ArknightsEndifieldClient_1.7.2",
+      officialIsSharedDir: true,
+      officialLauncherPathResolved: "C:\\Program Files\\Hypergryph Launcher\\Launcher.exe",
+      officialLauncherExists: true,
+      officialStashActive: false,
+      officialStashCount: 0
     },
     workspace: {
       rootDir: "D:\\ArknightsEndifieldCS",
@@ -808,7 +1138,17 @@
       patchDllExists: true,
       patchDllSha256: "7f4a9c2e81b04d19a6c3e2f5b80194d38a7c6e1f2d9b4a8c",
       assetsReady: true,
-      launcherVersion: "1.7.2"
+      launcherVersion: "1.7.2",
+      patchDllSource: "prebuilt",
+      prebuiltDllExists: true,
+      prebuiltDllIsLfsPointer: false,
+      mediaHasLfsPointers: false,
+      mediaLfsPointerCount: 0,
+      gitLfsAvailable: true,
+      dotnetAvailable: true,
+      detectedOfficialExePath: "C:\\Program Files\\Hypergryph Launcher\\games\\Arknights Endfield\\Endfield.exe",
+      detectedOfficialLauncherPath: "C:\\Program Files\\Hypergryph Launcher\\Launcher.exe",
+      onboardingNeedsAttention: false
     },
     mods: [
       {
@@ -1033,7 +1373,7 @@
         mockPushLog(
           mockStore.processes.serverRunning ? "success" : "warn",
           "server",
-          mockStore.processes.serverRunning ? "Endfield.Server started on :10001 / :30000 / :10080." : "Endfield.Server stopped."
+          mockStore.processes.serverRunning ? "Endfield.Server started on :10001 / :30000 / :10088." : "Endfield.Server stopped."
         );
         mockEmitStatus();
         return { ok: true };
@@ -1098,9 +1438,176 @@
         handleHostEvent({ type: "media", data: cat });
         return cat;
       }
-      case "openWebGm":
-        mockPushLog("info", "launcher", "Opened Web GM console: http://127.0.0.1:10080");
-        return { url: "http://127.0.0.1:10080" };
+      case "previewOfficialLaunch": {
+        const cfg = mockStore.config;
+        const cli = mockStore.client;
+        const targetKind = cfg.officialLaunchTarget === "exe" ? "exe" : "launcher";
+        const targetPath = targetKind === "exe"
+          ? (cfg.officialExePath || cli.officialExePathResolved || cfg.exePath)
+          : (cfg.officialLauncherPath || cli.officialLauncherPathResolved);
+        const steps = [];
+        let needsActions = false;
+        if (cfg.officialRestoreSdk && cli.patchState === "patched") {
+          needsActions = true;
+          steps.push({
+            id: "restore_sdk",
+            severity: "action",
+            titleZh: "还原原版 hgsdk.dll",
+            titleEn: "Restore original hgsdk.dll",
+            detailZh: "从 .bak 备份无损还原原版 SDK，确保不携带私服补丁进入官服。",
+            detailEn: "Restore original SDK from verified .bak backup before official launch."
+          });
+        } else {
+          steps.push({
+            id: "sdk_ok",
+            severity: "ok",
+            titleZh: "官服 SDK 状态干净",
+            titleEn: "Official SDK is clean",
+            detailZh: "未检测到私服补丁覆盖。",
+            detailEn: "No private server SDK patch detected."
+          });
+        }
+        if (cfg.officialCleanResidue) {
+          needsActions = true;
+          steps.push({
+            id: "clean_residue",
+            severity: "action",
+            titleZh: "清理 lrc.log 并暂存私服配置",
+            titleEn: "Clean lrc.log & stash private config",
+            detailZh: "删除临时日志并暂存 lrc_server.txt 等配置文件。",
+            detailEn: "Remove disposable lrc.log and stash lrc_server.txt / overlay config."
+          });
+        }
+        if (cli.efmiDetected) {
+          if (cfg.officialEfmiPolicy === "stash") {
+            needsActions = true;
+            steps.push({
+              id: "efmi_stash",
+              severity: "action",
+              titleZh: "暂存 EFMI 皮肤文件",
+              titleEn: "Stash EFMI skin files",
+              detailZh: "将 d3d11.dll 与 d3dx.ini 暂存至隔离区，回私服时自动还原。",
+              detailEn: "Move d3d11.dll & d3dx.ini to stash; auto-restored on Private launch."
+            });
+          } else if (cfg.officialEfmiPolicy === "warn") {
+            steps.push({
+              id: "efmi_warn",
+              severity: "warn",
+              titleZh: "检测到 EFMI 皮肤文件",
+              titleEn: "EFMI files present",
+              detailZh: "当前策略为仅提示，不会自动移走 d3d11.dll / d3dx.ini。",
+              detailEn: "Policy is Warn Only; d3d11.dll & d3dx.ini will remain in place."
+            });
+          }
+        }
+        return {
+          canLaunch: Boolean(targetPath),
+          blockedReason: targetPath ? "" : "Target path not found",
+          targetKind,
+          targetPath,
+          isSharedDir: !cfg.officialExePath || cfg.officialExePath === cfg.exePath,
+          needsActions,
+          steps
+        };
+      }
+      case "launchOfficial": {
+        const cfg = mockStore.config;
+        const targetKind = cfg.officialLaunchTarget === "exe" ? "exe" : "launcher";
+        const targetPath = targetKind === "exe"
+          ? (cfg.officialExePath || mockStore.client.officialExePathResolved || cfg.exePath)
+          : (cfg.officialLauncherPath || mockStore.client.officialLauncherPathResolved);
+        if (cfg.officialRestoreSdk && mockStore.client.patchState === "patched") {
+          mockStore.client.patchState = "unpatched";
+        }
+        if (cfg.officialStopServer) {
+          mockStore.processes.serverRunning = false;
+          mockStore.processes.confListening = false;
+          mockStore.processes.gameListening = false;
+          mockStore.processes.adminListening = false;
+        }
+        if (cfg.officialStopOverlay) {
+          mockStore.processes.overlayRunning = false;
+        }
+        let stashedCount = 0;
+        if (cfg.officialCleanResidue) stashedCount += 1;
+        if (cfg.officialEfmiPolicy === "stash" && mockStore.client.efmiDetected) stashedCount += 2;
+        if (stashedCount > 0) {
+          mockStore.client.officialStashActive = true;
+          mockStore.client.officialStashCount = stashedCount;
+        }
+        mockPushLog("success", "launcher", `Launched Official (${targetKind}): ${targetPath}`);
+        mockEmitStatus();
+        return {
+          launched: true,
+          targetKind,
+          targetPath,
+          stashedCount,
+          processes: { ...mockStore.processes },
+          client: { ...mockStore.client }
+        };
+      }
+      case "restoreOfficialStash": {
+        const restoredCount = mockStore.client.officialStashCount || 0;
+        mockStore.client.officialStashActive = false;
+        mockStore.client.officialStashCount = 0;
+        mockPushLog("success", "launcher", `Restored ${restoredCount} stashed file(s).`);
+        mockEmitStatus();
+        return { restoredCount, client: { ...mockStore.client } };
+      }
+      case "pullGitLfs": {
+        mockStore.workspace.prebuiltDllIsLfsPointer = false;
+        mockStore.workspace.mediaHasLfsPointers = false;
+        mockStore.workspace.mediaLfsPointerCount = 0;
+        mockStore.client.patchDllIsLfsPointer = false;
+        mockStore.workspace.onboardingNeedsAttention = false;
+        const cat = await fetchCatalogJsonFallback();
+        mockPushLog("success", "launcher", "Git LFS pull completed.");
+        mockEmitStatus();
+        return { workspace: { ...mockStore.workspace }, client: { ...mockStore.client }, catalog: cat };
+      }
+      case "detectClient": {
+        const exePath = mockStore.workspace.detectedOfficialExePath;
+        const officialLauncherPath = mockStore.workspace.detectedOfficialLauncherPath;
+        if (p.apply) {
+          if (!mockStore.config.exePath && exePath) {
+            mockStore.config.exePath = exePath;
+            mockStore.client.exePath = exePath;
+            mockStore.client.exeExists = true;
+          }
+          if (!mockStore.config.officialLauncherPath && officialLauncherPath) {
+            mockStore.config.officialLauncherPath = officialLauncherPath;
+            mockStore.client.officialLauncherPathResolved = officialLauncherPath;
+            mockStore.client.officialLauncherExists = true;
+          }
+          mockEmitStatus();
+        }
+        return {
+          exePath,
+          officialLauncherPath,
+          config: { ...mockStore.config },
+          client: { ...mockStore.client },
+          workspace: { ...mockStore.workspace }
+        };
+      }
+      case "browseOfficialLauncher":
+      case "browseOfficialExe":
+        return { cancelled: true };
+      case "openWebGm": {
+        const rawAddr = String(mockStore.config.adminAddr || "127.0.0.1:10088").trim() || "127.0.0.1:10088";
+        const url = /^https?:\/\//i.test(rawAddr) ? rawAddr : `http://${rawAddr}`;
+        let autoStartedServer = false;
+        if (!mockStore.processes.serverRunning) {
+          autoStartedServer = true;
+          mockStore.processes.serverRunning = true;
+          mockStore.processes.confListening = true;
+          mockStore.processes.gameListening = true;
+          mockStore.processes.adminListening = !mockStore.config.noAdmin;
+          mockPushLog("success", "server", `Auto-started Endfield.Server for Web GM (${url}).`);
+          mockEmitStatus();
+        }
+        mockPushLog("info", "launcher", `Opened Web GM console: ${url}`);
+        return { url, autoStartedServer, processes: { ...mockStore.processes } };
+      }
       case "openFolder":
         mockPushLog("info", "launcher", `Opened folder: ${p.target || "workspace"}`);
         return { path: p.target || "workspace" };
@@ -1234,19 +1741,26 @@
     activeDrawer: "", // "" | "dock" | "studio" | "settings"
     pureMode: false,
     studioTab: "operators", // "operators" | "scenes" | "custom"
-    settingsView: "root", // "root" | "launch" | "client" | "mods" | "network" | "maintenance"
+    settingsView: "root", // "root" | "launch" | "official" | "client" | "mods" | "network" | "maintenance"
     logOpen: false,
     logSourceFilter: "all",
     modFilter: "all",
     modSearch: "",
     quoteIndex: 0,
     localBusyTask: "",
-    effectiveGlass: BOOT.effectiveGlass === "light" ? "light" : "dark"
+    effectiveGlass: BOOT.effectiveGlass === "light" ? "light" : "dark",
+    officialModalOpen: false,
+    officialModalLoading: false,
+    officialPlan: null,
+    onboardingCollapsed: false,
+    onboardingForceOpen: false,
+    webGmOpening: false
   };
 
   let particleEngine = null;
   let configSaveTimer = 0;
   let pendingConfigPatch = {};
+  let lastOfficialExeConfigured = null;
   const NETWORK_INPUT_IDS = [
     "input-public-host",
     "input-remote-conf",
@@ -1674,10 +2188,9 @@
     const avail = getAvailableVoiceLangs();
     const pref = String(state.config.voiceLang || "auto").toLowerCase();
     if (pref !== "auto" && avail.includes(pref)) return pref;
-    if (pref === "auto") {
-      if (state.lang === "zh" && avail.includes("cn")) return "cn";
-      if (state.lang === "en" && avail.includes("en")) return "en";
-    }
+    const uiLang = String(state.lang || state.config.lang || "zh").toLowerCase();
+    if (uiLang === "zh" && avail.includes("cn")) return "cn";
+    if (avail.includes("jp")) return "jp";
     return avail[0] || "jp";
   }
 
@@ -1802,7 +2315,14 @@
     if (btnMute) btnMute.classList.toggle("is-muted", muted);
     if (iconOn) iconOn.classList.toggle("is-hidden", muted);
     if (iconOff) iconOff.classList.toggle("is-hidden", !muted);
-    if (btnLang) btnLang.textContent = formatVoiceLangChip(getEffectiveVoiceLang());
+    if (btnLang) {
+      const avail = getAvailableVoiceLangs();
+      const effLang = getEffectiveVoiceLang();
+      btnLang.classList.toggle("is-hidden", avail.length < 1);
+      btnLang.textContent = formatVoiceLangChip(effLang);
+      btnLang.setAttribute("title", `${t("voiceLangTitle")} (${formatVoiceLangName(effLang)})`);
+      btnLang.setAttribute("aria-label", `${t("voiceLangTitle")}: ${formatVoiceLangName(effLang)}`);
+    }
 
     if (voiceState.audio) {
       voiceState.audio.volume = clampNum(state.config.voiceVolume, 0, 100, 85) / 100;
@@ -2143,13 +2663,23 @@
   function formatBusyTaskLabel(task) {
     const map = {
       starting: "taskStarting",
+      "starting-server": "taskStartingServer",
+      startingServer: "taskStartingServer",
       stopping: "taskStopping",
       patch: "taskPatch",
       restore: "taskRestore",
       rebuild: "taskRebuild",
       preflight: "taskPreflight",
       clone: "taskClone",
-      extract: "taskExtract"
+      extract: "taskExtract",
+      officialLaunch: "taskOfficialLaunch",
+      official_launch: "taskOfficialLaunch",
+      restoreStash: "taskRestoreStash",
+      restore_stash: "taskRestoreStash",
+      pullLfs: "taskPullLfs",
+      pull_lfs: "taskPullLfs",
+      detectClient: "taskDetectClient",
+      detect_client: "taskDetectClient"
     };
     return map[task] ? t(map[task]) : String(task || "");
   }
@@ -2240,14 +2770,21 @@
       setEnv("dot-env-patch", "val-env-patch", "", t("valMissing"));
     }
 
+    const serverPill = $("pill-env-server");
     if (serverActive) {
       setEnv("dot-env-server", "val-env-server", "ok", t("valRunning"));
+      if (serverPill) serverPill.setAttribute("title", t("tipServerRunning"));
     } else if (hasPortConflict) {
       setEnv("dot-env-server", "val-env-server", "warn", t("valConflict"));
+      if (serverPill) {
+        serverPill.setAttribute("title", t("tipServerConflict", { detail: proc.portConflictDetail || proc.confAddr || ":10001" }));
+      }
     } else if (ws.serverDllExists) {
-      setEnv("dot-env-server", "val-env-server", "ok", t("valReady"));
+      setEnv("dot-env-server", "val-env-server", "idle", t("valStopped"));
+      if (serverPill) serverPill.setAttribute("title", t("tipServerStoppedReady"));
     } else {
-      setEnv("dot-env-server", "val-env-server", "warn", t("valMissing"));
+      setEnv("dot-env-server", "val-env-server", "warn", t("valNotBuilt"));
+      if (serverPill) serverPill.setAttribute("title", t("tipServerNotBuilt"));
     }
 
     const modTotal = Number(mods.totalCount) || 0;
@@ -2258,7 +2795,65 @@
       setEnv("dot-env-efmi", "val-env-efmi", "", t("valNotDetected"));
     }
 
-    // Tier 1 Inline Quick Chips + Tier 2 iOS Switches synced with Settings Launch Sub-page
+    // Tier 1 Inline Quick Chips + Official/Private Mode Switch + Tier 2 iOS Switches
+    const launchMode = cfg.launchMode === "official" ? "official" : "private";
+    const isOfficialMode = launchMode === "official";
+    const stashActive = Boolean(cli.officialStashActive);
+    const stashCount = Number(cli.officialStashCount) || 0;
+    const driftWarning = String(cli.versionDriftWarning || "").trim();
+
+    if ($("stage-launch-cluster")) {
+      $("stage-launch-cluster").setAttribute("data-launch-mode", launchMode);
+    }
+    if ($("launch-mode-seg")) {
+      $("launch-mode-seg").querySelectorAll("[data-launch-mode]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-launch-mode") === launchMode);
+      });
+    }
+    if ($("dock-launch-mode-seg")) {
+      $("dock-launch-mode-seg").querySelectorAll("[data-launch-mode]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-launch-mode") === launchMode);
+      });
+    }
+    if ($("stage-pills-private")) $("stage-pills-private").classList.toggle("is-hidden", isOfficialMode);
+    if ($("stage-pills-official")) $("stage-pills-official").classList.toggle("is-hidden", !isOfficialMode);
+
+    // Compact Official Guardrail status badge
+    const guardAllOn = cfg.officialRestoreSdk !== false && cfg.officialStopOverlay !== false;
+    const guardBadgeText = stashActive
+      ? t("guardrailsStashFmt", { n: stashCount || 1 })
+      : (guardAllOn ? t("guardrailsActive") : t("guardrailsRelaxed"));
+    const guardBadgeEl = $("chip-guardrails-status");
+    if (guardBadgeEl) {
+      guardBadgeEl.textContent = guardBadgeText;
+      guardBadgeEl.classList.toggle("is-warn", !guardAllOn && !stashActive);
+    }
+    if ($("dock-official-summary")) {
+      $("dock-official-summary").classList.toggle("is-hidden", !isOfficialMode);
+    }
+    if ($("dock-official-summary-text")) {
+      $("dock-official-summary-text").textContent = `${t("chipGuardrails")} · ${guardBadgeText}`;
+    }
+
+    // Private mode auto-restore stash pill & version drift pill
+    if ($("stage-stash-pill")) {
+      const showStashPill = !isOfficialMode && stashActive;
+      $("stage-stash-pill").classList.toggle("is-hidden", !showStashPill);
+      if (showStashPill && $("stage-stash-pill-text")) {
+        $("stage-stash-pill-text").textContent = stashCount > 0
+          ? t("stageAutoRestoreStashFmt", { n: stashCount })
+          : t("stageAutoRestoreStash");
+      }
+    }
+    if ($("stage-version-drift-banner")) {
+      const showDrift = !isOfficialMode && Boolean(driftWarning);
+      $("stage-version-drift-banner").classList.toggle("is-hidden", !showDrift);
+      if (showDrift && $("stage-version-drift-text")) {
+        $("stage-version-drift-text").textContent = driftWarning;
+        $("stage-version-drift-text").setAttribute("title", driftWarning);
+      }
+    }
+
     const overlayOn = Boolean(cfg.launchOverlay);
     const efmiOn = Boolean(cfg.enableEfmiMods);
     if ($("btn-chip-overlay")) {
@@ -2285,22 +2880,35 @@
     if (btnLaunch) {
       btnLaunch.disabled = isBusy;
       btnLaunch.classList.toggle("is-busy", isBusy);
-      btnLaunch.classList.toggle("is-running", !isBusy && isRunning);
+      btnLaunch.classList.toggle("is-official", isOfficialMode);
+      btnLaunch.classList.toggle("is-running", !isBusy && !isOfficialMode && isRunning);
     }
-    if (playSvg) playSvg.classList.toggle("is-hidden", isRunning);
-    if (stopSvg) stopSvg.classList.toggle("is-hidden", !isRunning);
+    const showStopIcon = !isOfficialMode && isRunning;
+    if (playSvg) playSvg.classList.toggle("is-hidden", showStopIcon);
+    if (stopSvg) stopSvg.classList.toggle("is-hidden", !showStopIcon);
 
     if (isBusy) {
       if (ctaMain) ctaMain.textContent = t("ctaBusyMain");
       if (ctaSub) ctaSub.textContent = formatBusyTaskLabel(busyTask) || t("ctaBusySub");
       if (ctaBadge) ctaBadge.textContent = "...";
+    } else if (isOfficialMode) {
+      const targetSub = cfg.officialLaunchTarget === "exe"
+        ? t("ctaOfficialSubExe")
+        : t("ctaOfficialSubLauncher");
+      if (ctaMain) ctaMain.textContent = t("ctaOfficialMain");
+      if (ctaSub) ctaSub.textContent = targetSub;
+      if (ctaBadge) ctaBadge.textContent = "OFFICIAL";
     } else if (isRunning) {
       if (ctaMain) ctaMain.textContent = t("ctaStopMain");
       if (ctaSub) ctaSub.textContent = t("ctaStopSub");
       if (ctaBadge) ctaBadge.textContent = "STOP";
     } else {
       if (ctaMain) ctaMain.textContent = t("ctaLaunchMain");
-      if (ctaSub) ctaSub.textContent = t("ctaLaunchSub", { ver });
+      if (ctaSub) {
+        ctaSub.textContent = stashActive && stashCount > 0
+          ? t("ctaLaunchSubStash", { n: stashCount })
+          : t("ctaLaunchSub", { ver });
+      }
       if (ctaBadge) ctaBadge.textContent = "PLAY";
     }
 
@@ -2309,10 +2917,26 @@
     if ($("btn-quick-overlay")) $("btn-quick-overlay").classList.toggle("is-active", Boolean(proc.overlayRunning));
     if ($("btn-quick-logs")) $("btn-quick-logs").classList.toggle("is-active", Boolean(state.logOpen));
     if ($("quick-logs-label")) $("quick-logs-label").textContent = state.logOpen ? t("quickLogsClose") : t("quickLogsOpen");
+    syncWebGmButtons();
 
     // Settings Root Preview Badges
     const rendLabel = cfg.renderer === "d3d11" ? "DX11" : cfg.renderer === "vulkan" ? "Vulkan" : t("rendererAuto");
     if ($("preview-val-launch")) $("preview-val-launch").textContent = cfg.enableEfmiMods ? "DX11 (EFMI)" : rendLabel;
+
+    const prevOfficial = $("preview-val-official");
+    if (prevOfficial) {
+      prevOfficial.className = "ios-row-preview";
+      if (stashActive) {
+        prevOfficial.classList.add("is-warn");
+        prevOfficial.textContent = t("guardrailsStashFmt", { n: stashCount || 1 });
+      } else if (guardAllOn) {
+        prevOfficial.classList.add("is-ok");
+        prevOfficial.textContent = t("guardrailsActive");
+      } else {
+        prevOfficial.classList.add("is-warn");
+        prevOfficial.textContent = t("guardrailsRelaxed");
+      }
+    }
 
     const prevClient = $("preview-val-client");
     if (prevClient) {
@@ -2340,6 +2964,7 @@
       $("preview-val-maint").textContent = "v" + ver;
     }
 
+    renderOnboardingCard();
     renderSettingsFields();
   }
 
@@ -2365,12 +2990,131 @@
     if ($("chk-set-efmi")) $("chk-set-efmi").checked = Boolean(cfg.enableEfmiMods);
     if ($("chk-set-autogm")) $("chk-set-autogm").checked = Boolean(cfg.autoOpenGm);
 
+    // Official & Guardrails sub-page (Block C)
+    const offTarget = cfg.officialLaunchTarget === "exe" ? "exe" : "launcher";
+    if ($("official-target-seg")) {
+      $("official-target-seg").querySelectorAll("[data-official-target]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-official-target") === offTarget);
+      });
+    }
+    const trimmedOfficialExe = String(cfg.officialExePath || "").trim();
+    const hasOfficialExe = Boolean(trimmedOfficialExe);
+    const cliResolvedMatchesOfficial = Boolean(
+      cli.officialExePathResolved &&
+      trimmedOfficialExe &&
+      cli.officialExePathResolved.toLowerCase() === trimmedOfficialExe.toLowerCase()
+    );
+    const isSharedOfficial = !hasOfficialExe
+      ? true
+      : (cliResolvedMatchesOfficial && cli.officialIsSharedDir !== undefined
+        ? Boolean(cli.officialIsSharedDir)
+        : trimmedOfficialExe.toLowerCase() === String(cfg.exePath || cli.exePath || "").trim().toLowerCase());
+    if ($("official-dir-mode-badge")) {
+      $("official-dir-mode-badge").textContent = isSharedOfficial ? t("officialDirShared") : t("officialDirSeparate");
+      $("official-dir-mode-badge").className = "mono-mini-tag " + (isSharedOfficial ? "is-info" : "is-ok");
+    }
+    if ($("input-official-launcher-path")) {
+      $("input-official-launcher-path").value = cfg.officialLauncherPath || "";
+    }
+    const resolvedLauncher = cli.officialLauncherPathResolved || (state.workspace && state.workspace.detectedOfficialLauncherPath) || "";
+    const launcherHint = $("official-launcher-resolved-hint");
+    if (launcherHint) {
+      if (resolvedLauncher && cli.officialLauncherExists !== false) {
+        launcherHint.textContent = t("officialLauncherDetectedFmt", { path: resolvedLauncher });
+        launcherHint.className = "path-resolved-hint mono is-ok";
+        launcherHint.setAttribute("title", resolvedLauncher);
+      } else {
+        launcherHint.textContent = t("officialLauncherNotFound");
+        launcherHint.className = "path-resolved-hint mono is-warn";
+        launcherHint.removeAttribute("title");
+      }
+    }
+
+    // Compact 1-line resolved official directory status pill + collapsible dual-dir block
+    const resolvedOfficialDir = isSharedOfficial
+      ? (cli.gameDir || cli.officialGameDir || cli.officialExePathResolved || cfg.exePath || "")
+      : (cliResolvedMatchesOfficial && cli.officialGameDir ? cli.officialGameDir : trimmedOfficialExe);
+    const dirStatusHint = $("official-dir-status-hint");
+    const dirStatusText = $("official-dir-status-text");
+    if (dirStatusHint && dirStatusText) {
+      const dirDisplay = resolvedOfficialDir || t("officialDirUnconfigured");
+      const fullStatusMsg = isSharedOfficial
+        ? t("officialDirStatusSharedFmt", { path: dirDisplay })
+        : t("officialDirStatusIsolatedFmt", { path: dirDisplay });
+      dirStatusText.textContent = fullStatusMsg;
+      dirStatusHint.className = "path-resolved-hint official-dir-status-hint " + (!resolvedOfficialDir ? "is-warn" : (isSharedOfficial ? "is-info" : "is-ok"));
+      dirStatusHint.setAttribute("title", fullStatusMsg);
+    }
+
+    const dualDirPill = $("official-dualdir-pill");
+    if (dualDirPill) {
+      dualDirPill.textContent = hasOfficialExe ? t("officialDualDirConfigured") : t("officialDualDirOptional");
+      dualDirPill.className = "details-pill " + (hasOfficialExe ? "is-configured" : "is-optional");
+    }
+
+    const dualDirDetails = $("official-dualdir-details");
+    if (dualDirDetails && lastOfficialExeConfigured !== hasOfficialExe) {
+      dualDirDetails.open = hasOfficialExe;
+      lastOfficialExeConfigured = hasOfficialExe;
+    }
+
+    if ($("input-official-exe-path")) {
+      $("input-official-exe-path").value = cfg.officialExePath || "";
+    }
+    if ($("btn-clear-official-exe")) {
+      $("btn-clear-official-exe").disabled = !hasOfficialExe;
+    }
+    if ($("chk-off-restore-sdk")) $("chk-off-restore-sdk").checked = cfg.officialRestoreSdk !== false;
+    if ($("chk-off-stop-overlay")) $("chk-off-stop-overlay").checked = cfg.officialStopOverlay !== false;
+    if ($("chk-off-stop-server")) $("chk-off-stop-server").checked = cfg.officialStopServer !== false;
+    if ($("chk-off-clean-residue")) $("chk-off-clean-residue").checked = cfg.officialCleanResidue !== false;
+    if ($("chk-off-confirm")) $("chk-off-confirm").checked = cfg.officialConfirmBeforeLaunch !== false;
+
+    const efmiPolicy = ["stash", "warn", "keep"].includes(cfg.officialEfmiPolicy) ? cfg.officialEfmiPolicy : "stash";
+    if ($("official-efmi-policy-seg")) {
+      $("official-efmi-policy-seg").querySelectorAll("[data-efmi-policy]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-efmi-policy") === efmiPolicy);
+      });
+    }
+    if ($("official-efmi-policy-desc")) {
+      const policyDescKey = efmiPolicy === "warn"
+        ? "efmiPolicyWarnDesc"
+        : efmiPolicy === "keep"
+          ? "efmiPolicyKeepDesc"
+          : "efmiPolicyStashDesc";
+      $("official-efmi-policy-desc").textContent = t(policyDescKey);
+    }
+
+    const stashActive = Boolean(cli.officialStashActive);
+    const stashCount = Number(cli.officialStashCount) || 0;
+    if ($("official-stash-badge")) {
+      $("official-stash-badge").className = "status-badge " + (stashActive ? "is-warn" : "is-idle");
+      $("official-stash-badge").textContent = stashActive
+        ? t("officialStashActiveBadge", { n: stashCount || 1 })
+        : t("officialStashIdleBadge");
+    }
+    if ($("official-stash-desc")) {
+      $("official-stash-desc").textContent = stashActive
+        ? t("officialStashActiveDesc", { n: stashCount || 1 })
+        : t("officialStashEmptyDesc");
+    }
+    if ($("btn-restore-official-stash")) {
+      $("btn-restore-official-stash").classList.toggle("is-hidden", !stashActive);
+    }
+
     // Client & Patch sub-page
     if ($("input-exe-path")) $("input-exe-path").value = cfg.exePath || cli.exePath || "";
     if ($("client-ver-badge")) {
       $("client-ver-badge").textContent = `v${cli.clientVersion || "1.7.2"} · ${cli.region || "Auto"}`;
     }
     if ($("official-dir-warn")) $("official-dir-warn").classList.toggle("is-hidden", !cli.isOfficialDir);
+    const driftText = String(cli.versionDriftWarning || "").trim();
+    if ($("client-version-drift-banner")) {
+      $("client-version-drift-banner").classList.toggle("is-hidden", !driftText);
+      if (driftText && $("client-version-drift-text")) {
+        $("client-version-drift-text").textContent = driftText;
+      }
+    }
 
     const patchBadge = $("patch-state-badge");
     if (patchBadge) {
@@ -2387,6 +3131,20 @@
       } else {
         patchBadge.classList.add("is-idle");
         patchBadge.textContent = t("valMissing");
+      }
+    }
+    const patchSource = String(cli.patchSource || (state.workspace && state.workspace.patchDllSource) || "missing").toLowerCase();
+    const patchSrcBadge = $("patch-source-badge");
+    if (patchSrcBadge) {
+      if (patchSource === "built") {
+        patchSrcBadge.className = "mono-mini-tag patch-src-tag is-ok";
+        patchSrcBadge.textContent = t("patchSrcBuilt");
+      } else if (patchSource === "prebuilt") {
+        patchSrcBadge.className = "mono-mini-tag patch-src-tag is-ok";
+        patchSrcBadge.textContent = t("patchSrcPrebuilt");
+      } else {
+        patchSrcBadge.className = "mono-mini-tag patch-src-tag is-warn";
+        patchSrcBadge.textContent = t("patchSrcMissing");
       }
     }
     if ($("hash-dll-name")) $("hash-dll-name").textContent = cli.dllName || "hgsdk.dll";
@@ -2411,11 +3169,371 @@
     setIfIdle("input-remote-conf", cfg.remoteConfUrl || "");
     setIfIdle("input-conf-addr", cfg.confAddr || "127.0.0.1:10001");
     setIfIdle("input-game-addr", cfg.gameAddr || "127.0.0.1:30000");
-    setIfIdle("input-admin-addr", cfg.adminAddr || "127.0.0.1:10080");
+    setIfIdle("input-admin-addr", cfg.adminAddr || "127.0.0.1:10088");
+    updateAdminPortWarning();
     if ($("chk-set-noadmin")) $("chk-set-noadmin").checked = Boolean(cfg.noAdmin);
     if ($("dot-port-conf")) $("dot-port-conf").classList.toggle("is-ok", Boolean(proc.confListening));
     if ($("dot-port-game")) $("dot-port-game").classList.toggle("is-ok", Boolean(proc.gameListening));
     if ($("dot-port-admin")) $("dot-port-admin").classList.toggle("is-ok", Boolean(proc.adminListening));
+  }
+
+  function renderOnboardingCard() {
+    const card = $("onboarding-card");
+    const list = $("onboarding-list");
+    const prog = $("onboarding-progress-pill");
+    const statusGuideBtn = $("btn-status-onboarding");
+    if (!card || !list) return;
+
+    const cli = state.client || {};
+    const ws = state.workspace || {};
+    const cfg = state.config || {};
+
+    const needsAttn = Boolean(ws.onboardingNeedsAttention);
+    const dismissed = Boolean(cfg.onboardingDismissed);
+    const shouldShow = (needsAttn && !dismissed) || state.onboardingForceOpen;
+
+    card.classList.toggle("is-hidden", !shouldShow);
+    card.classList.toggle("is-collapsed", Boolean(state.onboardingCollapsed));
+    if ($("btn-onboarding-collapse")) {
+      $("btn-onboarding-collapse").setAttribute("aria-expanded", String(!state.onboardingCollapsed));
+    }
+    if (statusGuideBtn) {
+      statusGuideBtn.classList.toggle("is-hidden", !(needsAttn && dismissed && !state.onboardingForceOpen));
+    }
+    if (!shouldShow) return;
+
+    const ver = cli.clientVersion || ws.launcherVersion || "1.7.2";
+    const patchSource = String(cli.patchSource || ws.patchDllSource || "missing").toLowerCase();
+    const patchIsPointer = Boolean(cli.patchDllIsLfsPointer || ws.prebuiltDllIsLfsPointer);
+    const patchOk = (patchSource === "built" || patchSource === "prebuilt") && !patchIsPointer;
+    const serverOk = Boolean(ws.serverDllExists && ws.assetsReady);
+    const mediaOk = !ws.mediaHasLfsPointers;
+    const clientOk = Boolean(cli.exeExists);
+
+    const rows = [];
+
+    // Row 1: Game Client
+    if (clientOk) {
+      rows.push({
+        tone: "ok",
+        title: t("onboardClientTitle"),
+        detail: t("onboardClientReady", { ver }),
+        actions: []
+      });
+    } else if (ws.detectedOfficialExePath) {
+      rows.push({
+        tone: "warn",
+        title: t("onboardClientTitle"),
+        detail: t("onboardClientDetected", { path: ws.detectedOfficialExePath }),
+        actions: [
+          { action: "applyDetected", label: t("onboardActUseOfficial"), primary: true },
+          { action: "openClone", label: t("onboardActClone") },
+          { action: "browseExe", label: t("onboardActBrowse") }
+        ]
+      });
+    } else {
+      rows.push({
+        tone: "err",
+        title: t("onboardClientTitle"),
+        detail: t("onboardClientMissing"),
+        actions: [
+          { action: "detectOnly", label: t("onboardActDetect"), primary: true },
+          { action: "browseExe", label: t("onboardActBrowse") },
+          { action: "openClone", label: t("onboardActClone") }
+        ]
+      });
+    }
+
+    // Row 2: Private Patch (gfsdk.dll)
+    if (patchOk) {
+      rows.push({
+        tone: "ok",
+        title: t("onboardPatchTitle"),
+        detail: patchSource === "built" ? t("onboardPatchBuilt") : t("onboardPatchPrebuilt"),
+        actions: []
+      });
+    } else if (patchIsPointer) {
+      rows.push({
+        tone: "warn",
+        title: t("onboardPatchTitle"),
+        detail: t("onboardPatchLfs"),
+        actions: [
+          { action: "pullGitLfs", label: t("onboardActPullLfs"), primary: true },
+          { action: "rebuildAll", label: t("onboardActCompile") }
+        ]
+      });
+    } else {
+      rows.push({
+        tone: "err",
+        title: t("onboardPatchTitle"),
+        detail: t("onboardPatchMissing"),
+        actions: [
+          { action: "rebuildAll", label: t("onboardActCompile"), primary: true },
+          { action: "pullGitLfs", label: t("onboardActPullLfs") }
+        ]
+      });
+    }
+
+    // Row 3: Server Artifacts
+    if (serverOk) {
+      rows.push({
+        tone: "ok",
+        title: t("onboardServerTitle"),
+        detail: t("onboardServerReady"),
+        actions: []
+      });
+    } else {
+      rows.push({
+        tone: "err",
+        title: t("onboardServerTitle"),
+        detail: t("onboardServerMissing"),
+        actions: [
+          { action: "rebuildAll", label: t("onboardActInitBuild"), primary: true }
+        ]
+      });
+    }
+
+    // Row 4: Art & Bilingual Voices (Git LFS)
+    if (mediaOk) {
+      rows.push({
+        tone: "ok",
+        title: t("onboardMediaTitle"),
+        detail: t("onboardMediaReady"),
+        actions: []
+      });
+    } else {
+      rows.push({
+        tone: "warn",
+        title: t("onboardMediaTitle"),
+        detail: t("onboardMediaLfs", { n: Number(ws.mediaLfsPointerCount) || 1 }),
+        actions: [
+          { action: "pullGitLfs", label: t("onboardActPullLfs"), primary: true },
+          { action: "extractLocalMedia", label: t("onboardActExtract") }
+        ]
+      });
+    }
+
+    const passCount = rows.filter((r) => r.tone === "ok").length;
+    if (prog) {
+      prog.textContent = `${passCount}/${rows.length}`;
+      prog.classList.toggle("is-ok", passCount === rows.length);
+    }
+
+    list.innerHTML = rows.map((row) => {
+      const actionsHtml = row.actions.length
+        ? `<div class="onboarding-row-actions">${row.actions.map((a) =>
+            `<button type="button" class="onboard-action-btn ${a.primary ? "is-primary" : ""}" data-onboard-action="${escHtml(a.action)}">${escHtml(a.label)}</button>`
+          ).join("")}</div>`
+        : "";
+      return `
+        <div class="onboarding-row is-${row.tone}">
+          <div class="onboarding-row-top">
+            <span class="onboarding-dot is-${row.tone}" aria-hidden="true"></span>
+            <div class="onboarding-row-copy">
+              <div class="onboarding-row-title">${escHtml(row.title)}</div>
+              <div class="onboarding-row-detail">${escHtml(row.detail)}</div>
+            </div>
+          </div>
+          ${actionsHtml}
+        </div>
+      `;
+    }).join("");
+  }
+
+  function openOnboardingCard() {
+    state.onboardingForceOpen = true;
+    state.onboardingCollapsed = false;
+    if (state.activeDrawer) closeDrawers();
+    if (state.workspace && state.workspace.onboardingNeedsAttention && state.config.onboardingDismissed) {
+      queueSaveConfig({ onboardingDismissed: false }, true);
+    }
+    renderOnboardingCard();
+  }
+
+  function renderOfficialLaunchModal() {
+    const modal = $("official-launch-modal");
+    if (!modal) return;
+    modal.classList.toggle("is-hidden", !state.officialModalOpen);
+    if (!state.officialModalOpen) return;
+
+    const plan = state.officialPlan || {};
+    const cfg = state.config || {};
+    const isEn = state.lang === "en";
+    const loading = Boolean(state.officialModalLoading);
+
+    const targetKind = plan.targetKind === "exe" || (!plan.targetKind && cfg.officialLaunchTarget === "exe")
+      ? "exe"
+      : "launcher";
+
+    if ($("official-modal-target-seg")) {
+      $("official-modal-target-seg").querySelectorAll("[data-modal-target]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.getAttribute("data-modal-target") === targetKind);
+        btn.disabled = loading;
+      });
+    }
+
+    const dirBadge = $("official-modal-dir-badge");
+    if (dirBadge) {
+      const shared = plan.isSharedDir !== undefined
+        ? Boolean(plan.isSharedDir)
+        : Boolean(state.client && state.client.officialIsSharedDir);
+      dirBadge.textContent = shared ? t("officialDirSharedModal") : t("officialDirSeparateModal");
+      dirBadge.className = "mono-mini-tag " + (shared ? "is-warn" : "is-ok");
+    }
+
+    if ($("official-modal-target-path")) {
+      $("official-modal-target-path").textContent = loading
+        ? t("officialModalLoading")
+        : (plan.targetPath || "—");
+      $("official-modal-target-path").setAttribute("title", plan.targetPath || "");
+    }
+
+    const blockedBox = $("official-modal-blocked");
+    const blockedText = $("official-modal-blocked-text");
+    const isBlocked = !loading && plan.canLaunch === false;
+    if (blockedBox) blockedBox.classList.toggle("is-hidden", !isBlocked);
+    if (blockedText) blockedText.textContent = plan.blockedReason || "";
+
+    const stepsEl = $("official-modal-steps");
+    if (stepsEl) {
+      if (loading) {
+        stepsEl.innerHTML = `<div class="empty-state-card">${escHtml(t("officialModalLoading"))}</div>`;
+      } else {
+        const steps = Array.isArray(plan.steps) ? plan.steps : [];
+        if (steps.length === 0) {
+          stepsEl.innerHTML = `<div class="empty-state-card">${escHtml(t("officialModalEmptySteps"))}</div>`;
+        } else {
+          stepsEl.innerHTML = steps.map((step) => {
+            const rawSev = String(step.severity || "ok").toLowerCase();
+            const sev = ["action", "warn", "ok", "block"].includes(rawSev) ? rawSev : "ok";
+            const sevLabel = sev === "block"
+              ? t("sevBlock")
+              : sev === "warn"
+                ? t("sevWarn")
+                : sev === "action"
+                  ? t("sevAction")
+                  : t("sevOk");
+            const title = isEn ? (step.titleEn || step.titleZh || step.id || "") : (step.titleZh || step.titleEn || step.id || "");
+            const detail = isEn ? (step.detailEn || step.detailZh || "") : (step.detailZh || step.detailEn || "");
+            return `
+              <div class="official-step-row sev-${sev}">
+                <span class="official-step-badge sev-${sev}">${escHtml(sevLabel)}</span>
+                <div class="official-step-copy">
+                  <div class="official-step-title">${escHtml(title)}</div>
+                  ${detail ? `<div class="official-step-detail">${escHtml(detail)}</div>` : ""}
+                </div>
+              </div>
+            `;
+          }).join("");
+        }
+      }
+    }
+
+    const confirmBtn = $("btn-official-modal-confirm");
+    if (confirmBtn) {
+      confirmBtn.disabled = loading || plan.canLaunch === false;
+    }
+  }
+
+  function openOfficialLaunchModal(plan) {
+    state.officialPlan = plan || null;
+    state.officialModalOpen = true;
+    if ($("chk-official-modal-skip")) {
+      $("chk-official-modal-skip").checked = state.config.officialConfirmBeforeLaunch === false;
+    }
+    renderOfficialLaunchModal();
+  }
+
+  function closeOfficialLaunchModal() {
+    state.officialModalOpen = false;
+    state.officialModalLoading = false;
+    renderOfficialLaunchModal();
+  }
+
+  async function refreshOfficialLaunchPreview() {
+    state.officialModalLoading = true;
+    renderOfficialLaunchModal();
+    try {
+      const plan = await invokeHost("previewOfficialLaunch", {}, 30000);
+      state.officialPlan = plan && typeof plan === "object"
+        ? plan
+        : { canLaunch: false, blockedReason: "Invalid preview response", steps: [] };
+    } catch (err) {
+      state.officialPlan = {
+        canLaunch: false,
+        blockedReason: err && err.message ? err.message : String(err),
+        steps: []
+      };
+    } finally {
+      state.officialModalLoading = false;
+      renderOfficialLaunchModal();
+    }
+  }
+
+  async function executeOfficialLaunch(skipConfirm) {
+    closeOfficialLaunchModal();
+    return runBusyAction("officialLaunch", async () => {
+      const res = await invokeHost("launchOfficial", { skipConfirm: Boolean(skipConfirm) }, 120000);
+      if (res) {
+        if (res.processes) state.processes = res.processes;
+        if (res.client) state.client = res.client;
+        if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
+        if (res.workspace) state.workspace = res.workspace;
+        renderStatusAndDeck();
+        const stashed = Number(res.stashedCount) || 0;
+        if (stashed > 0) {
+          showToast(t("toastOfficialLaunchedStashed", { n: stashed }), "ok");
+        } else {
+          const targetLabel = res.targetKind === "exe" ? t("officialTargetExe") : t("officialTargetLauncher");
+          showToast(t("toastOfficialLaunched", { target: targetLabel }), "ok");
+        }
+      }
+      return res;
+    });
+  }
+
+  async function handleOfficialLaunchClick() {
+    if (state.localBusyTask || (state.processes && state.processes.busy)) return;
+    try {
+      const plan = await invokeHost("previewOfficialLaunch", {}, 30000);
+      const safePlan = plan && typeof plan === "object"
+        ? plan
+        : { canLaunch: false, blockedReason: "Invalid preview response", steps: [] };
+      state.officialPlan = safePlan;
+
+      if (
+        safePlan.canLaunch === true &&
+        state.config.officialConfirmBeforeLaunch === false &&
+        safePlan.needsActions === false
+      ) {
+        await executeOfficialLaunch(true);
+        return;
+      }
+
+      openOfficialLaunchModal(safePlan);
+    } catch (err) {
+      showToast(t("toastError", { msg: err && err.message ? err.message : String(err) }), "err");
+    }
+  }
+
+  function setLaunchMode(mode) {
+    const next = mode === "official" ? "official" : "private";
+    if (state.config.launchMode === next) return;
+    queueSaveConfig({ launchMode: next }, true);
+    renderStatusAndDeck();
+    showToast(t(next === "official" ? "toastModeOfficial" : "toastModePrivate"), "ok");
+  }
+
+  function triggerQuickDriftPreflight() {
+    openDrawer("settings", { subpage: "client", forceOpen: true });
+    runBusyAction("preflight", async () => {
+      const rep = await invokeHost("runPreflight", {}, 120000);
+      if (rep) {
+        state.preflight = rep;
+        renderPreflight();
+        showToast(t("toastPreflightDone", { overall: rep.overall || "PASS" }), rep.fatalCount ? "warn" : "ok");
+      }
+    });
   }
 
   function renderPreflight() {
@@ -2692,6 +3810,7 @@
     const next = Boolean(enabled);
     state.pureMode = next;
     if (next) {
+      if (state.officialModalOpen) closeOfficialLaunchModal();
       if (state.activeDrawer) closeDrawers();
       if (state.logOpen) setLogDrawerOpen(false);
       const pill = $("quote-pill");
@@ -2728,6 +3847,7 @@
     const map = {
       root: "settingsTitle",
       launch: "menuLaunch",
+      official: "menuOfficial",
       client: "menuClient",
       mods: "menuMods",
       network: "menuNetwork",
@@ -2738,14 +3858,14 @@
   }
 
   function navigateSettings(view) {
-    const valid = ["root", "launch", "client", "mods", "network", "maintenance"];
+    const valid = ["root", "launch", "official", "client", "mods", "network", "maintenance"];
     const next = valid.includes(view) ? view : "root";
     state.settingsView = next;
 
     const panel = $("settings-panel");
     if (panel) panel.setAttribute("data-view", next === "root" ? "root" : "sub");
 
-    ["launch", "client", "mods", "network", "maintenance"].forEach((name) => {
+    ["launch", "official", "client", "mods", "network", "maintenance"].forEach((name) => {
       const el = $("subpage-" + name);
       if (el) el.classList.toggle("is-hidden", next !== name);
     });
@@ -2867,6 +3987,59 @@
     renderHeroAndNameplate();
   }
 
+  function isUnsafeAdminPort(addr) {
+    const s = String(addr || "").trim().replace(/\/+$/, "");
+    return /:10080$/i.test(s) || s === "10080";
+  }
+
+  function updateAdminPortWarning(addrOverride) {
+    const input = $("input-admin-addr");
+    const warnEl = $("admin-port-unsafe-warn");
+    const currentAddr = addrOverride !== undefined
+      ? addrOverride
+      : (input ? input.value : (state.config && state.config.adminAddr) || "");
+    const unsafe = isUnsafeAdminPort(currentAddr);
+    if (warnEl) warnEl.classList.toggle("is-hidden", !unsafe);
+    if (input) input.classList.toggle("is-warn", unsafe);
+  }
+
+  function syncWebGmButtons() {
+    const busy = Boolean(state.webGmOpening);
+    ["btn-quick-webgm", "btn-maint-webgm"].forEach((id) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.disabled = busy;
+      btn.classList.toggle("is-busy", busy);
+    });
+  }
+
+  async function handleOpenWebGm() {
+    if (state.webGmOpening) return;
+    const needsAutoStart = !(state.processes && state.processes.serverRunning);
+    state.webGmOpening = true;
+    syncWebGmButtons();
+    if (needsAutoStart) {
+      showToast(t("toastWebGmAutoStarting"), "info");
+    }
+    try {
+      const res = await invokeHost("openWebGm", {}, 60000);
+      if (res && res.processes && typeof res.processes === "object") {
+        state.processes = res.processes;
+        renderStatusAndDeck();
+      }
+      if (res && res.autoStartedServer === true) {
+        showToast(t("toastWebGmAutoStarted"), "ok");
+      } else {
+        showToast(t("toastWebGmOpened"), "ok");
+      }
+    } catch (err) {
+      showToast(t("toastError", { msg: err && err.message ? err.message : String(err) }), "err");
+    } finally {
+      state.webGmOpening = false;
+      syncWebGmButtons();
+    }
+  }
+
   async function runBusyAction(taskKey, fn, successToastKey) {
     state.localBusyTask = taskKey;
     renderStatusAndDeck();
@@ -2965,10 +4138,12 @@
       $("btn-switch-operator").addEventListener("click", () => openDrawer("studio", { studioTab: "operators", forceOpen: true }));
     }
 
-    // Global Keyboard Shortcuts: Esc (exit Pure / Drawer / Log), H (Pure Mode), R (Reset Portrait Transform)
+    // Global Keyboard Shortcuts: Esc (exit Modal / Pure / Drawer / Log), H (Pure Mode), R (Reset Portrait Transform)
     document.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
-        if (state.pureMode) {
+        if (state.officialModalOpen) {
+          closeOfficialLaunchModal();
+        } else if (state.pureMode) {
           setPureMode(false);
         } else if (state.activeDrawer) {
           closeDrawers();
@@ -3015,6 +4190,7 @@
         renderHeroAndNameplate();
         renderStudioCatalog();
         renderStatusAndDeck();
+        renderOfficialLaunchModal();
         renderMods();
         renderPreflight();
         renderLogs();
@@ -3063,6 +4239,202 @@
       });
     }
 
+    // Tier 1 Mode Toggle + Inline Quick Toggle Chips + Official Guardrail Chip
+    if ($("launch-mode-seg")) {
+      $("launch-mode-seg").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-launch-mode]");
+        if (!btn) return;
+        setLaunchMode(btn.getAttribute("data-launch-mode"));
+      });
+    }
+    if ($("dock-launch-mode-seg")) {
+      $("dock-launch-mode-seg").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-launch-mode]");
+        if (!btn) return;
+        setLaunchMode(btn.getAttribute("data-launch-mode"));
+      });
+    }
+    if ($("btn-chip-guardrails")) {
+      $("btn-chip-guardrails").addEventListener("click", () => {
+        openDrawer("settings", { subpage: "official", forceOpen: true });
+      });
+    }
+    if ($("btn-dock-official-settings")) {
+      $("btn-dock-official-settings").addEventListener("click", () => {
+        openDrawer("settings", { subpage: "official", forceOpen: true });
+      });
+    }
+    if ($("stage-stash-pill")) {
+      $("stage-stash-pill").addEventListener("click", () => {
+        openDrawer("settings", { subpage: "official", forceOpen: true });
+      });
+    }
+    if ($("btn-stage-drift-preflight")) {
+      $("btn-stage-drift-preflight").addEventListener("click", triggerQuickDriftPreflight);
+    }
+
+    // Block D: Onboarding Card Controls & Re-Open Entries
+    if ($("btn-status-onboarding")) {
+      $("btn-status-onboarding").addEventListener("click", openOnboardingCard);
+    }
+    if ($("btn-dock-onboarding")) {
+      $("btn-dock-onboarding").addEventListener("click", openOnboardingCard);
+    }
+    if ($("btn-onboarding-collapse")) {
+      $("btn-onboarding-collapse").addEventListener("click", () => {
+        state.onboardingCollapsed = !state.onboardingCollapsed;
+        renderOnboardingCard();
+      });
+    }
+    if ($("btn-onboarding-dismiss")) {
+      $("btn-onboarding-dismiss").addEventListener("click", () => {
+        state.onboardingForceOpen = false;
+        queueSaveConfig({ onboardingDismissed: true }, true);
+        renderOnboardingCard();
+      });
+    }
+    if ($("onboarding-list")) {
+      $("onboarding-list").addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-onboard-action]");
+        if (!btn) return;
+        const action = btn.getAttribute("data-onboard-action");
+        if (action === "applyDetected") {
+          runBusyAction("detectClient", async () => {
+            const res = await invokeHost("detectClient", { apply: true }, 30000);
+            if (res) {
+              if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
+              if (res.client) state.client = res.client;
+              if (res.workspace) state.workspace = res.workspace;
+              renderStatusAndDeck();
+              showToast(t(res.exePath ? "toastClientDetected" : "toastClientDetectNone"), res.exePath ? "ok" : "warn");
+            }
+          });
+        } else if (action === "detectOnly") {
+          runBusyAction("detectClient", async () => {
+            const res = await invokeHost("detectClient", { apply: false }, 30000);
+            if (res) {
+              if (res.client) state.client = res.client;
+              if (res.workspace) state.workspace = res.workspace;
+              renderStatusAndDeck();
+              showToast(t(res.exePath ? "toastClientDetected" : "toastClientDetectNone"), res.exePath ? "ok" : "warn");
+            }
+          });
+        } else if (action === "openClone") {
+          openDrawer("settings", { subpage: "client", forceOpen: true });
+          const details = $("clone-details-card");
+          if (details) details.open = true;
+          const detectedExe = (state.workspace && state.workspace.detectedOfficialExePath) || "";
+          if (detectedExe && $("input-clone-src") && !$("input-clone-src").value.trim()) {
+            $("input-clone-src").value = detectedExe.replace(/[\\/][^\\/]+$/, "");
+          }
+          if ($("input-clone-dst") && !$("input-clone-dst").value.trim()) {
+            $("input-clone-dst").value = "D:\\ArknightsEndifieldClient_1.7.2";
+          }
+          if (details && typeof details.scrollIntoView === "function") {
+            details.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        } else if (action === "browseExe") {
+          try {
+            const res = await invokeHost("browseExe", {});
+            if (res && !res.cancelled && res.path) {
+              queueSaveConfig({ exePath: res.path }, true);
+              showToast(t("toastSaved"), "ok");
+            }
+          } catch (err) {
+            showToast(t("toastError", { msg: err.message }), "err");
+          }
+        } else if (action === "pullGitLfs") {
+          runBusyAction("pullLfs", async () => {
+            const res = await invokeHost("pullGitLfs", {}, 300000);
+            if (res) {
+              if (res.workspace) state.workspace = res.workspace;
+              if (res.client) state.client = res.client;
+              if (res.catalog) {
+                state.catalog = normalizeCatalog(res.catalog);
+                renderStudioCatalog();
+                renderBackdropMedia();
+                renderHeroAndNameplate();
+              } else {
+                await refreshMediaCatalog();
+              }
+              renderStatusAndDeck();
+            }
+            return res;
+          }, "toastLfsPulled");
+        } else if (action === "rebuildAll") {
+          runBusyAction("rebuild", () => invokeHost("rebuildAll", {}, 300000), "toastRebuildDone");
+        } else if (action === "extractLocalMedia") {
+          runBusyAction("extract", async () => {
+            const cat = await invokeHost("extractLocalMedia", {}, 300000);
+            if (cat && (Array.isArray(cat.characters) || Array.isArray(cat.scenes))) {
+              state.catalog = normalizeCatalog(cat);
+              renderStudioCatalog();
+              renderBackdropMedia();
+              renderHeroAndNameplate();
+            } else {
+              await refreshMediaCatalog();
+            }
+            const hostState = await invokeHost("getState", {}).catch(() => null);
+            if (hostState) {
+              if (hostState.client) state.client = hostState.client;
+              if (hostState.workspace) state.workspace = hostState.workspace;
+              renderStatusAndDeck();
+            }
+          }, "toastExtractDone");
+        }
+      });
+    }
+
+    // Block C: Pre-Flight Official Launch Confirmation Modal Events
+    if ($("official-launch-modal")) {
+      $("official-launch-modal").addEventListener("click", (ev) => {
+        if (ev.target === $("official-launch-modal")) closeOfficialLaunchModal();
+      });
+    }
+    if ($("btn-official-modal-close")) {
+      $("btn-official-modal-close").addEventListener("click", closeOfficialLaunchModal);
+    }
+    if ($("btn-official-modal-cancel")) {
+      $("btn-official-modal-cancel").addEventListener("click", closeOfficialLaunchModal);
+    }
+    if ($("btn-official-modal-settings")) {
+      $("btn-official-modal-settings").addEventListener("click", () => {
+        closeOfficialLaunchModal();
+        openDrawer("settings", { subpage: "official", forceOpen: true });
+      });
+    }
+    if ($("official-modal-target-seg")) {
+      $("official-modal-target-seg").addEventListener("click", async (ev) => {
+        const btn = ev.target.closest("[data-modal-target]");
+        if (!btn || state.officialModalLoading) return;
+        const nextTarget = btn.getAttribute("data-modal-target") === "exe" ? "exe" : "launcher";
+        state.config.officialLaunchTarget = nextTarget;
+        renderStatusAndDeck();
+        try {
+          const updated = await invokeHost("saveConfig", { officialLaunchTarget: nextTarget });
+          if (updated && typeof updated === "object") Object.assign(state.config, updated);
+        } catch (err) {
+          showToast(t("toastError", { msg: err && err.message ? err.message : String(err) }), "err");
+        }
+        await refreshOfficialLaunchPreview();
+      });
+    }
+    if ($("btn-official-modal-confirm")) {
+      $("btn-official-modal-confirm").addEventListener("click", async () => {
+        if (state.officialModalLoading || (state.officialPlan && state.officialPlan.canLaunch === false)) return;
+        const skipFuture = Boolean($("chk-official-modal-skip") && $("chk-official-modal-skip").checked);
+        if (skipFuture && state.config.officialConfirmBeforeLaunch !== false) {
+          state.config.officialConfirmBeforeLaunch = false;
+          try {
+            const updated = await invokeHost("saveConfig", { officialConfirmBeforeLaunch: false });
+            if (updated && typeof updated === "object") Object.assign(state.config, updated);
+          } catch (_) {}
+          renderSettingsFields();
+        }
+        await executeOfficialLaunch(skipFuture);
+      });
+    }
+
     // Tier 1 Bottom-Right Inline Quick Toggle Chips (Synced with Dock & Settings!)
     if ($("btn-chip-overlay")) {
       $("btn-chip-overlay").addEventListener("click", () => {
@@ -3096,9 +4468,7 @@
     // Tier 2 Quick 2×3 Tools Grid
     if ($("btn-quick-webgm")) {
       $("btn-quick-webgm").addEventListener("click", () => {
-        invokeHost("openWebGm", {})
-          .then(() => showToast(t("toastWebGmOpened"), "ok"))
-          .catch((e) => showToast(t("toastError", { msg: e.message }), "err"));
+        handleOpenWebGm();
       });
     }
     if ($("btn-quick-mods")) {
@@ -3123,9 +4493,13 @@
       $("btn-quick-logs").addEventListener("click", () => setLogDrawerOpen(!state.logOpen));
     }
 
-    // Flagship Launch / Stop CTA
+    // Flagship Launch / Stop CTA (Mode-aware: Private vs Official Safe Launch)
     if ($("btn-launch")) {
       $("btn-launch").addEventListener("click", () => {
+        if (state.config.launchMode === "official") {
+          handleOfficialLaunchClick();
+          return;
+        }
         const proc = state.processes || {};
         const canStop = Boolean(proc.serverManaged || (proc.serverRunning && !proc.serverExternal) || proc.gameRunning);
         if (canStop) {
@@ -3409,7 +4783,133 @@
       });
     }
 
+    // Sub-page 1B: Official Launch & Safety Guardrails (Block C)
+    if ($("official-target-seg")) {
+      $("official-target-seg").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-official-target]");
+        if (!btn) return;
+        const nextTarget = btn.getAttribute("data-official-target") === "exe" ? "exe" : "launcher";
+        queueSaveConfig({ officialLaunchTarget: nextTarget }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("btn-detect-official-launcher")) {
+      $("btn-detect-official-launcher").addEventListener("click", () => {
+        runBusyAction("detectClient", async () => {
+          const res = await invokeHost("detectClient", { apply: true }, 30000);
+          if (res) {
+            if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
+            if (res.client) state.client = res.client;
+            if (res.workspace) state.workspace = res.workspace;
+            renderStatusAndDeck();
+            const found = Boolean(res.officialLauncherPath || res.exePath);
+            showToast(t(found ? "toastClientDetected" : "toastClientDetectNone"), found ? "ok" : "warn");
+          }
+        });
+      });
+    }
+    if ($("btn-browse-official-launcher")) {
+      $("btn-browse-official-launcher").addEventListener("click", async () => {
+        try {
+          const res = await invokeHost("browseOfficialLauncher", {});
+          if (res && !res.cancelled) {
+            if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
+            else if (res.path) queueSaveConfig({ officialLauncherPath: res.path }, true);
+            if (res.client) state.client = res.client;
+            if (res.workspace) state.workspace = res.workspace;
+            renderStatusAndDeck();
+            showToast(t("toastSaved"), "ok");
+          }
+        } catch (err) {
+          showToast(t("toastError", { msg: err.message }), "err");
+        }
+      });
+    }
+    if ($("btn-browse-official-exe")) {
+      $("btn-browse-official-exe").addEventListener("click", async () => {
+        try {
+          const res = await invokeHost("browseOfficialExe", {});
+          if (res && !res.cancelled) {
+            if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
+            else if (res.path) queueSaveConfig({ officialExePath: res.path }, true);
+            if (res.client) state.client = res.client;
+            if (res.workspace) state.workspace = res.workspace;
+            renderStatusAndDeck();
+            showToast(t("toastSaved"), "ok");
+          }
+        } catch (err) {
+          showToast(t("toastError", { msg: err.message }), "err");
+        }
+      });
+    }
+    if ($("btn-clear-official-exe")) {
+      $("btn-clear-official-exe").addEventListener("click", () => {
+        queueSaveConfig({ officialExePath: "" }, true);
+        renderStatusAndDeck();
+        showToast(t("toastSharedDirCleared"), "ok");
+      });
+    }
+    if ($("chk-off-restore-sdk")) {
+      $("chk-off-restore-sdk").addEventListener("change", (ev) => {
+        queueSaveConfig({ officialRestoreSdk: Boolean(ev.target.checked) }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("chk-off-stop-overlay")) {
+      $("chk-off-stop-overlay").addEventListener("change", (ev) => {
+        queueSaveConfig({ officialStopOverlay: Boolean(ev.target.checked) }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("chk-off-stop-server")) {
+      $("chk-off-stop-server").addEventListener("change", (ev) => {
+        queueSaveConfig({ officialStopServer: Boolean(ev.target.checked) }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("chk-off-clean-residue")) {
+      $("chk-off-clean-residue").addEventListener("change", (ev) => {
+        queueSaveConfig({ officialCleanResidue: Boolean(ev.target.checked) }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("chk-off-confirm")) {
+      $("chk-off-confirm").addEventListener("change", (ev) => {
+        queueSaveConfig({ officialConfirmBeforeLaunch: Boolean(ev.target.checked) }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("official-efmi-policy-seg")) {
+      $("official-efmi-policy-seg").addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-efmi-policy]");
+        if (!btn) return;
+        const policy = btn.getAttribute("data-efmi-policy") || "stash";
+        queueSaveConfig({ officialEfmiPolicy: policy }, true);
+        renderStatusAndDeck();
+      });
+    }
+    if ($("btn-restore-official-stash")) {
+      $("btn-restore-official-stash").addEventListener("click", () => {
+        runBusyAction("restoreStash", async () => {
+          const res = await invokeHost("restoreOfficialStash", {}, 60000);
+          if (res) {
+            if (res.client) state.client = res.client;
+            renderStatusAndDeck();
+            const n = Number(res.restoredCount) || 0;
+            showToast(n > 0 ? t("toastStashRestored", { n }) : t("toastStashNone"), "ok");
+          }
+          return res;
+        });
+      });
+    }
+
     // Sub-page 2: Client, Patch & Preflight
+    if ($("btn-reopen-onboarding")) {
+      $("btn-reopen-onboarding").addEventListener("click", openOnboardingCard);
+    }
+    if ($("btn-client-drift-preflight")) {
+      $("btn-client-drift-preflight").addEventListener("click", triggerQuickDriftPreflight);
+    }
     if ($("btn-browse-exe")) {
       $("btn-browse-exe").addEventListener("click", async () => {
         try {
@@ -3591,6 +5091,9 @@
       if (el) {
         el.addEventListener("input", () => {
           dirtyNetworkFields.add(id);
+          if (id === "input-admin-addr") {
+            updateAdminPortWarning(el.value);
+          }
         });
       }
     });
@@ -3605,7 +5108,7 @@
           remoteConfUrl: ($("input-remote-conf") && $("input-remote-conf").value.trim()) || "",
           confAddr: ($("input-conf-addr") && $("input-conf-addr").value.trim()) || "127.0.0.1:10001",
           gameAddr: ($("input-game-addr") && $("input-game-addr").value.trim()) || "127.0.0.1:30000",
-          adminAddr: ($("input-admin-addr") && $("input-admin-addr").value.trim()) || "127.0.0.1:10080"
+          adminAddr: ($("input-admin-addr") && $("input-admin-addr").value.trim()) || "127.0.0.1:10088"
         };
         try {
           const updated = await invokeHost("saveConfig", networkPatch);
@@ -3634,9 +5137,7 @@
     });
     if ($("btn-maint-webgm")) {
       $("btn-maint-webgm").addEventListener("click", () => {
-        invokeHost("openWebGm", {})
-          .then(() => showToast(t("toastWebGmOpened"), "ok"))
-          .catch((e) => showToast(t("toastError", { msg: e.message }), "err"));
+        handleOpenWebGm();
       });
     }
   }
@@ -3792,7 +5293,7 @@
       openDrawer("studio", { studioTab: BOOT.studioTab || "operators", forceOpen: true });
     } else if (qDrawer === "settings") {
       openDrawer("settings", { subpage: "root", forceOpen: true });
-    } else if (["launch", "client", "mods", "network", "maintenance"].includes(qDrawer)) {
+    } else if (["launch", "official", "client", "mods", "network", "maintenance"].includes(qDrawer)) {
       openDrawer("settings", { subpage: qDrawer, forceOpen: true });
     }
     if (BOOT.logsOpen && !BOOT.pureMode) {

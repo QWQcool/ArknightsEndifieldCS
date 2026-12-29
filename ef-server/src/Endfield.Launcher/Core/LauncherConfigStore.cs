@@ -39,6 +39,7 @@ public sealed class LauncherConfigStore
         lock (_sync)
         {
             LauncherConfig config;
+            var loadedFromDisk = false;
             if (File.Exists(ConfigPath))
             {
                 var raw = ReadAllTextWithRetry(ConfigPath);
@@ -61,6 +62,7 @@ public sealed class LauncherConfigStore
                 }
 
                 config = deserialized;
+                loadedFromDisk = true;
             }
             else
             {
@@ -74,7 +76,27 @@ public sealed class LauncherConfigStore
                     config.ExePath = fallbackExe;
             }
 
+            var migratedLegacyAdminPort = false;
+            if (loadedFromDisk && TryMigrateLegacyAdminAddr(config.AdminAddr, out var migratedAdminAddr))
+            {
+                config.AdminAddr = migratedAdminAddr;
+                migratedLegacyAdminPort = true;
+            }
+
             config.Normalize();
+
+            if (migratedLegacyAdminPort)
+            {
+                try
+                {
+                    WriteNormalizedConfigAtomicallyLocked(config);
+                }
+                catch
+                {
+                    // Preserve migrated in-memory config even if the file is temporarily read-only
+                }
+            }
+
             _lastKnownGood = config.Clone();
             return config;
         }
@@ -108,25 +130,56 @@ public sealed class LauncherConfigStore
             var normalized = config.Clone();
             normalized.Normalize();
 
-            Directory.CreateDirectory(LocalDir);
-            var json = JsonSerializer.Serialize(normalized, JsonOptions) + Environment.NewLine;
-            var tmpPath = Path.Combine(LocalDir, $"launcher_config.{Guid.NewGuid():N}.tmp");
-            try
-            {
-                ExecuteIoWithRetry(() => File.WriteAllText(tmpPath, json, Utf8NoBom));
-                ExecuteIoWithRetry(() => File.Move(tmpPath, ConfigPath, overwrite: true));
-            }
-            finally
-            {
-                if (File.Exists(tmpPath))
-                {
-                    try { File.Delete(tmpPath); } catch { }
-                }
-            }
+            WriteNormalizedConfigAtomicallyLocked(normalized);
 
             _lastKnownGood = normalized.Clone();
             return normalized;
         }
+    }
+
+    private void WriteNormalizedConfigAtomicallyLocked(LauncherConfig normalized)
+    {
+        Directory.CreateDirectory(LocalDir);
+        var json = JsonSerializer.Serialize(normalized, JsonOptions) + Environment.NewLine;
+        var tmpPath = Path.Combine(LocalDir, $"launcher_config.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            ExecuteIoWithRetry(() => File.WriteAllText(tmpPath, json, Utf8NoBom));
+            ExecuteIoWithRetry(() => File.Move(tmpPath, ConfigPath, overwrite: true));
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { }
+            }
+        }
+    }
+
+    private static bool TryMigrateLegacyAdminAddr(string? adminAddr, out string migrated)
+    {
+        var trimmed = (adminAddr ?? "").Trim();
+        if (trimmed.Equals("127.0.0.1:10080", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals(":10080", StringComparison.OrdinalIgnoreCase))
+        {
+            migrated = "127.0.0.1:10088";
+            return true;
+        }
+
+        if (trimmed.Equals("localhost:10080", StringComparison.OrdinalIgnoreCase))
+        {
+            migrated = "localhost:10088";
+            return true;
+        }
+
+        if (trimmed.Equals("0.0.0.0:10080", StringComparison.OrdinalIgnoreCase))
+        {
+            migrated = "0.0.0.0:10088";
+            return true;
+        }
+
+        migrated = trimmed;
+        return false;
     }
 
     public LauncherConfig Update(JsonElement patch)
@@ -218,6 +271,28 @@ public sealed class LauncherConfigStore
                 target.VoiceLang = voiceLang;
             else if (key.Equals("voiceVolume", StringComparison.OrdinalIgnoreCase) && TryReadInt(val, out var voiceVolume))
                 target.VoiceVolume = voiceVolume;
+            else if (key.Equals("launchMode", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var launchMode))
+                target.LaunchMode = launchMode;
+            else if (key.Equals("officialExePath", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var officialExePath))
+                target.OfficialExePath = officialExePath;
+            else if (key.Equals("officialLauncherPath", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var officialLauncherPath))
+                target.OfficialLauncherPath = officialLauncherPath;
+            else if (key.Equals("officialLaunchTarget", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var officialLaunchTarget))
+                target.OfficialLaunchTarget = officialLaunchTarget;
+            else if (key.Equals("officialRestoreSdk", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var officialRestoreSdk))
+                target.OfficialRestoreSdk = officialRestoreSdk;
+            else if (key.Equals("officialStopOverlay", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var officialStopOverlay))
+                target.OfficialStopOverlay = officialStopOverlay;
+            else if (key.Equals("officialStopServer", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var officialStopServer))
+                target.OfficialStopServer = officialStopServer;
+            else if (key.Equals("officialCleanResidue", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var officialCleanResidue))
+                target.OfficialCleanResidue = officialCleanResidue;
+            else if (key.Equals("officialEfmiPolicy", StringComparison.OrdinalIgnoreCase) && TryReadString(val, out var officialEfmiPolicy))
+                target.OfficialEfmiPolicy = officialEfmiPolicy;
+            else if (key.Equals("officialConfirmBeforeLaunch", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var officialConfirmBeforeLaunch))
+                target.OfficialConfirmBeforeLaunch = officialConfirmBeforeLaunch;
+            else if (key.Equals("onboardingDismissed", StringComparison.OrdinalIgnoreCase) && TryReadBool(val, out var onboardingDismissed))
+                target.OnboardingDismissed = onboardingDismissed;
         }
 
         target.Normalize();

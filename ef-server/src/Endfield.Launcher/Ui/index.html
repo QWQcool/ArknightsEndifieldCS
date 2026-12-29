@@ -243,7 +243,7 @@
               </button>
 
               <!-- Voice Language Cycle Chip -->
-              <button id="btn-voice-lang" type="button" class="nameplate-chip-btn" data-i18n-title="voiceLangTitle" title="切换配音语言">日</button>
+              <button id="btn-voice-lang" type="button" class="nameplate-chip-btn" data-i18n-title="voiceLangTitle" title="切换配音语言">中</button>
 
               <!-- Quick Voice Mute Icon -->
               <button id="btn-voice-mute" type="button" class="nameplate-icon-btn" data-i18n-title="voiceMuteTitle" title="静音 / 取消静音" aria-label="Toggle Voice Mute">
@@ -273,6 +273,11 @@
             <span id="status-summary-text" class="status-summary-text">私服就绪 · v1.7.2</span>
           </div>
 
+          <button id="btn-status-onboarding" type="button" class="status-guide-pill is-hidden" data-i18n-title="onboardingReopenTitle" title="打开新人向导 / 环境体检">
+            <span class="status-guide-dot" aria-hidden="true"></span>
+            <span data-i18n="onboardingReopenShort">向导</span>
+          </button>
+
           <button id="btn-toggle-log" type="button" class="log-pill-btn" aria-expanded="false">
             <span class="log-caret" aria-hidden="true">▾</span>
             <span data-i18n="logButton">日志</span>
@@ -282,19 +287,81 @@
       </section>
 
       <!-- ==================================================================
-           TIER 1: Bottom-Right Minimal Launch Cluster (Quick Chips + Flagship CTA)
+           BLOCK D: Non-Intrusive Collapsible First-Run Onboarding Card
+           Positioned cleanly top-right without blocking hero or launch CTA
+           ================================================================== -->
+      <section id="onboarding-card" class="onboarding-card is-hidden" aria-label="First-Run Onboarding Checklist">
+        <div class="onboarding-head">
+          <div class="onboarding-title-wrap">
+            <span class="onboarding-spark" aria-hidden="true">✦</span>
+            <span class="onboarding-title" data-i18n="onboardingTitle">环境初始化向导</span>
+            <span id="onboarding-progress-pill" class="onboarding-progress-pill">0/4</span>
+          </div>
+          <div class="onboarding-head-actions">
+            <button id="btn-onboarding-collapse" type="button" class="onboarding-icon-btn" data-i18n-title="onboardingCollapseTitle" title="折叠 / 展开向导" aria-expanded="true" aria-label="Toggle Onboarding">
+              <span class="onboarding-chev" aria-hidden="true">▾</span>
+            </button>
+            <button id="btn-onboarding-dismiss" type="button" class="onboarding-icon-btn" data-i18n-title="onboardingDismissTitle" title="不再显示（可在客户端设置中重新打开）" aria-label="Dismiss Onboarding">
+              <svg class="ui-icon-xs" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div id="onboarding-body" class="onboarding-body">
+          <div id="onboarding-list" class="onboarding-list"></div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           TIER 1: Bottom-Right Minimal Launch Cluster (Mode Toggle + Chips + CTA)
            Always clickable; CTA widens seamlessly when Tier 2 Console Dock opens!
            ================================================================== -->
-      <section id="stage-launch-cluster" class="stage-launch-cluster" aria-label="Quick Launch">
-        <div class="stage-quick-pills" role="group" aria-label="Quick Toggles">
-          <button id="btn-chip-overlay" type="button" class="quick-toggle-chip is-active" aria-pressed="true" data-i18n-title="toggleOverlayLabel" title="悬浮修改器 Overlay">
-            <span class="chip-dot" aria-hidden="true"></span>
-            <span data-i18n="chipOverlay">悬浮窗</span>
-          </button>
-          <button id="btn-chip-efmi" type="button" class="quick-toggle-chip" aria-pressed="false" data-i18n-title="toggleEfmiLabel" title="EFMI 皮肤兼容 DX11">
-            <span class="chip-dot" aria-hidden="true"></span>
-            <span>EFMI</span>
-          </button>
+      <section id="stage-launch-cluster" class="stage-launch-cluster" data-launch-mode="private" aria-label="Quick Launch">
+        <!-- Block D: Compact Version Drift Alert Banner (Private mode only) -->
+        <div id="stage-version-drift-banner" class="stage-drift-banner is-hidden" role="status">
+          <span class="stage-drift-dot" aria-hidden="true"></span>
+          <span id="stage-version-drift-text" class="stage-drift-text" data-i18n="versionDriftShort">客户端版本漂移</span>
+          <button id="btn-stage-drift-preflight" type="button" class="stage-drift-btn" data-i18n="btnQuickPreflight">体检</button>
+        </div>
+
+        <!-- Block C: Auto-Restore Stash Indicator (Private mode when official stash active) -->
+        <button id="stage-stash-pill" type="button" class="stage-stash-pill is-hidden" data-i18n-title="stageStashPillTitle" title="点击查看或立即恢复官服暂存文件">
+          <span class="stage-stash-dot" aria-hidden="true"></span>
+          <span id="stage-stash-pill-text" data-i18n="stageAutoRestoreStash">将自动还原暂存</span>
+        </button>
+
+        <div class="stage-cluster-toolbar">
+          <!-- Block C: Private / Official Segmented Mode Switch -->
+          <div id="launch-mode-seg" class="launch-mode-seg" role="group" aria-label="Launch Mode">
+            <button type="button" class="launch-mode-btn is-active" data-launch-mode="private" data-i18n="modePrivate">私服</button>
+            <button type="button" class="launch-mode-btn" data-launch-mode="official" data-i18n="modeOfficial">官服</button>
+          </div>
+
+          <!-- Private Mode Quick Toggle Chips -->
+          <div id="stage-pills-private" class="stage-quick-pills" role="group" aria-label="Quick Toggles">
+            <button id="btn-chip-overlay" type="button" class="quick-toggle-chip is-active" aria-pressed="true" data-i18n-title="toggleOverlayLabel" title="悬浮修改器 Overlay">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span data-i18n="chipOverlay">悬浮窗</span>
+            </button>
+            <button id="btn-chip-efmi" type="button" class="quick-toggle-chip" aria-pressed="false" data-i18n-title="toggleEfmiLabel" title="EFMI 皮肤兼容 DX11">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span>EFMI</span>
+            </button>
+          </div>
+
+          <!-- Official Mode Guardrail Status Pill -->
+          <div id="stage-pills-official" class="stage-quick-pills is-hidden" role="group" aria-label="Official Guardrails">
+            <button id="btn-chip-guardrails" type="button" class="quick-toggle-chip is-official-guard" data-i18n-title="chipGuardrailsTitle" title="点击配置官服启动护栏与暂存策略">
+              <svg class="chip-shield-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span data-i18n="chipGuardrails">官服护栏</span>
+              <span id="chip-guardrails-status" class="chip-guard-badge">护栏已开</span>
+              <span class="chip-gear" aria-hidden="true">⚙</span>
+            </button>
+          </div>
         </div>
 
         <button id="btn-launch" type="button" class="launch-cta-btn">
@@ -309,7 +376,7 @@
             <span class="cta-spinner"></span>
           </span>
           <span class="cta-copy">
-            <span id="cta-main-label" class="cta-main">启动游戏</span>
+            <span id="cta-main-label" class="cta-main">启动终末地</span>
             <span id="cta-sub-label" class="cta-sub">本地私服 · v1.7.2</span>
           </span>
           <span id="cta-badge" class="cta-badge">PLAY</span>
@@ -365,12 +432,20 @@
           <div class="deck-card env-card">
             <div class="card-head-row">
               <span class="card-title" data-i18n="envCheckTitle">环境自检</span>
-              <button id="btn-refresh-state" type="button" class="micro-icon-btn" data-i18n-title="refreshEnvTitle" title="重新检测本地环境" aria-label="Refresh Environment">
-                <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="23 4 23 10 17 10" />
-                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                </svg>
-              </button>
+              <div class="card-head-actions">
+                <button id="btn-dock-onboarding" type="button" class="micro-icon-btn" data-i18n-title="onboardingReopenTitle" title="打开新人向导 / 环境体检" aria-label="Onboarding Checklist">
+                  <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 11l3 3L22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                </button>
+                <button id="btn-refresh-state" type="button" class="micro-icon-btn" data-i18n-title="refreshEnvTitle" title="重新检测本地环境" aria-label="Refresh Environment">
+                  <svg class="ui-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10" />
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                  </svg>
+                </button>
+              </div>
             </div>
             <div class="env-grid">
               <button id="pill-env-client" type="button" class="env-pill" data-open-settings="client">
@@ -384,9 +459,9 @@
                 <span id="val-env-patch" class="env-val">已就绪</span>
               </button>
               <button id="pill-env-server" type="button" class="env-pill" data-open-settings="launch">
-                <span id="dot-env-server" class="env-dot is-ok"></span>
+                <span id="dot-env-server" class="env-dot is-idle"></span>
                 <span class="env-key" data-i18n="healthServer">本地服务</span>
-                <span id="val-env-server" class="env-val">就绪</span>
+                <span id="val-env-server" class="env-val" data-i18n="valStopped">未运行</span>
               </button>
               <button id="pill-env-efmi" type="button" class="env-pill" data-open-settings="mods">
                 <span id="dot-env-efmi" class="env-dot is-idle"></span>
@@ -396,8 +471,19 @@
             </div>
           </div>
 
-          <!-- Card 2: Quick Switches -->
+          <!-- Card 2: Launch Mode & Quick Switches -->
           <div class="deck-card switches-card">
+            <div class="dock-mode-bar">
+              <span class="dock-mode-label" data-i18n="launchModeLabel">启动模式</span>
+              <div id="dock-launch-mode-seg" class="ios-segmented cols-2 is-compact dock-mode-seg" role="group">
+                <button type="button" class="ios-seg-btn is-active" data-launch-mode="private" data-i18n="modePrivate">私服</button>
+                <button type="button" class="ios-seg-btn" data-launch-mode="official" data-i18n="modeOfficial">官服</button>
+              </div>
+            </div>
+            <div id="dock-official-summary" class="dock-official-summary is-hidden">
+              <span id="dock-official-summary-text" class="dock-official-text" data-i18n="guardrailsActive">护栏已开</span>
+              <button id="btn-dock-official-settings" type="button" class="micro-pill-btn" data-i18n="btnGuardrailSettings">护栏设置</button>
+            </div>
             <div class="deck-toggles-list">
               <label class="deck-toggle-row">
                 <span class="deck-toggle-label-wrap">
@@ -429,6 +515,7 @@
                   <line x1="8" y1="20.5" x2="16" y2="20.5" />
                   <line x1="12" y1="17" x2="12" y2="20.5" />
                 </svg>
+                <span class="btn-busy-spinner" aria-hidden="true"></span>
                 <span data-i18n="quickWebGm">Web GM 控制台</span>
               </button>
 
@@ -694,6 +781,22 @@
                   <span class="ios-chevron" aria-hidden="true">›</span>
                 </button>
 
+                <button type="button" class="ios-menu-row" data-subpage="official">
+                  <span class="ios-icon-badge tone-cyan" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      <path d="M12 8v4" />
+                      <path d="M12 16h.01" />
+                    </svg>
+                  </span>
+                  <span class="ios-row-text">
+                    <span class="ios-row-title" data-i18n="menuOfficial">官服启动与安全护栏</span>
+                    <span class="ios-row-sub" data-i18n="menuOfficialSub">鹰角启动器 · 原版还原 · 暂存防残留</span>
+                  </span>
+                  <span id="preview-val-official" class="ios-row-preview is-ok">护栏已开</span>
+                  <span class="ios-chevron" aria-hidden="true">›</span>
+                </button>
+
                 <button type="button" class="ios-menu-row" data-subpage="client">
                   <span class="ios-icon-badge tone-sky" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -800,7 +903,7 @@
                   <label class="ios-toggle-row">
                     <span class="ios-row-text">
                       <span class="ios-row-title" data-i18n="optAutoGm">启动后自动打开 Web GM</span>
-                      <span class="ios-row-sub" data-i18n="optAutoGmSub">在浏览器打开本地 :10080 GM 面板</span>
+                      <span class="ios-row-sub" data-i18n="optAutoGmSub">在浏览器打开本地 :10088 GM 面板</span>
                     </span>
                     <input id="chk-set-autogm" type="checkbox" class="ios-switch" />
                   </label>
@@ -819,6 +922,120 @@
                 </div>
               </div>
 
+              <!-- SUB-PAGE 1B: Official Launch & Safety Guardrails (Block C) -->
+              <div id="subpage-official" class="settings-subpage is-hidden">
+                <div class="ios-section-card">
+                  <div class="section-head">
+                    <span class="section-title" data-i18n="officialTargetTitle">官服启动方式</span>
+                    <span id="official-dir-mode-badge" class="mono-mini-tag">共用目录</span>
+                  </div>
+                  <div id="official-target-seg" class="ios-segmented cols-2" role="group">
+                    <button type="button" class="ios-seg-btn is-active" data-official-target="launcher" data-i18n="officialTargetLauncher">鹰角官方启动器</button>
+                    <button type="button" class="ios-seg-btn" data-official-target="exe" data-i18n="officialTargetExe">直接启动 Endfield.exe</button>
+                  </div>
+                  <p class="card-desc" data-i18n="officialTargetDesc">推荐使用鹰角官方启动器自动接收官服热更；也可直接唤起游戏客户端。</p>
+                </div>
+
+                <div class="ios-section-card">
+                  <div class="section-head">
+                    <span class="section-title" data-i18n="officialPathsTitle">官服启动器与客户端路径</span>
+                  </div>
+
+                  <label class="field-label" data-i18n="officialLauncherPathLabel">鹰角官方启动器 (Launcher.exe)</label>
+                  <div class="path-input-row">
+                    <input id="input-official-launcher-path" type="text" class="glass-input mono" readonly data-i18n-placeholder="officialLauncherPlaceholder" placeholder="留空自动探测 Hypergryph Launcher.exe" />
+                    <button id="btn-detect-official-launcher" type="button" class="glass-action-btn is-compact" data-i18n="btnAutoDetect">自动探测</button>
+                    <button id="btn-browse-official-launcher" type="button" class="glass-action-btn is-compact" data-i18n="btnBrowse">浏览</button>
+                  </div>
+                  <div id="official-launcher-resolved-hint" class="path-resolved-hint mono"></div>
+
+                  <div id="official-dir-status-hint" class="path-resolved-hint official-dir-status-hint is-info">
+                    <span class="official-dir-status-dot" aria-hidden="true"></span>
+                    <span id="official-dir-status-text" class="official-dir-status-text"></span>
+                  </div>
+                </div>
+
+                <!-- Optional Collapsible Dual-Directory / Junction Isolation Card -->
+                <details id="official-dualdir-details" class="ios-section-card ios-details">
+                  <summary class="details-summary">
+                    <span class="section-title" data-i18n="officialDualDirTitle">双目录 / Junction 隔离配置（可选）</span>
+                    <span class="details-summary-right">
+                      <span id="official-dualdir-pill" class="details-pill is-optional" data-i18n="officialDualDirOptional">可选</span>
+                      <span class="details-caret" aria-hidden="true">▾</span>
+                    </span>
+                  </summary>
+                  <div class="details-body">
+                    <label class="field-label" data-i18n="officialExePathLabel">独立官服 Endfield.exe（可选）</label>
+                    <div class="path-input-row">
+                      <input id="input-official-exe-path" type="text" class="glass-input mono" readonly data-i18n-placeholder="officialExePlaceholder" placeholder="留空则与私服共用目录" />
+                      <button id="btn-browse-official-exe" type="button" class="glass-action-btn is-compact" data-i18n="btnBrowse">浏览</button>
+                      <button id="btn-clear-official-exe" type="button" class="glass-action-btn is-compact" data-i18n="btnClearSharedDir">清空共用目录</button>
+                    </div>
+                    <p class="card-desc" data-i18n="officialExeHelperNote">留空则与私服共用目录并自动还原/暂存；双目录克隆玩家可单独指定官服路径。</p>
+                  </div>
+                </details>
+
+                <div class="ios-group-card">
+                  <label class="ios-toggle-row">
+                    <span class="ios-row-text">
+                      <span class="ios-row-title" data-i18n="guardRestoreSdk">启动前自动还原原版 hgsdk.dll</span>
+                      <span class="ios-row-sub" data-i18n="guardRestoreSdkSub">强推荐开启 · 防止携带私服补丁进入官服</span>
+                    </span>
+                    <input id="chk-off-restore-sdk" type="checkbox" class="ios-switch" checked />
+                  </label>
+                  <label class="ios-toggle-row">
+                    <span class="ios-row-text">
+                      <span class="ios-row-title" data-i18n="guardStopOverlay">启动前自动关闭悬浮窗</span>
+                      <span class="ios-row-sub" data-i18n="guardStopOverlaySub">关闭 Endfield.Overlay 避免进程注入冲突</span>
+                    </span>
+                    <input id="chk-off-stop-overlay" type="checkbox" class="ios-switch" checked />
+                  </label>
+                  <label class="ios-toggle-row">
+                    <span class="ios-row-text">
+                      <span class="ios-row-title" data-i18n="guardStopServer">启动前自动停止本地私服</span>
+                      <span class="ios-row-sub" data-i18n="guardStopServerSub">停止 Endfield.Server 释放本地端口</span>
+                    </span>
+                    <input id="chk-off-stop-server" type="checkbox" class="ios-switch" checked />
+                  </label>
+                  <label class="ios-toggle-row">
+                    <span class="ios-row-text">
+                      <span class="ios-row-title" data-i18n="guardCleanResidue">清理 lrc.log 并暂存私服配置</span>
+                      <span class="ios-row-sub" data-i18n="guardCleanResidueSub">无损暂存 lrc_server.txt 等私服残留文件</span>
+                    </span>
+                    <input id="chk-off-clean-residue" type="checkbox" class="ios-switch" checked />
+                  </label>
+                  <label class="ios-toggle-row">
+                    <span class="ios-row-text">
+                      <span class="ios-row-title" data-i18n="guardConfirmModal">每次启动官服前弹安全确认卡</span>
+                      <span class="ios-row-sub" data-i18n="guardConfirmModalSub">展示每项护栏检查结果并确认后再启动</span>
+                    </span>
+                    <input id="chk-off-confirm" type="checkbox" class="ios-switch" checked />
+                  </label>
+                </div>
+
+                <div class="ios-section-card">
+                  <div class="section-head">
+                    <span class="section-title" data-i18n="guardEfmiPolicyTitle">EFMI 皮肤文件处理策略</span>
+                    <span class="section-hint">d3d11.dll / d3dx.ini</span>
+                  </div>
+                  <div id="official-efmi-policy-seg" class="ios-segmented cols-3 is-compact" role="group">
+                    <button type="button" class="ios-seg-btn is-active" data-efmi-policy="stash" data-i18n="efmiPolicyStash">自动暂存还原</button>
+                    <button type="button" class="ios-seg-btn" data-efmi-policy="warn" data-i18n="efmiPolicyWarn">仅提示</button>
+                    <button type="button" class="ios-seg-btn" data-efmi-policy="keep" data-i18n="efmiPolicyKeep">不处理</button>
+                  </div>
+                  <p id="official-efmi-policy-desc" class="card-desc" data-i18n="efmiPolicyStashDesc">启动官服时自动暂存 d3d11.dll 与 d3dx.ini，切回私服启动时自动无损还原。</p>
+                </div>
+
+                <div id="official-stash-card" class="ios-section-card">
+                  <div class="section-head">
+                    <span class="section-title" data-i18n="officialStashTitle">官服暂存区状态</span>
+                    <span id="official-stash-badge" class="status-badge is-idle">空闲</span>
+                  </div>
+                  <p id="official-stash-desc" class="card-desc" data-i18n="officialStashEmptyDesc">当前无暂存文件，所有私服配置与 EFMI 文件均在游戏目录原位。</p>
+                  <button id="btn-restore-official-stash" type="button" class="glass-action-btn is-primary is-full is-hidden" data-i18n="btnRestoreStashNow">立即恢复暂存文件</button>
+                </div>
+              </div>
+
               <!-- SUB-PAGE 2: Client, Patch & 5-Check Preflight -->
               <div id="subpage-client" class="settings-subpage is-hidden">
                 <div class="ios-section-card">
@@ -830,13 +1047,18 @@
                     <input id="input-exe-path" type="text" class="glass-input mono" readonly placeholder="Endfield.exe" />
                     <button id="btn-browse-exe" type="button" class="glass-action-btn is-compact" data-i18n="btnBrowse">浏览</button>
                   </div>
-                  <div id="official-dir-warn" class="inline-warn-banner is-hidden" data-i18n="officialDirWarn">
-                    检测到当前为官服原目录，建议使用下方 NTFS Junction 安全克隆隔离游玩。
+                  <div id="official-dir-warn" class="inline-info-banner is-hidden" data-i18n="officialDirWarn">
+                    当前为官服原目录（单目录原地模式）：已受原版 .bak 备份与官服安全护栏保护，切官服自动还原；如需双目录物理隔离，也可按需展开下方 Junction 克隆。
                   </div>
+                  <div id="client-version-drift-banner" class="inline-warn-banner drift-warn-banner is-hidden">
+                    <div id="client-version-drift-text" class="drift-warn-text"></div>
+                    <button id="btn-client-drift-preflight" type="button" class="micro-pill-btn drift-action-btn" data-i18n="btnRunPreflightShort">运行体检</button>
+                  </div>
+                  <button id="btn-reopen-onboarding" type="button" class="glass-action-btn is-full" data-i18n="btnReopenOnboarding">打开新人向导 / 环境体检</button>
                 </div>
 
                 <!-- Collapsible NTFS Junction Clone Card -->
-                <details class="ios-section-card ios-details">
+                <details id="clone-details-card" class="ios-section-card ios-details">
                   <summary class="details-summary">
                     <span class="section-title" data-i18n="cloneTitle">NTFS Junction 安全克隆</span>
                     <span class="details-badge" data-i18n="cloneBadge">零空间占用 ▾</span>
@@ -877,7 +1099,10 @@
                       <span id="hash-backup" class="hash-val mono">—</span>
                     </div>
                     <div class="hash-row">
-                      <span class="hash-key" data-i18n="hashBuiltLabel">本地编译 gfsdk.dll</span>
+                      <span class="hash-key">
+                        <span data-i18n="hashBuiltLabel">补丁源 gfsdk.dll</span>
+                        <span id="patch-source-badge" class="mono-mini-tag patch-src-tag">prebuilt</span>
+                      </span>
                       <span id="hash-built" class="hash-val mono">—</span>
                     </div>
                   </div>
@@ -977,8 +1202,11 @@
                     </div>
                     <div class="port-row">
                       <span class="port-label"><span id="dot-port-admin" class="port-dot"></span>Admin</span>
-                      <input id="input-admin-addr" type="text" class="glass-input mono is-sm" value="127.0.0.1:10080" />
+                      <input id="input-admin-addr" type="text" class="glass-input mono is-sm" value="127.0.0.1:10088" placeholder="127.0.0.1:10088" />
                     </div>
+                  </div>
+                  <div id="admin-port-unsafe-warn" class="inline-warn-banner is-compact is-hidden" role="alert" data-i18n="adminPortUnsafeWarn">
+                    端口 10080 会被 Edge/Chrome 以 ERR_UNSAFE_PORT 拦截，建议改用 10088
                   </div>
                 </div>
 
@@ -986,7 +1214,7 @@
                   <label class="ios-toggle-row">
                     <span class="ios-row-text">
                       <span class="ios-row-title" data-i18n="optNoAdmin">禁用 Web GM (--no-admin)</span>
-                      <span class="ios-row-sub" data-i18n="optNoAdminSub">不监听 :10080 管理接口</span>
+                      <span class="ios-row-sub" data-i18n="optNoAdminSub">不监听 :10088 管理接口</span>
                     </span>
                     <input id="chk-set-noadmin" type="checkbox" class="ios-switch" />
                   </label>
@@ -1036,7 +1264,10 @@
                   <div class="maint-actions-stack">
                     <button id="btn-maint-extract" type="button" class="glass-action-btn is-full" data-i18n="maintExtractBtn">提取本地客户端角色素材</button>
                     <button id="btn-maint-rebuild" type="button" class="glass-action-btn is-full" data-i18n="maintRebuildBtn">重新编译服务端 / 补丁 / 悬浮窗</button>
-                    <button id="btn-maint-webgm" type="button" class="glass-action-btn is-full" data-i18n="maintWebGmBtn">在浏览器打开 Web GM 控制台</button>
+                    <button id="btn-maint-webgm" type="button" class="glass-action-btn is-full">
+                      <span class="btn-busy-spinner" aria-hidden="true"></span>
+                      <span data-i18n="maintWebGmBtn">在浏览器打开 Web GM 控制台</span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1045,6 +1276,63 @@
           </div>
         </div>
       </aside>
+
+      <!-- ==================================================================
+           BLOCK C: Pre-Flight Official Launch Safety Confirmation Modal
+           ================================================================== -->
+      <div id="official-launch-modal" class="official-modal-backdrop is-hidden" role="dialog" aria-modal="true" aria-labelledby="official-modal-title">
+        <div class="official-modal-card">
+          <div class="official-modal-header">
+            <div class="official-modal-title-group">
+              <span class="official-modal-shield" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <polyline points="9 12 11 14 15 10" />
+                </svg>
+              </span>
+              <div class="official-modal-headings">
+                <h3 id="official-modal-title" class="official-modal-title" data-i18n="officialModalTitle">官服启动前安全核验</h3>
+                <span id="official-modal-dir-badge" class="mono-mini-tag">共用目录</span>
+              </div>
+            </div>
+            <button id="btn-official-modal-close" type="button" class="panel-close-btn" aria-label="Close">
+              <svg class="ui-icon-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
+          </div>
+
+          <div id="official-modal-blocked" class="official-modal-blocked is-hidden" role="alert">
+            <span class="blocked-badge" data-i18n="sevBlock">阻止</span>
+            <span id="official-modal-blocked-text" class="blocked-text"></span>
+          </div>
+
+          <div class="official-modal-target-box">
+            <div class="section-head">
+              <span class="official-modal-label" data-i18n="officialModalTargetLabel">启动目标</span>
+            </div>
+            <div id="official-modal-target-seg" class="ios-segmented cols-2 is-compact" role="group">
+              <button type="button" class="ios-seg-btn is-active" data-modal-target="launcher" data-i18n="officialTargetLauncher">鹰角官方启动器</button>
+              <button type="button" class="ios-seg-btn" data-modal-target="exe" data-i18n="officialTargetExe">直接启动 Endfield.exe</button>
+            </div>
+            <div id="official-modal-target-path" class="official-modal-path mono">—</div>
+          </div>
+
+          <div id="official-modal-steps" class="official-modal-steps"></div>
+
+          <label class="official-modal-skip-row">
+            <input id="chk-official-modal-skip" type="checkbox" class="official-modal-checkbox" />
+            <span data-i18n="officialModalSkipAsk">以后同类情况自动执行不再询问</span>
+          </label>
+
+          <div class="official-modal-footer">
+            <button id="btn-official-modal-cancel" type="button" class="glass-action-btn" data-i18n="btnCancel">取消</button>
+            <button id="btn-official-modal-settings" type="button" class="glass-action-btn" data-i18n="btnGuardrailSettings">护栏设置</button>
+            <button id="btn-official-modal-confirm" type="button" class="glass-action-btn is-official-confirm" data-i18n="btnConfirmOfficialLaunch">安全启动官服</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Drag-and-Drop Media Overlay -->
       <div id="drop-overlay" class="drop-overlay is-hidden">

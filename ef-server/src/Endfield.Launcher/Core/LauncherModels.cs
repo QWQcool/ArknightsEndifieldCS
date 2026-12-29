@@ -9,7 +9,7 @@ public sealed class LauncherConfig
     public string Region { get; set; } = "Auto";
     public string ConfAddr { get; set; } = "127.0.0.1:10001";
     public string GameAddr { get; set; } = "127.0.0.1:30000";
-    public string AdminAddr { get; set; } = "127.0.0.1:10080";
+    public string AdminAddr { get; set; } = "127.0.0.1:10088";
     public string PublicHost { get; set; } = "";
     public string RemoteConfUrl { get; set; } = "";
     public string Renderer { get; set; } = "auto";
@@ -42,6 +42,19 @@ public sealed class LauncherConfig
     public bool VoiceEnabled { get; set; } = true;
     public string VoiceLang { get; set; } = "auto";
     public int VoiceVolume { get; set; } = 85;
+
+    // V2.2 Dual-Mode Official/Private Launch Guardrails & Onboarding
+    public string LaunchMode { get; set; } = "private";
+    public string OfficialExePath { get; set; } = "";
+    public string OfficialLauncherPath { get; set; } = "";
+    public string OfficialLaunchTarget { get; set; } = "launcher";
+    public bool OfficialRestoreSdk { get; set; } = true;
+    public bool OfficialStopOverlay { get; set; } = true;
+    public bool OfficialStopServer { get; set; } = true;
+    public bool OfficialCleanResidue { get; set; } = true;
+    public string OfficialEfmiPolicy { get; set; } = "stash";
+    public bool OfficialConfirmBeforeLaunch { get; set; } = true;
+    public bool OnboardingDismissed { get; set; } = false;
 
     public LauncherConfig Clone() => new()
     {
@@ -78,6 +91,17 @@ public sealed class LauncherConfig
         VoiceEnabled = VoiceEnabled,
         VoiceLang = VoiceLang,
         VoiceVolume = VoiceVolume,
+        LaunchMode = LaunchMode,
+        OfficialExePath = OfficialExePath,
+        OfficialLauncherPath = OfficialLauncherPath,
+        OfficialLaunchTarget = OfficialLaunchTarget,
+        OfficialRestoreSdk = OfficialRestoreSdk,
+        OfficialStopOverlay = OfficialStopOverlay,
+        OfficialStopServer = OfficialStopServer,
+        OfficialCleanResidue = OfficialCleanResidue,
+        OfficialEfmiPolicy = OfficialEfmiPolicy,
+        OfficialConfirmBeforeLaunch = OfficialConfirmBeforeLaunch,
+        OnboardingDismissed = OnboardingDismissed,
     };
 
     public void Normalize()
@@ -86,7 +110,7 @@ public sealed class LauncherConfig
         Region = NormalizeRegion(Region);
         ConfAddr = string.IsNullOrWhiteSpace(ConfAddr) ? "127.0.0.1:10001" : ConfAddr.Trim();
         GameAddr = string.IsNullOrWhiteSpace(GameAddr) ? "127.0.0.1:30000" : GameAddr.Trim();
-        AdminAddr = string.IsNullOrWhiteSpace(AdminAddr) ? "127.0.0.1:10080" : AdminAddr.Trim();
+        AdminAddr = string.IsNullOrWhiteSpace(AdminAddr) ? "127.0.0.1:10088" : AdminAddr.Trim();
         PublicHost = (PublicHost ?? "").Trim();
         RemoteConfUrl = (RemoteConfUrl ?? "").Trim();
         Renderer = NormalizeRenderer(Renderer);
@@ -106,6 +130,37 @@ public sealed class LauncherConfig
         CustomBgUrl = (CustomBgUrl ?? "").Trim();
         VoiceLang = NormalizeVoiceLang(VoiceLang);
         VoiceVolume = Math.Clamp(VoiceVolume, 0, 100);
+
+        LaunchMode = NormalizeLaunchMode(LaunchMode);
+        OfficialExePath = (OfficialExePath ?? "").Trim();
+        OfficialLauncherPath = (OfficialLauncherPath ?? "").Trim();
+        OfficialLaunchTarget = NormalizeOfficialLaunchTarget(OfficialLaunchTarget);
+        OfficialEfmiPolicy = NormalizeOfficialEfmiPolicy(OfficialEfmiPolicy);
+    }
+
+    public static string NormalizeLaunchMode(string? value)
+    {
+        if (string.Equals(value?.Trim(), "official", StringComparison.OrdinalIgnoreCase))
+            return "official";
+        return "private";
+    }
+
+    public static string NormalizeOfficialLaunchTarget(string? value)
+    {
+        if (string.Equals(value?.Trim(), "exe", StringComparison.OrdinalIgnoreCase))
+            return "exe";
+        return "launcher";
+    }
+
+    public static string NormalizeOfficialEfmiPolicy(string? value)
+    {
+        var trimmed = (value ?? "").Trim().ToLowerInvariant();
+        return trimmed switch
+        {
+            "warn" => "warn",
+            "keep" => "keep",
+            _ => "stash",
+        };
     }
 
     public static string NormalizeVoiceLang(string? value)
@@ -163,8 +218,8 @@ public sealed class ProcessStatusSnapshot
     public string PortConflictDetail { get; set; } = "";
     public string ConfAddr { get; set; } = "127.0.0.1:10001";
     public string GameAddr { get; set; } = "127.0.0.1:30000";
-    public string AdminAddr { get; set; } = "127.0.0.1:10080";
-    public string AdminUrl { get; set; } = "http://127.0.0.1:10080";
+    public string AdminAddr { get; set; } = "127.0.0.1:10088";
+    public string AdminUrl { get; set; } = "http://127.0.0.1:10088";
     public bool GameRunning { get; set; }
     public int? GamePid { get; set; }
     public bool OverlayRunning { get; set; }
@@ -202,6 +257,20 @@ public sealed class ClientInspectionSnapshot
     public string ClientVersion { get; set; } = "1.7.2";
     public string ResVersion { get; set; } = "";
     public string CustomServerUrl { get; set; } = "";
+
+    // Block A/C/D additions
+    public string PatchSource { get; set; } = "missing";
+    public string PatchDllPath { get; set; } = "";
+    public bool PatchDllIsLfsPointer { get; set; }
+    public string DetectedGameVersion { get; set; } = "";
+    public string VersionDriftWarning { get; set; } = "";
+    public string OfficialExePathResolved { get; set; } = "";
+    public string OfficialGameDir { get; set; } = "";
+    public bool OfficialIsSharedDir { get; set; }
+    public string OfficialLauncherPathResolved { get; set; } = "";
+    public bool OfficialLauncherExists { get; set; }
+    public bool OfficialStashActive { get; set; }
+    public int OfficialStashCount { get; set; }
 }
 
 public sealed class WorkspaceBuildSnapshot
@@ -215,6 +284,84 @@ public sealed class WorkspaceBuildSnapshot
     public string PatchDllSha256 { get; set; } = "";
     public bool AssetsReady { get; set; }
     public string LauncherVersion { get; set; } = "1.7.2";
+
+    // Block A/C/D additions
+    public string PatchDllSource { get; set; } = "missing";
+    public bool PrebuiltDllExists { get; set; }
+    public bool PrebuiltDllIsLfsPointer { get; set; }
+    public bool MediaHasLfsPointers { get; set; }
+    public int MediaLfsPointerCount { get; set; }
+    public bool GitLfsAvailable { get; set; }
+    public bool DotnetAvailable { get; set; }
+    public string DetectedOfficialExePath { get; set; } = "";
+    public string DetectedOfficialLauncherPath { get; set; } = "";
+    public bool OnboardingNeedsAttention { get; set; }
+}
+
+public sealed class PatchDllResolution
+{
+    public string Source { get; set; } = "missing"; // "built" | "prebuilt" | "missing"
+    public string Path { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public bool Exists => !string.IsNullOrEmpty(Path) && Source is "built" or "prebuilt";
+    public bool IsLfsPointer { get; set; }
+    public bool PrebuiltExists { get; set; }
+    public bool PrebuiltIsLfsPointer { get; set; }
+    public string PrebuiltSha256 { get; set; } = "";
+    public string PrebuiltMetaSha256 { get; set; } = "";
+}
+
+public sealed class OfficialGuardStep
+{
+    public string Id { get; set; } = "";
+    public string Severity { get; set; } = "ok"; // "action" | "warn" | "ok" | "block"
+    public string TitleZh { get; set; } = "";
+    public string TitleEn { get; set; } = "";
+    public string DetailZh { get; set; } = "";
+    public string DetailEn { get; set; } = "";
+}
+
+public sealed class OfficialLaunchPlanSnapshot
+{
+    public bool CanLaunch { get; set; }
+    public string BlockedReason { get; set; } = "";
+    public string TargetKind { get; set; } = "launcher";
+    public string TargetPath { get; set; } = "";
+    public bool IsSharedDir { get; set; }
+    public bool NeedsActions { get; set; }
+    public List<OfficialGuardStep> Steps { get; set; } = [];
+}
+
+public sealed class OfficialStashEntry
+{
+    public string RelativePath { get; set; } = "";
+    public string Category { get; set; } = ""; // "residue" | "efmi"
+    public string StashFileName { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public long SizeBytes { get; set; }
+}
+
+public sealed class OfficialStashManifest
+{
+    public int Version { get; set; } = 1;
+    public string GameDir { get; set; } = "";
+    public string StashedAtUtc { get; set; } = "";
+    public List<OfficialStashEntry> Entries { get; set; } = [];
+}
+
+public sealed class OfficialStashResult
+{
+    public int StashedCount { get; set; }
+    public int DeletedResidueCount { get; set; }
+    public int TotalActiveStashCount { get; set; }
+    public IReadOnlyList<string> StashedFiles { get; set; } = Array.Empty<string>();
+    public IReadOnlyList<string> DeletedFiles { get; set; } = Array.Empty<string>();
+}
+
+public sealed class OfficialRestoreResult
+{
+    public int RestoredCount { get; set; }
+    public IReadOnlyList<string> RestoredFiles { get; set; } = Array.Empty<string>();
 }
 
 public sealed class EfmiEnvironmentInfo
@@ -339,6 +486,7 @@ public sealed class MediaCatalogResult
     public int Version { get; set; } = 1;
     public string DefaultCharacterId { get; set; } = "";
     public string DefaultSceneId { get; set; } = "";
+    public IReadOnlyList<string> VoiceLangs { get; set; } = Array.Empty<string>();
     public IReadOnlyList<JsonElement> Characters { get; set; } = Array.Empty<JsonElement>();
     public IReadOnlyList<JsonElement> Scenes { get; set; } = Array.Empty<JsonElement>();
     public CustomMediaInventory CustomMedia { get; set; } = new();

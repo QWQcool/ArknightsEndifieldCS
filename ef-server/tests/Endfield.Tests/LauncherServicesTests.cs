@@ -228,7 +228,7 @@ public sealed class LauncherServicesTests
         {
             ConfAddr = "0.0.0.0:10001",
             GameAddr = "0.0.0.0:30000",
-            AdminAddr = "0.0.0.0:10080",
+            AdminAddr = "0.0.0.0:10088",
             PublicHost = "192.168.1.50",
             NoAdmin = false,
         };
@@ -245,7 +245,7 @@ public sealed class LauncherServicesTests
 
         // Overlay args convert wildcard 0.0.0.0 -> 127.0.0.1
         var overlayArgs = LaunchArgsBuilder.BuildOverlayArgs(cfg);
-        Assert.Equal(["--admin-url", "http://127.0.0.1:10080"], overlayArgs);
+        Assert.Equal(["--admin-url", "http://127.0.0.1:10088"], overlayArgs);
 
         // lrc_server.txt read/write/clear
         var tempGameDir = CreateTempDir("lrc_server");
@@ -403,10 +403,10 @@ public sealed class LauncherServicesTests
         Assert.Equal("runas", gameElevatedPsi.Verb);
         Assert.Equal("-force-d3d11 \"arg with spaces\"", gameElevatedPsi.Arguments);
 
-        var overlayPsi = LaunchArgsBuilder.BuildOverlayStartInfo(@"D:\Overlay\Endfield.Overlay.exe", ["--admin-url", "http://127.0.0.1:10080"], runAsAdmin: true);
+        var overlayPsi = LaunchArgsBuilder.BuildOverlayStartInfo(@"D:\Overlay\Endfield.Overlay.exe", ["--admin-url", "http://127.0.0.1:10088"], runAsAdmin: true);
         Assert.True(overlayPsi.UseShellExecute);
         Assert.Equal("runas", overlayPsi.Verb);
-        Assert.Equal("--admin-url http://127.0.0.1:10080", overlayPsi.Arguments);
+        Assert.Equal("--admin-url http://127.0.0.1:10088", overlayPsi.Arguments);
         Assert.Equal(740, LaunchArgsBuilder.Win32ErrorElevationRequired);
         Assert.Equal(1223, LaunchArgsBuilder.Win32ErrorCancelled);
 
@@ -689,6 +689,608 @@ public sealed class LauncherServicesTests
         finally
         {
             TryDeleteDir(root);
+        }
+    }
+
+    [Fact]
+    public void ClientPatchInspector_ResolvePatchDll_PriorityLfsPointerAndMetaShaRecognition()
+    {
+        var workspace = CreateTempDir("patch_resolve");
+        try
+        {
+            const string lfsPointerContent =
+                "version https://git-lfs.github.com/spec/v1\n" +
+                "oid sha256:50b6c5031fffaae7adbd50f31e5b59f3e3cf41aad8fde258cb42fcf755b0805d\n" +
+                "size 1103360\n";
+
+            // 1. Neither built nor prebuilt -> missing
+            var rMissing = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("missing", rMissing.Source);
+            Assert.False(rMissing.Exists);
+            Assert.False(rMissing.IsLfsPointer);
+            Assert.False(rMissing.PrebuiltExists);
+            Assert.False(rMissing.PrebuiltIsLfsPointer);
+
+            // 2. Prebuilt exists as Git LFS pointer -> missing + IsLfsPointer=true
+            var prebuiltDir = Path.Combine(workspace, "prebuilt");
+            Directory.CreateDirectory(prebuiltDir);
+            var prebuiltDll = Path.Combine(prebuiltDir, "gfsdk.dll");
+            File.WriteAllText(prebuiltDll, lfsPointerContent, new UTF8Encoding(false));
+
+            Assert.True(ClientPatchInspector.IsGitLfsPointerFile(prebuiltDll));
+            var rPointer = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("missing", rPointer.Source);
+            Assert.False(rPointer.Exists);
+            Assert.True(rPointer.IsLfsPointer);
+            Assert.False(rPointer.PrebuiltExists);
+            Assert.True(rPointer.PrebuiltIsLfsPointer);
+
+            // 3. Real prebuilt binary + gfsdk.meta.json -> prebuilt fallback works without Zig build!
+            var prebuiltPayload = new byte[4096];
+            Array.Fill(prebuiltPayload, (byte)0x5A);
+            File.WriteAllBytes(prebuiltDll, prebuiltPayload);
+            var prebuiltSha = ClientPatchInspector.ComputeFileSha256(prebuiltDll);
+            File.WriteAllText(
+                Path.Combine(prebuiltDir, "gfsdk.meta.json"),
+                $$"""{"clientVersion":"1.7.2","dllName":"gfsdk.dll","sha256":"{{prebuiltSha}}"}""",
+                Encoding.UTF8);
+
+            Assert.False(ClientPatchInspector.IsGitLfsPointerFile(prebuiltDll));
+            var rPrebuilt = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("prebuilt", rPrebuilt.Source);
+            Assert.True(rPrebuilt.Exists);
+            Assert.Equal(prebuiltDll, rPrebuilt.Path);
+            Assert.Equal(prebuiltSha, rPrebuilt.Sha256);
+            Assert.False(rPrebuilt.IsLfsPointer);
+            Assert.True(rPrebuilt.PrebuiltExists);
+            Assert.False(rPrebuilt.PrebuiltIsLfsPointer);
+            Assert.Equal(prebuiltSha, rPrebuilt.PrebuiltMetaSha256);
+
+            // 4. Built gfsdk.dll present -> takes priority over prebuilt
+            var builtDir = Path.Combine(workspace, "client", "zig-out", "bin");
+            Directory.CreateDirectory(builtDir);
+            var builtDll = Path.Combine(builtDir, "gfsdk.dll");
+            var builtPayload = new byte[4096];
+            Array.Fill(builtPayload, (byte)0x3C);
+            File.WriteAllBytes(builtDll, builtPayload);
+            var builtSha = ClientPatchInspector.ComputeFileSha256(builtDll);
+
+            var rBuilt = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("built", rBuilt.Source);
+            Assert.True(rBuilt.Exists);
+            Assert.Equal(builtDll, rBuilt.Path);
+            Assert.Equal(builtSha, rBuilt.Sha256);
+            Assert.True(rBuilt.PrebuiltExists);
+            Assert.Equal(prebuiltSha, rBuilt.PrebuiltMetaSha256);
+
+            // 5. Client patched with prebuilt DLL and NO .bak (even after built DLL differs)
+            //    must still be classified as stale/patched (NEVER unpatched!) via prebuilt/meta SHA256.
+            var gameDir = Path.Combine(workspace, "GameDir");
+            Directory.CreateDirectory(gameDir);
+            var exePath = Path.Combine(gameDir, "Endfield.exe");
+            File.WriteAllText(exePath, "MZ");
+            File.Copy(prebuiltDll, Path.Combine(gameDir, "hgsdk.dll"), overwrite: true);
+
+            var inspectWithBuilt = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = exePath });
+            Assert.Equal("built", inspectWithBuilt.PatchSource);
+            Assert.Equal("stale", inspectWithBuilt.PatchState);
+            Assert.False(inspectWithBuilt.HasBackup);
+
+            // If built & prebuilt binaries are absent, prebuilt/gfsdk.meta.json SHA256 still flags patched!
+            File.Delete(builtDll);
+            File.WriteAllText(prebuiltDll, lfsPointerContent, new UTF8Encoding(false));
+            var inspectMetaOnly = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = exePath });
+            Assert.Equal("missing", inspectMetaOnly.PatchSource);
+            Assert.True(inspectMetaOnly.PatchDllIsLfsPointer);
+            Assert.Equal("patched", inspectMetaOnly.PatchState);
+
+            // 6. Media LFS pointer scanner counts webp/webm/mp3 pointers and ignores real media
+            var uiDir = Path.Combine(workspace, "Ui");
+            var charDir = Path.Combine(uiDir, "assets", "media", "characters");
+            var voiceDir = Path.Combine(uiDir, "assets", "media", "voices", "pelica");
+            var videoDir = Path.Combine(uiDir, "assets", "media", "videos");
+            Directory.CreateDirectory(charDir);
+            Directory.CreateDirectory(voiceDir);
+            Directory.CreateDirectory(videoDir);
+
+            File.WriteAllText(Path.Combine(charDir, "pelica.webp"), lfsPointerContent, new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(voiceDir, "greet_cn.mp3"), lfsPointerContent, new UTF8Encoding(true)); // with BOM
+            File.WriteAllBytes(Path.Combine(videoDir, "bp_intro.webm"), new byte[2048]); // real media (>1024B)
+            File.WriteAllText(Path.Combine(charDir, "readme.txt"), lfsPointerContent, new UTF8Encoding(false)); // ignored ext
+
+            Assert.Equal(2, OfficialLaunchGuard.ScanMediaLfsPointers(uiDir));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void LauncherConfigStore_BlockCDFields_DefaultsNormalizationCloneAndRoundTrip()
+    {
+        var workspace = CreateTempDir("cfg_block_cd");
+        try
+        {
+            var store = new LauncherConfigStore(workspace);
+
+            // Verify defaults
+            var defaults = store.Load();
+            Assert.Equal("private", defaults.LaunchMode);
+            Assert.Equal("", defaults.OfficialExePath);
+            Assert.Equal("", defaults.OfficialLauncherPath);
+            Assert.Equal("launcher", defaults.OfficialLaunchTarget);
+            Assert.True(defaults.OfficialRestoreSdk);
+            Assert.True(defaults.OfficialStopOverlay);
+            Assert.True(defaults.OfficialStopServer);
+            Assert.True(defaults.OfficialCleanResidue);
+            Assert.Equal("stash", defaults.OfficialEfmiPolicy);
+            Assert.True(defaults.OfficialConfirmBeforeLaunch);
+            Assert.False(defaults.OnboardingDismissed);
+
+            // Patch all 11 fields with mixed casing / whitespace
+            using var patchDoc = JsonDocument.Parse("""
+                {
+                  "launchMode": "OFFICIAL",
+                  "officialExePath": " D:\\Official\\Endfield.exe ",
+                  "officialLauncherPath": " C:\\Program Files\\Hypergryph Launcher\\Launcher.exe ",
+                  "officialLaunchTarget": "EXE",
+                  "officialRestoreSdk": false,
+                  "officialStopOverlay": false,
+                  "officialStopServer": false,
+                  "officialCleanResidue": false,
+                  "officialEfmiPolicy": "WARN",
+                  "officialConfirmBeforeLaunch": false,
+                  "onboardingDismissed": true
+                }
+                """);
+            var saved = store.Update(patchDoc.RootElement);
+            Assert.Equal("official", saved.LaunchMode);
+            Assert.Equal(@"D:\Official\Endfield.exe", saved.OfficialExePath);
+            Assert.Equal(@"C:\Program Files\Hypergryph Launcher\Launcher.exe", saved.OfficialLauncherPath);
+            Assert.Equal("exe", saved.OfficialLaunchTarget);
+            Assert.False(saved.OfficialRestoreSdk);
+            Assert.False(saved.OfficialStopOverlay);
+            Assert.False(saved.OfficialStopServer);
+            Assert.False(saved.OfficialCleanResidue);
+            Assert.Equal("warn", saved.OfficialEfmiPolicy);
+            Assert.False(saved.OfficialConfirmBeforeLaunch);
+            Assert.True(saved.OnboardingDismissed);
+
+            // Clone preserves all fields
+            var cloned = saved.Clone();
+            Assert.Equal(saved.LaunchMode, cloned.LaunchMode);
+            Assert.Equal(saved.OfficialExePath, cloned.OfficialExePath);
+            Assert.Equal(saved.OfficialLauncherPath, cloned.OfficialLauncherPath);
+            Assert.Equal(saved.OfficialLaunchTarget, cloned.OfficialLaunchTarget);
+            Assert.Equal(saved.OfficialRestoreSdk, cloned.OfficialRestoreSdk);
+            Assert.Equal(saved.OfficialStopOverlay, cloned.OfficialStopOverlay);
+            Assert.Equal(saved.OfficialStopServer, cloned.OfficialStopServer);
+            Assert.Equal(saved.OfficialCleanResidue, cloned.OfficialCleanResidue);
+            Assert.Equal(saved.OfficialEfmiPolicy, cloned.OfficialEfmiPolicy);
+            Assert.Equal(saved.OfficialConfirmBeforeLaunch, cloned.OfficialConfirmBeforeLaunch);
+            Assert.Equal(saved.OnboardingDismissed, cloned.OnboardingDismissed);
+
+            // Reload from disk verifies JSON roundtrip
+            var reloaded = store.Load();
+            Assert.Equal("official", reloaded.LaunchMode);
+            Assert.Equal(@"D:\Official\Endfield.exe", reloaded.OfficialExePath);
+            Assert.Equal(@"C:\Program Files\Hypergryph Launcher\Launcher.exe", reloaded.OfficialLauncherPath);
+            Assert.Equal("exe", reloaded.OfficialLaunchTarget);
+            Assert.False(reloaded.OfficialRestoreSdk);
+            Assert.False(reloaded.OfficialStopOverlay);
+            Assert.False(reloaded.OfficialStopServer);
+            Assert.False(reloaded.OfficialCleanResidue);
+            Assert.Equal("warn", reloaded.OfficialEfmiPolicy);
+            Assert.False(reloaded.OfficialConfirmBeforeLaunch);
+            Assert.True(reloaded.OnboardingDismissed);
+
+            // Normalization fallback checks
+            Assert.Equal("private", LauncherConfig.NormalizeLaunchMode("invalid"));
+            Assert.Equal("launcher", LauncherConfig.NormalizeOfficialLaunchTarget("unknown"));
+            Assert.Equal("keep", LauncherConfig.NormalizeOfficialEfmiPolicy("KEEP"));
+            Assert.Equal("stash", LauncherConfig.NormalizeOfficialEfmiPolicy("bad-value"));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_BuildPlan_HardBlockSharedVsDualDirAndEfmiPolicies()
+    {
+        var workspace = CreateTempDir("official_plan");
+        try
+        {
+            var prebuiltDir = Path.Combine(workspace, "prebuilt");
+            Directory.CreateDirectory(prebuiltDir);
+            var patchBytes = new byte[2048];
+            Array.Fill(patchBytes, (byte)0x77);
+            File.WriteAllBytes(Path.Combine(prebuiltDir, "gfsdk.dll"), patchBytes);
+
+            var sharedDir = Path.Combine(workspace, "SharedGame");
+            Directory.CreateDirectory(sharedDir);
+            var sharedExe = Path.Combine(sharedDir, "Endfield.exe");
+            File.WriteAllText(sharedExe, "MZ");
+            var sharedSdk = Path.Combine(sharedDir, "hgsdk.dll");
+            File.WriteAllBytes(sharedSdk, patchBytes); // patched!
+
+            var fakeLauncher = Path.Combine(workspace, "Hypergryph", "Launcher.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(fakeLauncher)!);
+            File.WriteAllText(fakeLauncher, "MZ-LAUNCHER");
+
+            var idleProcs = new ProcessStatusSnapshot();
+
+            // 1. HARD BLOCK: patched SDK without .bak -> CanLaunch MUST be false
+            var cfgHardBlock = new LauncherConfig
+            {
+                ExePath = sharedExe,
+                OfficialLauncherPath = fakeLauncher,
+                OfficialLaunchTarget = "launcher",
+                OfficialRestoreSdk = true,
+            };
+            var clientNoBak = ClientPatchInspector.Inspect(workspace, cfgHardBlock);
+            Assert.Equal("patched", clientNoBak.PatchState);
+            Assert.False(clientNoBak.HasBackup);
+            Assert.True(clientNoBak.OfficialIsSharedDir);
+
+            var hardBlockPlan = OfficialLaunchGuard.BuildPlan(workspace, cfgHardBlock, clientNoBak, clientNoBak, idleProcs);
+            Assert.False(hardBlockPlan.CanLaunch);
+            Assert.NotEmpty(hardBlockPlan.BlockedReason);
+            Assert.Contains(hardBlockPlan.Steps, s => s.Id == "sdk-restore" && s.Severity == "block");
+
+            // 2. Shared-dir WITH .bak + residue + EFMI + running overlay/server -> CanLaunch=true, NeedsActions=true
+            File.WriteAllText(sharedSdk + ".bak", "ORIGINAL_OFFICIAL_HGSDK");
+            File.WriteAllText(Path.Combine(sharedDir, "lrc.log"), "log");
+            File.WriteAllText(Path.Combine(sharedDir, "lrc_server.txt"), "http://127.0.0.1:10001");
+            File.WriteAllText(Path.Combine(sharedDir, "d3d11.dll"), "efmi-dll");
+            File.WriteAllText(Path.Combine(sharedDir, "d3dx.ini"), "[Loader]");
+
+            var busyProcs = new ProcessStatusSnapshot
+            {
+                OverlayRunning = true,
+                OverlayPid = 4201,
+                ServerRunning = true,
+                ServerManaged = true,
+                ServerPid = 4202,
+            };
+            var clientWithBak = ClientPatchInspector.Inspect(workspace, cfgHardBlock);
+            var sharedPlan = OfficialLaunchGuard.BuildPlan(workspace, cfgHardBlock, clientWithBak, clientWithBak, busyProcs);
+            Assert.True(sharedPlan.CanLaunch);
+            Assert.True(sharedPlan.IsSharedDir);
+            Assert.True(sharedPlan.NeedsActions);
+            Assert.Equal("launcher", sharedPlan.TargetKind);
+            Assert.Equal(fakeLauncher, sharedPlan.TargetPath);
+            Assert.Contains(sharedPlan.Steps, s => s.Id == "sdk-restore" && s.Severity == "action");
+            Assert.Contains(sharedPlan.Steps, s => s.Id == "stop-overlay" && s.Severity == "action");
+            Assert.Contains(sharedPlan.Steps, s => s.Id == "stop-server" && s.Severity == "action");
+            Assert.Contains(sharedPlan.Steps, s => s.Id == "clean-residue" && s.Severity == "action");
+            Assert.Contains(sharedPlan.Steps, s => s.Id == "efmi-policy" && s.Severity == "action");
+
+            // 3. Running Endfield.exe -> blocked
+            var gameRunningProcs = new ProcessStatusSnapshot { GameRunning = true, GamePid = 9001 };
+            var runningBlockPlan = OfficialLaunchGuard.BuildPlan(workspace, cfgHardBlock, clientWithBak, clientWithBak, gameRunningProcs);
+            Assert.False(runningBlockPlan.CanLaunch);
+            Assert.Contains(runningBlockPlan.Steps, s => s.Id == "game-running" && s.Severity == "block");
+
+            // 4. EFMI policy variants: stash vs warn vs keep (on clean unpatched dir)
+            var efmiOnlyDir = Path.Combine(workspace, "EfmiPolicyGame");
+            Directory.CreateDirectory(efmiOnlyDir);
+            var efmiExe = Path.Combine(efmiOnlyDir, "Endfield.exe");
+            File.WriteAllText(efmiExe, "MZ");
+            File.WriteAllText(Path.Combine(efmiOnlyDir, "hgsdk.dll"), "ORIGINAL_SDK");
+            File.WriteAllText(Path.Combine(efmiOnlyDir, "d3d11.dll"), "efmi");
+            File.WriteAllText(Path.Combine(efmiOnlyDir, "d3dx.ini"), "[Loader]");
+
+            foreach (var (policy, expectedSeverity, expectedNeedsActions) in new[]
+                     {
+                         ("stash", "action", true),
+                         ("warn", "warn", false),
+                         ("keep", "ok", false),
+                     })
+            {
+                var cfgPolicy = new LauncherConfig
+                {
+                    ExePath = efmiExe,
+                    OfficialLauncherPath = fakeLauncher,
+                    OfficialLaunchTarget = "exe",
+                    OfficialEfmiPolicy = policy,
+                };
+                var c = ClientPatchInspector.Inspect(workspace, cfgPolicy);
+                var p = OfficialLaunchGuard.BuildPlan(workspace, cfgPolicy, c, c, idleProcs);
+                Assert.True(p.CanLaunch);
+                Assert.Equal(expectedNeedsActions, p.NeedsActions);
+                Assert.Contains(p.Steps, s => s.Id == "efmi-policy" && s.Severity == expectedSeverity);
+            }
+
+            // 5. Dual-dir: private dir is patched (even without .bak!), separate official dir is clean unpatched
+            var separateOfficialDir = Path.Combine(workspace, "SeparateOfficial");
+            Directory.CreateDirectory(separateOfficialDir);
+            var officialExe = Path.Combine(separateOfficialDir, "Endfield.exe");
+            File.WriteAllText(officialExe, "MZ");
+            File.WriteAllText(Path.Combine(separateOfficialDir, "hgsdk.dll"), "ORIGINAL_OFFICIAL_HGSDK");
+
+            var dualCfg = new LauncherConfig
+            {
+                ExePath = sharedExe,
+                OfficialExePath = officialExe,
+                OfficialLauncherPath = fakeLauncher,
+                OfficialLaunchTarget = "exe",
+            };
+            var privateInspected = ClientPatchInspector.Inspect(workspace, dualCfg);
+            var officialOnlyCfg = dualCfg.Clone();
+            officialOnlyCfg.ExePath = officialExe;
+            var officialInspected = ClientPatchInspector.Inspect(workspace, officialOnlyCfg);
+
+            Assert.False(privateInspected.OfficialIsSharedDir);
+            var dualPlan = OfficialLaunchGuard.BuildPlan(workspace, dualCfg, privateInspected, officialInspected, idleProcs);
+            Assert.True(dualPlan.CanLaunch);
+            Assert.False(dualPlan.IsSharedDir);
+            Assert.False(dualPlan.NeedsActions);
+            Assert.Equal(officialExe, dualPlan.TargetPath);
+            Assert.Contains(dualPlan.Steps, s => s.Id == "sdk-restore" && s.Severity == "ok");
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_StashAndRestore_LosslessRoundTripAndTraversalGuard()
+    {
+        var workspace = CreateTempDir("official_stash");
+        try
+        {
+            var gameDir = Path.Combine(workspace, "GameDir");
+            var modsDir = Path.Combine(gameDir, "Mods", "PerlicaSkin");
+            Directory.CreateDirectory(modsDir);
+            File.WriteAllText(Path.Combine(gameDir, "Endfield.exe"), "MZ");
+
+            var modIniPath = Path.Combine(modsDir, "skin.ini");
+            File.WriteAllText(modIniPath, "[TextureOverride]\n");
+
+            var lrcLogPath = Path.Combine(gameDir, "lrc.log");
+            var lrcServerPath = Path.Combine(gameDir, "lrc_server.txt");
+            var overlayTxtPath = Path.Combine(gameDir, "ef-overlay.txt");
+            var overlayDllPath = Path.Combine(gameDir, "ef-overlay.dll");
+            var d3d11Path = Path.Combine(gameDir, "d3d11.dll");
+            var d3dxIniPath = Path.Combine(gameDir, "d3dx.ini");
+
+            File.WriteAllText(lrcLogPath, "disposable log content");
+            File.WriteAllText(lrcServerPath, "http://192.168.1.99:10001\n");
+            File.WriteAllText(overlayTxtPath, "overlay-config-v1");
+            var overlayDllBytes = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x11, 0x22, 0x33 };
+            var d3d11Bytes = new byte[] { 0x4D, 0x5A, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE };
+            File.WriteAllBytes(overlayDllPath, overlayDllBytes);
+            File.WriteAllBytes(d3d11Path, d3d11Bytes);
+            File.WriteAllText(d3dxIniPath, "[Loader]\ntarget = Endfield.exe\n");
+
+            // 1. Stash residue + EFMI
+            var stashed = OfficialLaunchGuard.StashFiles(workspace, gameDir, cleanResidue: true, stashEfmi: true);
+            Assert.Equal(1, stashed.DeletedResidueCount);
+            Assert.Equal(5, stashed.StashedCount);
+            Assert.Equal(5, stashed.TotalActiveStashCount);
+
+            Assert.False(File.Exists(lrcLogPath));
+            Assert.False(File.Exists(lrcServerPath));
+            Assert.False(File.Exists(overlayTxtPath));
+            Assert.False(File.Exists(overlayDllPath));
+            Assert.False(File.Exists(d3d11Path));
+            Assert.False(File.Exists(d3dxIniPath));
+            Assert.True(File.Exists(modIniPath)); // Mods directory untouched!
+
+            var stashDir = OfficialLaunchGuard.GetStashDir(workspace, gameDir);
+            Assert.True(Directory.Exists(stashDir));
+            Assert.True(File.Exists(Path.Combine(stashDir, "manifest.json")));
+
+            var (activeBefore, countBefore, _) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.True(activeBefore);
+            Assert.Equal(5, countBefore);
+
+            var inspectedStashed = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = Path.Combine(gameDir, "Endfield.exe") });
+            Assert.True(inspectedStashed.OfficialStashActive);
+            Assert.Equal(5, inspectedStashed.OfficialStashCount);
+
+            // 2. Restore stash -> lossless exact contents + empty stash dir removed
+            var restored = OfficialLaunchGuard.RestoreStash(workspace, gameDir);
+            Assert.Equal(5, restored.RestoredCount);
+
+            Assert.False(File.Exists(lrcLogPath)); // disposable stayed deleted
+            Assert.Equal("http://192.168.1.99:10001\n", File.ReadAllText(lrcServerPath));
+            Assert.Equal("overlay-config-v1", File.ReadAllText(overlayTxtPath));
+            Assert.Equal(overlayDllBytes, File.ReadAllBytes(overlayDllPath));
+            Assert.Equal(d3d11Bytes, File.ReadAllBytes(d3d11Path));
+            Assert.Equal("[Loader]\ntarget = Endfield.exe\n", File.ReadAllText(d3dxIniPath));
+            Assert.False(Directory.Exists(stashDir));
+
+            var (activeAfter, countAfter, _) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.False(activeAfter);
+            Assert.Equal(0, countAfter);
+
+            // 3. Security guard: manifest with path traversal must throw UnauthorizedAccessException
+            Directory.CreateDirectory(stashDir);
+            File.WriteAllText(Path.Combine(stashDir, "evil.txt"), "pwn");
+            File.WriteAllText(
+                Path.Combine(stashDir, "manifest.json"),
+                """
+                {
+                  "version": 1,
+                  "gameDir": "C:\\Fake",
+                  "entries": [
+                    { "relativePath": "../escaped.txt", "category": "residue", "stashFileName": "evil.txt", "sha256": "", "sizeBytes": 3 }
+                  ]
+                }
+                """,
+                Encoding.UTF8);
+
+            Assert.Throws<UnauthorizedAccessException>(() => OfficialLaunchGuard.RestoreStash(workspace, gameDir));
+            Assert.False(File.Exists(Path.Combine(workspace, "escaped.txt")));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_DetectVersionAndVersionDrift()
+    {
+        var workspace = CreateTempDir("version_drift");
+        try
+        {
+            // Unit tests for DetectVersionDrift string logic
+            Assert.Equal("", OfficialLaunchGuard.DetectVersionDrift("1.7.2", "1.7.2"));
+            Assert.Equal("", OfficialLaunchGuard.DetectVersionDrift("v1.7.2", "1.7.2"));
+            Assert.Equal("", OfficialLaunchGuard.DetectVersionDrift("", "1.7.2"));
+            var drift = OfficialLaunchGuard.DetectVersionDrift("1.8.0", "1.7.2");
+            Assert.NotEmpty(drift);
+            Assert.Contains("1.8.0", drift);
+            Assert.Contains("1.7.2", drift);
+
+            // Workspace server ClientVersion.json = 1.7.2
+            var cfgDir = Path.Combine(workspace, "ef-server", "assets", "configs");
+            Directory.CreateDirectory(cfgDir);
+            File.WriteAllText(Path.Combine(cfgDir, "ClientVersion.json"), """{"clientVersion":"1.7.2","resVersion":"r1"}""", Encoding.UTF8);
+
+            // 1. Plain-text config.ini version detection
+            var gameIniDir = Path.Combine(workspace, "GameIni");
+            Directory.CreateDirectory(gameIniDir);
+            var exeIni = Path.Combine(gameIniDir, "Endfield.exe");
+            File.WriteAllText(exeIni, "MZ");
+            File.WriteAllText(Path.Combine(gameIniDir, "config.ini"), "[General]\ngame_version=1.8.1\n", Encoding.UTF8);
+
+            var snapIni = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = exeIni });
+            Assert.Equal("1.8.1", snapIni.DetectedGameVersion);
+            Assert.NotEmpty(snapIni.VersionDriftWarning);
+            Assert.Contains("1.8.1", snapIni.VersionDriftWarning);
+
+            // 2. Binary/encrypted config.ini ignored, GlobalOptions in Endfield_Data/resources.assets parsed
+            var gameResDir = Path.Combine(workspace, "GameRes");
+            var dataDir = Path.Combine(gameResDir, "Endfield_Data");
+            Directory.CreateDirectory(dataDir);
+            var exeRes = Path.Combine(gameResDir, "Endfield.exe");
+            File.WriteAllText(exeRes, "MZ");
+            File.WriteAllBytes(Path.Combine(gameResDir, "config.ini"), [0x00, 0xFF, 0x01, 0x02, 0x80, 0x99]); // binary
+
+            using (var ms = new MemoryStream())
+            {
+                ms.Write(new byte[32]); // header noise
+                ms.Write([0x0D, 0x00, 0x00, 0x00]);
+                ms.Write(Encoding.ASCII.GetBytes("GlobalOptions"));
+                ms.Write([0x00, 0x00, 0x00]);
+                void WriteUnityStr(string s)
+                {
+                    var b = Encoding.UTF8.GetBytes(s);
+                    ms.Write(BitConverter.GetBytes((uint)b.Length));
+                    ms.Write(b);
+                    var pad = (4 - (b.Length % 4)) % 4;
+                    if (pad > 0) ms.Write(new byte[pad]);
+                }
+                WriteUnityStr("1.7.2-11793826-1-Release"); // _devVersion
+                WriteUnityStr("Release_v1d7");             // _branch
+                WriteUnityStr("11793826");                 // _lastCL
+                WriteUnityStr("");                         // _lastEngineCL
+                WriteUnityStr("11793826-1");               // _resVersion
+                WriteUnityStr("1.7.2");                    // _pkgVersion
+                WriteUnityStr("1.7");                      // _gameVersion
+                File.WriteAllBytes(Path.Combine(dataDir, "resources.assets"), ms.ToArray());
+            }
+
+            var snapRes = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = exeRes });
+            Assert.Equal("1.7.2", snapRes.DetectedGameVersion);
+            Assert.Equal("", snapRes.VersionDriftWarning);
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void WebAdminPort10088_DefaultsUnsafePortGuardAndLegacyConfigAutoMigration()
+    {
+        // 1. Default admin port is 10088 across launcher & server models
+        var defaultConfig = new LauncherConfig();
+        Assert.Equal("127.0.0.1:10088", defaultConfig.AdminAddr);
+        defaultConfig.AdminAddr = "   ";
+        defaultConfig.Normalize();
+        Assert.Equal("127.0.0.1:10088", defaultConfig.AdminAddr);
+
+        var defaultStatus = new ProcessStatusSnapshot();
+        Assert.Equal("127.0.0.1:10088", defaultStatus.AdminAddr);
+        Assert.Equal("http://127.0.0.1:10088", defaultStatus.AdminUrl);
+        Assert.Equal("http://127.0.0.1:10088", LaunchArgsBuilder.BuildAdminHttpUrl(""));
+        Assert.Equal("127.0.0.1:10088", new Endfield.Server.Options.ServerOptions().AdminAddr);
+
+        // 2. WHATWG browser unsafe port guard flags 10080 and allows 10088
+        Assert.True(LaunchArgsBuilder.IsBrowserUnsafePort(10080));
+        Assert.True(LaunchArgsBuilder.IsBrowserUnsafePort(6000));
+        Assert.False(LaunchArgsBuilder.IsBrowserUnsafePort(10088));
+        Assert.False(LaunchArgsBuilder.IsBrowserUnsafePort(10001));
+        Assert.False(LaunchArgsBuilder.IsBrowserUnsafePort(30000));
+
+        // 3. LauncherConfigStore.Load() auto-migrates legacy :10080 endpoints and persists cleanly
+        var cases = new (string LegacyAddr, string ExpectedAddr)[]
+        {
+            ("127.0.0.1:10080", "127.0.0.1:10088"),
+            ("LOCALHOST:10080", "localhost:10088"),
+            ("0.0.0.0:10080", "0.0.0.0:10088"),
+            (":10080", "127.0.0.1:10088"),
+        };
+
+        foreach (var (legacyAddr, expectedAddr) in cases)
+        {
+            var workspace = CreateTempDir("cfg_migrate_10080");
+            try
+            {
+                var store = new LauncherConfigStore(workspace);
+                Directory.CreateDirectory(store.LocalDir);
+                File.WriteAllText(
+                    store.ConfigPath,
+                    $$"""
+                    {
+                      "adminAddr": "{{legacyAddr}}",
+                      "heroX": 71,
+                      "lang": "en",
+                      "officialLaunchTarget": "exe"
+                    }
+                    """,
+                    Encoding.UTF8);
+
+                var loaded = store.Load();
+                Assert.Equal(expectedAddr, loaded.AdminAddr);
+                Assert.Equal(71, loaded.HeroX);
+                Assert.Equal("en", loaded.Lang);
+                Assert.Equal("exe", loaded.OfficialLaunchTarget);
+
+                // Verify persisted on disk with migrated port and preserved user preferences
+                var persistedJson = File.ReadAllText(store.ConfigPath, Encoding.UTF8);
+                Assert.Contains($"\"adminAddr\": \"{expectedAddr}\"", persistedJson, StringComparison.Ordinal);
+                Assert.DoesNotContain(":10080", persistedJson, StringComparison.Ordinal);
+                Assert.Contains("\"heroX\": 71", persistedJson, StringComparison.Ordinal);
+            }
+            finally
+            {
+                TryDeleteDir(workspace);
+            }
+        }
+
+        // 4. Custom non-10080 admin ports are left untouched
+        var customWorkspace = CreateTempDir("cfg_custom_port");
+        try
+        {
+            var store = new LauncherConfigStore(customWorkspace);
+            Directory.CreateDirectory(store.LocalDir);
+            File.WriteAllText(store.ConfigPath, """{"adminAddr": "127.0.0.1:18088"}""", Encoding.UTF8);
+
+            var loaded = store.Load();
+            Assert.Equal("127.0.0.1:18088", loaded.AdminAddr);
+        }
+        finally
+        {
+            TryDeleteDir(customWorkspace);
         }
     }
 }

@@ -8,9 +8,136 @@ namespace Endfield.Launcher.Core;
 
 public static class ClientPatchInspector
 {
+    public const string GitLfsPointerHeader = "version https://git-lfs.github.com/spec/v1";
+    private const long MaxGitLfsPointerBytes = 1024;
+
     private static readonly Regex OfficialDirRegex = new(
         @"Hypergryph Launcher[\\/]+games[\\/]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public static bool IsGitLfsPointerFile(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return false;
+
+        try
+        {
+            var info = new FileInfo(filePath);
+            if (info.Length <= 0 || info.Length > MaxGitLfsPointerBytes)
+                return false;
+
+            using var stream = new FileStream(
+                filePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var firstLine = reader.ReadLine();
+            if (string.IsNullOrEmpty(firstLine))
+                return false;
+
+            return firstLine.TrimStart('\uFEFF').StartsWith(GitLfsPointerHeader, StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string ReadPrebuiltMetaSha256(string? workspaceRoot)
+    {
+        if (string.IsNullOrWhiteSpace(workspaceRoot))
+            return "";
+
+        var metaPath = Path.Combine(Path.GetFullPath(workspaceRoot), "prebuilt", "gfsdk.meta.json");
+        if (!File.Exists(metaPath))
+            return "";
+
+        try
+        {
+            var raw = File.ReadAllText(metaPath, Encoding.UTF8);
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return "";
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Name.Equals("sha256", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    return (prop.Value.GetString() ?? "").Trim();
+                }
+            }
+        }
+        catch
+        {
+            // Ignore invalid metadata JSON
+        }
+
+        return "";
+    }
+
+    public static PatchDllResolution ResolvePatchDll(
+        string? workspaceRoot,
+        string? explicitBuiltPatchDllPath = null)
+    {
+        var root = string.IsNullOrWhiteSpace(workspaceRoot) ? "" : Path.GetFullPath(workspaceRoot);
+        var builtPath = !string.IsNullOrWhiteSpace(explicitBuiltPatchDllPath)
+            ? explicitBuiltPatchDllPath
+            : string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "client", "zig-out", "bin", "gfsdk.dll");
+        var prebuiltPath = string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "prebuilt", "gfsdk.dll");
+        var prebuiltMetaSha = ReadPrebuiltMetaSha256(root);
+
+        var builtExistsRaw = !string.IsNullOrEmpty(builtPath) && File.Exists(builtPath);
+        var builtIsPointer = builtExistsRaw && IsGitLfsPointerFile(builtPath);
+
+        var prebuiltExistsRaw = !string.IsNullOrEmpty(prebuiltPath) && File.Exists(prebuiltPath);
+        var prebuiltIsPointer = prebuiltExistsRaw && IsGitLfsPointerFile(prebuiltPath);
+        var prebuiltValid = prebuiltExistsRaw && !prebuiltIsPointer;
+        var prebuiltSha = prebuiltValid ? TryComputeFileSha256(prebuiltPath) : "";
+
+        if (builtExistsRaw && !builtIsPointer)
+        {
+            return new PatchDllResolution
+            {
+                Source = "built",
+                Path = builtPath,
+                Sha256 = TryComputeFileSha256(builtPath),
+                IsLfsPointer = false,
+                PrebuiltExists = prebuiltValid,
+                PrebuiltIsLfsPointer = prebuiltIsPointer,
+                PrebuiltSha256 = prebuiltSha,
+                PrebuiltMetaSha256 = prebuiltMetaSha,
+            };
+        }
+
+        if (prebuiltValid)
+        {
+            return new PatchDllResolution
+            {
+                Source = "prebuilt",
+                Path = prebuiltPath,
+                Sha256 = prebuiltSha,
+                IsLfsPointer = false,
+                PrebuiltExists = true,
+                PrebuiltIsLfsPointer = false,
+                PrebuiltSha256 = prebuiltSha,
+                PrebuiltMetaSha256 = prebuiltMetaSha,
+            };
+        }
+
+        return new PatchDllResolution
+        {
+            Source = "missing",
+            Path = prebuiltIsPointer ? prebuiltPath : (builtIsPointer ? builtPath : ""),
+            Sha256 = "",
+            IsLfsPointer = prebuiltIsPointer || builtIsPointer,
+            PrebuiltExists = false,
+            PrebuiltIsLfsPointer = prebuiltIsPointer,
+            PrebuiltSha256 = "",
+            PrebuiltMetaSha256 = prebuiltMetaSha,
+        };
+    }
 
     public static ClientInspectionSnapshot Inspect(
         string workspaceRoot,
@@ -21,17 +148,13 @@ public static class ClientPatchInspector
         ArgumentNullException.ThrowIfNull(config);
 
         var root = string.IsNullOrWhiteSpace(workspaceRoot) ? "" : Path.GetFullPath(workspaceRoot);
-        var patchDll = !string.IsNullOrWhiteSpace(builtPatchDllPath)
-            ? builtPatchDllPath
-            : string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "client", "zig-out", "bin", "gfsdk.dll");
+        var patchRes = ResolvePatchDll(root, builtPatchDllPath);
         var statePath = !string.IsNullOrWhiteSpace(clientStateJsonPath)
             ? clientStateJsonPath
             : string.IsNullOrEmpty(root) ? "" : Path.Combine(root, ".local", "client_state.json");
 
         var (clientVer, resVer) = ReadClientVersionConfig(root);
-        var builtSha = !string.IsNullOrEmpty(patchDll) && File.Exists(patchDll)
-            ? TryComputeFileSha256(patchDll)
-            : "";
+        var builtSha = patchRes.Sha256;
 
         var exePath = (config.ExePath ?? "").Trim();
         var exeExists = !string.IsNullOrEmpty(exePath) && File.Exists(exePath);
@@ -41,6 +164,12 @@ public static class ClientPatchInspector
 
         var efmi = EfmiModManager.InspectEfmi(config.EfmiDir, gameDir);
         var launchPlan = LaunchArgsBuilder.BuildGameArgs(config, efmi.EfmiDetected);
+        var officialPaths = OfficialLaunchGuard.ResolveOfficialPaths(config);
+        var (stashActive, stashCount) = OfficialLaunchGuard.InspectCombinedStash(root, gameDir, officialPaths.OfficialGameDir);
+        var detectedVersion = exeExists && !string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir)
+            ? OfficialLaunchGuard.DetectGameVersion(gameDir)
+            : "";
+        var versionDrift = OfficialLaunchGuard.DetectVersionDrift(detectedVersion, clientVer);
 
         var snapshot = new ClientInspectionSnapshot
         {
@@ -48,6 +177,9 @@ public static class ClientPatchInspector
             ExeExists = exeExists,
             GameDir = gameDir,
             BuiltPatchSha256 = builtSha,
+            PatchSource = patchRes.Source,
+            PatchDllPath = patchRes.Path,
+            PatchDllIsLfsPointer = patchRes.IsLfsPointer,
             IsOfficialDir = !string.IsNullOrEmpty(exePath) && IsOfficialGamePath(exePath),
             HasD3d11 = efmi.HasD3d11,
             HasD3dxIni = efmi.HasD3dxIni,
@@ -59,6 +191,15 @@ public static class ClientPatchInspector
             ClientVersion = clientVer,
             ResVersion = resVer,
             CustomServerUrl = LaunchArgsBuilder.ReadLrcServerUrl(gameDir),
+            DetectedGameVersion = detectedVersion,
+            VersionDriftWarning = versionDrift,
+            OfficialExePathResolved = officialPaths.OfficialExePathResolved,
+            OfficialGameDir = officialPaths.OfficialGameDir,
+            OfficialIsSharedDir = officialPaths.OfficialIsSharedDir,
+            OfficialLauncherPathResolved = officialPaths.OfficialLauncherPathResolved,
+            OfficialLauncherExists = officialPaths.OfficialLauncherExists,
+            OfficialStashActive = stashActive,
+            OfficialStashCount = stashCount,
             PatchState = "missing",
         };
 
@@ -80,14 +221,30 @@ public static class ClientPatchInspector
         snapshot.CurrentDllSha256 = TryComputeFileSha256(snapshot.TargetDllPath);
 
         var savedState = TryReadClientState(statePath);
+        var savedMatchesTarget = savedState is not null &&
+                                 string.Equals(savedState.TargetDllPath, snapshot.TargetDllPath, StringComparison.OrdinalIgnoreCase);
+
         if (snapshot.HasBackup)
         {
             snapshot.OriginalSha256 = TryComputeFileSha256(snapshot.BackupDllPath);
         }
-        else if (savedState is not null &&
-                 string.Equals(savedState.TargetDllPath, snapshot.TargetDllPath, StringComparison.OrdinalIgnoreCase))
+        else if (savedMatchesTarget && savedState is not null)
         {
             snapshot.OriginalSha256 = savedState.OriginalSha256;
+        }
+
+        var extraKnownPatches = new List<string>();
+        if (!string.IsNullOrWhiteSpace(patchRes.PrebuiltSha256))
+            extraKnownPatches.Add(patchRes.PrebuiltSha256);
+        if (!string.IsNullOrWhiteSpace(patchRes.PrebuiltMetaSha256))
+            extraKnownPatches.Add(patchRes.PrebuiltMetaSha256);
+        if (savedMatchesTarget && savedState?.KnownPatchSha256s is not null)
+        {
+            foreach (var h in savedState.KnownPatchSha256s)
+            {
+                if (!string.IsNullOrWhiteSpace(h))
+                    extraKnownPatches.Add(h.Trim());
+            }
         }
 
         snapshot.PatchState = ClassifyPatchState(
@@ -95,10 +252,8 @@ public static class ClientPatchInspector
             snapshot.OriginalSha256,
             snapshot.BuiltPatchSha256,
             snapshot.HasBackup,
-            savedState is not null &&
-            string.Equals(savedState.TargetDllPath, snapshot.TargetDllPath, StringComparison.OrdinalIgnoreCase)
-                ? savedState.PatchedSha256
-                : "");
+            savedMatchesTarget && savedState is not null ? savedState.PatchedSha256 : "",
+            extraKnownPatches);
 
         return snapshot;
     }
@@ -108,7 +263,8 @@ public static class ClientPatchInspector
         string originalSha256,
         string builtPatchSha256,
         bool hasBackup,
-        string savedPatchedSha256 = "")
+        string savedPatchedSha256 = "",
+        IEnumerable<string>? additionalKnownPatchSha256s = null)
     {
         if (string.IsNullOrWhiteSpace(currentDllSha256))
             return "missing";
@@ -119,24 +275,34 @@ public static class ClientPatchInspector
         if (matchesBuilt)
             return "patched";
 
+        var matchesOriginal = !string.IsNullOrWhiteSpace(originalSha256) &&
+                              currentDllSha256.Equals(originalSha256, StringComparison.OrdinalIgnoreCase);
+
+        var matchesKnownPatch =
+            !matchesOriginal && (
+                (!string.IsNullOrWhiteSpace(savedPatchedSha256) &&
+                 currentDllSha256.Equals(savedPatchedSha256, StringComparison.OrdinalIgnoreCase)) ||
+                (additionalKnownPatchSha256s is not null &&
+                 additionalKnownPatchSha256s.Any(h =>
+                     !string.IsNullOrWhiteSpace(h) &&
+                     currentDllSha256.Equals(h.Trim(), StringComparison.OrdinalIgnoreCase))));
+
         if (hasBackup)
         {
-            var matchesOriginal = !string.IsNullOrWhiteSpace(originalSha256) &&
-                                  currentDllSha256.Equals(originalSha256, StringComparison.OrdinalIgnoreCase);
             if (matchesOriginal)
                 return "unpatched";
 
             if (hasBuilt)
                 return "stale";
 
-            if (!string.IsNullOrWhiteSpace(savedPatchedSha256) &&
-                currentDllSha256.Equals(savedPatchedSha256, StringComparison.OrdinalIgnoreCase))
-            {
+            if (matchesKnownPatch)
                 return "patched";
-            }
 
             return "stale";
         }
+
+        if (matchesKnownPatch)
+            return hasBuilt ? "stale" : "patched";
 
         return "unpatched";
     }
@@ -461,6 +627,7 @@ public static class ClientPatchInspector
         public string TargetDllPath { get; set; } = "";
         public string OriginalSha256 { get; set; } = "";
         public string PatchedSha256 { get; set; } = "";
+        public List<string>? KnownPatchSha256s { get; set; }
     }
 
     private static SavedClientState? TryReadClientState(string statePath)

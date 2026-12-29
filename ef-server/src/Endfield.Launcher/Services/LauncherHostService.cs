@@ -146,7 +146,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             "startServerOnly" => await StartServerOnlyAsync(),
             "launchGameOnly" => await LaunchGameOnlyAsync(),
             "toggleOverlay" => await ToggleOverlayAsync(),
-            "openWebGm" => OpenWebGm(),
+            "openWebGm" => await OpenWebGmAsync(),
             "openFolder" => OpenFolder(payload),
             "listMods" => ListModsInternal(),
             "toggleMod" => ToggleModInternal(payload),
@@ -158,6 +158,13 @@ public sealed class LauncherHostService : IAsyncDisposable
             "importCustomMedia" => await ImportCustomMediaAsync(payload, droppedFilePath),
             "resetCustomMedia" => ResetCustomMediaInternal(payload),
             "extractLocalMedia" => await ExtractLocalMediaAsync(payload),
+            "previewOfficialLaunch" => await PreviewOfficialLaunchAsync(),
+            "launchOfficial" => await LaunchOfficialAsync(payload),
+            "restoreOfficialStash" => await RestoreOfficialStashAsync(),
+            "pullGitLfs" => await PullGitLfsAsync(),
+            "detectClient" => await DetectClientAsync(payload),
+            "browseOfficialLauncher" => await BrowseOfficialLauncherAsync(payload),
+            "browseOfficialExe" => await BrowseOfficialExeAsync(payload),
             _ => throw new InvalidOperationException($"Unknown launcher action: '{action}'."),
         };
     }
@@ -204,7 +211,7 @@ public sealed class LauncherHostService : IAsyncDisposable
         var config = _configStore.Load();
         var processes = await CaptureProcessStatusAsync(config);
         var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-        var workspace = CaptureWorkspaceBuild();
+        var workspace = CaptureWorkspaceBuild(config);
 
         return new LauncherStatePayload
         {
@@ -433,7 +440,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             }
 
             var config = _configStore.Load();
-            var workspace = CaptureWorkspaceBuild();
+            var workspace = CaptureWorkspaceBuild(config, forceRefreshTools: true);
             var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
             await PushStatusAsync(config);
             _logs.Append("launcher", "success", "Rebuild complete (Endfield.Server, Endfield.Overlay, gfsdk.dll).");
@@ -490,10 +497,14 @@ public sealed class LauncherHostService : IAsyncDisposable
             if (string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath))
                 throw new FileNotFoundException("Endfield.exe not configured or missing. Choose Endfield.exe in Client tab first.");
 
+            RestoreOfficialStashBeforePrivateLaunch(config);
+
             var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            LogVersionDriftWarningIfNeeded(client);
+
             if (client.PatchState is "unpatched" or "stale")
             {
-                _logs.Append("patch", "info", $"Client patch state is '{client.PatchState}'; applying/refreshing LR/C patch automatically...");
+                _logs.Append("patch", "info", $"Client patch state is '{client.PatchState}' (source: {client.PatchSource}); applying/refreshing LR/C patch automatically...");
                 await ApplyPatchCoreAsync(config.ExePath, config.Region, force: false);
                 client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
             }
@@ -553,7 +564,10 @@ public sealed class LauncherHostService : IAsyncDisposable
             if (string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath))
                 throw new FileNotFoundException("Endfield.exe not found. Configure a valid game path first.");
 
+            RestoreOfficialStashBeforePrivateLaunch(config);
+
             var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            LogVersionDriftWarningIfNeeded(client);
             ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
 
             var plan = LaunchGameCore(config, client);
@@ -562,6 +576,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             return (object)new
             {
                 processes,
+                client,
                 effectiveRenderer = plan.EffectiveRenderer,
                 args = plan.Args,
             };
@@ -615,11 +630,88 @@ public sealed class LauncherHostService : IAsyncDisposable
             };
         });
 
-    private object OpenWebGm()
+    private async Task<object> OpenWebGmAsync()
     {
         var config = _configStore.Load();
-        var url = OpenWebGmInternal(config);
-        return new { url };
+        if (config.NoAdmin)
+            throw new InvalidOperationException("Web GM Console is disabled while NoAdmin is enabled.");
+
+        if (await IsServerServingAdminAsync(config))
+        {
+            var url = OpenWebGmInternal(config);
+            return new { url, autoStartedServer = false };
+        }
+
+        return await RunSerializedTaskAsync("starting-server", async () =>
+        {
+            var freshConfig = _configStore.Load();
+            if (freshConfig.NoAdmin)
+                throw new InvalidOperationException("Web GM Console is disabled while NoAdmin is enabled.");
+
+            if (await IsServerServingAdminAsync(freshConfig))
+            {
+                var readyUrl = OpenWebGmInternal(freshConfig);
+                var readyProcs = await CaptureProcessStatusAsync(freshConfig);
+                await PushStatusAsync(freshConfig);
+                return (object)new { url = readyUrl, autoStartedServer = false, processes = readyProcs };
+            }
+
+            bool managedAlive;
+            lock (_procLock)
+            {
+                managedAlive = IsProcessAlive(_serverProcess);
+            }
+            if (managedAlive)
+            {
+                throw new InvalidOperationException(
+                    $"Endfield.Server is already running but Web Admin is not listening on {freshConfig.AdminAddr}. Restart the server to apply the current Admin settings.");
+            }
+
+            _logs.Append("launcher", "info", "Endfield.Server is not running; auto-starting local server before opening Web GM Console...");
+            await EnsureServerRunningAsync(freshConfig);
+
+            var (adminHost, adminPort) = TryParseEndpoint(freshConfig.AdminAddr, "127.0.0.1", 10088);
+            var adminUp = await IsTcpPortListeningAsync(adminHost, adminPort, timeoutMs: 250);
+            if (!adminUp)
+            {
+                throw new InvalidOperationException(
+                    $"Endfield.Server is running on {freshConfig.ConfAddr}, but Web Admin is not listening on {freshConfig.AdminAddr}.");
+            }
+
+            var url = OpenWebGmInternal(freshConfig);
+            var processes = await CaptureProcessStatusAsync(freshConfig);
+            await PushStatusAsync(freshConfig);
+            return (object)new { url, autoStartedServer = true, processes };
+        });
+    }
+
+    private async Task<bool> IsServerServingAdminAsync(LauncherConfig config)
+    {
+        if (config.NoAdmin)
+            return false;
+
+        var (confHost, confPort) = TryParseEndpoint(config.ConfAddr, "127.0.0.1", 10001);
+        var (gameHost, gamePort) = TryParseEndpoint(config.GameAddr, "127.0.0.1", 30000);
+        var (adminHost, adminPort) = TryParseEndpoint(config.AdminAddr, "127.0.0.1", 10088);
+
+        var localListeners = LaunchArgsBuilder.GetActiveLocalTcpListeners();
+        var adminListening = await IsTcpPortListeningAsync(adminHost, adminPort, timeoutMs: 250, cachedLocalListeners: localListeners);
+
+        lock (_procLock)
+        {
+            if (IsProcessAlive(_serverProcess))
+                return adminListening;
+        }
+
+        if (!adminListening)
+            return false;
+
+        var confListening = await IsTcpPortListeningAsync(confHost, confPort, timeoutMs: 250, cachedLocalListeners: localListeners);
+        var gameListening = await IsTcpPortListeningAsync(gameHost, gamePort, timeoutMs: 250, cachedLocalListeners: localListeners);
+        if (!confListening || !gameListening)
+            return false;
+
+        return await ProbeEndfieldServerHealthAsync(confHost, confPort, gamePort, timeoutMs: 450);
     }
 
     private string OpenWebGmInternal(LauncherConfig config)
@@ -732,7 +824,25 @@ public sealed class LauncherHostService : IAsyncDisposable
                 catalogPath = fallbackCatalog;
         }
 
-        return LauncherMediaStore.ReadCatalog(catalogPath, UserMediaDir);
+        var catalog = LauncherMediaStore.ReadCatalog(catalogPath, UserMediaDir);
+        if (File.Exists(catalogPath))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(catalogPath, Encoding.UTF8));
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    var langs = ReadStringArray(doc.RootElement, "voiceLangs");
+                    if (langs.Count > 0)
+                        catalog.VoiceLangs = langs;
+                }
+            }
+            catch
+            {
+                // Keep default empty VoiceLangs on parse failure
+            }
+        }
+        return catalog;
     }
 
     private async Task<CustomMediaImportResult> ImportCustomMediaAsync(JsonElement payload, string? droppedFilePath)
@@ -859,6 +969,396 @@ public sealed class LauncherHostService : IAsyncDisposable
             return (object)catalog;
         });
 
+    private async Task<OfficialLaunchPlanSnapshot> PreviewOfficialLaunchAsync()
+    {
+        var config = _configStore.Load();
+        var processes = await CaptureProcessStatusAsync(config);
+        var privateClient = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        var officialClient = InspectOfficialClient(config, privateClient);
+        return OfficialLaunchGuard.BuildPlan(WorkspaceRoot, config, privateClient, officialClient, processes);
+    }
+
+    private Task<object> LaunchOfficialAsync(JsonElement payload) =>
+        RunSerializedTaskAsync("launching-official", async () =>
+        {
+            _ = GetOptionalBool(payload, "skipConfirm", defaultValue: false);
+            var config = _configStore.Load();
+            var processes = await CaptureProcessStatusAsync(config);
+            var privateClient = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            var officialClient = InspectOfficialClient(config, privateClient);
+            var plan = OfficialLaunchGuard.BuildPlan(WorkspaceRoot, config, privateClient, officialClient, processes);
+
+            if (!plan.CanLaunch)
+            {
+                var reason = string.IsNullOrWhiteSpace(plan.BlockedReason)
+                    ? "Official launch blocked by safety guardrails."
+                    : plan.BlockedReason;
+                _logs.Append("launcher", "error", $"Official launch blocked: {reason}");
+                throw new InvalidOperationException(reason);
+            }
+
+            // 1. Stop Endfield.Overlay if enabled
+            if (config.OfficialStopOverlay)
+            {
+                await StopAllWorkspaceOverlaysAsync();
+            }
+
+            // 2. Stop Endfield.Server if enabled
+            if (config.OfficialStopServer)
+            {
+                if (processes.ServerManaged)
+                {
+                    await StopManagedServerAsync();
+                }
+
+                var afterStop = await CaptureProcessStatusAsync(config);
+                if (afterStop.ServerExternal)
+                {
+                    _logs.Append("server", "warn",
+                        $"External Endfield.Server is still listening on {afterStop.ConfAddr} / {afterStop.GameAddr} (unmanaged process left untouched).");
+                }
+            }
+
+            // 3. Restore original SDK DLL if enabled and target official directory has patched/stale DLL or .bak
+            if (config.OfficialRestoreSdk &&
+                !string.IsNullOrWhiteSpace(officialClient.ExePath) &&
+                officialClient.ExeExists &&
+                (officialClient.PatchState is "patched" or "stale" || officialClient.HasBackup))
+            {
+                if (officialClient.TargetEscapesGameDir)
+                {
+                    throw new UnauthorizedAccessException(
+                        $"Refusing to restore '{officialClient.TargetDllPath}': path escapes game directory '{officialClient.GameDir}' via junction/symlink.");
+                }
+
+                var restoreScript = Path.Combine(WorkspaceRoot, "scripts", "restore-pc.ps1");
+                var restoreArgs = new List<string>
+                {
+                    "-Region", LauncherConfig.NormalizeRegion(config.Region),
+                    "-ExePath", officialClient.ExePath,
+                };
+                _logs.Append("patch", "info", $"Official guardrail: restoring original SDK DLL for {officialClient.ExePath}...");
+                var restoreResult = await RunPowerShellScriptDetailedAsync(restoreScript, restoreArgs, "patch");
+                if (restoreResult.ExitCode != 0)
+                    throw new InvalidOperationException(FormatScriptFailure("restore-pc.ps1", restoreResult));
+
+                var verifiedOfficial = InspectOfficialClient(config, ClientPatchInspector.Inspect(WorkspaceRoot, config));
+                if (verifiedOfficial.PatchState is "patched" or "stale")
+                {
+                    throw new InvalidOperationException(
+                        $"Official safety check failed: {verifiedOfficial.DllName} still reports '{verifiedOfficial.PatchState}' after restore. Aborting Official launch.");
+                }
+                _logs.Append("patch", "success", $"Official guardrail: original {verifiedOfficial.DllName} verified clean.");
+            }
+
+            // 4. Clean private residue & stash EFMI per policy
+            var stashEfmi = LauncherConfig.NormalizeOfficialEfmiPolicy(config.OfficialEfmiPolicy) == "stash";
+            var stashResult = new OfficialStashResult();
+            if ((config.OfficialCleanResidue || stashEfmi) &&
+                !string.IsNullOrWhiteSpace(officialClient.GameDir) &&
+                Directory.Exists(officialClient.GameDir))
+            {
+                stashResult = OfficialLaunchGuard.StashFiles(
+                    WorkspaceRoot,
+                    officialClient.GameDir,
+                    cleanResidue: config.OfficialCleanResidue,
+                    stashEfmi: stashEfmi);
+
+                if (stashResult.DeletedFiles.Count > 0)
+                {
+                    _logs.Append("launcher", "info",
+                        $"Official guardrail: removed disposable residue ({string.Join(", ", stashResult.DeletedFiles)}).");
+                }
+                if (stashResult.StashedFiles.Count > 0)
+                {
+                    _logs.Append("launcher", "success",
+                        $"Official guardrail: losslessly stashed {stashResult.StashedFiles.Count} file(s) ({string.Join(", ", stashResult.StashedFiles)}) -> .local/official_stash/{OfficialLaunchGuard.ComputeDirHash8(officialClient.GameDir)}/.");
+                    EmitEvent("mods", ListModsForConfig(config));
+                }
+            }
+
+            // 5. Launch Official target (Hypergryph Launcher.exe or Endfield.exe) UAC-aware
+            if (string.IsNullOrWhiteSpace(plan.TargetPath) || !File.Exists(plan.TargetPath))
+                throw new FileNotFoundException($"Official launch target not found: {plan.TargetPath}");
+
+            var targetDisplay = plan.TargetKind == "launcher" ? "Launcher.exe" : "Endfield.exe";
+            var targetPsi = LaunchArgsBuilder.BuildGameStartInfo(plan.TargetPath, Array.Empty<string>(), runAsAdmin: false);
+            using (var proc = StartUacAwareProcess(
+                targetPsi,
+                retryFactory: () => LaunchArgsBuilder.BuildGameStartInfo(plan.TargetPath, Array.Empty<string>(), runAsAdmin: true),
+                displayName: targetDisplay,
+                logSource: "launcher",
+                cancelledMessage: "已取消管理员授权，未启动官服"))
+            {
+                var pid = TryGetProcessId(proc);
+                var pidText = pid.HasValue ? $"PID {pid.Value}" : "started";
+                _logs.Append("launcher", "success", $"Launched Official ({plan.TargetKind}): {plan.TargetPath} ({pidText}).");
+            }
+
+            var updatedProcesses = await CaptureProcessStatusAsync(config);
+            var updatedClient = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            await PushStatusAsync(config);
+
+            return (object)new
+            {
+                launched = true,
+                targetKind = plan.TargetKind,
+                targetPath = plan.TargetPath,
+                stashedCount = stashResult.StashedCount,
+                processes = updatedProcesses,
+                client = updatedClient,
+            };
+        });
+
+    private Task<object> RestoreOfficialStashAsync() =>
+        RunSerializedTaskAsync("restore-stash", async () =>
+        {
+            var config = _configStore.Load();
+            var privateDir = TryGetGameDir(config.ExePath);
+            var officialPaths = OfficialLaunchGuard.ResolveOfficialPaths(config);
+
+            var restoredFiles = new List<string>();
+            var visitedHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var dir in new[] { privateDir, officialPaths.OfficialGameDir })
+            {
+                if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+                    continue;
+                string hash;
+                try { hash = OfficialLaunchGuard.ComputeDirHash8(dir); }
+                catch { continue; }
+                if (!visitedHashes.Add(hash))
+                    continue;
+
+                var result = OfficialLaunchGuard.RestoreStash(WorkspaceRoot, dir);
+                if (result.RestoredCount > 0)
+                {
+                    restoredFiles.AddRange(result.RestoredFiles);
+                }
+            }
+
+            if (restoredFiles.Count > 0)
+            {
+                _logs.Append("launcher", "success",
+                    $"Restored {restoredFiles.Count} stashed file(s): {string.Join(", ", restoredFiles)}.");
+                EmitEvent("mods", ListModsForConfig(config));
+            }
+            else
+            {
+                _logs.Append("launcher", "info", "No active official stash files found to restore.");
+            }
+
+            var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            await PushStatusAsync(config);
+            return (object)new
+            {
+                restoredCount = restoredFiles.Count,
+                client,
+            };
+        });
+
+    private Task<object> PullGitLfsAsync() =>
+        RunSerializedTaskAsync("git-lfs", async () =>
+        {
+            _logs.Append("launcher", "info", "Running 'git lfs pull' to fetch prebuilt SDK and media assets...");
+            var runResult = await RunHiddenProcessDetailedAsync("git", ["lfs", "pull"], WorkspaceRoot, "launcher");
+            if (runResult.ExitCode != 0)
+                throw new InvalidOperationException(FormatScriptFailure("git lfs pull", runResult));
+
+            var config = _configStore.Load();
+            var workspace = CaptureWorkspaceBuild(config, forceRefreshTools: true);
+            var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+            var catalog = GetMediaCatalogInternal();
+
+            EmitEvent("media", catalog);
+            await PushStatusAsync(config);
+            _logs.Append("launcher", "success", "Git LFS pull completed; workspace assets and media catalog refreshed.");
+
+            return (object)new
+            {
+                workspace,
+                client,
+                catalog,
+            };
+        });
+
+    private async Task<object> DetectClientAsync(JsonElement payload)
+    {
+        var apply = GetOptionalBool(payload, "apply", defaultValue: false);
+        var (detectedExe, detectedLauncher) = OfficialLaunchGuard.DetectOfficialPaths(forceRefresh: true);
+        var config = _configStore.Load();
+        var exeChanged = false;
+        var configChanged = false;
+
+        if (apply)
+        {
+            if ((string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath)) &&
+                !string.IsNullOrWhiteSpace(detectedExe))
+            {
+                config.ExePath = detectedExe;
+                exeChanged = true;
+                configChanged = true;
+            }
+
+            if ((string.IsNullOrWhiteSpace(config.OfficialLauncherPath) || !File.Exists(config.OfficialLauncherPath)) &&
+                !string.IsNullOrWhiteSpace(detectedLauncher))
+            {
+                config.OfficialLauncherPath = detectedLauncher;
+                configChanged = true;
+            }
+
+            if (configChanged)
+            {
+                config = _configStore.Save(config);
+                _logs.Append("launcher", "success",
+                    $"Auto-detected official paths applied (Endfield.exe: {(string.IsNullOrEmpty(detectedExe) ? "not found" : detectedExe)}, Launcher.exe: {(string.IsNullOrEmpty(detectedLauncher) ? "not found" : detectedLauncher)}).");
+            }
+        }
+
+        var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        var workspace = CaptureWorkspaceBuild(config, forceRefreshTools: false);
+
+        if (configChanged)
+        {
+            await PushStatusAsync(config);
+            if (exeChanged)
+                EmitEvent("mods", ListModsForConfig(config));
+        }
+
+        return new
+        {
+            exePath = detectedExe,
+            officialLauncherPath = detectedLauncher,
+            config,
+            client,
+            workspace,
+        };
+    }
+
+    private async Task<object> BrowseOfficialLauncherAsync(JsonElement payload)
+    {
+        var config = _configStore.Load();
+        var initialDir = GetOptionalString(payload, "initialDir");
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(config.OfficialLauncherPath);
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(OfficialLaunchGuard.DetectOfficialPaths().LauncherPath);
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(config.ExePath);
+        var title = GetOptionalString(payload, "title") ?? "选择鹰角官方启动器 (Launcher.exe)";
+
+        var selected = await _browseExeDialog(initialDir, title);
+        if (string.IsNullOrWhiteSpace(selected))
+            return new { cancelled = true };
+
+        config.OfficialLauncherPath = selected.Trim();
+        config = _configStore.Save(config);
+        var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        await PushStatusAsync(config);
+        _logs.Append("launcher", "info", $"Set Official Launcher path: {config.OfficialLauncherPath}");
+
+        return new
+        {
+            path = config.OfficialLauncherPath,
+            cancelled = false,
+            config,
+            client,
+        };
+    }
+
+    private async Task<object> BrowseOfficialExeAsync(JsonElement payload)
+    {
+        var config = _configStore.Load();
+        var initialDir = GetOptionalString(payload, "initialDir");
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(config.OfficialExePath);
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(OfficialLaunchGuard.DetectOfficialPaths().ExePath);
+        if (string.IsNullOrWhiteSpace(initialDir))
+            initialDir = TryGetGameDir(config.ExePath);
+        var title = GetOptionalString(payload, "title") ?? "选择官服 Endfield.exe";
+
+        var selected = await _browseExeDialog(initialDir, title);
+        if (string.IsNullOrWhiteSpace(selected))
+            return new { cancelled = true };
+
+        config.OfficialExePath = selected.Trim();
+        config = _configStore.Save(config);
+        var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        await PushStatusAsync(config);
+        _logs.Append("launcher", "info", $"Set Official Endfield.exe path: {config.OfficialExePath}");
+
+        return new
+        {
+            path = config.OfficialExePath,
+            cancelled = false,
+            config,
+            client,
+        };
+    }
+
+    private ClientInspectionSnapshot InspectOfficialClient(LauncherConfig config, ClientInspectionSnapshot privateClient)
+    {
+        if (privateClient.OfficialIsSharedDir || string.IsNullOrWhiteSpace(config.OfficialExePath))
+            return privateClient;
+
+        var officialCfg = config.Clone();
+        officialCfg.ExePath = config.OfficialExePath;
+        return ClientPatchInspector.Inspect(WorkspaceRoot, officialCfg);
+    }
+
+    private void RestoreOfficialStashBeforePrivateLaunch(LauncherConfig config)
+    {
+        var gameDir = TryGetGameDir(config.ExePath);
+        if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
+            return;
+
+        var restored = OfficialLaunchGuard.RestoreStash(WorkspaceRoot, gameDir);
+        if (restored.RestoredCount > 0)
+        {
+            _logs.Append("launcher", "success",
+                $"Auto-restored {restored.RestoredCount} stashed private/EFMI file(s) before Private launch: {string.Join(", ", restored.RestoredFiles)}.");
+            EmitEvent("mods", ListModsForConfig(config));
+        }
+    }
+
+    private void LogVersionDriftWarningIfNeeded(ClientInspectionSnapshot client)
+    {
+        if (!string.IsNullOrWhiteSpace(client.VersionDriftWarning))
+        {
+            _logs.Append("patch", "warn", $"[VERSION DRIFT] {client.VersionDriftWarning}");
+        }
+    }
+
+    private async Task StopAllWorkspaceOverlaysAsync()
+    {
+        var hadManaged = false;
+        lock (_procLock)
+        {
+            hadManaged = IsProcessAlive(_overlayProcess);
+        }
+
+        var workspaceOverlays = FindWorkspaceOverlayProcesses();
+        if (!hadManaged && workspaceOverlays.Count == 0)
+            return;
+
+        await StopManagedOverlayAsync();
+        foreach (var proc in workspaceOverlays)
+        {
+            await TerminateProcessSafelyAsync(proc);
+        }
+
+        var survivors = FindWorkspaceOverlayProcesses();
+        if (survivors.Count > 0)
+        {
+            var pids = string.Join(", ", survivors.Select(p => TryGetProcessId(p)?.ToString() ?? "?"));
+            foreach (var s in survivors) s.Dispose();
+            throw new InvalidOperationException($"Failed to stop Endfield.Overlay (still running PID: {pids}).");
+        }
+
+        _logs.Append("overlay", "info", "Official guardrail: stopped Endfield.Overlay.");
+    }
+
     private void ReconcileLrcServerFileBeforeLaunch(LauncherConfig config, string? gameDir)
     {
         if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
@@ -885,6 +1385,18 @@ public sealed class LauncherHostService : IAsyncDisposable
 
     private async Task ApplyPatchCoreAsync(string exePath, string region, bool force)
     {
+        var patchRes = ClientPatchInspector.ResolvePatchDll(WorkspaceRoot);
+        if (!patchRes.Exists)
+        {
+            if (patchRes.IsLfsPointer)
+            {
+                throw new InvalidOperationException(
+                    "prebuilt/gfsdk.dll is a Git LFS pointer (not pulled yet). Run 'git lfs pull' (or click Pull Git LFS in Onboarding) or build with scripts/setup.ps1.");
+            }
+            throw new FileNotFoundException(
+                "No valid gfsdk.dll patch found (checked client/zig-out/bin/gfsdk.dll and prebuilt/gfsdk.dll). Pull Git LFS or run Rebuild All.");
+        }
+
         var gameDir = TryGetGameDir(exePath);
         if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
         {
@@ -911,7 +1423,7 @@ public sealed class LauncherHostService : IAsyncDisposable
         if (force)
             args.Add("-Force");
 
-        _logs.Append("patch", "info", $"Deploying LR/C patch DLL to {exePath} (Region={region}, Force={force})...");
+        _logs.Append("patch", "info", $"Deploying LR/C patch DLL ({patchRes.Source}: {patchRes.Path}) to {exePath} (Region={region}, Force={force})...");
         var runResult = await RunPowerShellScriptDetailedAsync(scriptPath, args, "patch");
         if (runResult.ExitCode != 0)
             throw new InvalidOperationException(FormatScriptFailure("setup-pc.ps1", runResult));
@@ -1507,7 +2019,7 @@ public sealed class LauncherHostService : IAsyncDisposable
         {
             var processes = await CaptureProcessStatusAsync(config);
             var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-            var workspace = CaptureWorkspaceBuild();
+            var workspace = CaptureWorkspaceBuild(config);
             EmitEvent("status", new { processes, client, workspace });
         }
         catch
@@ -1520,7 +2032,7 @@ public sealed class LauncherHostService : IAsyncDisposable
     {
         var (confHost, confPort) = TryParseEndpoint(config.ConfAddr, "127.0.0.1", 10001);
         var (gameHost, gamePort) = TryParseEndpoint(config.GameAddr, "127.0.0.1", 30000);
-        var (adminHost, adminPort) = TryParseEndpoint(config.AdminAddr, "127.0.0.1", 10080);
+        var (adminHost, adminPort) = TryParseEndpoint(config.AdminAddr, "127.0.0.1", 10088);
 
         var localListeners = LaunchArgsBuilder.GetActiveLocalTcpListeners();
         var confTask = IsTcpPortListeningAsync(confHost, confPort, 180, localListeners);
@@ -1614,11 +2126,10 @@ public sealed class LauncherHostService : IAsyncDisposable
         };
     }
 
-    private WorkspaceBuildSnapshot CaptureWorkspaceBuild()
+    private WorkspaceBuildSnapshot CaptureWorkspaceBuild(LauncherConfig? config = null, bool forceRefreshTools = false)
     {
         var serverDll = GetServerDllPath();
         var overlayExe = GetOverlayExePath();
-        var patchDll = Path.Combine(WorkspaceRoot, "client", "zig-out", "bin", "gfsdk.dll");
         var charTable = Path.Combine(WorkspaceRoot, "ef-server", "assets", "tables", "CharacterTable.json");
 
         var serverExists = File.Exists(serverDll);
@@ -1637,12 +2148,24 @@ public sealed class LauncherHostService : IAsyncDisposable
             }
         }
 
-        var patchExists = File.Exists(patchDll);
-        var patchSha = "";
-        if (patchExists)
-        {
-            try { patchSha = ClientPatchInspector.ComputeFileSha256(patchDll); } catch { }
-        }
+        var patchRes = ClientPatchInspector.ResolvePatchDll(WorkspaceRoot);
+        var assetsReady = File.Exists(charTable);
+        var mediaLfsCount = OfficialLaunchGuard.ScanMediaLfsPointers(ResolveUiDir());
+        var mediaHasLfs = mediaLfsCount > 0;
+        var gitLfsAvailable = OfficialLaunchGuard.IsGitLfsAvailable(forceRefreshTools);
+        var dotnetAvailable = OfficialLaunchGuard.IsDotnetAvailable(forceRefreshTools);
+        var (detectedOfficialExe, detectedOfficialLauncher) = OfficialLaunchGuard.DetectOfficialPaths(forceRefreshTools);
+
+        var exeExists = config is not null &&
+                        !string.IsNullOrWhiteSpace(config.ExePath) &&
+                        File.Exists(config.ExePath);
+        var onboardingNeedsAttention =
+            !exeExists ||
+            !patchRes.Exists ||
+            patchRes.PrebuiltIsLfsPointer ||
+            !serverExists ||
+            !assetsReady ||
+            mediaHasLfs;
 
         return new WorkspaceBuildSnapshot
         {
@@ -1651,9 +2174,19 @@ public sealed class LauncherHostService : IAsyncDisposable
             ServerDllBuiltUtc = serverBuiltUtc,
             ServerDllVersion = serverVersion,
             OverlayExeExists = File.Exists(overlayExe),
-            PatchDllExists = patchExists,
-            PatchDllSha256 = patchSha,
-            AssetsReady = File.Exists(charTable),
+            PatchDllExists = patchRes.Exists,
+            PatchDllSha256 = patchRes.Sha256,
+            PatchDllSource = patchRes.Source,
+            PrebuiltDllExists = patchRes.PrebuiltExists,
+            PrebuiltDllIsLfsPointer = patchRes.PrebuiltIsLfsPointer,
+            MediaHasLfsPointers = mediaHasLfs,
+            MediaLfsPointerCount = mediaLfsCount,
+            GitLfsAvailable = gitLfsAvailable,
+            DotnetAvailable = dotnetAvailable,
+            DetectedOfficialExePath = detectedOfficialExe,
+            DetectedOfficialLauncherPath = detectedOfficialLauncher,
+            OnboardingNeedsAttention = onboardingNeedsAttention,
+            AssetsReady = assetsReady,
             LauncherVersion = "1.7.2",
         };
     }
