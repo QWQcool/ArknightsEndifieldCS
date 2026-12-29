@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 
@@ -5,6 +6,11 @@ namespace Endfield.Launcher.Core;
 
 public static class LaunchArgsBuilder
 {
+    public const int Win32ErrorElevationRequired = 740;
+    public const int Win32ErrorCancelled = 1223;
+    public const string GameUacCancelledMessage = "已取消管理员授权，未启动游戏";
+    public const string OverlayUacCancelledMessage = "已取消管理员授权，未启动悬浮窗";
+
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
     public static GameLaunchPlan BuildGameArgs(LauncherConfig config, bool efmiDetected)
@@ -107,6 +113,116 @@ public static class LaunchArgsBuilder
         ArgumentNullException.ThrowIfNull(config);
         var adminUrl = BuildAdminHttpUrl(config.AdminAddr);
         return ["--admin-url", adminUrl];
+    }
+
+    /// <summary>
+    /// Builds a UAC-safe ProcessStartInfo for Endfield.exe using UseShellExecute = true
+    /// so executables with requireAdministrator manifest or compatibility flags trigger
+    /// Windows UAC cleanly instead of failing with Win32 Error 740.
+    /// </summary>
+    public static ProcessStartInfo BuildGameStartInfo(
+        string exePath,
+        IReadOnlyList<string> args,
+        bool runAsAdmin = false)
+    {
+        if (string.IsNullOrWhiteSpace(exePath))
+            throw new ArgumentException("Endfield.exe path is required.", nameof(exePath));
+
+        var fullExePath = Path.GetFullPath(exePath.Trim());
+        var gameDir = Path.GetDirectoryName(fullExePath)
+            ?? throw new InvalidOperationException("Cannot determine game directory from exePath.");
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = fullExePath,
+            WorkingDirectory = gameDir,
+            Arguments = FormatWindowsCommandLine(args),
+            UseShellExecute = true,
+        };
+        if (runAsAdmin)
+            psi.Verb = "runas";
+
+        return psi;
+    }
+
+    /// <summary>
+    /// Builds a UAC-safe ProcessStartInfo for Endfield.Overlay.exe using UseShellExecute = true.
+    /// </summary>
+    public static ProcessStartInfo BuildOverlayStartInfo(
+        string overlayExePath,
+        IReadOnlyList<string> args,
+        bool runAsAdmin = false)
+    {
+        if (string.IsNullOrWhiteSpace(overlayExePath))
+            throw new ArgumentException("Endfield.Overlay.exe path is required.", nameof(overlayExePath));
+
+        var fullExePath = Path.GetFullPath(overlayExePath.Trim());
+        var workDir = Path.GetDirectoryName(fullExePath)
+            ?? throw new InvalidOperationException("Cannot determine directory from overlayExePath.");
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = fullExePath,
+            WorkingDirectory = workDir,
+            Arguments = FormatWindowsCommandLine(args),
+            UseShellExecute = true,
+        };
+        if (runAsAdmin)
+            psi.Verb = "runas";
+
+        return psi;
+    }
+
+    public static string FormatWindowsCommandLine(IReadOnlyList<string>? args)
+    {
+        if (args is null || args.Count == 0)
+            return "";
+
+        var sb = new StringBuilder();
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (i > 0)
+                sb.Append(' ');
+            AppendQuotedWindowsArg(sb, args[i] ?? "");
+        }
+        return sb.ToString();
+    }
+
+    private static void AppendQuotedWindowsArg(StringBuilder sb, string arg)
+    {
+        if (arg.Length > 0 && !arg.Any(static c => char.IsWhiteSpace(c) || c == '"'))
+        {
+            sb.Append(arg);
+            return;
+        }
+
+        sb.Append('"');
+        var backslashes = 0;
+        foreach (var ch in arg)
+        {
+            if (ch == '\\')
+            {
+                backslashes++;
+            }
+            else if (ch == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(ch);
+            }
+        }
+        if (backslashes > 0)
+            sb.Append('\\', backslashes * 2);
+        sb.Append('"');
     }
 
     public static string BuildAdminHttpUrl(string? adminAddr)

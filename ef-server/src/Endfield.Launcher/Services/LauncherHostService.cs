@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
@@ -15,6 +16,10 @@ public sealed class LauncherHostService : IAsyncDisposable
     private readonly LauncherLogBuffer _logs = new(capacity: 600);
     private readonly Func<string?, string?, Task<string?>> _browseExeDialog;
     private readonly Func<string?, string?, Task<string?>> _browseFolderDialog;
+    private readonly Func<string, string?, string?, Task<string?>> _browseMediaDialog;
+    private readonly Action _windowDrag;
+    private readonly Action _windowMinimize;
+    private readonly Action _windowClose;
     private readonly SemaphoreSlim _taskGate = new(1, 1);
     private readonly object _procLock = new();
     private readonly CancellationTokenSource _monitorCts = new();
@@ -27,20 +32,43 @@ public sealed class LauncherHostService : IAsyncDisposable
     private volatile bool _disposed;
 
     public string WorkspaceRoot { get; }
+    public string UserMediaDir { get; }
     public event Action<BridgeEventMessage>? BridgeEvent;
 
     public LauncherHostService(
         string workspaceRoot,
         Func<string?, string?, Task<string?>> browseExeDialog,
-        Func<string?, string?, Task<string?>> browseFolderDialog)
+        Func<string?, string?, Task<string?>> browseFolderDialog,
+        Func<string, string?, string?, Task<string?>>? browseMediaDialog = null,
+        Action? windowDrag = null,
+        Action? windowMinimize = null,
+        Action? windowClose = null)
     {
         WorkspaceRoot = Path.GetFullPath(workspaceRoot);
+        UserMediaDir = Path.Combine(WorkspaceRoot, ".local", "launcher_media");
         _configStore = new LauncherConfigStore(WorkspaceRoot);
         _browseExeDialog = browseExeDialog;
         _browseFolderDialog = browseFolderDialog;
+        _browseMediaDialog = browseMediaDialog ?? ((_, _, _) => Task.FromResult<string?>(null));
+        _windowDrag = windowDrag ?? (() => { });
+        _windowMinimize = windowMinimize ?? (() => { });
+        _windowClose = windowClose ?? (() => { });
 
         _logs.EntryAdded += entry => EmitEvent("log", entry);
         _logs.Append("launcher", "info", $"Endfield.Launcher ready (workspace: {WorkspaceRoot}).");
+    }
+
+    public string ResolveUiDir()
+    {
+        var devUiDir = Path.Combine(WorkspaceRoot, "ef-server", "src", "Endfield.Launcher", "Ui");
+        if (Directory.Exists(devUiDir) && File.Exists(Path.Combine(devUiDir, "index.html")))
+            return devUiDir;
+
+        var deployedUiDir = Path.Combine(AppContext.BaseDirectory, "Ui");
+        if (Directory.Exists(deployedUiDir))
+            return deployedUiDir;
+
+        return devUiDir;
     }
 
     public static string DiscoverWorkspaceRoot()
@@ -76,7 +104,7 @@ public sealed class LauncherHostService : IAsyncDisposable
         _monitorTask = Task.Run(MonitorLoopAsync);
     }
 
-    public async Task<object?> HandleActionAsync(string action, JsonElement payload)
+    public async Task<object?> HandleActionAsync(string action, JsonElement payload, string? droppedFilePath = null)
     {
         return action switch
         {
@@ -99,6 +127,13 @@ public sealed class LauncherHostService : IAsyncDisposable
             "listMods" => ListModsInternal(),
             "toggleMod" => ToggleModInternal(payload),
             "clearLogs" => ClearLogsInternal(),
+            "windowDrag" => HandleWindowDrag(),
+            "windowMinimize" => HandleWindowMinimize(),
+            "windowClose" => HandleWindowClose(),
+            "getMediaCatalog" => GetMediaCatalogInternal(),
+            "importCustomMedia" => await ImportCustomMediaAsync(payload, droppedFilePath),
+            "resetCustomMedia" => ResetCustomMediaInternal(payload),
+            "extractLocalMedia" => await ExtractLocalMediaAsync(payload),
             _ => throw new InvalidOperationException($"Unknown launcher action: '{action}'."),
         };
     }
@@ -545,6 +580,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                     ? efmi.EfmiDir
                     : throw new DirectoryNotFoundException("EFMI / Mods directory not found. Configure EFMI directory first."),
             "logs" => EnsureDirectory(Path.Combine(WorkspaceRoot, ".local", "logs")),
+            "media" => EnsureDirectory(UserMediaDir),
             "store" => EnsureDirectory(Path.Combine(WorkspaceRoot, "ef-server", "store")),
             "workspace" => WorkspaceRoot,
             _ => throw new ArgumentException($"Unsupported folder target: '{target}'."),
@@ -598,6 +634,162 @@ public sealed class LauncherHostService : IAsyncDisposable
         _logs.Clear();
         return new { cleared = true };
     }
+
+    private object HandleWindowDrag()
+    {
+        _windowDrag();
+        return new { ok = true };
+    }
+
+    private object HandleWindowMinimize()
+    {
+        _windowMinimize();
+        return new { ok = true };
+    }
+
+    private object HandleWindowClose()
+    {
+        _windowClose();
+        return new { closing = true };
+    }
+
+    private MediaCatalogResult GetMediaCatalogInternal()
+    {
+        var uiDir = ResolveUiDir();
+        var catalogPath = Path.Combine(uiDir, "assets", "media", "catalog.json");
+        if (!File.Exists(catalogPath))
+        {
+            var fallbackCatalog = Path.Combine(AppContext.BaseDirectory, "Ui", "assets", "media", "catalog.json");
+            if (File.Exists(fallbackCatalog))
+                catalogPath = fallbackCatalog;
+        }
+
+        return LauncherMediaStore.ReadCatalog(catalogPath, UserMediaDir);
+    }
+
+    private async Task<CustomMediaImportResult> ImportCustomMediaAsync(JsonElement payload, string? droppedFilePath)
+    {
+        var kind = LauncherMediaStore.NormalizeKind(GetOptionalString(payload, "kind"));
+        var sourcePath = !string.IsNullOrWhiteSpace(droppedFilePath)
+            ? droppedFilePath
+            : GetOptionalString(payload, "sourcePath");
+        var dataBase64 = GetOptionalString(payload, "dataBase64");
+
+        CustomMediaImportResult imported;
+        if (!string.IsNullOrWhiteSpace(sourcePath))
+        {
+            imported = LauncherMediaStore.ImportFromFile(UserMediaDir, kind, sourcePath);
+        }
+        else if (!string.IsNullOrWhiteSpace(dataBase64))
+        {
+            var fileName = GetOptionalString(payload, "fileName");
+            if (string.IsNullOrWhiteSpace(fileName))
+                throw new ArgumentException("fileName is required when importing base64 media.");
+
+            var rawBase64 = dataBase64.Trim();
+            var commaIdx = rawBase64.IndexOf(',');
+            if (rawBase64.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && commaIdx >= 0)
+                rawBase64 = rawBase64[(commaIdx + 1)..];
+
+            var maxBase64Chars = ((LauncherMediaStore.MaxMediaFileBytes * 4L) / 3L) + 16L;
+            if (rawBase64.Length > maxBase64Chars)
+                throw new InvalidOperationException("Media file exceeds the 200 MB limit.");
+
+            var bytes = Convert.FromBase64String(rawBase64);
+            imported = LauncherMediaStore.ImportFromBytes(UserMediaDir, kind, fileName, bytes);
+        }
+        else
+        {
+            var initialDir = GetOptionalString(payload, "initialDir");
+            if (string.IsNullOrWhiteSpace(initialDir) || !Directory.Exists(initialDir))
+                initialDir = Directory.Exists(UserMediaDir) ? UserMediaDir : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+            var title = GetOptionalString(payload, "title");
+
+            var picked = await _browseMediaDialog(kind, initialDir, title);
+            if (string.IsNullOrWhiteSpace(picked))
+            {
+                return new CustomMediaImportResult
+                {
+                    Kind = kind,
+                    Cancelled = true,
+                };
+            }
+
+            imported = LauncherMediaStore.ImportFromFile(UserMediaDir, kind, picked);
+        }
+
+        var config = _configStore.Load();
+        if (imported.Kind == "hero")
+        {
+            config.CustomHeroUrl = imported.Url;
+            config.HideHero = false;
+        }
+        else
+        {
+            config.CustomBgUrl = imported.Url;
+            config.CustomBgIsVideo = imported.IsVideo;
+        }
+        _configStore.Save(config);
+
+        _logs.Append("media", "success", $"Imported custom {imported.Kind} media: {imported.FileName}");
+        EmitEvent("media", GetMediaCatalogInternal());
+        return imported;
+    }
+
+    private object ResetCustomMediaInternal(JsonElement payload)
+    {
+        var rawKind = (GetOptionalString(payload, "kind") ?? "all").Trim().ToLowerInvariant();
+        if (rawKind is not ("hero" or "bg" or "all"))
+            throw new ArgumentException($"Unsupported reset kind '{rawKind}'. Expected 'hero', 'bg', or 'all'.");
+
+        var config = _configStore.Load();
+        if (rawKind is "hero" or "all")
+        {
+            config.CustomHeroUrl = "";
+        }
+        if (rawKind is "bg" or "all")
+        {
+            config.CustomBgUrl = "";
+            config.CustomBgIsVideo = false;
+        }
+        var updated = _configStore.Save(config);
+        var catalog = GetMediaCatalogInternal();
+
+        _logs.Append("media", "info", $"Reset custom media ({rawKind}).");
+        EmitEvent("media", catalog);
+        return new { config = updated, catalog };
+    }
+
+    private Task<object> ExtractLocalMediaAsync(JsonElement payload) =>
+        RunSerializedTaskAsync("extract-media", async () =>
+        {
+            var config = _configStore.Load();
+            var clientDir = GetOptionalString(payload, "clientDir");
+            if (string.IsNullOrWhiteSpace(clientDir))
+                clientDir = TryGetGameDir(config.ExePath);
+
+            if (string.IsNullOrWhiteSpace(clientDir) || !Directory.Exists(clientDir))
+                throw new DirectoryNotFoundException("Client directory does not exist. Select Endfield.exe first.");
+
+            var scriptPath = Path.Combine(WorkspaceRoot, "ef-server", "scripts", "extract-launcher-media.py");
+            if (!File.Exists(scriptPath))
+                throw new FileNotFoundException($"Media extraction script not found: {scriptPath}");
+
+            _logs.Append("media", "info", $"Extracting local client media from {clientDir}...");
+            var exitCode = await RunHiddenProcessAsync(
+                "python",
+                [scriptPath, "--client-dir", clientDir],
+                WorkspaceRoot,
+                "media");
+
+            if (exitCode != 0)
+                throw new InvalidOperationException($"extract-launcher-media.py exited with code {exitCode}.");
+
+            var catalog = GetMediaCatalogInternal();
+            EmitEvent("media", catalog);
+            _logs.Append("media", "success", $"Local client media ready ({catalog.Characters.Count} characters, {catalog.Scenes.Count} scenes).");
+            return (object)catalog;
+        });
 
     private async Task ApplyPatchCoreAsync(string exePath, string region, bool force)
     {
@@ -733,32 +925,67 @@ public sealed class LauncherHostService : IAsyncDisposable
             return plan;
         }
 
-        var gameDir = Path.GetDirectoryName(Path.GetFullPath(config.ExePath))
-            ?? throw new InvalidOperationException("Cannot determine game directory from exePath.");
-
-        var psi = new ProcessStartInfo(config.ExePath)
-        {
-            WorkingDirectory = gameDir,
-            UseShellExecute = false,
-        };
-        foreach (var arg in plan.Args)
-            psi.ArgumentList.Add(arg);
-
-        using var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("Failed to start Endfield.exe.");
-
+        using var proc = StartGameProcess(config.ExePath, plan.Args);
+        var pid = TryGetProcessId(proc);
+        var pidText = pid.HasValue ? $"PID {pid.Value}" : "started";
         var argsSummary = plan.Args.Count == 0 ? "(default)" : string.Join(' ', plan.Args);
-        _logs.Append("launcher", "success", $"Launched Endfield.exe (PID {proc.Id}) args={argsSummary} [{plan.Reason}]");
+        _logs.Append("launcher", "success", $"Launched Endfield.exe ({pidText}) args={argsSummary} [{plan.Reason}]");
         return plan;
+    }
+
+    private Process StartGameProcess(string exePath, IReadOnlyList<string> effectiveArgs)
+    {
+        var psi = LaunchArgsBuilder.BuildGameStartInfo(exePath, effectiveArgs, runAsAdmin: false);
+        return StartUacAwareProcess(
+            psi,
+            retryFactory: () => LaunchArgsBuilder.BuildGameStartInfo(exePath, effectiveArgs, runAsAdmin: true),
+            displayName: "Endfield.exe",
+            logSource: "launcher",
+            cancelledMessage: LaunchArgsBuilder.GameUacCancelledMessage);
+    }
+
+    private Process StartUacAwareProcess(
+        ProcessStartInfo initialPsi,
+        Func<ProcessStartInfo> retryFactory,
+        string displayName,
+        string logSource,
+        string cancelledMessage)
+    {
+        try
+        {
+            return Process.Start(initialPsi)
+                ?? throw new InvalidOperationException($"Failed to start {displayName}.");
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == LaunchArgsBuilder.Win32ErrorElevationRequired)
+        {
+            _logs.Append(logSource, "info", $"{displayName} requires administrator elevation (Error 740); retrying via UAC runas...");
+            try
+            {
+                var elevatedPsi = retryFactory();
+                return Process.Start(elevatedPsi)
+                    ?? throw new InvalidOperationException($"Failed to start elevated {displayName}.");
+            }
+            catch (Win32Exception ex2) when (ex2.NativeErrorCode == LaunchArgsBuilder.Win32ErrorCancelled)
+            {
+                _logs.Append(logSource, "warn", cancelledMessage);
+                throw new OperationCanceledException(cancelledMessage, ex2);
+            }
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == LaunchArgsBuilder.Win32ErrorCancelled)
+        {
+            _logs.Append(logSource, "warn", cancelledMessage);
+            throw new OperationCanceledException(cancelledMessage, ex);
+        }
     }
 
     private async Task EnsureOverlayRunningAsync(LauncherConfig config)
     {
         lock (_procLock)
         {
-            if (_overlayProcess is { HasExited: false })
+            if (IsProcessAlive(_overlayProcess))
             {
-                _logs.Append("overlay", "info", $"Endfield.Overlay already running (PID {_overlayProcess.Id}).");
+                var runningPid = TryGetProcessId(_overlayProcess);
+                _logs.Append("overlay", "info", $"Endfield.Overlay already running (PID {runningPid?.ToString() ?? "?"}).");
                 return;
             }
         }
@@ -766,9 +993,9 @@ public sealed class LauncherHostService : IAsyncDisposable
         var existing = FindRunningOverlayProcess();
         if (existing is not null)
         {
-            var pid = existing.Id;
+            var pid = TryGetProcessId(existing);
             existing.Dispose();
-            _logs.Append("overlay", "info", $"Endfield.Overlay already running (PID {pid}).");
+            _logs.Append("overlay", "info", $"Endfield.Overlay already running (PID {pid?.ToString() ?? "?"}).");
             return;
         }
 
@@ -790,23 +1017,21 @@ public sealed class LauncherHostService : IAsyncDisposable
         }
 
         var overlayArgs = LaunchArgsBuilder.BuildOverlayArgs(config);
-        var psi = new ProcessStartInfo(overlayExe)
-        {
-            WorkingDirectory = Path.GetDirectoryName(overlayExe) ?? WorkspaceRoot,
-            UseShellExecute = false,
-        };
-        foreach (var arg in overlayArgs)
-            psi.ArgumentList.Add(arg);
-
-        var proc = Process.Start(psi)
-            ?? throw new InvalidOperationException("Failed to launch Endfield.Overlay.exe.");
+        var psi = LaunchArgsBuilder.BuildOverlayStartInfo(overlayExe, overlayArgs, runAsAdmin: false);
+        var proc = StartUacAwareProcess(
+            psi,
+            retryFactory: () => LaunchArgsBuilder.BuildOverlayStartInfo(overlayExe, overlayArgs, runAsAdmin: true),
+            displayName: "Endfield.Overlay.exe",
+            logSource: "overlay",
+            cancelledMessage: LaunchArgsBuilder.OverlayUacCancelledMessage);
 
         lock (_procLock)
         {
             _overlayProcess = proc;
         }
 
-        _logs.Append("overlay", "success", $"Started Endfield.Overlay (PID {proc.Id}, {string.Join(' ', overlayArgs)}).");
+        var startedPid = TryGetProcessId(proc);
+        _logs.Append("overlay", "success", $"Started Endfield.Overlay (PID {startedPid?.ToString() ?? "?"}, {string.Join(' ', overlayArgs)}).");
     }
 
     private async Task StopManagedServerAsync()
@@ -1012,8 +1237,8 @@ public sealed class LauncherHostService : IAsyncDisposable
         int? overlayPid = null;
         lock (_procLock)
         {
-            if (_overlayProcess is { HasExited: false })
-                overlayPid = _overlayProcess.Id;
+            if (IsProcessAlive(_overlayProcess))
+                overlayPid = TryGetProcessId(_overlayProcess);
         }
         overlayPid ??= FindFirstProcessId("Endfield.Overlay");
 
@@ -1160,6 +1385,50 @@ public sealed class LauncherHostService : IAsyncDisposable
         catch
         {
             return "";
+        }
+    }
+
+    private static bool IsProcessAlive(Process? proc)
+    {
+        if (proc is null)
+            return false;
+        try
+        {
+            return !proc.HasExited;
+        }
+        catch (Win32Exception)
+        {
+            // Elevated child queried from non-elevated host; check by PID existence
+            var pid = TryGetProcessId(proc);
+            if (!pid.HasValue)
+                return false;
+            try
+            {
+                using var probe = Process.GetProcessById(pid.Value);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static int? TryGetProcessId(Process? proc)
+    {
+        if (proc is null)
+            return null;
+        try
+        {
+            return proc.Id;
+        }
+        catch
+        {
+            return null;
         }
     }
 

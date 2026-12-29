@@ -388,4 +388,249 @@ public sealed class LauncherServicesTests
             TryDeleteDir(workspace);
         }
     }
+
+    [Fact]
+    public void LaunchArgsBuilder_UacStartInfo_AndLauncherManifest_AreConfigured()
+    {
+        var gamePsi = LaunchArgsBuilder.BuildGameStartInfo(@"D:\Game\Endfield.exe", ["-force-d3d11"], runAsAdmin: false);
+        Assert.True(gamePsi.UseShellExecute);
+        Assert.Equal("", gamePsi.Verb);
+        Assert.Equal(@"D:\Game", gamePsi.WorkingDirectory);
+        Assert.Equal("-force-d3d11", gamePsi.Arguments);
+
+        var gameElevatedPsi = LaunchArgsBuilder.BuildGameStartInfo(@"D:\Game\Endfield.exe", ["-force-d3d11", "arg with spaces"], runAsAdmin: true);
+        Assert.True(gameElevatedPsi.UseShellExecute);
+        Assert.Equal("runas", gameElevatedPsi.Verb);
+        Assert.Equal("-force-d3d11 \"arg with spaces\"", gameElevatedPsi.Arguments);
+
+        var overlayPsi = LaunchArgsBuilder.BuildOverlayStartInfo(@"D:\Overlay\Endfield.Overlay.exe", ["--admin-url", "http://127.0.0.1:10080"], runAsAdmin: true);
+        Assert.True(overlayPsi.UseShellExecute);
+        Assert.Equal("runas", overlayPsi.Verb);
+        Assert.Equal("--admin-url http://127.0.0.1:10080", overlayPsi.Arguments);
+        Assert.Equal(740, LaunchArgsBuilder.Win32ErrorElevationRequired);
+        Assert.Equal(1223, LaunchArgsBuilder.Win32ErrorCancelled);
+
+        var manifestPath = Path.GetFullPath(Path.Combine(TestPaths.FindEfServerRoot(), "src", "Endfield.Launcher", "app.manifest"));
+        Assert.True(File.Exists(manifestPath), $"Missing launcher UAC manifest at {manifestPath}");
+        var manifestXml = File.ReadAllText(manifestPath, Encoding.UTF8);
+        Assert.Contains("level=\"requireAdministrator\"", manifestXml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LauncherConfigStore_V2VisualFields_DefaultsRoundTripAndClamping()
+    {
+        var workspace = CreateTempDir("cfg_v2");
+        try
+        {
+            var store = new LauncherConfigStore(workspace);
+
+            // V2 defaults
+            var defaults = store.Load();
+            Assert.Equal("dark", defaults.GlassTone);
+            Assert.True(defaults.HeroPopout);
+            Assert.True(defaults.HeroParallax);
+            Assert.True(defaults.ParticlesEnabled);
+            Assert.Equal(0, defaults.HeroX);
+            Assert.Equal(0, defaults.HeroY);
+            Assert.Equal(100, defaults.HeroScale);
+            Assert.Equal(0, defaults.BgBlur);
+            Assert.Equal(96, defaults.BgBrightness);
+            Assert.False(defaults.HideHero);
+            Assert.Equal("", defaults.SelectedCharacterId);
+            Assert.Equal("", defaults.SelectedSceneId);
+            Assert.Equal("", defaults.CustomHeroUrl);
+            Assert.Equal("", defaults.CustomBgUrl);
+            Assert.False(defaults.CustomBgIsVideo);
+            Assert.Equal("zh", defaults.Lang);
+
+            // Update visual preferences + out-of-range clamping + normalization
+            using var patchDoc = JsonDocument.Parse("""
+                {
+                  "selectedCharacterId": " pelica ",
+                  "selectedSceneId": " dijiang_orbit ",
+                  "glassTone": "LIGHT",
+                  "heroPopout": false,
+                  "heroParallax": false,
+                  "particlesEnabled": false,
+                  "heroX": 999,
+                  "heroY": -999,
+                  "heroScale": 250,
+                  "bgBlur": 99,
+                  "bgBrightness": 15,
+                  "hideHero": true,
+                  "customHeroUrl": "https://user-media.endfield.local/hero_test.png",
+                  "customBgUrl": "https://user-media.endfield.local/bg_test.webm",
+                  "customBgIsVideo": true
+                }
+                """);
+            var saved = store.Update(patchDoc.RootElement);
+            Assert.Equal("pelica", saved.SelectedCharacterId);
+            Assert.Equal("dijiang_orbit", saved.SelectedSceneId);
+            Assert.Equal("light", saved.GlassTone);
+            Assert.False(saved.HeroPopout);
+            Assert.False(saved.HeroParallax);
+            Assert.False(saved.ParticlesEnabled);
+            Assert.Equal(400, saved.HeroX);
+            Assert.Equal(-400, saved.HeroY);
+            Assert.Equal(180, saved.HeroScale);
+            Assert.Equal(32, saved.BgBlur);
+            Assert.Equal(30, saved.BgBrightness);
+            Assert.True(saved.HideHero);
+            Assert.Equal("https://user-media.endfield.local/hero_test.png", saved.CustomHeroUrl);
+            Assert.Equal("https://user-media.endfield.local/bg_test.webm", saved.CustomBgUrl);
+            Assert.True(saved.CustomBgIsVideo);
+
+            // Reload from disk verifies atomic persistence round-trip
+            var reloaded = store.Load();
+            Assert.Equal("pelica", reloaded.SelectedCharacterId);
+            Assert.Equal("dijiang_orbit", reloaded.SelectedSceneId);
+            Assert.Equal("light", reloaded.GlassTone);
+            Assert.Equal(400, reloaded.HeroX);
+            Assert.Equal(-400, reloaded.HeroY);
+            Assert.Equal(180, reloaded.HeroScale);
+            Assert.Equal(32, reloaded.BgBlur);
+            Assert.Equal(30, reloaded.BgBrightness);
+            Assert.True(reloaded.HideHero);
+            Assert.True(reloaded.CustomBgIsVideo);
+
+            // Auto & unknown glassTone normalization
+            Assert.Equal("auto", LauncherConfig.NormalizeGlassTone("AUTO"));
+            Assert.Equal("dark", LauncherConfig.NormalizeGlassTone("unknown"));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void LaunchArgsBuilder_StartInfo_QuotingAndUacCancellationContract()
+    {
+        var tempGameDir = CreateTempDir("uac_startinfo");
+        try
+        {
+            var exePath = Path.Combine(tempGameDir, "Endfield.exe");
+            var gamePsi = LaunchArgsBuilder.BuildGameStartInfo(exePath, ["-force-d3d11"]);
+            Assert.True(gamePsi.UseShellExecute);
+            Assert.Equal(Path.GetFullPath(exePath), gamePsi.FileName);
+            Assert.Equal(Path.GetFullPath(tempGameDir), gamePsi.WorkingDirectory);
+            Assert.Equal("-force-d3d11", gamePsi.Arguments);
+            Assert.Empty(gamePsi.ArgumentList);
+
+            Assert.Equal("-a \"path with spaces\" \"quote\\\"inside\"",
+                LaunchArgsBuilder.FormatWindowsCommandLine(["-a", "path with spaces", "quote\"inside"]));
+            Assert.Equal("已取消管理员授权，未启动游戏", LaunchArgsBuilder.GameUacCancelledMessage);
+        }
+        finally
+        {
+            TryDeleteDir(tempGameDir);
+        }
+    }
+
+    [Fact]
+    public void LauncherMediaStore_ImportValidation_CatalogScanAndNavigationAllowlist()
+    {
+        var root = CreateTempDir("media_store");
+        try
+        {
+            var srcDir = Path.Combine(root, "Source");
+            var mediaDir = Path.Combine(root, ".local", "launcher_media");
+            var uiMediaDir = Path.Combine(root, "Ui", "assets", "media");
+            Directory.CreateDirectory(srcDir);
+            Directory.CreateDirectory(uiMediaDir);
+
+            // Valid hero PNG + valid bg WebM + disallowed exe + empty png
+            var heroPng = Path.Combine(srcDir, "My Perlica (Final)!.PNG");
+            File.WriteAllBytes(heroPng, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+            var bgWebm = Path.Combine(srcDir, "Dijiang Orbit.webm");
+            File.WriteAllBytes(bgWebm, [0x1A, 0x45, 0xDF, 0xA3, 0x01, 0x02]);
+            var badExe = Path.Combine(srcDir, "evil.exe");
+            File.WriteAllBytes(badExe, [0x4D, 0x5A]);
+            var emptyPng = Path.Combine(srcDir, "empty.png");
+            File.WriteAllBytes(emptyPng, []);
+
+            // 1. Valid imports
+            var importedHero = LauncherMediaStore.ImportFromFile(mediaDir, "hero", heroPng);
+            Assert.False(importedHero.Cancelled);
+            Assert.Equal("hero", importedHero.Kind);
+            Assert.False(importedHero.IsVideo);
+            Assert.StartsWith("hero_", importedHero.FileName);
+            Assert.EndsWith(".png", importedHero.FileName);
+            Assert.StartsWith("https://user-media.endfield.local/hero_", importedHero.Url);
+            Assert.True(File.Exists(Path.Combine(mediaDir, importedHero.FileName)));
+
+            var importedBg = LauncherMediaStore.ImportFromFile(mediaDir, "bg", bgWebm);
+            Assert.False(importedBg.Cancelled);
+            Assert.Equal("bg", importedBg.Kind);
+            Assert.True(importedBg.IsVideo);
+            Assert.StartsWith("bg_", importedBg.FileName);
+            Assert.EndsWith(".webm", importedBg.FileName);
+            Assert.StartsWith("https://user-media.endfield.local/bg_", importedBg.Url);
+            Assert.True(File.Exists(Path.Combine(mediaDir, importedBg.FileName)));
+
+            // 2. Disallowed extensions (and video rejected for hero)
+            Assert.Throws<ArgumentException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", badExe));
+            Assert.Throws<ArgumentException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "bg", badExe));
+            Assert.Throws<ArgumentException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", bgWebm));
+            Assert.Throws<ArgumentException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "invalid", heroPng));
+
+            // 3. Size validation (0 bytes & > 200 MB)
+            Assert.Throws<InvalidOperationException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", emptyPng));
+            Assert.Throws<InvalidOperationException>(() => LauncherMediaStore.ValidateFileSize(0));
+            Assert.Throws<InvalidOperationException>(() => LauncherMediaStore.ValidateFileSize(LauncherMediaStore.MaxMediaFileBytes + 1));
+            LauncherMediaStore.ValidateFileSize(LauncherMediaStore.MaxMediaFileBytes);
+
+            // 4. Path traversal / relative path rejection
+            Assert.Throws<UnauthorizedAccessException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", "../escape.png"));
+            Assert.Throws<UnauthorizedAccessException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", Path.Combine(srcDir, "..", "Source", "My Perlica (Final)!.PNG")));
+            Assert.Throws<UnauthorizedAccessException>(() => LauncherMediaStore.ImportFromFile(mediaDir, "hero", "relative.png"));
+            Assert.Throws<UnauthorizedAccessException>(() => LauncherMediaStore.ImportFromBytes(mediaDir, "hero", "../evil.png", [1, 2, 3]));
+
+            // 5. Catalog reading + user media inventory scan
+            var catalogPath = Path.Combine(uiMediaDir, "catalog.json");
+            File.WriteAllText(catalogPath, """
+                {
+                  "version": 1,
+                  "defaultCharacterId": "pelica",
+                  "defaultSceneId": "dijiang_orbit",
+                  "characters": [
+                    { "id": "pelica", "name": "佩丽卡", "portrait": "assets/media/characters/pelica.webp" }
+                  ],
+                  "scenes": [
+                    { "id": "dijiang_orbit", "name": "帝江号", "type": "video", "src": "assets/media/videos/bp_intro.webm" }
+                  ]
+                }
+                """, Encoding.UTF8);
+
+            var catalog = LauncherMediaStore.ReadCatalog(catalogPath, mediaDir);
+            Assert.Equal(1, catalog.Version);
+            Assert.Equal("pelica", catalog.DefaultCharacterId);
+            Assert.Equal("dijiang_orbit", catalog.DefaultSceneId);
+            Assert.Single(catalog.Characters);
+            Assert.Single(catalog.Scenes);
+            Assert.Single(catalog.CustomMedia.Hero);
+            Assert.Single(catalog.CustomMedia.Bg);
+            Assert.Equal(importedHero.Url, catalog.CustomMedia.Hero[0].Url);
+            Assert.Equal(importedBg.Url, catalog.CustomMedia.Bg[0].Url);
+
+            // Missing catalog gracefully returns empty defaults + scanned custom media
+            var missingCatalog = LauncherMediaStore.ReadCatalog(Path.Combine(uiMediaDir, "missing.json"), mediaDir);
+            Assert.Empty(missingCatalog.Characters);
+            Assert.Empty(missingCatalog.Scenes);
+            Assert.Single(missingCatalog.CustomMedia.Hero);
+
+            // 6. Virtual host navigation allowlist security
+            Assert.True(LauncherMediaStore.IsAllowedInternalNavigationUri("https://launcher.endfield.local/index.html"));
+            Assert.True(LauncherMediaStore.IsAllowedInternalNavigationUri("https://user-media.endfield.local/hero_test.png"));
+            Assert.False(LauncherMediaStore.IsAllowedInternalNavigationUri("http://launcher.endfield.local/index.html"));
+            Assert.False(LauncherMediaStore.IsAllowedInternalNavigationUri("https://launcher.endfield.local.evil.com/index.html"));
+            Assert.False(LauncherMediaStore.IsAllowedInternalNavigationUri("https://launcher.endfield.local@evil.com/index.html"));
+            Assert.False(LauncherMediaStore.IsAllowedInternalNavigationUri("https://endfield.hypergryph.com/"));
+            Assert.False(LauncherMediaStore.IsAllowedInternalNavigationUri("file:///C:/Windows/win.ini"));
+        }
+        finally
+        {
+            TryDeleteDir(root);
+        }
+    }
 }

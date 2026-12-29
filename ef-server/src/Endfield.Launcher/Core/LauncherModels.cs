@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Endfield.Launcher.Core;
@@ -20,6 +21,23 @@ public sealed class LauncherConfig
     public string Theme { get; set; } = "light";
     public string Lang { get; set; } = "zh";
 
+    // V2 Pop-Out Glass & Character Stage preferences
+    public string SelectedCharacterId { get; set; } = "";
+    public string SelectedSceneId { get; set; } = "";
+    public string GlassTone { get; set; } = "dark";
+    public bool HeroPopout { get; set; } = true;
+    public bool HeroParallax { get; set; } = true;
+    public bool ParticlesEnabled { get; set; } = true;
+    public int HeroX { get; set; } = 0;
+    public int HeroY { get; set; } = 0;
+    public int HeroScale { get; set; } = 100;
+    public int BgBlur { get; set; } = 0;
+    public int BgBrightness { get; set; } = 96;
+    public bool HideHero { get; set; } = false;
+    public string CustomHeroUrl { get; set; } = "";
+    public string CustomBgUrl { get; set; } = "";
+    public bool CustomBgIsVideo { get; set; } = false;
+
     public LauncherConfig Clone() => new()
     {
         ExePath = ExePath,
@@ -37,6 +55,21 @@ public sealed class LauncherConfig
         AutoOpenGm = AutoOpenGm,
         Theme = Theme,
         Lang = Lang,
+        SelectedCharacterId = SelectedCharacterId,
+        SelectedSceneId = SelectedSceneId,
+        GlassTone = GlassTone,
+        HeroPopout = HeroPopout,
+        HeroParallax = HeroParallax,
+        ParticlesEnabled = ParticlesEnabled,
+        HeroX = HeroX,
+        HeroY = HeroY,
+        HeroScale = HeroScale,
+        BgBlur = BgBlur,
+        BgBrightness = BgBrightness,
+        HideHero = HideHero,
+        CustomHeroUrl = CustomHeroUrl,
+        CustomBgUrl = CustomBgUrl,
+        CustomBgIsVideo = CustomBgIsVideo,
     };
 
     public void Normalize()
@@ -52,6 +85,26 @@ public sealed class LauncherConfig
         EfmiDir = (EfmiDir ?? "").Trim();
         Theme = string.Equals(Theme?.Trim(), "dark", StringComparison.OrdinalIgnoreCase) ? "dark" : "light";
         Lang = string.Equals(Lang?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "zh";
+
+        SelectedCharacterId = (SelectedCharacterId ?? "").Trim();
+        SelectedSceneId = (SelectedSceneId ?? "").Trim();
+        GlassTone = NormalizeGlassTone(GlassTone);
+        HeroX = Math.Clamp(HeroX, -400, 400);
+        HeroY = Math.Clamp(HeroY, -400, 400);
+        HeroScale = HeroScale <= 0 ? 100 : Math.Clamp(HeroScale, 50, 180);
+        BgBlur = Math.Clamp(BgBlur, 0, 32);
+        BgBrightness = BgBrightness <= 0 ? 96 : Math.Clamp(BgBrightness, 30, 140);
+        CustomHeroUrl = (CustomHeroUrl ?? "").Trim();
+        CustomBgUrl = (CustomBgUrl ?? "").Trim();
+    }
+
+    public static string NormalizeGlassTone(string? value)
+    {
+        if (string.Equals(value?.Trim(), "light", StringComparison.OrdinalIgnoreCase))
+            return "light";
+        if (string.Equals(value?.Trim(), "auto", StringComparison.OrdinalIgnoreCase))
+            return "auto";
+        return "dark";
     }
 
     public static string NormalizeRegion(string? value)
@@ -233,4 +286,40 @@ public sealed class BridgeEventMessage
 {
     public string Type { get; set; } = "";
     public object? Data { get; set; }
+}
+
+public sealed class CustomMediaEntry
+{
+    public string FileName { get; set; } = "";
+    public string Kind { get; set; } = "hero";
+    public string Url { get; set; } = "";
+    public bool IsVideo { get; set; }
+    public long SizeBytes { get; set; }
+    public string ModifiedUtc { get; set; } = "";
+}
+
+public sealed class CustomMediaInventory
+{
+    public string Directory { get; set; } = "";
+    public IReadOnlyList<CustomMediaEntry> Hero { get; set; } = Array.Empty<CustomMediaEntry>();
+    public IReadOnlyList<CustomMediaEntry> Bg { get; set; } = Array.Empty<CustomMediaEntry>();
+}
+
+public sealed class MediaCatalogResult
+{
+    public int Version { get; set; } = 1;
+    public string DefaultCharacterId { get; set; } = "";
+    public string DefaultSceneId { get; set; } = "";
+    public IReadOnlyList<JsonElement> Characters { get; set; } = Array.Empty<JsonElement>();
+    public IReadOnlyList<JsonElement> Scenes { get; set; } = Array.Empty<JsonElement>();
+    public CustomMediaInventory CustomMedia { get; set; } = new();
+}
+
+public sealed class CustomMediaImportResult
+{
+    public string Url { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public string Kind { get; set; } = "hero";
+    public bool IsVideo { get; set; }
+    public bool Cancelled { get; set; }
 }

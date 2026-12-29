@@ -9,7 +9,7 @@ set "NEEDS_BUILD=0"
 if not exist "%EXE%" (
     set "NEEDS_BUILD=1"
 ) else (
-    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%'; $src = '%ROOT%ef-server\src\Endfield.Launcher'; $newer = Get-ChildItem -LiteralPath $src -File -Recurse -Include '*.cs','*.xaml','*.csproj','index.html' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.LastWriteTimeUtc -gt $exe.LastWriteTimeUtc } | Select-Object -First 1; if ($newer) { exit 2 } else { exit 0 }"
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$exe = Get-Item -LiteralPath '%EXE%'; $src = '%ROOT%ef-server\src\Endfield.Launcher'; $newer = Get-ChildItem -LiteralPath $src -File -Recurse -Include '*.cs','*.xaml','*.csproj','*.manifest','*.js','index.html' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' -and $_.LastWriteTimeUtc -gt $exe.LastWriteTimeUtc } | Select-Object -First 1; if ($newer) { exit 2 } else { exit 0 }"
     if errorlevel 2 set "NEEDS_BUILD=1"
 )
 

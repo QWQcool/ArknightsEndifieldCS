@@ -3,13 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         Title="EndfieldCS // 终末地本地私服启动器"
-        Width="1240"
-        Height="800"
-        MinWidth="1024"
-        MinHeight="680"
-        WindowStartupLocation="CenterScreen"
-        Background="#EFEFED">
-    <Grid>
-        <wv2:WebView2 x:Name="Browser" />
+        Width="1160"
+        Height="710"
+        ResizeMode="NoResize"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        AllowDrop="True"
+        WindowStartupLocation="CenterScreen">
+    <Grid Background="Transparent">
+        <wv2:WebView2CompositionControl x:Name="Browser"
+                                        AllowExternalDrop="True" />
     </Grid>
 </Window>
