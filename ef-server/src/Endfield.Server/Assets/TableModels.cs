@@ -196,8 +196,22 @@ public sealed record WorldEntityBriefInfo(
     [property: JsonPropertyName("position")] Vec3 Position,
     [property: JsonPropertyName("rotation")] Vec3 Rotation);
 
+public sealed record ScriptEntityIdEntry(
+    [property: JsonPropertyName("scriptIdGlobal")] ulong ScriptIdGlobal,
+    [property: JsonPropertyName("slotId")] uint SlotId);
+
+public sealed record ScriptEnemySpawnInfo(
+    ulong ScriptIdGlobal,
+    uint SlotId,
+    int LevelId,
+    string DetailId,
+    Vec3 Position,
+    Vec3 Rotation);
+
 public sealed record WorldEntityRegistryRoot(
-    [property: JsonPropertyName("worldEntityBriefInfos")] Dictionary<ulong, WorldEntityBriefInfo> WorldEntityBriefInfos);
+    [property: JsonPropertyName("worldEntityBriefInfos")] Dictionary<ulong, WorldEntityBriefInfo> WorldEntityBriefInfos,
+    [property: JsonPropertyName("m_scriptEntityIdList")] List<ScriptEntityIdEntry>? ScriptEntityIdList = null,
+    [property: JsonPropertyName("m_scriptEntityBriefInfo")] List<WorldEntityBriefInfo>? ScriptEntityBriefInfo = null);
 
 public sealed record NpcProxyInfoEntry(
     [property: JsonPropertyName("npcProxyType")] int NpcProxyType,

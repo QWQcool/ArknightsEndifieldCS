@@ -54,6 +54,8 @@ public sealed class AssetManager : IDisposable
     public IReadOnlyDictionary<ulong, WorldEntityBriefInfo> WorldEntities { get; private set; } = FrozenDictionary<ulong, WorldEntityBriefInfo>.Empty;
     public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> EnemiesByLevelId { get; private set; } =
         FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
+    public IReadOnlyDictionary<int, IReadOnlyList<ScriptEnemySpawnInfo>> ScriptEnemiesByLevelId { get; private set; } =
+        FrozenDictionary<int, IReadOnlyList<ScriptEnemySpawnInfo>>.Empty;
     public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> InteractivesByLevelId { get; private set; } =
         FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
     public IReadOnlyDictionary<string, ShortEntityIdEntry> ShortEntityIds { get; private set; } = FrozenDictionary<string, ShortEntityIdEntry>.Empty;
@@ -151,6 +153,7 @@ public sealed class AssetManager : IDisposable
         TeleportValidations = tTeleport.Result.TeleportValidationDatas.ToFrozenDictionary();
         WorldEntities = tWorldEntities.Result.WorldEntityBriefInfos;
         EnemiesByLevelId = BuildEnemiesByLevelIndex(WorldEntities);
+        ScriptEnemiesByLevelId = BuildScriptEnemiesByLevelIndex(tWorldEntities.Result);
         InteractivesByLevelId = BuildInteractivesByLevelIndex(WorldEntities);
         ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
         SpaceshipNpcProxiesByMap = BuildSpaceshipNpcProxiesByMap(tNpcProxyEx.Result);
@@ -1010,6 +1013,48 @@ public sealed class AssetManager : IDisposable
         return map.ToFrozenDictionary();
     }
 
+    public bool TryResolveEnemyAttributeTemplate(string? enemyId, out EnemyAttributeTemplateData? template)
+    {
+        if (string.IsNullOrWhiteSpace(enemyId))
+        {
+            template = null;
+            return false;
+        }
+
+        if (EnemyAttributeTemplates.TryGetValue(enemyId, out template))
+            return true;
+
+        if (Extracted.Enemies.TryGetValue(enemyId, out var enemyEntry))
+        {
+            if (!string.IsNullOrWhiteSpace(enemyEntry.AttrTemplateId) &&
+                EnemyAttributeTemplates.TryGetValue(enemyEntry.AttrTemplateId, out template))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(enemyEntry.TemplateId) &&
+                EnemyAttributeTemplates.TryGetValue(enemyEntry.TemplateId, out template))
+            {
+                return true;
+            }
+        }
+
+        // Progressive suffix stripping fallback (e.g. eny_0051_rodin_weekly_dung01 -> eny_0051_rodin)
+        var candidate = enemyId;
+        while (true)
+        {
+            var lastUnderscore = candidate.LastIndexOf('_');
+            if (lastUnderscore <= 0)
+                break;
+            candidate = candidate[..lastUnderscore];
+            if (EnemyAttributeTemplates.TryGetValue(candidate, out template))
+                return true;
+        }
+
+        template = null;
+        return false;
+    }
+
     private static IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> BuildEnemiesByLevelIndex(
         IReadOnlyDictionary<ulong, WorldEntityBriefInfo> entities)
     {
@@ -1031,6 +1076,47 @@ public sealed class AssetManager : IDisposable
         return grouped.ToFrozenDictionary(
             kv => kv.Key,
             kv => (IReadOnlyList<(ulong, WorldEntityBriefInfo)>)kv.Value);
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<ScriptEnemySpawnInfo>> BuildScriptEnemiesByLevelIndex(
+        WorldEntityRegistryRoot root)
+    {
+        var idList = root.ScriptEntityIdList;
+        var briefList = root.ScriptEntityBriefInfo;
+        if (idList is null || briefList is null || idList.Count == 0 || briefList.Count == 0)
+            return FrozenDictionary<int, IReadOnlyList<ScriptEnemySpawnInfo>>.Empty;
+
+        var count = Math.Min(idList.Count, briefList.Count);
+        var grouped = new Dictionary<int, List<ScriptEnemySpawnInfo>>();
+        for (var i = 0; i < count; i++)
+        {
+            var idEntry = idList[i];
+            var brief = briefList[i];
+            if (idEntry is null || brief is null)
+                continue;
+            if (brief.EntityType != EndfieldConstants.WorldEntityEnemy || string.IsNullOrWhiteSpace(brief.DetailId))
+                continue;
+
+            var levelId = (int)(idEntry.ScriptIdGlobal / 100_000_000UL);
+            var pos = brief.Position ?? new Vec3(0f, 0f, 0f);
+            var rot = brief.Rotation ?? new Vec3(0f, 0f, 0f);
+            if (!grouped.TryGetValue(levelId, out var list))
+            {
+                list = [];
+                grouped[levelId] = list;
+            }
+            list.Add(new ScriptEnemySpawnInfo(
+                idEntry.ScriptIdGlobal,
+                idEntry.SlotId,
+                levelId,
+                brief.DetailId,
+                pos,
+                rot));
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<ScriptEnemySpawnInfo>)kv.Value);
     }
 
     private static readonly string[] InteractiveDetailPrefixes =

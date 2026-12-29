@@ -35,7 +35,6 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
     private readonly ILogger<SceneScriptsAndDungeonExtrasHandlers> _logger;
 
     private long _nextSummonEntityId = 800_000_000_000L;
-    private long _nextGameUniqueId = 500_000L;
 
     public SceneScriptsAndDungeonExtrasHandlers(
         SceneService sceneService,
@@ -650,20 +649,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         var nowSec = PlayerSessionContext.ServerTimeSec();
         if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
         {
-            _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
-            {
-                GameId = session.GameId,
-                GameInstId = session.GameInstId,
-                GameUniqueId = session.GameUniqueId,
-                SessionGeneration = ctx.SessionGeneration,
-                IsTrain = session.IsTrain,
-                EnterTs = session.EnterTs,
-                ChallengeStartTs = nowSec,
-                ChallengeExpireTs = nowSec + DefaultChallengeDurationSec,
-                IsCompleted = session.IsCompleted,
-                IsPass = session.IsPass,
-                PassTime = session.PassTime
-            });
+            session.StartChallenge(nowSec, nowSec + DefaultChallengeDurationSec);
         }
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_START
@@ -753,22 +739,34 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             : PlayerSessionContext.ServerTimeSec();
         var passTime = ComputeSessionPassTime(ctx, nowSec);
 
+        ActiveDungeonInstance? session = null;
+        if (_activeDungeons.TryGetForSession(ctx, out var active) &&
+            active is not null &&
+            string.Equals(active.GameId, gameId, StringComparison.Ordinal))
+        {
+            session = active;
+        }
+
         var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
         if (record.LastEnterTs == 0)
             record.LastEnterTs = nowSec;
-        record.IsPass = true;
-        record.ClearCount++;
-        if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
-            record.BestPassTime = passTime;
 
-        await ctx.SaveAsync(ct);
+        if (session is null || session.TryMarkCompleted(true, passTime))
+        {
+            record.IsPass = true;
+            record.ClearCount++;
+            if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+                record.BestPassTime = passTime;
+
+            await ctx.SaveAsync(ct);
+        }
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
             GameId = gameId,
             IsPass = true,
             ForceLeaveTs = nowSec + DefaultForceLeaveGraceSec,
-            PassTime = passTime,
+            PassTime = session is not null && session.PassTime > 0 ? session.PassTime : passTime,
             PassedExtraChallengeCount = 0
         }, ct);
         await SendModifyRecordAsync(ctx, record, ct);
@@ -931,16 +929,31 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             ctx.Player.Scene.Rotation = [targetLevel.PlayerInitRot.X, targetLevel.PlayerInitRot.Y, targetLevel.PlayerInitRot.Z];
         }
 
-        var uniqueId = Interlocked.Increment(ref _nextGameUniqueId);
+        ctx.Level.ClearKilledEnemies();
+
+        var uniqueId = _activeDungeons.NextGameUniqueId();
         var instId = $"train_{req.DungeonId}_{uniqueId}";
+        var worldMonsterBaseLv = ctx.Assets.Extracted.AdventureWorldLevels.TryGetValue(ctx.Player.Adventure.WorldLevel, out var wlCfg) &&
+                                 wlCfg.MonsterBaseLv > 0
+            ? wlCfg.MonsterBaseLv
+            : 1;
+        var spawnedEnemies = ActiveDungeonRegistry.BuildDungeonSpawnedEnemies(
+            ctx.Assets,
+            dungeon,
+            targetLevel,
+            worldMonsterBaseLv,
+            uniqueId);
+
         _activeDungeons.Set(ctx.Uid, new ActiveDungeonInstance
         {
             GameId = req.DungeonId,
             GameInstId = instId,
             GameUniqueId = uniqueId,
             SessionGeneration = ctx.SessionGeneration,
+            SceneNumId = targetLevel?.IdNum ?? ctx.Player.Scene.LevelId,
             IsTrain = true,
-            EnterTs = nowSec
+            EnterTs = nowSec,
+            SpawnedEnemies = spawnedEnemies
         });
 
         await ctx.SendAsync(new SC_ENTER_DUNGEON

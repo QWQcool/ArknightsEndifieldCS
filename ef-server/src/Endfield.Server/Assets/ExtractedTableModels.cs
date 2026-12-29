@@ -173,7 +173,8 @@ public sealed record DungeonTableEntry(
     [property: JsonPropertyName("firstPassRewardId")] string? FirstPassRewardId,
     [property: JsonPropertyName("rewardId")] string? RewardId,
     [property: JsonPropertyName("extraRewardId")] string? ExtraRewardId,
-    [property: JsonPropertyName("dungeonName")] I18nText? DungeonName);
+    [property: JsonPropertyName("dungeonName")] I18nText? DungeonName,
+    [property: JsonPropertyName("enemyLevels")] List<int>? EnemyLevels = null);
 
 public sealed record EnemyTableEntry(
     [property: JsonPropertyName("enemyId")] string EnemyId,

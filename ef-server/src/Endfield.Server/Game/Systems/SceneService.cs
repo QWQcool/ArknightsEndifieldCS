@@ -285,27 +285,55 @@ public sealed class SceneService
             Detail = detail
         };
 
+        var clearedStaleDungeon = false;
         if (_activeDungeons.TryGetForSession(ctx, out var activeDungeon) && activeDungeon is not null)
         {
-            selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+            var expectedSceneNumId = activeDungeon.SceneNumId > 0
+                ? activeDungeon.SceneNumId
+                : ActiveDungeonRegistry.ResolveDungeonSceneNumId(ctx.Assets, activeDungeon.GameId);
+            if (expectedSceneNumId > 0 && expectedSceneNumId != ctx.Player.Scene.LevelId)
             {
-                DungeonId = activeDungeon.GameId,
-                ChallengeExpireTs = activeDungeon.ChallengeExpireTs,
-                IsCalc = activeDungeon.IsCompleted,
-                IsPass = activeDungeon.IsPass
-            };
+                _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out _);
+                ctx.Player.Dungeon.ActiveDungeonId = "";
+                clearedStaleDungeon = true;
+                selfSceneMsg.Empty = new SCENE_IMPL_EMPTY();
+            }
+            else
+            {
+                selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+                {
+                    DungeonId = activeDungeon.GameId,
+                    ChallengeExpireTs = activeDungeon.ChallengeExpireTs,
+                    IsCalc = activeDungeon.IsCompleted,
+                    IsPass = activeDungeon.IsPass
+                };
+            }
         }
         else if (!string.IsNullOrEmpty(ctx.Player.Dungeon.ActiveDungeonId))
         {
-            selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+            var expectedSceneNumId = ActiveDungeonRegistry.ResolveDungeonSceneNumId(
+                ctx.Assets, ctx.Player.Dungeon.ActiveDungeonId);
+            if (expectedSceneNumId > 0 && expectedSceneNumId != ctx.Player.Scene.LevelId)
             {
-                DungeonId = ctx.Player.Dungeon.ActiveDungeonId
-            };
+                ctx.Player.Dungeon.ActiveDungeonId = "";
+                clearedStaleDungeon = true;
+                selfSceneMsg.Empty = new SCENE_IMPL_EMPTY();
+            }
+            else
+            {
+                selfSceneMsg.Dungeon = new SCENE_IMPL_DUNGEON
+                {
+                    DungeonId = ctx.Player.Dungeon.ActiveDungeonId
+                };
+            }
         }
         else
         {
             selfSceneMsg.Empty = new SCENE_IMPL_EMPTY();
         }
+
+        if (clearedStaleDungeon)
+            await ctx.SaveAsync(ct);
 
         if (ctx.Assets.LevelsByNumId.TryGetValue(ctx.Player.Scene.LevelId, out var lvlCfg))
         {
@@ -318,16 +346,88 @@ public sealed class SceneService
     public async Task RefreshVisibleObjectsAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         var levelId = ctx.Player.Scene.LevelId;
-        if (!ctx.Assets.EnemiesByLevelId.TryGetValue(levelId, out var enemies) || enemies.Count == 0)
-            return;
-
         var sandbox = ctx.Player.Sandbox ??= new PlayerSandboxData();
         var trainer = _trainers.GetOrDefault(ctx.Uid);
-        var monsterLv = sandbox.MonsterLevelOverride > 0
+        var defaultMonsterLv = sandbox.MonsterLevelOverride > 0
             ? Math.Clamp(sandbox.MonsterLevelOverride, 1, 90)
             : (ctx.Assets.Extracted.AdventureWorldLevels.TryGetValue(ctx.Player.Adventure.WorldLevel, out var wlCfg) && wlCfg.MonsterBaseLv > 0
                 ? wlCfg.MonsterBaseLv
                 : 1);
+
+        // If reconnecting directly into a saved dungeon scene, lazily rebuild its runtime session and boss targets.
+        if (!_activeDungeons.TryGetForSession(ctx, out var activeDungeon) &&
+            !string.IsNullOrEmpty(ctx.Player.Dungeon.ActiveDungeonId) &&
+            ctx.Assets.Extracted.Dungeons.TryGetValue(ctx.Player.Dungeon.ActiveDungeonId, out var savedDungeon))
+        {
+            var savedSceneNumId = ActiveDungeonRegistry.ResolveDungeonSceneNumId(ctx.Assets, savedDungeon.DungeonId);
+            if (savedSceneNumId == levelId &&
+                ctx.Assets.LevelsByNumId.TryGetValue(levelId, out var savedLevelCfg))
+            {
+                var uniqueId = _activeDungeons.NextGameUniqueId();
+                var spawned = ActiveDungeonRegistry.BuildDungeonSpawnedEnemies(
+                    ctx.Assets, savedDungeon, savedLevelCfg, defaultMonsterLv, uniqueId);
+                activeDungeon = new ActiveDungeonInstance
+                {
+                    GameId = savedDungeon.DungeonId,
+                    GameInstId = $"inst_{savedDungeon.DungeonId}_{uniqueId}",
+                    GameUniqueId = uniqueId,
+                    SessionGeneration = ctx.SessionGeneration,
+                    SceneNumId = levelId,
+                    IsTrain = string.Equals(savedDungeon.DungeonCategory, "dungeon_train", StringComparison.OrdinalIgnoreCase),
+                    EnterTs = PlayerSessionContext.ServerTimeSec(),
+                    SpawnedEnemies = spawned
+                };
+                _activeDungeons.Set(ctx.Uid, activeDungeon);
+            }
+        }
+
+        // Authoritative dungeon combat targets (Boss Rush, resource/tower/high-difficulty/script dungeons).
+        if (activeDungeon is not null &&
+            activeDungeon.SceneNumId == levelId &&
+            activeDungeon.SpawnedEnemies.Count > 0)
+        {
+            var dungeonContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+            foreach (var enemy in activeDungeon.GetAliveSpawnedEnemies())
+            {
+                if (ctx.Level.IsEnemyKilled(enemy.EntityId))
+                    continue;
+
+                var effectiveLv = sandbox.MonsterLevelOverride > 0
+                    ? Math.Clamp(sandbox.MonsterLevelOverride, 1, 90)
+                    : Math.Clamp(enemy.Level, 1, 90);
+
+                var monster = BuildSceneMonster(
+                    ctx.Assets,
+                    enemy.EntityId,
+                    enemy.TemplateId,
+                    effectiveLv,
+                    enemy.Position,
+                    enemy.Rotation,
+                    levelId,
+                    trainer.OneHitKill,
+                    requireAttrTemplate: false);
+                if (monster is null)
+                    continue;
+
+                dungeonContainer.MonsterList.Add(monster);
+
+                if (dungeonContainer.MonsterList.Count >= ObjectsPerEnterViewMessage)
+                {
+                    await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = dungeonContainer }, ct);
+                    dungeonContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+                }
+            }
+
+            if (dungeonContainer.MonsterList.Count > 0)
+            {
+                await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = dungeonContainer }, ct);
+            }
+
+            return;
+        }
+
+        if (!ctx.Assets.EnemiesByLevelId.TryGetValue(levelId, out var enemies) || enemies.Count == 0)
+            return;
 
         var container = new SCENE_OBJECT_DETAIL_CONTAINER();
         foreach (var (id, info) in enemies)
@@ -336,74 +436,19 @@ public sealed class SceneService
                 continue;
             if (info.DetailId is null)
                 continue;
-            if (!ctx.Assets.EnemyAttributeTemplates.TryGetValue(info.DetailId, out var enemyAttrs))
+
+            var monster = BuildSceneMonster(
+                ctx.Assets,
+                id,
+                info.DetailId,
+                defaultMonsterLv,
+                info.Position,
+                info.Rotation,
+                levelId,
+                trainer.OneHitKill,
+                requireAttrTemplate: true);
+            if (monster is null)
                 continue;
-
-            var monsterHp = 100.0;
-            List<AttributePair>? levelAttrs = null;
-            if (enemyAttrs.LevelDependentAttributes.Count > 0)
-            {
-                var attrIdx = Math.Clamp(monsterLv - 1, 0, enemyAttrs.LevelDependentAttributes.Count - 1);
-                levelAttrs = enemyAttrs.LevelDependentAttributes[attrIdx].Attrs;
-                foreach (var attr in levelAttrs)
-                {
-                    if (attr.AttrType == EndfieldConstants.AttrMaxHp && attr.AttrValue > 0)
-                    {
-                        monsterHp = attr.AttrValue;
-                        break;
-                    }
-                }
-            }
-
-            if (trainer.OneHitKill)
-                monsterHp = 1.0;
-
-            var monster = new SCENE_MONSTER
-            {
-                Level = monsterLv,
-                CommonInfo = new SCENE_OBJECT_COMMON_INFO
-                {
-                    Id = id,
-                    Type = 3,
-                    Templateid = info.DetailId,
-                    Position = new VECTOR { X = info.Position.X, Y = info.Position.Y, Z = info.Position.Z },
-                    Rotation = new VECTOR { X = info.Rotation.X, Y = info.Rotation.Y, Z = info.Rotation.Z },
-                    SceneNumId = levelId,
-                    Hp = monsterHp
-                },
-                BattleInfo = new BATTLE_MGR_INFO
-                {
-                    MsgGeneration = unchecked((uint)id),
-                    BattleInstId = id,
-                    PartInstInfo = new BATTLE_PART_INST_INFO()
-                }
-            };
-
-            if (levelAttrs is not null)
-            {
-                foreach (var attr in levelAttrs)
-                {
-                    var attrVal = trainer.OneHitKill && attr.AttrType == EndfieldConstants.AttrMaxHp
-                        ? 1.0
-                        : attr.AttrValue;
-                    monster.Attrs.Add(new ATTR_INFO
-                    {
-                        AttrType = attr.AttrType,
-                        BasicValue = attrVal,
-                        Value = attrVal
-                    });
-                }
-            }
-
-            foreach (var attr in enemyAttrs.LevelIndependentAttributes.Attrs)
-            {
-                monster.Attrs.Add(new ATTR_INFO
-                {
-                    AttrType = attr.AttrType,
-                    BasicValue = attr.AttrValue,
-                    Value = attr.AttrValue
-                });
-            }
 
             container.MonsterList.Add(monster);
 
@@ -418,6 +463,94 @@ public sealed class SceneService
         {
             await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = container }, ct);
         }
+    }
+
+    private static SCENE_MONSTER? BuildSceneMonster(
+        AssetManager assets,
+        ulong id,
+        string templateId,
+        int monsterLv,
+        Vec3 position,
+        Vec3 rotation,
+        int levelId,
+        bool oneHitKill,
+        bool requireAttrTemplate)
+    {
+        var hasAttrTemplate = assets.TryResolveEnemyAttributeTemplate(templateId, out var enemyAttrs) &&
+                              enemyAttrs is not null;
+        if (requireAttrTemplate && !hasAttrTemplate)
+            return null;
+
+        var monsterHp = 100.0;
+        List<AttributePair>? levelAttrs = null;
+        if (enemyAttrs is not null && enemyAttrs.LevelDependentAttributes.Count > 0)
+        {
+            var attrIdx = Math.Clamp(monsterLv - 1, 0, enemyAttrs.LevelDependentAttributes.Count - 1);
+            levelAttrs = enemyAttrs.LevelDependentAttributes[attrIdx].Attrs;
+            foreach (var attr in levelAttrs)
+            {
+                if (attr.AttrType == EndfieldConstants.AttrMaxHp && attr.AttrValue > 0)
+                {
+                    monsterHp = attr.AttrValue;
+                    break;
+                }
+            }
+        }
+
+        if (oneHitKill)
+            monsterHp = 1.0;
+
+        var monster = new SCENE_MONSTER
+        {
+            Level = monsterLv,
+            CommonInfo = new SCENE_OBJECT_COMMON_INFO
+            {
+                Id = id,
+                Type = 3,
+                Templateid = templateId,
+                Position = new VECTOR { X = position.X, Y = position.Y, Z = position.Z },
+                Rotation = new VECTOR { X = rotation.X, Y = rotation.Y, Z = rotation.Z },
+                SceneNumId = levelId,
+                Hp = monsterHp
+            },
+            BattleInfo = new BATTLE_MGR_INFO
+            {
+                MsgGeneration = unchecked((uint)id),
+                BattleInstId = id,
+                PartInstInfo = new BATTLE_PART_INST_INFO()
+            }
+        };
+
+        if (levelAttrs is not null)
+        {
+            foreach (var attr in levelAttrs)
+            {
+                var attrVal = oneHitKill && attr.AttrType == EndfieldConstants.AttrMaxHp
+                    ? 1.0
+                    : attr.AttrValue;
+                monster.Attrs.Add(new ATTR_INFO
+                {
+                    AttrType = attr.AttrType,
+                    BasicValue = attrVal,
+                    Value = attrVal
+                });
+            }
+        }
+
+        if (enemyAttrs?.LevelIndependentAttributes?.Attrs is { Count: > 0 } indepAttrs)
+        {
+            foreach (var attr in indepAttrs)
+            {
+                monster.Attrs.Add(new ATTR_INFO
+                {
+                    AttrType = attr.AttrType,
+                    BasicValue = attr.AttrValue,
+                    Value = attr.AttrValue
+                });
+            }
+        }
+
+        return monster;
     }
 
     public async Task OnSceneLoadFinishAsync(PlayerSessionContext ctx, CS_SCENE_LOAD_FINISH _, CancellationToken ct)
@@ -511,6 +644,47 @@ public sealed class SceneService
         {
             _logger.LogWarning("UID {Uid}: rejecting teleport to non-finite coordinates ({X}, {Y}, {Z}).", ctx.Uid, x, y, z);
             return;
+        }
+
+        // Cleanly exit any active dungeon when teleporting to a different scene so the overworld
+        // never inherits a stale SCENE_IMPL_DUNGEON state or stuck exit/evacuate button.
+        var hasActiveSession = _activeDungeons.TryGetForSession(ctx, out var activeDungeon) && activeDungeon is not null;
+        var savedDungeonId = ctx.Player.Dungeon.ActiveDungeonId;
+        if (hasActiveSession || !string.IsNullOrEmpty(savedDungeonId))
+        {
+            var activeDungeonSceneNumId = activeDungeon?.SceneNumId ?? 0;
+            if (activeDungeonSceneNumId <= 0 && !string.IsNullOrEmpty(savedDungeonId))
+                activeDungeonSceneNumId = ActiveDungeonRegistry.ResolveDungeonSceneNumId(ctx.Assets, savedDungeonId);
+
+            var leavingDungeonScene = activeDungeonSceneNumId > 0
+                ? levelId != activeDungeonSceneNumId
+                : levelId != ctx.Player.Scene.LevelId;
+
+            if (leavingDungeonScene)
+            {
+                var leavingDungeonId = !string.IsNullOrWhiteSpace(savedDungeonId)
+                    ? savedDungeonId
+                    : activeDungeon?.GameId ?? "";
+                ctx.Player.Dungeon.ActiveDungeonId = "";
+                _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out var removedSession);
+                var leaveSession = removedSession ?? activeDungeon;
+
+                _logger.LogInformation(
+                    "UID {Uid}: leaving active dungeon '{DungeonId}' on teleport to scene {TargetLevelId}.",
+                    ctx.Uid,
+                    leavingDungeonId,
+                    levelId);
+
+                if (!string.IsNullOrEmpty(leavingDungeonId) || leaveSession is not null)
+                {
+                    await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_LEAVE_GAME_INST
+                    {
+                        GameId = leavingDungeonId,
+                        GameInstId = leaveSession?.GameInstId ?? "",
+                        GameUniqueId = leaveSession?.GameUniqueId ?? 0L
+                    }, ct);
+                }
+            }
         }
 
         ctx.Player.Scene.LevelId = levelId;
