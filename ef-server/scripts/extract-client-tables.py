@@ -229,6 +229,7 @@ CORE_JSON_CONFIGS: tuple[tuple[str, str], ...] = (
     ("Data/Json/GameplayConfig/LevelShortIdTable.json", "ShortEntityIdTable.json"),
     ("Data/Json/GameplayConfig/LevelMapMark.json", "MapMarkDataTable.json"),
     ("Data/Json/GameplayConfig/WorldEntityRegistry.json", "WorldEntityRegistry.json"),
+    ("Data/Json/GameplayConfig/NpcProxyExDataTable.json", "NpcProxyExDataTable.json"),
 )
 
 TELEPORT_VALIDATION_PLAIN_PATH = (

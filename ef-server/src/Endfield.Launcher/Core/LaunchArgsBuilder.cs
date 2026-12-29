@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net;
+using System.Net.NetworkInformation;
 using System.Text;
 
 namespace Endfield.Launcher.Core;
@@ -258,6 +260,71 @@ public static class LaunchArgsBuilder
             "" or "0.0.0.0" or "::" or "*" => "127.0.0.1",
             _ => trimmed,
         };
+    }
+
+    public static bool IsLocalProbeHost(string? host)
+    {
+        var trimmed = (host ?? "").Trim().Trim('[', ']');
+        if (string.IsNullOrEmpty(trimmed) ||
+            trimmed is "0.0.0.0" or "::" or "*" ||
+            trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) &&
+               (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any));
+    }
+
+    public static IPEndPoint[] GetActiveLocalTcpListeners()
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    public static bool IsLocalTcpPortListening(string? host, int port, IPEndPoint[]? activeListeners = null)
+    {
+        if (port is < 1 or > 65535)
+            return false;
+
+        var listeners = activeListeners ?? GetActiveLocalTcpListeners();
+        if (listeners.Length == 0)
+            return false;
+
+        var trimmed = (host ?? "").Trim().Trim('[', ']');
+        var isWildcardTarget = string.IsNullOrEmpty(trimmed) || trimmed is "0.0.0.0" or "::" or "*";
+        var isLocalhostName = trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        IPAddress? targetIp = null;
+        if (!isWildcardTarget && !isLocalhostName && IPAddress.TryParse(trimmed, out var parsedIp))
+            targetIp = parsedIp;
+
+        foreach (var ep in listeners)
+        {
+            if (ep.Port != port)
+                continue;
+
+            if (isWildcardTarget || ep.Address.Equals(IPAddress.Any) || ep.Address.Equals(IPAddress.IPv6Any))
+                return true;
+
+            if (isLocalhostName && IPAddress.IsLoopback(ep.Address))
+                return true;
+
+            if (targetIp is not null)
+            {
+                if (ep.Address.Equals(targetIp))
+                    return true;
+                if (IPAddress.IsLoopback(targetIp) && IPAddress.IsLoopback(ep.Address))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     public static string ReadLrcServerUrl(string? gameDir)

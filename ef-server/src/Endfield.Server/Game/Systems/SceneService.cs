@@ -84,6 +84,22 @@ public sealed class SceneService
             LastMaxIdx = 1
         }, ct);
 
+        if (ctx.Assets.LevelsByNumId.TryGetValue(scene.LevelId, out var levelCfg) &&
+            ctx.Assets.SpaceshipNpcProxiesByMap.TryGetValue(levelCfg.Id, out var spaceshipProxies) &&
+            spaceshipProxies.Count > 0)
+        {
+            var npcResync = new SC_NPC_ENTER_MAP_RESYNC { MapName = levelCfg.Id };
+            foreach (var proxyNumId in spaceshipProxies)
+            {
+                npcResync.MapActiveNpcInfos.Add(new SCD_NPC_PROXY_INFO
+                {
+                    ProxyNumId = proxyNumId,
+                    ActiveCondIndex = 0
+                });
+            }
+            await ctx.SendAsync(npcResync, ct);
+        }
+
         await ctx.SendAsync(new SC_ENTER_SCENE_NOTIFY
         {
             RoleId = ctx.Player.Base.RoleId,

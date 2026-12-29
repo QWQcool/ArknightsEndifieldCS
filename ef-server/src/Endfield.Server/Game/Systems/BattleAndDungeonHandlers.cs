@@ -129,7 +129,7 @@ public sealed class BattleAndDungeonHandlers
                             }, ct);
                         }
                     }
-                    else
+                    else if (IsValidKillableEnemy(ctx, entityId))
                     {
                         await HandleEnemyDieAsync(ctx, entityId, ct);
                         dirtyImmediate = true;
@@ -286,7 +286,11 @@ public sealed class BattleAndDungeonHandlers
                             var ch = ctx.Player.CharBag.FindByObjId(detail.TargetId);
                             if (ch is null)
                             {
-                                if (trainer.OneHitKill && detail.Value > 0.0 && detail.TargetId != 0 && diedEntitiesInBatch.Add(detail.TargetId))
+                                if (trainer.OneHitKill &&
+                                    detail.Value > 0.0 &&
+                                    detail.TargetId != 0 &&
+                                    IsValidKillableEnemy(ctx, detail.TargetId) &&
+                                    diedEntitiesInBatch.Add(detail.TargetId))
                                 {
                                     await HandleEnemyDieAsync(ctx, detail.TargetId, ct);
                                     dirtyImmediate = true;
@@ -1209,6 +1213,26 @@ public sealed class BattleAndDungeonHandlers
     // -------------------------------------------------------------------------
     // Internal Helpers
     // -------------------------------------------------------------------------
+
+    private bool IsValidKillableEnemy(PlayerSessionContext ctx, ulong entityId)
+    {
+        if (entityId == 0 || ctx.Level.IsEnemyKilled(entityId))
+            return false;
+
+        if (ctx.Player.CharBag.FindByObjId(entityId) is not null)
+            return false;
+
+        if (ctx.Assets.WorldEntities.TryGetValue(entityId, out var worldEntity))
+        {
+            return worldEntity.EntityType == EndfieldConstants.WorldEntityEnemy &&
+                   !string.IsNullOrEmpty(worldEntity.DetailId);
+        }
+
+        // Dynamic wave enemies not present in static WorldEntityRegistry are only allowed inside active dungeons;
+        // transient summons, projectiles, and ambient entities in hub/overworld scenes must never pay out enemy drops.
+        return _activeDungeons.TryGetForSession(ctx, out _) ||
+               !string.IsNullOrEmpty(ctx.Player.Dungeon.ActiveDungeonId);
+    }
 
     private async Task HandleEnemyDieAsync(
         PlayerSessionContext ctx,

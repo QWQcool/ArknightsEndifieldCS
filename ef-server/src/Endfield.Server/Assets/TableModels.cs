@@ -197,6 +197,16 @@ public sealed record WorldEntityBriefInfo(
 public sealed record WorldEntityRegistryRoot(
     [property: JsonPropertyName("worldEntityBriefInfos")] Dictionary<ulong, WorldEntityBriefInfo> WorldEntityBriefInfos);
 
+public sealed record NpcProxyInfoEntry(
+    [property: JsonPropertyName("npcProxyType")] int NpcProxyType,
+    [property: JsonPropertyName("npcId")] string? NpcId,
+    [property: JsonPropertyName("npcNameId")] string? NpcNameId,
+    [property: JsonPropertyName("mapId")] string? MapId);
+
+public sealed record NpcProxyExDataRoot(
+    [property: JsonPropertyName("proxyInfoData")] Dictionary<string, NpcProxyInfoEntry>? ProxyInfoData,
+    [property: JsonPropertyName("proxyNumId2Str")] Dictionary<string, string>? ProxyNumId2Str);
+
 public sealed record ActivityConstRoot(
     [property: JsonPropertyName("ActivityBenefitsMainlineNormalMissionIds")] List<string> ActivityBenefitsMainlineNormalMissionIds);
 

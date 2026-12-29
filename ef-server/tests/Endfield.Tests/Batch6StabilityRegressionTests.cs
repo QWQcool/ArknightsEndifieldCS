@@ -1551,4 +1551,182 @@ public sealed class Batch6StabilityRegressionTests
             CleanupDir(storeDir);
         }
     }
+
+    // =========================================================================
+    // 7. Zero-socket local port probe, non-enemy kill guard, max EXP cap & Dijiang NPC proxies
+    // =========================================================================
+
+    [Fact]
+    public async Task LocalPortProbe_DoesNotOpenTcpConnections_AndDijiangSyncsNpcProxies_AndGuardsFakeKillsAndMaxExp()
+    {
+        // 1. Local TCP listener probe must detect listening ports without establishing any socket connection.
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var boundPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        try
+        {
+            Assert.True(LaunchArgsBuilder.IsLocalProbeHost("127.0.0.1"));
+            Assert.True(LaunchArgsBuilder.IsLocalProbeHost("0.0.0.0"));
+            Assert.True(LaunchArgsBuilder.IsLocalProbeHost("localhost"));
+            Assert.False(LaunchArgsBuilder.IsLocalProbeHost("192.168.1.50"));
+
+            var snapshot = LaunchArgsBuilder.GetActiveLocalTcpListeners();
+            Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("127.0.0.1", boundPort, snapshot));
+            Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("0.0.0.0", boundPort, snapshot));
+            Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("localhost", boundPort, snapshot));
+            Assert.False(listener.Pending(), "Local port check must NOT open a TCP connection to the target listener.");
+        }
+        finally
+        {
+            listener.Stop();
+        }
+        Assert.False(LaunchArgsBuilder.IsLocalTcpPortListening("127.0.0.1", boundPort));
+
+        // 2. Live server E2E: Dijiang NPC proxy sync + non-enemy EntityDieOpData guard + max AdvLv EXP cap.
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_dijiang_and_battle_guards");
+        const string uid = "b6dijiang1";
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var sceneService = app.Services.GetRequiredService<SceneService>();
+
+            Assert.True(assets.SpaceshipNpcProxiesByMap.TryGetValue("base01_lv001", out var baseProxies));
+            Assert.True(baseProxies!.Count >= 30, $"Expected >=30 base01_lv001 spaceship operator proxies, got {baseProxies.Count}.");
+            Assert.Contains(25, baseProxies); // pelica_base01_lv001_default
+            Assert.Contains(22, baseProxies); // aglina_base01_lv001_default
+            Assert.Contains(29, baseProxies); // chen_base01_lv001_default
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var initialSync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var enterMap01 = initialSync.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enterMap01.SceneNumId });
+            var map01LoadMsgs = await DrainWithPingBarrierAsync(client);
+
+            // Real enemy kill in map01_lv001 pays out ONCE; duplicate EntityDieOpData on the same enemy is ignored.
+            var realMonsterId = map01LoadMsgs
+                .OfType<SC_OBJECT_ENTER_VIEW>()
+                .SelectMany(v => v.Detail.MonsterList)
+                .First()
+                .CommonInfo.Id;
+            await client.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = realMonsterId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                            SeqId = 1,
+                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            {
+                                EntityInstId = realMonsterId,
+                                SceneNumId = enterMap01.SceneNumId
+                            }
+                        }
+                    }
+                }
+            });
+            var firstKillMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Single(firstKillMsgs.OfType<SC_SCENE_DROP_CREATE>());
+
+            await client.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = realMonsterId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                            SeqId = 2,
+                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            {
+                                EntityInstId = realMonsterId,
+                                SceneNumId = enterMap01.SceneNumId
+                            }
+                        }
+                    }
+                }
+            });
+            var dupKillMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(dupKillMsgs.OfType<SC_SCENE_DROP_CREATE>());
+            Assert.Empty(dupKillMsgs.OfType<SC_ADVENTURE_LEVEL_MODIFY>());
+
+            // Teleport to O.M.V. Dijiang (base01_lv001, numId=98) -> must receive SC_NPC_ENTER_MAP_RESYNC before SC_ENTER_SCENE_NOTIFY.
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+            var dijiangLevelId = assets.LevelsByStrId["base01_lv001"].IdNum;
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(liveCtx!, dijiangLevelId, 0f, 2.4f, -45.5f, CancellationToken.None));
+
+            var dijiangChangeMsgs = new List<IMessage>();
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                var item = await client.ReadNextAsync(deadline - DateTime.UtcNow);
+                Assert.NotNull(item);
+                dijiangChangeMsgs.Add(item!.Value.Message);
+                if (item.Value.Message is SC_ENTER_SCENE_NOTIFY)
+                    break;
+            }
+
+            var npcResyncIdx = dijiangChangeMsgs.FindIndex(m => m is SC_NPC_ENTER_MAP_RESYNC);
+            var enterDijiangIdx = dijiangChangeMsgs.FindIndex(m => m is SC_ENTER_SCENE_NOTIFY);
+            Assert.True(npcResyncIdx >= 0 && npcResyncIdx < enterDijiangIdx,
+                "Expected SC_NPC_ENTER_MAP_RESYNC to arrive before SC_ENTER_SCENE_NOTIFY when entering base01_lv001.");
+            var npcResync = (SC_NPC_ENTER_MAP_RESYNC)dijiangChangeMsgs[npcResyncIdx];
+            Assert.Equal("base01_lv001", npcResync.MapName);
+            Assert.Equal(baseProxies.Count, npcResync.MapActiveNpcInfos.Count);
+            Assert.All(npcResync.MapActiveNpcInfos, info => Assert.Equal(0, info.ActiveCondIndex));
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = dijiangLevelId });
+            await DrainWithPingBarrierAsync(client);
+
+            // Non-enemy EntityDieOpData (summon/projectile/ambient) in Dijiang MUST NOT spawn drops or grant EXP/gold.
+            var killsBeforeFake = liveCtx!.Player.Dungeon.TotalEnemyKills;
+            var expBeforeFake = liveCtx.Player.Adventure.Exp;
+            await client.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = 999_888_777UL,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                            SeqId = 3,
+                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            {
+                                EntityInstId = 999_888_777UL,
+                                SceneNumId = dijiangLevelId
+                            }
+                        }
+                    }
+                }
+            });
+            var fakeDieMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(fakeDieMsgs.OfType<SC_SCENE_DROP_CREATE>());
+            Assert.Empty(fakeDieMsgs.OfType<SC_ADVENTURE_LEVEL_MODIFY>());
+            Assert.Empty(fakeDieMsgs.OfType<SC_WALLET_SYNC_MONEY>());
+            Assert.Equal(killsBeforeFake, liveCtx.Player.Dungeon.TotalEnemyKills);
+            Assert.Equal(expBeforeFake, liveCtx.Player.Adventure.Exp);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
 }

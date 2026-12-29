@@ -57,6 +57,8 @@ public sealed class AssetManager : IDisposable
     public IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> InteractivesByLevelId { get; private set; } =
         FrozenDictionary<int, IReadOnlyList<(ulong, WorldEntityBriefInfo)>>.Empty;
     public IReadOnlyDictionary<string, ShortEntityIdEntry> ShortEntityIds { get; private set; } = FrozenDictionary<string, ShortEntityIdEntry>.Empty;
+    public IReadOnlyDictionary<string, IReadOnlyList<int>> SpaceshipNpcProxiesByMap { get; private set; } =
+        FrozenDictionary<string, IReadOnlyList<int>>.Empty;
     public SC_SYNC_ALL_MISSION SyncAllMissionMessage { get; private set; } = new();
 
     public GachaConfigData GachaConfig => _gachaConfig;
@@ -108,11 +110,12 @@ public sealed class AssetManager : IDisposable
         var tWorldEntities = LoadJsonAsync<WorldEntityRegistryRoot>(Path.Combine(configsDir, "WorldEntityRegistry.json"), ct);
         var tActivity = LoadJsonAsync<ActivityConstRoot>(Path.Combine(configsDir, "ActivityConst.json"), ct);
         var tShortIds = LoadJsonAsync<Dictionary<string, ShortEntityIdEntry>>(Path.Combine(configsDir, "ShortEntityIdTable.json"), ct);
+        var tNpcProxyEx = LoadOptionalJsonAsync<NpcProxyExDataRoot>(Path.Combine(configsDir, "NpcProxyExDataTable.json"), ct);
 
         await Task.WhenAll(
             tChar, tWpn, tRec, tDom, tEnemy, tGrowth, tBreak, tStrToNum, tNumToStr,
             tGachaChar, tGachaCharContent, tGachaWpn, tGachaWpnContent,
-            tCommonSkill, tLevels, tMapMarks, tTeleport, tWorldEntities, tActivity, tShortIds);
+            tCommonSkill, tLevels, tMapMarks, tTeleport, tWorldEntities, tActivity, tShortIds, tNpcProxyEx);
 
         Characters = tChar.Result;
         Weapons = tWpn.Result;
@@ -150,6 +153,7 @@ public sealed class AssetManager : IDisposable
         EnemiesByLevelId = BuildEnemiesByLevelIndex(WorldEntities);
         InteractivesByLevelId = BuildInteractivesByLevelIndex(WorldEntities);
         ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
+        SpaceshipNpcProxiesByMap = BuildSpaceshipNpcProxiesByMap(tNpcProxyEx.Result);
         SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
 
         await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
@@ -1051,11 +1055,58 @@ public sealed class AssetManager : IDisposable
         return msg;
     }
 
+    private static IReadOnlyDictionary<string, IReadOnlyList<int>> BuildSpaceshipNpcProxiesByMap(NpcProxyExDataRoot? root)
+    {
+        if (root?.ProxyInfoData is null || root.ProxyNumId2Str is null ||
+            root.ProxyInfoData.Count == 0 || root.ProxyNumId2Str.Count == 0)
+        {
+            return FrozenDictionary<string, IReadOnlyList<int>>.Empty;
+        }
+
+        var strToNum = new Dictionary<string, int>(root.ProxyNumId2Str.Count, StringComparer.Ordinal);
+        foreach (var (numStr, proxyId) in root.ProxyNumId2Str)
+        {
+            if (int.TryParse(numStr, out var numId) && !string.IsNullOrWhiteSpace(proxyId))
+                strToNum[proxyId] = numId;
+        }
+
+        var grouped = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+        foreach (var (proxyId, info) in root.ProxyInfoData)
+        {
+            // npcProxyType == 1 denotes SpaceShipProxy in Beyond.Gameplay.Core.NpcProxyMgr._IsSpaceShipProxy.
+            if (info.NpcProxyType != 1 || string.IsNullOrWhiteSpace(info.MapId))
+                continue;
+            if (!strToNum.TryGetValue(proxyId, out var proxyNumId))
+                continue;
+
+            if (!grouped.TryGetValue(info.MapId, out var set))
+            {
+                set = [];
+                grouped[info.MapId] = set;
+            }
+            set.Add(proxyNumId);
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<int>)kv.Value.OrderBy(id => id).ToArray(),
+            StringComparer.Ordinal);
+    }
+
     private static async Task<T> LoadJsonAsync<T>(string path, CancellationToken ct)
     {
         await using var fs = File.OpenRead(path);
         var result = await JsonSerializer.DeserializeAsync<T>(fs, JsonOpts, ct);
         return result ?? throw new InvalidDataException($"Failed to deserialize JSON from {path}");
+    }
+
+    private static async Task<T?> LoadOptionalJsonAsync<T>(string path, CancellationToken ct) where T : class
+    {
+        if (!File.Exists(path))
+            return null;
+
+        await using var fs = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<T>(fs, JsonOpts, ct);
     }
 
     private static async Task<Dictionary<TKey, TValue>> LoadKeyValueTableAsync<TKey, TValue>(

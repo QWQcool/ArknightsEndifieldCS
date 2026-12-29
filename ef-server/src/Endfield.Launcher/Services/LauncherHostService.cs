@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
@@ -1521,12 +1522,13 @@ public sealed class LauncherHostService : IAsyncDisposable
         var (gameHost, gamePort) = TryParseEndpoint(config.GameAddr, "127.0.0.1", 30000);
         var (adminHost, adminPort) = TryParseEndpoint(config.AdminAddr, "127.0.0.1", 10080);
 
-        var confTask = IsTcpPortListeningAsync(confHost, confPort, 180);
-        var gameTask = IsTcpPortListeningAsync(gameHost, gamePort, 180);
+        var localListeners = LaunchArgsBuilder.GetActiveLocalTcpListeners();
+        var confTask = IsTcpPortListeningAsync(confHost, confPort, 180, localListeners);
+        var gameTask = IsTcpPortListeningAsync(gameHost, gamePort, 180, localListeners);
         var adminTask = config.NoAdmin
             ? Task.FromResult(false)
-            : IsTcpPortListeningAsync(adminHost, adminPort, 180);
-        var bridgeTask = IsTcpPortListeningAsync("127.0.0.1", BridgeTcpPort, 120);
+            : IsTcpPortListeningAsync(adminHost, adminPort, 180, localListeners);
+        var bridgeTask = IsTcpPortListeningAsync("127.0.0.1", BridgeTcpPort, 120, localListeners);
 
         await Task.WhenAll(confTask, gameTask, adminTask, bridgeTask);
 
@@ -1984,8 +1986,17 @@ public sealed class LauncherHostService : IAsyncDisposable
         }
     }
 
-    private static async Task<bool> IsTcpPortListeningAsync(string host, int port, int timeoutMs = 200)
+    private static async Task<bool> IsTcpPortListeningAsync(
+        string host,
+        int port,
+        int timeoutMs = 200,
+        IPEndPoint[]? cachedLocalListeners = null)
     {
+        if (LaunchArgsBuilder.IsLocalProbeHost(host))
+        {
+            return LaunchArgsBuilder.IsLocalTcpPortListening(host, port, cachedLocalListeners);
+        }
+
         var probeHost = LaunchArgsBuilder.ConvertToProbeHost(host);
         using var tcp = new TcpClient();
         using var cts = new CancellationTokenSource(timeoutMs);
