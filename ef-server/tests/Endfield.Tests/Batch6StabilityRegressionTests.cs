@@ -1729,4 +1729,278 @@ public sealed class Batch6StabilityRegressionTests
             CleanupDir(storeDir);
         }
     }
+
+    // =========================================================================
+    // 8. Mid-dungeon seamless reconnect (ActiveDungeonInstance + room codes) & lenient null JSON load
+    // =========================================================================
+
+    [Fact]
+    public async Task SeamlessReconnect_MidBossDungeon_PreservesActiveDungeonAndRoomCodes_AndAutoCompletesAfterSocketDrop()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_dungeon_reconnect");
+        const string uid = "b6dungrec1";
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var activeDungeons = app.Services.GetRequiredService<ActiveDungeonRegistry>();
+
+            string token1;
+            string token2;
+            ulong rodinEntityId;
+            int dungeonSceneNumId;
+            long originalGeneration;
+            ulong client2LastDownSeq;
+
+            // 1. Cold login, enter Boss Rush dungeon (Rodin Lv40), start challenge, and attach room codes.
+            var client1 = new HeadlessClient();
+            try
+            {
+                await client1.ConnectAsync("127.0.0.1", gamePort);
+                var sync1 = await client1.LoginAndCollectInitialSyncAsync(uid);
+                token1 = sync1.OfType<SC_LOGIN>().Single().ReconnectToken;
+
+                await client1.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_01", TeamIndex = 0 });
+                var enterMsgs = new List<IMessage>();
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                while (DateTime.UtcNow < deadline)
+                {
+                    var item = await client1.ReadNextAsync(deadline - DateTime.UtcNow);
+                    Assert.NotNull(item);
+                    enterMsgs.Add(item!.Value.Message);
+                    if (item.Value.Message is SC_ENTER_SCENE_NOTIFY)
+                        break;
+                }
+                dungeonSceneNumId = enterMsgs.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+
+                await client1.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = dungeonSceneNumId });
+                var loadMsgs = await DrainWithPingBarrierAsync(client1);
+                var rodin = Assert.Single(loadMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.MonsterList));
+                rodinEntityId = rodin.CommonInfo.Id;
+
+                await client1.SendAsync(new CS_GAME_MECHANICS_REQ_START { GameId = "dung01_bossrush01_01" });
+                var startResp = await client1.ExpectAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_START>();
+                Assert.Equal("dung01_bossrush01_01", startResp.GameId);
+
+                Assert.True(sessions.TryGet(uid, out var ctx1) && ctx1 is not null);
+                Assert.True(ctx1!.IsFullSyncCompleted);
+                originalGeneration = ctx1.SessionGeneration;
+                ctx1.ActiveMatchRoomCode = "MATCH_ROOM_42";
+                ctx1.ActivePlayRoomCode = "PLAY_ROOM_99";
+                ctx1.ActiveQuickMatchGameType = 2;
+
+                Assert.True(activeDungeons.TryGetForSession(ctx1, out var inst1) && inst1 is not null);
+                Assert.Equal(originalGeneration, inst1!.SessionGeneration);
+
+                // 2. Case 1 seamless reconnect (half-open live socket takeover while client1 is still connected).
+                await using (var client2 = new HeadlessClient())
+                {
+                    await client2.ConnectAsync("127.0.0.1", gamePort);
+                    await client2.SendAsync(new CS_LOGIN
+                    {
+                        Uid = uid,
+                        ClientVersion = "1.7.2",
+                        ReconnectToken = token1,
+                        LastRecvDownSeqid = client1.LastReceivedDownSeqId
+                    });
+
+                    var first2 = await client2.ReadNextRawAsync();
+                    Assert.NotNull(first2);
+                    var scLogin2 = Assert.IsType<SC_LOGIN>(first2!.Value.Message);
+                    Assert.True(scLogin2.IsReconnect);
+                    token2 = scLogin2.ReconnectToken;
+
+                    ulong lastDown2 = 0;
+                    while (true)
+                    {
+                        var item = await client2.ReadNextRawAsync();
+                        Assert.NotNull(item);
+                        lastDown2 = item!.Value.Head.DownSeqid;
+                        if (item.Value.Message is SC_RECONNECT_INCR)
+                            break;
+                    }
+                    client2.SetExpectedDownSeqId(lastDown2 + 1);
+                    await DrainWithPingBarrierAsync(client2);
+                    client2LastDownSeq = client2.LastReceivedDownSeqId;
+
+                    Assert.True(sessions.TryGet(uid, out var ctx2) && ctx2 is not null);
+                    Assert.Equal(originalGeneration, ctx2!.SessionGeneration);
+                    Assert.True(ctx2.IsFullSyncCompleted);
+                    Assert.Equal("MATCH_ROOM_42", ctx2.ActiveMatchRoomCode);
+                    Assert.Equal("PLAY_ROOM_99", ctx2.ActivePlayRoomCode);
+                    Assert.Equal(2, ctx2.ActiveQuickMatchGameType);
+                    Assert.True(activeDungeons.TryGetForSession(ctx2, out var inst2) && ReferenceEquals(inst1, inst2));
+                } // Abrupt TCP close on client2 without CS_LOGOUT -> triggers Case 2 disconnect ticket & hooks
+            }
+            finally
+            {
+                await client1.DisposeAsync();
+            }
+
+            // Wait for client2 disconnect finalization and disconnect hooks to complete.
+            var dropDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uid, out _) && DateTime.UtcNow < dropDeadline)
+                await Task.Delay(20);
+            Assert.False(sessions.TryGet(uid, out _));
+
+            // ActiveDungeonInstance MUST remain alive across transient socket drop when reconnect ticket was saved.
+            Assert.True(activeDungeons.TryGet(uid, out var preservedDungeon) && preservedDungeon is not null);
+            Assert.Equal(originalGeneration, preservedDungeon!.SessionGeneration);
+            Assert.False(preservedDungeon.IsCompleted);
+
+            // 3. Case 2 seamless reconnect from saved ticket -> inherits SessionGeneration & room codes and kills Boss!
+            await using var client3 = new HeadlessClient();
+            await client3.ConnectAsync("127.0.0.1", gamePort);
+            await client3.SendAsync(new CS_LOGIN
+            {
+                Uid = uid,
+                ClientVersion = "1.7.2",
+                ReconnectToken = token2,
+                LastRecvDownSeqid = client2LastDownSeq
+            });
+
+            var first3 = await client3.ReadNextRawAsync();
+            Assert.NotNull(first3);
+            var scLogin3 = Assert.IsType<SC_LOGIN>(first3!.Value.Message);
+            Assert.True(scLogin3.IsReconnect);
+
+            ulong lastDown3 = 0;
+            while (true)
+            {
+                var item = await client3.ReadNextRawAsync();
+                Assert.NotNull(item);
+                lastDown3 = item!.Value.Head.DownSeqid;
+                if (item.Value.Message is SC_RECONNECT_INCR)
+                    break;
+            }
+            client3.SetExpectedDownSeqId(lastDown3 + 1);
+
+            Assert.True(sessions.TryGet(uid, out var ctx3) && ctx3 is not null);
+            Assert.Equal(originalGeneration, ctx3!.SessionGeneration);
+            Assert.Equal("MATCH_ROOM_42", ctx3.ActiveMatchRoomCode);
+            Assert.Equal("PLAY_ROOM_99", ctx3.ActivePlayRoomCode);
+            Assert.Equal(2, ctx3.ActiveQuickMatchGameType);
+            Assert.True(activeDungeons.TryGetForSession(ctx3, out var inst3) && ReferenceEquals(preservedDungeon, inst3));
+
+            await client3.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = rodinEntityId,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                            SeqId = 10,
+                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            {
+                                EntityInstId = rodinEntityId,
+                                SceneNumId = dungeonSceneNumId
+                            }
+                        }
+                    }
+                }
+            });
+
+            var killMsgs = await DrainWithPingBarrierAsync(client3);
+            var completeMsg = Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>());
+            Assert.Equal("dung01_bossrush01_01", completeMsg.GameId);
+            Assert.True(completeMsg.IsPass);
+            Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>());
+
+            var savedAfterKill = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(savedAfterKill);
+            Assert.Equal(1, savedAfterKill!.Dungeon.Records["dung01_bossrush01_01"].ClearCount);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task JsonPlayerStore_LenientNullPrimitiveAndGachaCollections_HealsWithoutWipingSave()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_lenient_json");
+        const string uid = "b6nulljson1";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+
+            var initial = await store.LoadOrCreateAsync(uid, assets);
+            initial.Base.RoleName = "SurvivingEndmin";
+            initial.Wallet["item_gold"] = 777_888_999L;
+            var stdPool = initial.Gacha.GetOrAddPool("standard");
+            stdPool.TotalPullCount = 300;
+            await store.SaveAsync(initial);
+
+            var savePath = Path.Combine(storeDir, "players", $"{uid}.json");
+            Assert.True(File.Exists(savePath));
+
+            // Inject null values into non-nullable primitive fields (int, uint, long, ulong, float, double, bool)
+            // and null Gacha collections / dictionary entries.
+            var rootNode = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(savePath))!.AsObject();
+            rootNode["starterResourcesSeeded"] = null;
+            rootNode["adventure"]!["level"] = null;
+            rootNode["adventure"]!["exp"] = null;
+            rootNode["adventure"]!["curStamina"] = null;
+
+            var firstChar = rootNode["charBag"]!["chars"]!.AsArray()[0]!.AsObject();
+            firstChar["level"] = null;
+            firstChar["hp"] = null;
+            firstChar["ultimateSp"] = null;
+            firstChar["ownTime"] = null;
+            firstChar["potentialLevel"] = null;
+            firstChar["isDead"] = null;
+
+            var firstWeapon = rootNode["itemBag"]!["weapons"]!.AsArray()[0]!.AsObject();
+            firstWeapon["weaponLv"] = null;
+            firstWeapon["exp"] = null;
+
+            var gachaObj = rootNode["gacha"]!.AsObject();
+            gachaObj["categories"] = null;
+            var poolsObj = gachaObj["pools"]!.AsObject();
+            poolsObj["corrupt_null_entry"] = null;
+            poolsObj["standard"]!["choicePackGranted"] = null;
+            poolsObj["standard"]!["cumulativeRewardList"] = null;
+
+            await File.WriteAllTextAsync(savePath, rootNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var reloaded = await store.LoadOrCreateAsync(uid, assets);
+            var corruptBackups = Directory.GetFiles(Path.Combine(storeDir, "players"), $"{uid}.json.corrupt.*");
+            Assert.Empty(corruptBackups);
+
+            Assert.Equal("SurvivingEndmin", reloaded.Base.RoleName);
+            Assert.Equal(777_888_999L, reloaded.Wallet["item_gold"]);
+            Assert.True(reloaded.Adventure.Level >= 1);
+            Assert.True(reloaded.CharBag.Chars[0].Level >= 1);
+            Assert.True(reloaded.ItemBag.Weapons[0].WeaponLv >= 1);
+            Assert.NotNull(reloaded.Gacha.Categories);
+            Assert.NotNull(reloaded.Gacha.Pools);
+            Assert.False(reloaded.Gacha.Pools.ContainsKey("corrupt_null_entry"));
+            Assert.Equal(300, reloaded.Gacha.Pools["standard"].TotalPullCount);
+            Assert.NotNull(reloaded.Gacha.Pools["standard"].CumulativeRewardList);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
 }

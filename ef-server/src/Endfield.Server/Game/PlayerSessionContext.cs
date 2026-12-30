@@ -26,9 +26,12 @@ public sealed class PlayerSessionContext
     public string ActiveMatchRoomCode { get; set; } = "";
     public string ActivePlayRoomCode { get; set; } = "";
     public int ActiveQuickMatchGameType { get; set; }
+    public bool IsFullSyncCompleted { get; internal set; }
+    public bool HasReconnectTicketSaved { get; internal set; }
 
     private static long _nextGeneration;
-    public long SessionGeneration { get; } = Interlocked.Increment(ref _nextGeneration);
+    internal static long NextSessionGeneration() => Interlocked.Increment(ref _nextGeneration);
+    public long SessionGeneration { get; init; } = NextSessionGeneration();
 
     private volatile bool _isSuperseded;
     public bool IsSuperseded

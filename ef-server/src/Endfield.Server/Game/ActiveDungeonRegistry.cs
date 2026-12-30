@@ -611,6 +611,9 @@ public sealed class ActiveDungeonRegistry
 
     public Task OnPlayerDisconnectedAsync(PlayerSessionContext ctx)
     {
+        if (ctx.HasReconnectTicketSaved)
+            return Task.CompletedTask;
+
         TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out _);
         return Task.CompletedTask;
     }

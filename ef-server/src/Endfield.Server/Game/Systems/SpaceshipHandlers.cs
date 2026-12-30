@@ -848,6 +848,7 @@ public sealed class SpaceshipHandlers
         var spConst = ctx.Assets.Extracted.SpaceshipConst;
         var ch = GetOrAddChar(ship, req.CharId, spConst);
 
+        var outbox = new List<Google.Protobuf.IMessage>();
         var dirty = false;
         if (!ch.IsPresented)
         {
@@ -855,10 +856,6 @@ public sealed class SpaceshipHandlers
                            ctx.Assets.Extracted.Rewards.ContainsKey(ch.TempRewardId)
                 ? ch.TempRewardId
                 : (TryResolveCharPresentRewardId(ch.CharId, ctx.Assets, out var resolved) ? resolved : "");
-
-            ch.IsPresented = true;
-            ch.TempRewardId = "";
-            dirty = true;
 
             if (!string.IsNullOrWhiteSpace(rewardId) &&
                 ctx.Assets.Extracted.Rewards.TryGetValue(rewardId, out var rewardEntry) &&
@@ -869,24 +866,24 @@ public sealed class SpaceshipHandlers
                     if (string.IsNullOrWhiteSpace(bundle.Id))
                         continue;
                     var count = Math.Max(1, bundle.Count);
-                    await _inventory.GrantItemOrCurrencyAsync(
-                        ctx.Player,
-                        ctx,
-                        ctx.Assets,
-                        bundle.Id,
-                        count,
-                        ct);
+                    await GrantGiftItemInMemoryAsync(ctx, bundle.Id, count, outbox, ct);
                 }
             }
 
-            await _inventory.GrantItemOrCurrencyAsync(
-                ctx.Player,
+            await GrantGiftItemInMemoryAsync(
                 ctx,
-                ctx.Assets,
                 ResolveCreditItemId(spConst),
                 DefaultCreditGiftCount,
+                outbox,
                 ct);
+
+            ch.IsPresented = true;
+            ch.TempRewardId = "";
+            dirty = true;
         }
+
+        foreach (var msg in outbox)
+            await ctx.SendAsync(msg, ct);
 
         await ctx.SendAsync(new SC_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = ch.CharId }, ct);
         await ctx.SendAsync(BuildPresentCharInfoMessage(ctx.Player, ctx.Assets), ct);
@@ -894,6 +891,192 @@ public sealed class SpaceshipHandlers
 
         if (dirty)
             await ctx.SaveAsync(ct);
+    }
+
+    private async Task GrantGiftItemInMemoryAsync(
+        PlayerSessionContext ctx,
+        string itemId,
+        long count,
+        List<Google.Protobuf.IMessage> outbox,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(itemId) || count <= 0)
+            return;
+
+        var player = ctx.Player;
+        var assets = ctx.Assets;
+
+        if (itemId == "item_adventureexp" || itemId == "item_adventure_exp" || itemId == "item_player_exp")
+        {
+            var adv = player.Adventure;
+            var prevLevel = adv.Level;
+            var prevMaxStamina = adv.MaxStamina;
+            var prevUnlockWl = adv.UnlockWorldLevel;
+
+            await _inventory.AddAdventureExpAsync(player, liveCtx: null, assets, count, ct);
+            outbox.Add(new SC_ADVENTURE_LEVEL_MODIFY { Level = adv.Level, Exp = adv.Exp });
+            if (adv.Level != prevLevel)
+            {
+                var b = player.Base;
+                outbox.Add(new SC_SYNC_BASE_DATA
+                {
+                    Roleid = b.RoleId,
+                    RoleName = b.RoleName,
+                    Level = b.Level,
+                    Exp = b.Exp,
+                    Gender = (GENDER)b.Gender,
+                    ShortId = b.GetShortId(),
+                    CreateTs = b.CreateTs,
+                    CreateTsDisplay = b.CreateTsDisplay
+                });
+            }
+            if (adv.MaxStamina != prevMaxStamina)
+            {
+                outbox.Add(new SC_SYNC_STAMINA
+                {
+                    CurStamina = adv.CurStamina,
+                    MaxStamina = adv.MaxStamina,
+                    NextRecoverTime = adv.NextRecoverTime
+                });
+            }
+            if (adv.UnlockWorldLevel != prevUnlockWl)
+            {
+                outbox.Add(new SC_ADVENTURE_WORLD_LEVEL_MODIFY
+                {
+                    WorldLevel = adv.WorldLevel,
+                    UnlockWorldLevel = adv.UnlockWorldLevel,
+                    LastSetWorldLevelTs = adv.LastSetWorldLevelTs
+                });
+            }
+            return;
+        }
+
+        if (assets.Extracted.Items.TryGetValue(itemId, out var itemEntry))
+        {
+            if (itemEntry.Type == 6)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                {
+                    var equip = await _inventory.GrantEquipAsync(player, liveCtx: null, assets, itemId, ct);
+                    if (equip is not null)
+                    {
+                        var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                        depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, equipCharObjId: 0, assets));
+                        var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        scopeMod.Depot[3] = depotMod;
+                        outbox.Add(scopeMod);
+                    }
+                }
+                return;
+            }
+
+            if (itemEntry.Type == 19)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                {
+                    var gem = await _inventory.GrantGemAsync(player, liveCtx: null, assets, itemId, ct: ct);
+                    if (gem is not null)
+                    {
+                        var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                        depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeaponId: 0, assets));
+                        var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        scopeMod.Depot[2] = depotMod;
+                        outbox.Add(scopeMod);
+                    }
+                }
+                return;
+            }
+
+            if (itemEntry.Type == 5)
+            {
+                for (var i = 0; i < Math.Min(count, 50); i++)
+                {
+                    var weapon = await _inventory.GrantWeaponAsync(player, liveCtx: null, assets, itemId, ct: ct);
+                    if (weapon is not null)
+                    {
+                        var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                        depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0, assets));
+                        var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        scopeMod.Depot[1] = depotMod;
+                        outbox.Add(scopeMod);
+                    }
+                }
+                return;
+            }
+        }
+
+        if (assets.Weapons.ContainsKey(itemId))
+        {
+            for (var i = 0; i < Math.Min(count, 50); i++)
+            {
+                var weapon = await _inventory.GrantWeaponAsync(player, liveCtx: null, assets, itemId, ct: ct);
+                if (weapon is not null)
+                {
+                    var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0, assets));
+                    var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                    scopeMod.Depot[1] = depotMod;
+                    outbox.Add(scopeMod);
+                }
+            }
+            return;
+        }
+
+        if (assets.Characters.ContainsKey(itemId) && assets.CharSkillMap.ContainsKey(itemId))
+        {
+            var canonicalCharId = DefaultPlayerFactory.NormalizeEndminTemplateId(itemId);
+            var hadCharBefore = assets.CharStrToNum.TryGetValue(canonicalCharId, out var cid) &&
+                                player.CharBag.FindByTemplateId(cid) is not null;
+            var added = await _inventory.GrantCharacterAsync(player, liveCtx: null, assets, canonicalCharId, ct: ct);
+            if (!hadCharBefore && added is not null)
+            {
+                var weapon = player.ItemBag.FindWeapon(added.WeaponInstId);
+                if (weapon is not null)
+                {
+                    var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, added.ObjId, assets));
+                    var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                    scopeMod.Depot[1] = depotMod;
+                    outbox.Add(scopeMod);
+                }
+                var charInfo = CharPacketBuilder.BuildCharInfo(added, assets, includeTalents: true);
+                if (charInfo is not null)
+                {
+                    outbox.Add(new SC_CHAR_BAG_ADD_CHAR
+                    {
+                        Char = charInfo,
+                        ScopeName = 1
+                    });
+                }
+            }
+            return;
+        }
+
+        if (InventoryService.IsWalletCurrency(itemId, assets))
+        {
+            var nextMoney = await _inventory.AddMoneyAsync(player, liveCtx: null, itemId, count, ct);
+            outbox.Add(new SC_WALLET_SYNC_MONEY
+            {
+                Id = itemId,
+                Amount = nextMoney,
+                OpAmount = count
+            });
+            return;
+        }
+
+        var addCount = (int)Math.Min(count, int.MaxValue);
+        var nextStack = await _inventory.AddStackableItemAsync(
+            player,
+            liveCtx: null,
+            itemId,
+            addCount,
+            InventoryService.DefaultStackableDepotType,
+            ct);
+        var stackMod = new SCD_ITEM_DEPOT_MODIFY();
+        stackMod.Items[itemId] = nextStack;
+        var stackScope = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+        stackScope.Depot[InventoryService.DefaultStackableDepotType] = stackMod;
+        outbox.Add(stackScope);
     }
 
     // -------------------------------------------------------------------------

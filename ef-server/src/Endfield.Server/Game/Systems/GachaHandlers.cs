@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
 using Endfield.Server.Storage;
+using Google.Protobuf;
 
 namespace Endfield.Server.Game.Systems;
 
@@ -128,42 +129,43 @@ public sealed class GachaHandlers
                 toGrantAndConfirm.Add((idx, rewardId, directItemId));
             }
 
+            var outbox = new List<IMessage>();
             if (toGrantAndConfirm.Count > 0)
             {
                 var sourceType = pool.GachaType == 0 ? RewardSourceGachaCharacterExtra : RewardSourceGachaWeaponExtra;
                 var toastId = NextToastId();
                 var toastEnd = new SC_REWARD_TOAST_END { RewardToastInstId = toastId };
-                await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
+                outbox.Add(new SC_REWARD_TOAST_BEGIN
                 {
                     RewardSourceType = sourceType,
                     RewardToastInstId = toastId
-                }, ct);
+                });
 
                 foreach (var (idx, rewardId, directItemId) in toGrantAndConfirm)
                 {
                     rec.OnceAutoRewardCheckMap[idx] = true;
                     if (!string.IsNullOrEmpty(rewardId))
                     {
-                        var items = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, ct);
+                        var items = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, outbox, ct);
                         foreach (var (id, count) in items)
                             toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = id, Count = count });
                     }
                     else if (!string.IsNullOrEmpty(directItemId))
                     {
-                        var items = await GrantItemToCanonicalDepotAsync(ctx, directItemId, 1, ct);
+                        var items = await GrantItemToCanonicalDepotAsync(ctx, directItemId, 1, outbox, ct);
                         foreach (var (id, count) in items)
                             toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = id, Count = count });
                     }
                 }
 
-                await ctx.SendAsync(toastEnd, ct);
+                outbox.Add(toastEnd);
             }
 
             foreach (var idx in toMarkConfirmed)
                 rec.OnceAutoRewardCheckMap[idx] = true;
 
-            await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-            await ctx.SaveAsync(ct);
+            outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
+            await FlushOutboxAndSaveAsync(ctx, outbox, ct);
             return;
         }
 
@@ -200,33 +202,34 @@ public sealed class GachaHandlers
                 toGrantAndConfirm.Add((round, rewardId));
             }
 
+            var outbox = new List<IMessage>();
             if (toGrantAndConfirm.Count > 0)
             {
                 var sourceType = pool.GachaType == 0 ? RewardSourceGachaCharacterExtra : RewardSourceGachaWeaponExtra;
                 var toastId = NextToastId();
                 var toastEnd = new SC_REWARD_TOAST_END { RewardToastInstId = toastId };
-                await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
+                outbox.Add(new SC_REWARD_TOAST_BEGIN
                 {
                     RewardSourceType = sourceType,
                     RewardToastInstId = toastId
-                }, ct);
+                });
 
                 foreach (var (round, rewardId) in toGrantAndConfirm)
                 {
                     rec.IntervalAutoRewardCheckMap[round] = true;
-                    var items = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, ct);
+                    var items = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, outbox, ct);
                     foreach (var (id, count) in items)
                         toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = id, Count = count });
                 }
 
-                await ctx.SendAsync(toastEnd, ct);
+                outbox.Add(toastEnd);
             }
 
             foreach (var round in toMarkConfirmed)
                 rec.IntervalAutoRewardCheckMap[round] = true;
 
-            await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-            await ctx.SaveAsync(ct);
+            outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
+            await FlushOutboxAndSaveAsync(ctx, outbox, ct);
             return;
         }
 
@@ -299,26 +302,27 @@ public sealed class GachaHandlers
             return;
         }
 
-        foreach (var (idx, _) in toClaim)
-            rec.CumulativeRewardList.Add(idx);
-        rec.CumulativeRewardList.Sort();
-
+        var outbox = new List<IMessage>();
         var toastId = NextToastId();
         var toastEnd = new SC_REWARD_TOAST_END { RewardToastInstId = toastId };
-        await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
+        outbox.Add(new SC_REWARD_TOAST_BEGIN
         {
             RewardSourceType = RewardSourceGachaCharCumulative,
             RewardToastInstId = toastId
-        }, ct);
+        });
 
         foreach (var (_, rewardId) in toClaim)
         {
-            var granted = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, ct);
+            var granted = await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, outbox, ct);
             foreach (var (id, count) in granted)
                 toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = id, Count = count });
         }
 
-        await ctx.SendAsync(toastEnd, ct);
+        foreach (var (idx, _) in toClaim)
+            rec.CumulativeRewardList.Add(idx);
+        rec.CumulativeRewardList.Sort();
+
+        outbox.Add(toastEnd);
 
         if (pool.GachaType == 0 &&
             pool.PoolType == 1 &&
@@ -330,8 +334,8 @@ public sealed class GachaHandlers
             rec.PersonalCloseReason = PersonalCloseReasonBeginnerComplete;
         }
 
-        await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-        await ctx.SaveAsync(ct);
+        outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
+        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
 
         _logger.LogInformation(
             "UID {Uid}: claimed cumulative reward(s) [{Indexes}] on pool '{PoolId}' (pulls={Pulls}).",
@@ -360,17 +364,11 @@ public sealed class GachaHandlers
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
 
-        var typeRule = GetPoolTypeRule(pool.GachaType, pool.PoolType);
-        if (typeRule.ChoicePackPullCount > 0 &&
-            !rec.ChoicePackGranted &&
-            rec.TotalPullCount >= typeRule.ChoicePackPullCount)
-        {
-            rec.ChoicePackGranted = true;
-            rec.ChoicePackCount++;
-        }
+        BackfillHistoricalMilestones(pool, rec);
 
         if (rec.ChoicePackCount <= 0)
         {
+            var typeRule = GetPoolTypeRule(pool.GachaType, pool.PoolType);
             await SendErrorAsync(
                 ctx,
                 CODE.ErrCommonParamInvalid,
@@ -410,34 +408,35 @@ public sealed class GachaHandlers
             }
         }
 
-        rec.ChoicePackCount--;
-        rec.OnceAutoRewardCheckMap[(int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexChoicePack] = true;
-        rec.SelectedChoicePackItems.Add(selectedId);
-
+        var outbox = new List<IMessage>();
         var toastId = NextToastId();
         var toastEnd = new SC_REWARD_TOAST_END { RewardToastInstId = toastId };
-        await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
+        outbox.Add(new SC_REWARD_TOAST_BEGIN
         {
             RewardSourceType = RewardSourceGachaCharChoicePack,
             RewardToastInstId = toastId
-        }, ct);
+        });
 
         if (pool.GachaType == 0)
         {
-            var grant = await GrantGachaCharacterAsync(ctx, selectedId, includeWeaponCoin: false, ct);
+            var grant = await GrantGachaCharacterAsync(ctx, selectedId, includeWeaponCoin: false, outbox, ct);
             foreach (var (id, count) in grant.VirtualItems)
                 toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = id, Count = count });
         }
         else
         {
-            var granted = await GrantGachaWeaponAsync(ctx, selectedId, ct);
+            var granted = await GrantGachaWeaponAsync(ctx, selectedId, outbox, ct);
             if (granted.Granted)
                 toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = selectedId, Count = 1 });
         }
 
-        await ctx.SendAsync(toastEnd, ct);
-        await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-        await ctx.SaveAsync(ct);
+        rec.ChoicePackCount--;
+        rec.OnceAutoRewardCheckMap[(int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexChoicePack] = true;
+        rec.SelectedChoicePackItems.Add(selectedId);
+
+        outbox.Add(toastEnd);
+        outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
+        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
 
         _logger.LogInformation(
             "UID {Uid}: selected choice pack item '{ItemId}' on pool '{PoolId}' (remaining={Remaining}).",
@@ -453,16 +452,18 @@ public sealed class GachaHandlers
         CancellationToken ct)
     {
         var gachaCfg = ctx.Assets.GachaConfig;
-        var pool = gachaCfg.FindPool(poolId)
-                   ?? gachaCfg.Pools.FirstOrDefault(p => p.GachaType == gachaType)
-                   ?? gachaCfg.Pools.FirstOrDefault();
+        var pool = FindStrictPool(gachaCfg, poolId, gachaType);
         if (pool is null)
+        {
+            await SendErrorAsync(ctx, CODE.ErrGachaPoolNotOpen, $"Invalid gacha pool '{poolId}' (type={gachaType}).", ct);
             return;
+        }
 
         var rates = gachaCfg.RatesFor(pool.GachaType);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
+        BackfillHistoricalMilestones(pool, rec);
 
         if (rec.IsClosed)
         {
@@ -502,6 +503,7 @@ public sealed class GachaHandlers
             }
         }
 
+        var outbox = new List<IMessage>();
         var pullUpCount = 0;
         var pullStar6Count = 0;
         var pullStar5Count = 0;
@@ -570,7 +572,7 @@ public sealed class GachaHandlers
 
             if (pool.GachaType == 0)
             {
-                var grant = await GrantGachaCharacterAsync(ctx, itemId, includeWeaponCoin: true, ct);
+                var grant = await GrantGachaCharacterAsync(ctx, itemId, includeWeaponCoin: true, outbox, ct);
                 finalResult.IsNew = grant.IsNew;
                 finalResult.RewardItemId = grant.RewardItemId;
                 foreach (var rid in grant.RewardIds)
@@ -578,13 +580,13 @@ public sealed class GachaHandlers
             }
             else
             {
-                var grant = await GrantGachaWeaponAsync(ctx, itemId, ct);
+                var grant = await GrantGachaWeaponAsync(ctx, itemId, outbox, ct);
                 finalResult.IsNew = grant.IsNew;
             }
 
             if (!string.IsNullOrEmpty(rewardMeta.BonusRewardIdEveryPull))
             {
-                await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.BonusRewardIdEveryPull, ct);
+                await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.BonusRewardIdEveryPull, outbox, ct);
                 finalResult.RewardIds.Add(rewardMeta.BonusRewardIdEveryPull);
             }
 
@@ -592,47 +594,28 @@ public sealed class GachaHandlers
             pullResult.FinalResults.Add(finalResult);
         }
 
-        await ProcessPullMilestoneAutoRewardsAsync(ctx, rec, rewardMeta, typeRule, ct);
+        await ProcessPullMilestoneAutoRewardsAsync(ctx, pool, rec, rewardMeta, typeRule, outbox, ct);
 
         pullResult.UpGotCount = pullUpCount;
         pullResult.Star6GotCount = pullStar6Count;
         pullResult.Star5GotCount = pullStar5Count;
 
-        await ctx.SendAsync(pullResult, ct);
-        await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-        await ctx.SaveAsync(ct);
+        outbox.Add(pullResult);
+        outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
+        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
     }
 
     private async Task ProcessPullMilestoneAutoRewardsAsync(
         PlayerSessionContext ctx,
+        GachaPoolConfig pool,
         GachaPoolRecord rec,
         GachaPoolRewardMeta rewardMeta,
         GachaPoolTypeRule typeRule,
+        List<IMessage> outbox,
         CancellationToken ct)
     {
-        // 1. Free ten-pull milestones (30 on Special/Joint; 30/60/90 on Rerun)
-        for (var slot = 0; slot < typeRule.FreeTenPullRewardPullCount.Length; slot++)
-        {
-            var threshold = typeRule.FreeTenPullRewardPullCount[slot];
-            if (threshold <= 0 || rec.TotalPullCount < threshold)
-                continue;
-
-            var bit = 1 << slot;
-            if ((rec.FreeTenPullGrantedMask & bit) == 0)
-            {
-                rec.FreeTenPullGrantedMask |= bit;
-                rec.FreeTenPullCount++;
-            }
-        }
-
-        // 2. Choice pack milestone (300 pulls on Standard)
-        if (typeRule.ChoicePackPullCount > 0 &&
-            !rec.ChoicePackGranted &&
-            rec.TotalPullCount >= typeRule.ChoicePackPullCount)
-        {
-            rec.ChoicePackGranted = true;
-            rec.ChoicePackCount++;
-        }
+        // 1 & 2. Free ten-pull milestones & Standard 300-pull Choice Pack milestone
+        BackfillHistoricalMilestones(pool, rec);
 
         // 3. Testimonial once auto-reward (60 pulls on Special -> introletter)
         var testimonialIdx = (int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexTestimonial;
@@ -641,7 +624,7 @@ public sealed class GachaHandlers
             rec.TotalPullCount >= typeRule.TestimonialPullCount &&
             !rec.OnceAutoRewardCheckMap.ContainsKey(testimonialIdx))
         {
-            await GrantItemToCanonicalDepotAsync(ctx, rewardMeta.TestimonialRewardItemId, 1, ct);
+            await GrantItemToCanonicalDepotAsync(ctx, rewardMeta.TestimonialRewardItemId, 1, outbox, ct);
             rec.OnceAutoRewardCheckMap[testimonialIdx] = false;
         }
 
@@ -652,7 +635,7 @@ public sealed class GachaHandlers
             rec.TotalPullCount >= typeRule.OnceRewardIdPullCount &&
             !rec.OnceAutoRewardCheckMap.ContainsKey(once1Idx))
         {
-            await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.OnceRewardId, ct);
+            await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.OnceRewardId, outbox, ct);
             rec.OnceAutoRewardCheckMap[once1Idx] = false;
         }
 
@@ -663,7 +646,7 @@ public sealed class GachaHandlers
             rec.TotalPullCount >= typeRule.OnceRewardId2PullCount &&
             !rec.OnceAutoRewardCheckMap.ContainsKey(once2Idx))
         {
-            await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.OnceRewardId2, ct);
+            await GrantRewardIdToCanonicalDepotAsync(ctx, rewardMeta.OnceRewardId2, outbox, ct);
             rec.OnceAutoRewardCheckMap[once2Idx] = false;
         }
 
@@ -680,7 +663,7 @@ public sealed class GachaHandlers
                     continue;
 
                 var rewardId = rewardMeta.IntervalAutoRewardIds[(round - 1) % rewardMeta.IntervalAutoRewardIds.Count];
-                await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, ct);
+                await GrantRewardIdToCanonicalDepotAsync(ctx, rewardId, outbox, ct);
                 rec.IntervalAutoRewardCheckMap[round] = false;
             }
         }
@@ -690,6 +673,7 @@ public sealed class GachaHandlers
         PlayerSessionContext ctx,
         string itemId,
         bool includeWeaponCoin,
+        List<IMessage> outbox,
         CancellationToken ct)
     {
         var canonicalCharId = DefaultPlayerFactory.NormalizeEndminTemplateId(itemId);
@@ -707,14 +691,35 @@ public sealed class GachaHandlers
             isNew = true;
             var added = await _inventoryService.GrantCharacterAsync(
                 ctx.Player,
-                ctx,
+                liveCtx: null,
                 ctx.Assets,
                 canonicalCharId,
                 level: 1,
                 potentialLevel: 0,
                 ct);
             if (added is not null)
+            {
                 virtualItems.Add((canonicalCharId, 1));
+                var weapon = ctx.Player.ItemBag.FindWeapon(added.WeaponInstId);
+                if (weapon is not null)
+                {
+                    var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                    depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, added.ObjId, ctx.Assets));
+                    var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                    scopeMod.Depot[1] = depotMod;
+                    outbox.Add(scopeMod);
+                }
+
+                var charInfo = CharPacketBuilder.BuildCharInfo(added, ctx.Assets, includeTalents: true);
+                if (charInfo is not null)
+                {
+                    outbox.Add(new SC_CHAR_BAG_ADD_CHAR
+                    {
+                        Char = charInfo,
+                        ScopeName = 1
+                    });
+                }
+            }
         }
         else if (existing is not null)
         {
@@ -730,7 +735,7 @@ public sealed class GachaHandlers
 
             if (!string.IsNullOrEmpty(tokenId) && heldTokens < remainingPotentialSlots)
             {
-                var grantedToken = await GrantItemToCanonicalDepotAsync(ctx, tokenId, 1, ct);
+                var grantedToken = await GrantItemToCanonicalDepotAsync(ctx, tokenId, 1, outbox, ct);
                 rewardItemId = tokenId;
                 virtualItems.AddRange(grantedToken);
             }
@@ -742,7 +747,7 @@ public sealed class GachaHandlers
                     5 => "reward_star5_potential_convert",
                     _ => "reward_star4_potential_convert"
                 };
-                var grantedConvert = await GrantRewardIdToCanonicalDepotAsync(ctx, convertRewardId, ct);
+                var grantedConvert = await GrantRewardIdToCanonicalDepotAsync(ctx, convertRewardId, outbox, ct);
                 rewardIds.Add(convertRewardId);
                 if (grantedConvert.Count > 0)
                     rewardItemId = grantedConvert[0].Id;
@@ -757,7 +762,7 @@ public sealed class GachaHandlers
             };
             if (!string.IsNullOrEmpty(charTicketRewardId))
             {
-                var grantedTickets = await GrantRewardIdToCanonicalDepotAsync(ctx, charTicketRewardId, ct);
+                var grantedTickets = await GrantRewardIdToCanonicalDepotAsync(ctx, charTicketRewardId, outbox, ct);
                 rewardIds.Add(charTicketRewardId);
                 virtualItems.AddRange(grantedTickets);
             }
@@ -771,7 +776,7 @@ public sealed class GachaHandlers
                 5 => "reward_5starChar_weaponCoin",
                 _ => "reward_4starChar_weaponCoin"
             };
-            var grantedCoins = await GrantRewardIdToCanonicalDepotAsync(ctx, weaponCoinRewardId, ct);
+            var grantedCoins = await GrantRewardIdToCanonicalDepotAsync(ctx, weaponCoinRewardId, outbox, ct);
             rewardIds.Add(weaponCoinRewardId);
             virtualItems.AddRange(grantedCoins);
         }
@@ -782,6 +787,7 @@ public sealed class GachaHandlers
     private async Task<(bool Granted, bool IsNew)> GrantGachaWeaponAsync(
         PlayerSessionContext ctx,
         string weaponTemplateStrId,
+        List<IMessage> outbox,
         CancellationToken ct)
     {
         if (!ctx.Assets.ItemStrToNum.TryGetValue(weaponTemplateStrId, out var weaponTmplId) || weaponTmplId == 0)
@@ -790,19 +796,28 @@ public sealed class GachaHandlers
         var isNew = !ctx.Player.ItemBag.HasWeaponTemplate(weaponTmplId);
         var weapon = await _inventoryService.GrantWeaponAsync(
             ctx.Player,
-            ctx,
+            liveCtx: null,
             ctx.Assets,
             weaponTemplateStrId,
             level: 1,
             breakthroughLv: 0,
             refineLv: 0,
             ct);
+        if (weapon is not null)
+        {
+            var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+            depotMod.InstList.Add(CharPacketBuilder.BuildWeaponGrid(weapon, equipCharObjId: 0, ctx.Assets));
+            var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+            scopeMod.Depot[1] = depotMod;
+            outbox.Add(scopeMod);
+        }
         return (weapon is not null, isNew);
     }
 
     private async Task<List<(string Id, long Count)>> GrantRewardIdToCanonicalDepotAsync(
         PlayerSessionContext ctx,
         string? rewardId,
+        List<IMessage> outbox,
         CancellationToken ct)
     {
         var granted = new List<(string Id, long Count)>();
@@ -816,7 +831,7 @@ public sealed class GachaHandlers
         {
             if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0)
                 continue;
-            var sub = await GrantItemToCanonicalDepotAsync(ctx, bundle.Id, bundle.Count, ct);
+            var sub = await GrantItemToCanonicalDepotAsync(ctx, bundle.Id, bundle.Count, outbox, ct);
             granted.AddRange(sub);
         }
 
@@ -827,6 +842,7 @@ public sealed class GachaHandlers
         PlayerSessionContext ctx,
         string itemId,
         long count,
+        List<IMessage> outbox,
         CancellationToken ct)
     {
         var granted = new List<(string Id, long Count)>();
@@ -835,7 +851,46 @@ public sealed class GachaHandlers
 
         if (itemId == "item_adventureexp" || itemId == "item_adventure_exp" || itemId == "item_player_exp")
         {
-            await _inventoryService.AddAdventureExpAsync(ctx.Player, ctx, ctx.Assets, count, ct);
+            var adv = ctx.Player.Adventure;
+            var prevLevel = adv.Level;
+            var prevMaxStamina = adv.MaxStamina;
+            var prevUnlockWl = adv.UnlockWorldLevel;
+
+            await _inventoryService.AddAdventureExpAsync(ctx.Player, liveCtx: null, ctx.Assets, count, ct);
+            outbox.Add(new SC_ADVENTURE_LEVEL_MODIFY { Level = adv.Level, Exp = adv.Exp });
+            if (adv.Level != prevLevel)
+            {
+                var b = ctx.Player.Base;
+                outbox.Add(new SC_SYNC_BASE_DATA
+                {
+                    Roleid = b.RoleId,
+                    RoleName = b.RoleName,
+                    Level = b.Level,
+                    Exp = b.Exp,
+                    Gender = (GENDER)b.Gender,
+                    ShortId = b.GetShortId(),
+                    CreateTs = b.CreateTs,
+                    CreateTsDisplay = b.CreateTsDisplay
+                });
+            }
+            if (adv.MaxStamina != prevMaxStamina)
+            {
+                outbox.Add(new SC_SYNC_STAMINA
+                {
+                    CurStamina = adv.CurStamina,
+                    MaxStamina = adv.MaxStamina,
+                    NextRecoverTime = adv.NextRecoverTime
+                });
+            }
+            if (adv.UnlockWorldLevel != prevUnlockWl)
+            {
+                outbox.Add(new SC_ADVENTURE_WORLD_LEVEL_MODIFY
+                {
+                    WorldLevel = adv.WorldLevel,
+                    UnlockWorldLevel = adv.UnlockWorldLevel,
+                    LastSetWorldLevelTs = adv.LastSetWorldLevelTs
+                });
+            }
             granted.Add((itemId, count));
             return granted;
         }
@@ -846,7 +901,17 @@ public sealed class GachaHandlers
             {
                 var n = Math.Min(count, 50);
                 for (var i = 0; i < n; i++)
-                    await _inventoryService.GrantEquipAsync(ctx.Player, ctx, ctx.Assets, itemId, ct);
+                {
+                    var equip = await _inventoryService.GrantEquipAsync(ctx.Player, liveCtx: null, ctx.Assets, itemId, ct);
+                    if (equip is not null)
+                    {
+                        var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                        depotMod.InstList.Add(CharPacketBuilder.BuildEquipGrid(equip, equipCharObjId: 0, ctx.Assets));
+                        var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        scopeMod.Depot[3] = depotMod;
+                        outbox.Add(scopeMod);
+                    }
+                }
                 granted.Add((itemId, n));
                 return granted;
             }
@@ -855,7 +920,17 @@ public sealed class GachaHandlers
             {
                 var n = Math.Min(count, 50);
                 for (var i = 0; i < n; i++)
-                    await _inventoryService.GrantGemAsync(ctx.Player, ctx, ctx.Assets, itemId, ct: ct);
+                {
+                    var gem = await _inventoryService.GrantGemAsync(ctx.Player, liveCtx: null, ctx.Assets, itemId, ct: ct);
+                    if (gem is not null)
+                    {
+                        var depotMod = new SCD_ITEM_DEPOT_MODIFY();
+                        depotMod.InstList.Add(CharPacketBuilder.BuildGemGrid(gem, attachWeaponId: 0, ctx.Assets));
+                        var scopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+                        scopeMod.Depot[2] = depotMod;
+                        outbox.Add(scopeMod);
+                    }
+                }
                 granted.Add((itemId, n));
                 return granted;
             }
@@ -864,7 +939,7 @@ public sealed class GachaHandlers
             {
                 var n = Math.Min(count, 50);
                 for (var i = 0; i < n; i++)
-                    await _inventoryService.GrantWeaponAsync(ctx.Player, ctx, ctx.Assets, itemId, ct: ct);
+                    await GrantGachaWeaponAsync(ctx, itemId, outbox, ct);
                 granted.Add((itemId, n));
                 return granted;
             }
@@ -874,14 +949,14 @@ public sealed class GachaHandlers
         {
             var n = Math.Min(count, 50);
             for (var i = 0; i < n; i++)
-                await _inventoryService.GrantWeaponAsync(ctx.Player, ctx, ctx.Assets, itemId, ct: ct);
+                await GrantGachaWeaponAsync(ctx, itemId, outbox, ct);
             granted.Add((itemId, n));
             return granted;
         }
 
         if (ctx.Assets.Characters.ContainsKey(itemId) && ctx.Assets.CharSkillMap.ContainsKey(itemId))
         {
-            var charGrant = await GrantGachaCharacterAsync(ctx, itemId, includeWeaponCoin: false, ct);
+            var charGrant = await GrantGachaCharacterAsync(ctx, itemId, includeWeaponCoin: false, outbox, ct);
             granted.AddRange(charGrant.VirtualItems);
             return granted;
         }
@@ -889,20 +964,80 @@ public sealed class GachaHandlers
         var canonicalDepot = ctx.Assets.ResolveCanonicalItemDepot(itemId);
         if (canonicalDepot == 0)
         {
-            await _inventoryService.AddMoneyAsync(ctx.Player, ctx, itemId, count, ct);
+            var nextAmount = await _inventoryService.AddMoneyAsync(ctx.Player, liveCtx: null, itemId, count, ct);
+            outbox.Add(new SC_WALLET_SYNC_MONEY
+            {
+                Id = itemId,
+                Amount = nextAmount,
+                OpAmount = count
+            });
             granted.Add((itemId, count));
             return granted;
         }
 
         var targetDepot = canonicalDepot > 3 ? canonicalDepot : InventoryService.DefaultStackableDepotType;
         var addCount = (int)Math.Min(count, int.MaxValue);
-        await _inventoryService.AddStackableItemAsync(ctx.Player, ctx, itemId, addCount, targetDepot, ct);
+        var nextItemCount = await _inventoryService.AddStackableItemAsync(ctx.Player, liveCtx: null, itemId, addCount, targetDepot, ct);
+        var stackMod = new SCD_ITEM_DEPOT_MODIFY();
+        stackMod.Items[itemId] = nextItemCount;
+        var stackScopeMod = new SC_ITEM_BAG_SCOPE_MODIFY { ScopeName = 1 };
+        stackScopeMod.Depot[targetDepot] = stackMod;
+        outbox.Add(stackScopeMod);
         granted.Add((itemId, addCount));
         return granted;
     }
 
+    private static async Task FlushOutboxAndSaveAsync(
+        PlayerSessionContext ctx,
+        List<IMessage> outbox,
+        CancellationToken ct)
+    {
+        foreach (var msg in outbox)
+            await ctx.SendAsync(msg, ct);
+        await ctx.SaveAsync(ct);
+    }
+
+    private static void BackfillHistoricalMilestones(GachaPoolConfig pool, GachaPoolRecord rec)
+    {
+        EnsureRecordCollections(rec);
+        var typeRule = GetPoolTypeRule(pool.GachaType, pool.PoolType);
+
+        for (var slot = 0; slot < typeRule.FreeTenPullRewardPullCount.Length; slot++)
+        {
+            var threshold = typeRule.FreeTenPullRewardPullCount[slot];
+            if (threshold <= 0 || rec.TotalPullCount < threshold)
+                continue;
+
+            var bit = 1 << slot;
+            if ((rec.FreeTenPullGrantedMask & bit) != 0)
+                continue;
+
+            rec.FreeTenPullGrantedMask |= bit;
+            var onceIdx = slot < FreeTenPullOnceIndexes.Length ? FreeTenPullOnceIndexes[slot] : -1;
+            var alreadyUsed = onceIdx >= 0 &&
+                              rec.OnceAutoRewardCheckMap.TryGetValue(onceIdx, out var checkedFlag) &&
+                              checkedFlag;
+            if (!alreadyUsed)
+                rec.FreeTenPullCount++;
+        }
+
+        if (typeRule.ChoicePackPullCount > 0 &&
+            !rec.ChoicePackGranted &&
+            rec.TotalPullCount >= typeRule.ChoicePackPullCount)
+        {
+            rec.ChoicePackGranted = true;
+            var choiceIdx = (int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexChoicePack;
+            var alreadySelected = rec.SelectedChoicePackItems.Count > 0 ||
+                                  (rec.OnceAutoRewardCheckMap.TryGetValue(choiceIdx, out var cpChecked) && cpChecked);
+            if (!alreadySelected)
+                rec.ChoicePackCount++;
+        }
+    }
+
     internal static SCD_GACHA_POOL_ROLE_DATA BuildPoolRoleData(GachaPoolConfig pool, GachaPoolRecord rec)
     {
+        BackfillHistoricalMilestones(pool, rec);
+
         var roleData = new SCD_GACHA_POOL_ROLE_DATA
         {
             GachaPoolId = pool.Id,
@@ -942,14 +1077,11 @@ public sealed class GachaHandlers
         return roleData;
     }
 
-    private static ValueTask SendPoolRoleDataUpdateAsync(
-        PlayerSessionContext ctx,
+    private static SC_GACHA_MODIFY_POOL_ROLE_DATA BuildPoolRoleDataUpdateMessage(
         GachaPoolConfig pool,
         GachaPoolRecord rec,
-        GachaCategoryRecord cat,
-        CancellationToken ct)
-    {
-        return ctx.SendAsync(new SC_GACHA_MODIFY_POOL_ROLE_DATA
+        GachaCategoryRecord cat) =>
+        new()
         {
             GachaType = pool.GachaType,
             GachaPoolId = pool.Id,
@@ -962,8 +1094,15 @@ public sealed class GachaHandlers
                 Star5SoftGuaranteeProgress = cat.Star5SoftGuaranteeProgress,
                 Star6GotCount = cat.Star6GotCount
             }
-        }, ct);
-    }
+        };
+
+    private static ValueTask SendPoolRoleDataUpdateAsync(
+        PlayerSessionContext ctx,
+        GachaPoolConfig pool,
+        GachaPoolRecord rec,
+        GachaCategoryRecord cat,
+        CancellationToken ct) =>
+        ctx.SendAsync(BuildPoolRoleDataUpdateMessage(pool, rec, cat), ct);
 
     private static ValueTask SendErrorAsync(PlayerSessionContext ctx, CODE code, string details, CancellationToken ct) =>
         ctx.SendAsync(new SC_NTF_ERROR_CODE

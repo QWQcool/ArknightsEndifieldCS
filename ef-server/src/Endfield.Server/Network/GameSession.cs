@@ -23,11 +23,15 @@ public sealed class ReconnectSessionRecord
     public required IReadOnlyList<(ulong DownSeqId, byte[] FrameBytes)> ReplayFrames { get; init; }
     public ulong ReplayEvictedUpToDownSeqId { get; init; }
     public required DateTimeOffset ExpiresAtUtc { get; init; }
+    public long SessionGeneration { get; init; }
     public ulong LastClientTs { get; init; }
     public ulong ActiveVisitHostRoleId { get; init; }
     public bool ExternalRoleMoveEnabled { get; init; }
     public int ExternalRoleMoveReason { get; init; }
     public string ExternalRoleMoveRuleId { get; init; } = "";
+    public string ActiveMatchRoomCode { get; init; } = "";
+    public string ActivePlayRoomCode { get; init; } = "";
+    public int ActiveQuickMatchGameType { get; init; }
 }
 
 public sealed class SessionRegistry
@@ -349,6 +353,13 @@ public sealed class GameSession : IAsyncDisposable
         RemoteEndPoint = client.Client.RemoteEndPoint?.ToString() ?? "unknown";
     }
 
+    private enum ReconnectRejectReason
+    {
+        None = 0,
+        UnknownOrExpiredToken = 1,
+        BehindReplayFloor = 2
+    }
+
     public ValueTask SendAsync(IMessage message, CancellationToken ct) =>
         SendInternalAsync(message, ct, useZeroDownSeqId: false);
 
@@ -359,25 +370,7 @@ public sealed class GameSession : IAsyncDisposable
         await _sendLock.WaitAsync(ct);
         try
         {
-            ulong downSeqId;
-            if (useZeroDownSeqId)
-            {
-                downSeqId = 0;
-            }
-            else
-            {
-                downSeqId = _serverSeqId;
-                Volatile.Write(ref _serverSeqId, downSeqId + 1);
-            }
-
-            var packet = PacketFrameCodec.Encode(msgId, _clientSeqId, downSeqId, message);
-            if (!useZeroDownSeqId && IsReplayableScMessage(msgId))
-                EnqueueReplayFrame(downSeqId, packet);
-
-            using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            sendCts.CancelAfter(TimeSpan.FromSeconds(_options.SendTimeoutSeconds));
-            await _stream.WriteAsync(packet, sendCts.Token);
-            await _stream.FlushAsync(sendCts.Token);
+            await SendInternalLockedCoreAsync(msgId, message, ct, useZeroDownSeqId);
         }
         finally
         {
@@ -385,20 +378,41 @@ public sealed class GameSession : IAsyncDisposable
         }
     }
 
-    private async ValueTask SendRawFrameAsync(ReadOnlyMemory<byte> encodedFrame, CancellationToken ct)
+    private ValueTask SendInternalLockedAsync(IMessage message, CancellationToken ct, bool useZeroDownSeqId)
     {
-        await _sendLock.WaitAsync(ct);
-        try
+        var msgId = MessageRegistry.GetScMessageId(message);
+        return SendInternalLockedCoreAsync(msgId, message, ct, useZeroDownSeqId);
+    }
+
+    private async ValueTask SendInternalLockedCoreAsync(int msgId, IMessage message, CancellationToken ct, bool useZeroDownSeqId)
+    {
+        ulong downSeqId;
+        if (useZeroDownSeqId)
         {
-            using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            sendCts.CancelAfter(TimeSpan.FromSeconds(_options.SendTimeoutSeconds));
-            await _stream.WriteAsync(encodedFrame, sendCts.Token);
-            await _stream.FlushAsync(sendCts.Token);
+            downSeqId = 0;
         }
-        finally
+        else
         {
-            _sendLock.Release();
+            downSeqId = _serverSeqId;
+            Volatile.Write(ref _serverSeqId, downSeqId + 1);
         }
+
+        var packet = PacketFrameCodec.Encode(msgId, _clientSeqId, downSeqId, message);
+        if (!useZeroDownSeqId && IsReplayableScMessage(msgId))
+            EnqueueReplayFrame(downSeqId, packet);
+
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        sendCts.CancelAfter(TimeSpan.FromSeconds(_options.SendTimeoutSeconds));
+        await _stream.WriteAsync(packet, sendCts.Token);
+        await _stream.FlushAsync(sendCts.Token);
+    }
+
+    private async ValueTask SendRawFrameLockedAsync(ReadOnlyMemory<byte> encodedFrame, CancellationToken ct)
+    {
+        using var sendCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        sendCts.CancelAfter(TimeSpan.FromSeconds(_options.SendTimeoutSeconds));
+        await _stream.WriteAsync(encodedFrame, sendCts.Token);
+        await _stream.FlushAsync(sendCts.Token);
     }
 
     private static bool IsReplayableScMessage(int msgId) =>
@@ -475,11 +489,15 @@ public sealed class GameSession : IAsyncDisposable
             ReplayFrames = frames,
             ReplayEvictedUpToDownSeqId = evictedUpTo,
             ExpiresAtUtc = DateTimeOffset.UtcNow + _registry.ReconnectTtl,
+            SessionGeneration = ctx.SessionGeneration,
             LastClientTs = ctx.LastClientTs,
             ActiveVisitHostRoleId = ctx.ActiveVisitHostRoleId,
             ExternalRoleMoveEnabled = ctx.ExternalRoleMoveEnabled,
             ExternalRoleMoveReason = ctx.ExternalRoleMoveReason,
             ExternalRoleMoveRuleId = ctx.ExternalRoleMoveRuleId,
+            ActiveMatchRoomCode = ctx.ActiveMatchRoomCode,
+            ActivePlayRoomCode = ctx.ActivePlayRoomCode,
+            ActiveQuickMatchGameType = ctx.ActiveQuickMatchGameType,
         };
     }
 
@@ -582,8 +600,10 @@ public sealed class GameSession : IAsyncDisposable
             {
                 if (isClientReconnectRequest)
                 {
-                    ReconnectSessionRecord? matchedRecord = null;
-                    PlayerSaveData? livePlayer = null;
+                    var rejectReason = ReconnectRejectReason.None;
+                    ulong rejectedReplayFloor = 0;
+                    PlayerSessionContext? incompleteSupersededCtx = null;
+                    var claimedIncompleteFinalize = false;
 
                     // Pre-kick a half-open live session with a matching token outside PlayerLock so any in-flight
                     // socket send holding PlayerLock unblocks immediately before we take over state atomically.
@@ -594,36 +614,69 @@ public sealed class GameSession : IAsyncDisposable
                         preExistingCtx.Session?.Kick("Client seamless reconnect");
                     }
 
-                    // Atomically resolve Case 1 (live half-open takeover) or Case 2 (disconnected ticket) under
-                    // PlayerLock so a concurrent disconnect cannot race between Unregister and SaveReconnectRecord.
+                    // Atomically resolve Case 1 (live half-open takeover) or Case 2 (disconnected ticket),
+                    // load disk save if needed, register ctx, and send SC_LOGIN + replayFrames + SC_RECONNECT_INCR
+                    // under PlayerLock + _sendLock so no offline GM/social save can race between LoadOrCreateAsync
+                    // and Register(ctx), and no room broadcast can interleave a fresh DownSeqId ahead of replay.
                     await _registry.RunWithPlayerLockAsync(loginReq.Uid, async () =>
                     {
+                        ReconnectSessionRecord? matchedRecord = null;
+                        PlayerSaveData? livePlayer = null;
+                        var carryPendingSave = false;
+                        var takenFromTicketCache = false;
+
                         if (_registry.TryGet(loginReq.Uid, out var existingCtx) &&
                             existingCtx is not null &&
                             SessionRegistry.FixedTimeEqualsUtf8(existingCtx.ReconnectToken, loginReq.ReconnectToken))
                         {
                             existingCtx.Session?.Kick("Client seamless reconnect");
-                            if (existingCtx.TryClaimFinalize())
+                            if (existingCtx.IsFullSyncCompleted)
                             {
-                                try
+                                var handoffSaved = false;
+                                if (existingCtx.TryClaimFinalize())
                                 {
-                                    await existingCtx.SaveForFinalizeAsync(CancellationToken.None);
+                                    try
+                                    {
+                                        await existingCtx.SaveForFinalizeAsync(CancellationToken.None);
+                                        handoffSaved = true;
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        _logger.LogWarning(
+                                            ex,
+                                            "Failed to save existing session for UID '{Uid}' before seamless reconnect handoff; continuing with in-memory state.",
+                                            loginReq.Uid);
+                                    }
+                                    finally
+                                    {
+                                        existingCtx.MarkFinalizeCompleted();
+                                    }
                                 }
-                                catch (Exception ex)
+
+                                matchedRecord = existingCtx.Session?.BuildReconnectRecord(existingCtx);
+                                livePlayer = existingCtx.Player;
+                                carryPendingSave = !handoffSaved || existingCtx.HasPendingDeferredSave;
+                            }
+                            else
+                            {
+                                incompleteSupersededCtx = existingCtx;
+                                if (existingCtx.TryClaimFinalize())
                                 {
-                                    _logger.LogWarning(
-                                        ex,
-                                        "Failed to save existing session for UID '{Uid}' before seamless reconnect handoff.",
-                                        loginReq.Uid);
-                                }
-                                finally
-                                {
-                                    existingCtx.MarkFinalizeCompleted();
+                                    claimedIncompleteFinalize = true;
+                                    try
+                                    {
+                                        await existingCtx.SaveForFinalizeAsync(CancellationToken.None);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        _logger.LogWarning(
+                                            ex,
+                                            "Failed to save incomplete existing session for UID '{Uid}' during reconnect rejection.",
+                                            loginReq.Uid);
+                                    }
                                 }
                             }
 
-                            matchedRecord = existingCtx.Session?.BuildReconnectRecord(existingCtx);
-                            livePlayer = existingCtx.Player;
                             existingCtx.IsSuperseded = true;
                             _registry.Unregister(existingCtx);
                         }
@@ -631,13 +684,134 @@ public sealed class GameSession : IAsyncDisposable
                                  cachedRecord is not null)
                         {
                             matchedRecord = cachedRecord;
+                            takenFromTicketCache = true;
                         }
+
+                        if (matchedRecord is null)
+                        {
+                            rejectReason = ReconnectRejectReason.UnknownOrExpiredToken;
+                            return;
+                        }
+
+                        if (loginReq.LastRecvDownSeqid < matchedRecord.ReplayEvictedUpToDownSeqId)
+                        {
+                            rejectReason = ReconnectRejectReason.BehindReplayFloor;
+                            rejectedReplayFloor = matchedRecord.ReplayEvictedUpToDownSeqId;
+                            return;
+                        }
+
+                        PlayerSaveData player;
+                        try
+                        {
+                            player = livePlayer ?? await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+                        }
+                        catch
+                        {
+                            if (takenFromTicketCache)
+                                _registry.SaveReconnectRecord(matchedRecord);
+                            throw;
+                        }
+
+                        var rotatedToken = Guid.NewGuid().ToString("N");
+
+                        // Restore sequence continuity from prior session (do not overwrite with reconnect CS_LOGIN's UpSeqid=1).
+                        _clientSeqId = matchedRecord.LastRecvUpSeqid;
+                        Volatile.Write(ref _lastProcessedClientSeqId, matchedRecord.LastRecvUpSeqid);
+                        var resumedServerSeq = Math.Max(matchedRecord.NextServerSeqId, loginReq.LastRecvDownSeqid + 1);
+                        Volatile.Write(ref _serverSeqId, resumedServerSeq);
+
+                        replayFramesToSend = matchedRecord.ReplayFrames
+                            .Where(f => f.DownSeqId > loginReq.LastRecvDownSeqid)
+                            .OrderBy(f => f.DownSeqId)
+                            .ToArray();
+                        SeedReplayBuffer(matchedRecord.ReplayFrames, matchedRecord.ReplayEvictedUpToDownSeqId);
+
+                        // Keep matchedRecord.ReconnectToken on ctx until SC_LOGIN is flushed so if SC_LOGIN throws,
+                        // RunAsync.finally re-saves a ticket matching the token the client still holds.
+                        ctx = new PlayerSessionContext(
+                            this,
+                            player,
+                            _assets,
+                            _store,
+                            _registry.GetPlayerLock(player.Uid),
+                            matchedRecord.Level)
+                        {
+                            ReconnectToken = matchedRecord.ReconnectToken,
+                            SessionGeneration = matchedRecord.SessionGeneration > 0
+                                ? matchedRecord.SessionGeneration
+                                : PlayerSessionContext.NextSessionGeneration(),
+                            IsFullSyncCompleted = true,
+                            LastClientTs = matchedRecord.LastClientTs,
+                            ActiveVisitHostRoleId = matchedRecord.ActiveVisitHostRoleId,
+                            ExternalRoleMoveEnabled = matchedRecord.ExternalRoleMoveEnabled,
+                            ExternalRoleMoveReason = matchedRecord.ExternalRoleMoveReason,
+                            ExternalRoleMoveRuleId = matchedRecord.ExternalRoleMoveRuleId,
+                            ActiveMatchRoomCode = matchedRecord.ActiveMatchRoomCode,
+                            ActivePlayRoomCode = matchedRecord.ActivePlayRoomCode,
+                            ActiveQuickMatchGameType = matchedRecord.ActiveQuickMatchGameType,
+                        };
+                        if (carryPendingSave)
+                            ctx.MarkDeferredSavePending();
+
+                        await _sendLock.WaitAsync(CancellationToken.None);
+                        try
+                        {
+                            _registry.Register(ctx);
+
+                            await SendInternalLockedAsync(new SC_LOGIN
+                            {
+                                Uid = player.Uid,
+                                ReconnectToken = rotatedToken,
+                                IsReconnect = true,
+                                IsClientReconnect = true,
+                                LastRecvUpSeqid = matchedRecord.LastRecvUpSeqid,
+                                RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
+                                ServerTime = PlayerSessionContext.ServerTimeSec(),
+                                ServerTimeZone = 3,
+                                ServerAreaType = 1,
+                                BranchVersion = branchVersion
+                            }, sessionToken, useZeroDownSeqId: true);
+
+                            ctx.ReconnectToken = rotatedToken;
+
+                            foreach (var (_, frameBytes) in replayFramesToSend)
+                                await SendRawFrameLockedAsync(frameBytes, sessionToken);
+
+                            await SendInternalLockedAsync(
+                                new SC_RECONNECT_INCR { IsClientReconnect = true },
+                                sessionToken,
+                                useZeroDownSeqId: false);
+                        }
+                        finally
+                        {
+                            _sendLock.Release();
+                        }
+
+                        isSeamlessReconnected = true;
                     }, CancellationToken.None);
 
-                    if (matchedRecord is null ||
-                        loginReq.LastRecvDownSeqid < matchedRecord.ReplayEvictedUpToDownSeqId)
+                    if (incompleteSupersededCtx is not null)
                     {
-                        if (matchedRecord is null)
+                        if (claimedIncompleteFinalize)
+                        {
+                            try
+                            {
+                                await _registry.InvokeDisconnectHooksAsync(incompleteSupersededCtx, _logger);
+                            }
+                            finally
+                            {
+                                incompleteSupersededCtx.MarkFinalizeCompleted();
+                            }
+                        }
+                        else
+                        {
+                            await incompleteSupersededCtx.WaitForFinalizeCompletedAsync();
+                        }
+                    }
+
+                    if (rejectReason != ReconnectRejectReason.None)
+                    {
+                        if (rejectReason == ReconnectRejectReason.UnknownOrExpiredToken)
                         {
                             _logger.LogInformation(
                                 "Client {Remote} reconnect rejected for UID '{Uid}' (unknown or expired reconnect token).",
@@ -651,7 +825,7 @@ public sealed class GameSession : IAsyncDisposable
                                 RemoteEndPoint,
                                 loginReq.Uid,
                                 loginReq.LastRecvDownSeqid,
-                                matchedRecord.ReplayEvictedUpToDownSeqId);
+                                rejectedReplayFloor);
                         }
 
                         await SendInternalAsync(new SC_LOGIN
@@ -666,53 +840,6 @@ public sealed class GameSession : IAsyncDisposable
                         }, sessionToken, useZeroDownSeqId: true);
                         return;
                     }
-
-                    var player = livePlayer ?? await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
-                    var rotatedToken = Guid.NewGuid().ToString("N");
-
-                    // Restore sequence continuity from prior session (do not overwrite with reconnect CS_LOGIN's UpSeqid=1).
-                    _clientSeqId = matchedRecord.LastRecvUpSeqid;
-                    Volatile.Write(ref _lastProcessedClientSeqId, matchedRecord.LastRecvUpSeqid);
-                    var resumedServerSeq = Math.Max(matchedRecord.NextServerSeqId, loginReq.LastRecvDownSeqid + 1);
-                    Volatile.Write(ref _serverSeqId, resumedServerSeq);
-
-                    replayFramesToSend = matchedRecord.ReplayFrames
-                        .Where(f => f.DownSeqId > loginReq.LastRecvDownSeqid)
-                        .OrderBy(f => f.DownSeqId)
-                        .ToArray();
-                    SeedReplayBuffer(matchedRecord.ReplayFrames, matchedRecord.ReplayEvictedUpToDownSeqId);
-
-                    await SendInternalAsync(new SC_LOGIN
-                    {
-                        Uid = player.Uid,
-                        ReconnectToken = rotatedToken,
-                        IsReconnect = true,
-                        IsClientReconnect = true,
-                        LastRecvUpSeqid = matchedRecord.LastRecvUpSeqid,
-                        RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
-                        ServerTime = PlayerSessionContext.ServerTimeSec(),
-                        ServerTimeZone = 3,
-                        ServerAreaType = 1,
-                        BranchVersion = branchVersion
-                    }, sessionToken, useZeroDownSeqId: true);
-
-                    ctx = new PlayerSessionContext(
-                        this,
-                        player,
-                        _assets,
-                        _store,
-                        _registry.GetPlayerLock(player.Uid),
-                        matchedRecord.Level)
-                    {
-                        ReconnectToken = rotatedToken,
-                        LastClientTs = matchedRecord.LastClientTs,
-                        ActiveVisitHostRoleId = matchedRecord.ActiveVisitHostRoleId,
-                        ExternalRoleMoveEnabled = matchedRecord.ExternalRoleMoveEnabled,
-                        ExternalRoleMoveReason = matchedRecord.ExternalRoleMoveReason,
-                        ExternalRoleMoveRuleId = matchedRecord.ExternalRoleMoveRuleId,
-                    };
-                    _registry.Register(ctx);
-                    isSeamlessReconnected = true;
                 }
                 else
                 {
@@ -778,30 +905,39 @@ public sealed class GameSession : IAsyncDisposable
                         }
                     }
 
-                    var player = await _registry.RunWithPlayerLockAsync(
-                        loginReq.Uid,
-                        () => _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken),
-                        sessionToken);
-                    var reconnectToken = Guid.NewGuid().ToString("N");
-
-                    await SendAsync(new SC_LOGIN
+                    await _registry.RunWithPlayerLockAsync(loginReq.Uid, async () =>
                     {
-                        Uid = player.Uid,
-                        ReconnectToken = reconnectToken,
-                        RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
-                        ServerTime = PlayerSessionContext.ServerTimeSec(),
-                        ServerTimeZone = 3,
-                        ServerAreaType = 1,
-                        BranchVersion = branchVersion
+                        var player = await _store.LoadOrCreateAsync(loginReq.Uid, _assets, sessionToken);
+                        var reconnectToken = Guid.NewGuid().ToString("N");
+
+                        player.Social ??= new PlayerSocialData();
+                        player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
+                        ctx = new PlayerSessionContext(this, player, _assets, _store, _registry.GetPlayerLock(player.Uid))
+                        {
+                            ReconnectToken = reconnectToken
+                        };
+
+                        await _sendLock.WaitAsync(CancellationToken.None);
+                        try
+                        {
+                            _registry.Register(ctx);
+
+                            await SendInternalLockedAsync(new SC_LOGIN
+                            {
+                                Uid = player.Uid,
+                                ReconnectToken = reconnectToken,
+                                RoleId = player.Base.RoleId.ToString(CultureInfo.InvariantCulture),
+                                ServerTime = PlayerSessionContext.ServerTimeSec(),
+                                ServerTimeZone = 3,
+                                ServerAreaType = 1,
+                                BranchVersion = branchVersion
+                            }, sessionToken, useZeroDownSeqId: false);
+                        }
+                        finally
+                        {
+                            _sendLock.Release();
+                        }
                     }, sessionToken);
-
-                    player.Social ??= new PlayerSocialData();
-                    player.Social.LastLoginTime = PlayerSessionContext.ServerTimeSec();
-                    ctx = new PlayerSessionContext(this, player, _assets, _store, _registry.GetPlayerLock(player.Uid))
-                    {
-                        ReconnectToken = reconnectToken
-                    };
-                    _registry.Register(ctx);
                 }
             }
             finally
@@ -811,18 +947,10 @@ public sealed class GameSession : IAsyncDisposable
 
             if (isSeamlessReconnected)
             {
-                await _registry.RunWithPlayerLockAsync(ctx.Uid, async () =>
-                {
-                    foreach (var (_, frameBytes) in replayFramesToSend)
-                        await SendRawFrameAsync(frameBytes, sessionToken);
-
-                    await SendAsync(new SC_RECONNECT_INCR { IsClientReconnect = true }, sessionToken);
-                }, sessionToken);
-
                 _logger.LogInformation(
                     "Client {Remote} seamlessly reconnected as UID '{Uid}' (roleId={RoleId}, lastClientSeq={ClientSeq}, replayed={ReplayedCount}).",
                     RemoteEndPoint,
-                    ctx.Uid,
+                    ctx!.Uid,
                     ctx.Player.Base.RoleId,
                     LastProcessedClientSeqId,
                     replayFramesToSend.Length);
@@ -832,12 +960,16 @@ public sealed class GameSession : IAsyncDisposable
                 _logger.LogInformation(
                     "Client {Remote} logged in as UID '{Uid}' (roleId={RoleId}).",
                     RemoteEndPoint,
-                    ctx.Uid,
+                    ctx!.Uid,
                     ctx.Player.Base.RoleId);
 
                 await _registry.RunWithPlayerLockAsync(
                     ctx.Uid,
-                    () => _loginSync.SyncOnLoginAsync(ctx, sessionToken),
+                    async () =>
+                    {
+                        await _loginSync.SyncOnLoginAsync(ctx, sessionToken);
+                        ctx.IsFullSyncCompleted = true;
+                    },
                     sessionToken);
             }
 
@@ -896,26 +1028,31 @@ public sealed class GameSession : IAsyncDisposable
                             claimedFinalize = true;
                             if (isCurrent && !ctx.IsSuperseded)
                             {
-                                if (!ctx.IsExplicitLogout &&
-                                    !serverShutdownToken.IsCancellationRequested &&
-                                    !string.IsNullOrWhiteSpace(ctx.ReconnectToken))
-                                {
-                                    _registry.SaveReconnectRecord(BuildReconnectRecord(ctx));
-                                }
-                                else
-                                {
-                                    _registry.InvalidateReconnectRecord(ctx.Uid);
-                                }
-
+                                var finalizeSaveSucceeded = false;
                                 try
                                 {
                                     ctx.Player.Social ??= new PlayerSocialData();
                                     ctx.Player.Social.LastLogoutTime = PlayerSessionContext.ServerTimeSec();
                                     await ctx.SaveForFinalizeAsync(CancellationToken.None);
+                                    finalizeSaveSucceeded = true;
                                 }
                                 catch (Exception ex)
                                 {
                                     _logger.LogWarning(ex, "Failed to save player '{Uid}' on disconnect.", ctx.Uid);
+                                }
+
+                                if (!ctx.IsExplicitLogout &&
+                                    !serverShutdownToken.IsCancellationRequested &&
+                                    !string.IsNullOrWhiteSpace(ctx.ReconnectToken) &&
+                                    ctx.IsFullSyncCompleted &&
+                                    finalizeSaveSucceeded)
+                                {
+                                    _registry.SaveReconnectRecord(BuildReconnectRecord(ctx));
+                                    ctx.HasReconnectTicketSaved = true;
+                                }
+                                else
+                                {
+                                    _registry.InvalidateReconnectRecord(ctx.Uid);
                                 }
                             }
                         }

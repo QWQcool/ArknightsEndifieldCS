@@ -925,6 +925,132 @@ public sealed class GachaRewardsAndChoicePackTests
         }
     }
 
+    [Fact]
+    public async Task ExecutePulls_StrictPoolLookup_AndHistoricalMilestoneLoginBackfill()
+    {
+        var confPort = TestPaths.ReserveFreePort();
+        var gamePort = TestPaths.ReserveFreePort();
+        var storeDir = TestPaths.CreateTempDir("gacha_strict_and_backfill");
+
+        try
+        {
+            await using var app = CreateTestApp(confPort, gamePort, TestPaths.AssetsDir, storeDir);
+            await app.StartAsync();
+
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            const string uid = "gachabackfill1";
+
+            // Seed a legacy save with historical pull counts reached before milestone tracking existed.
+            var seeded = await store.LoadOrCreateAsync(uid, assets);
+            var stdRec = seeded.Gacha.GetOrAddPool("standard");
+            stdRec.TotalPullCount = 300;
+            stdRec.ChoicePackCount = 0;
+            stdRec.ChoicePackGranted = false;
+
+            var specialRec = seeded.Gacha.GetOrAddPool("special_1_7_1");
+            specialRec.TotalPullCount = 35;
+            specialRec.FreeTenPullCount = 0;
+            specialRec.FreeTenPullGrantedMask = 0;
+
+            var rerunRec = seeded.Gacha.GetOrAddPool("rerun_chr_aglina");
+            rerunRec.TotalPullCount = 65;
+            rerunRec.FreeTenPullCount = 0;
+            rerunRec.FreeTenPullGrantedMask = 0;
+            rerunRec.OnceAutoRewardCheckMap[(int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexFreeTenPull] = true;
+
+            await store.SaveAsync(seeded);
+
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+                var gachaSync = sync.OfType<SC_GACHA_SYNC>().Single();
+
+                var stdRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "standard");
+                Assert.Equal(300, stdRole.TotalPullCount);
+                Assert.Equal(1, stdRole.ChoicePackCount);
+
+                var specialRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "special_1_7_1");
+                Assert.Equal(35, specialRole.TotalPullCount);
+                Assert.Equal(1, specialRole.FreeTenPullCount);
+
+                var rerunRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "rerun_chr_aglina");
+                Assert.Equal(65, rerunRole.TotalPullCount);
+                Assert.Equal(1, rerunRole.FreeTenPullCount);
+
+                // P2-10: Strict pool lookup in ExecutePullsAsync must reject unknown, empty, or mismatched-type pool IDs.
+                await client.SendAsync(new CS_GACHA_SINGLE_PULL_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "nonexistent_pool_id"
+                });
+                Assert.Equal((int)CODE.ErrGachaPoolNotOpen, (await client.ExpectAsync<SC_NTF_ERROR_CODE>()).ErrorCode);
+
+                await client.SendAsync(new CS_GACHA_TEN_PULL_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = ""
+                });
+                Assert.Equal((int)CODE.ErrGachaPoolNotOpen, (await client.ExpectAsync<SC_NTF_ERROR_CODE>()).ErrorCode);
+
+                await client.SendAsync(new CS_GACHA_TEN_PULL_REQ
+                {
+                    GachaType = 1,
+                    GachaPoolId = "standard"
+                });
+                Assert.Equal((int)CODE.ErrGachaPoolNotOpen, (await client.ExpectAsync<SC_NTF_ERROR_CODE>()).ErrorCode);
+
+                // Spend the backfilled free ten-pull on special_1_7_1 and claim the backfilled 300-pull choice pack on standard.
+                await client.SendAsync(new CS_GACHA_TEN_PULL_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "special_1_7_1",
+                    IsFree = true
+                });
+                await client.ExpectAsync<SC_GACHA_SYNC_PULL_RESULT>();
+                var specialAfterFree = await client.ExpectAsync<SC_GACHA_MODIFY_POOL_ROLE_DATA>();
+                Assert.Equal(45, specialAfterFree.GachaPoolRoleData.TotalPullCount);
+                Assert.Equal(0, specialAfterFree.GachaPoolRoleData.FreeTenPullCount);
+
+                var stdPoolCfg = assets.GachaConfig.FindPool("standard")!;
+                var candidateCharId = stdPoolCfg.Star6Candidates.First();
+                await client.SendAsync(new CS_GACHA_SELECT_CHOICE_PACK_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "standard",
+                    SelectItemId = candidateCharId
+                });
+                var choiceMsgs = await CollectUntilAsync<SC_GACHA_MODIFY_POOL_ROLE_DATA>(client);
+                var stdAfterChoice = choiceMsgs.OfType<SC_GACHA_MODIFY_POOL_ROLE_DATA>().Single();
+                Assert.Equal(0, stdAfterChoice.GachaPoolRoleData.ChoicePackCount);
+                Assert.True(stdAfterChoice.GachaPoolRoleData.OnceAutoRewardCheckMap[(int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexChoicePack]);
+            }
+
+            // Re-login and verify historical backfill is idempotent and does NOT re-grant spent milestones.
+            await using (var reconnect = new HeadlessClient())
+            {
+                await reconnect.ConnectAsync("127.0.0.1", gamePort);
+                var sync2 = await reconnect.LoginAndCollectInitialSyncAsync(uid);
+                var gachaSync2 = sync2.OfType<SC_GACHA_SYNC>().Single();
+
+                var stdRole2 = gachaSync2.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "standard");
+                Assert.Equal(300, stdRole2.TotalPullCount);
+                Assert.Equal(0, stdRole2.ChoicePackCount);
+
+                var specialRole2 = gachaSync2.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "special_1_7_1");
+                Assert.Equal(45, specialRole2.TotalPullCount);
+                Assert.Equal(0, specialRole2.FreeTenPullCount);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
     private static Microsoft.AspNetCore.Builder.WebApplication CreateTestApp(
         int confPort,
         int gamePort,

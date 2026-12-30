@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Endfield.Server.Assets;
 using Endfield.Server.Options;
 
@@ -11,11 +13,32 @@ namespace Endfield.Server.Storage;
 /// </summary>
 public sealed class JsonPlayerStore : IPlayerStore
 {
-    private static readonly JsonSerializerOptions JsonOpts = new()
+    private sealed class LenientNullTracker
     {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
+        public int NullPrimitiveCount;
+        public void MarkNullReplaced() => Interlocked.Increment(ref NullPrimitiveCount);
+    }
+
+    private static readonly AsyncLocal<LenientNullTracker?> ActiveNullTracker = new();
+
+    private static readonly JsonSerializerOptions JsonOpts = CreateJsonOptions();
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var opts = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            PropertyNameCaseInsensitive = true
+        };
+        opts.Converters.Add(new LenientInt32Converter());
+        opts.Converters.Add(new LenientUInt32Converter());
+        opts.Converters.Add(new LenientInt64Converter());
+        opts.Converters.Add(new LenientUInt64Converter());
+        opts.Converters.Add(new LenientSingleConverter());
+        opts.Converters.Add(new LenientDoubleConverter());
+        opts.Converters.Add(new LenientBooleanConverter());
+        return opts;
+    }
 
     private readonly string _playersDir;
     private readonly string _shareCodesPath;
@@ -53,11 +76,15 @@ public sealed class JsonPlayerStore : IPlayerStore
             {
                 PlayerSaveData? loaded;
                 var needsCorruptBackup = false;
+                var nullTracker = new LenientNullTracker();
+                var prevTracker = ActiveNullTracker.Value;
+                ActiveNullTracker.Value = nullTracker;
                 try
                 {
                     await using var fs = OpenSharedRead(path);
                     loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
-                    if (loaded is null || loaded.CharBag.Chars.Count == 0)
+                    loaded?.CharBag?.Chars?.RemoveAll(c => c is null);
+                    if (loaded is null || loaded.CharBag?.Chars is null || loaded.CharBag.Chars.Count == 0)
                         needsCorruptBackup = true;
                 }
                 catch (JsonException ex)
@@ -66,9 +93,21 @@ public sealed class JsonPlayerStore : IPlayerStore
                     loaded = null;
                     needsCorruptBackup = true;
                 }
+                finally
+                {
+                    ActiveNullTracker.Value = prevTracker;
+                }
 
                 if (!needsCorruptBackup && loaded is not null)
                 {
+                    if (nullTracker.NullPrimitiveCount > 0)
+                    {
+                        _logger.LogWarning(
+                            "Save file for uid '{Uid}' contained {NullCount} null primitive field(s); coerced to default values.",
+                            uid,
+                            nullTracker.NullPrimitiveCount);
+                    }
+
                     var canonicalUid = ResolveAuthoritativeUid(path, uid);
                     var uidChanged = !string.Equals(loaded.Uid, canonicalUid, StringComparison.Ordinal);
                     if (uidChanged && !string.IsNullOrWhiteSpace(loaded.Uid) &&
@@ -82,7 +121,9 @@ public sealed class JsonPlayerStore : IPlayerStore
                     }
                     loaded.Uid = canonicalUid;
 
-                    var sanitized = SanitizePlayerNumericFields(loaded);
+                    var collectionsHealed = SanitizeDeserializedCollections(loaded);
+                    var numericSanitized = SanitizePlayerNumericFields(loaded);
+                    var sanitized = nullTracker.NullPrimitiveCount > 0 || collectionsHealed || numericSanitized;
                     var migrated = DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
                     var roleChanged = await EnsureUniqueRoleIdAsync(loaded.Uid, loaded, ct);
                     var shortIdChanged = false;
@@ -162,13 +203,30 @@ public sealed class JsonPlayerStore : IPlayerStore
             try
             {
                 PlayerSaveData? loaded;
-                await using (var fs = OpenSharedRead(path))
+                var nullTracker = new LenientNullTracker();
+                var prevTracker = ActiveNullTracker.Value;
+                ActiveNullTracker.Value = nullTracker;
+                try
                 {
+                    await using var fs = OpenSharedRead(path);
                     loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
                 }
+                finally
+                {
+                    ActiveNullTracker.Value = prevTracker;
+                }
 
-                if (loaded is null || loaded.CharBag.Chars.Count == 0)
+                loaded?.CharBag?.Chars?.RemoveAll(c => c is null);
+                if (loaded is null || loaded.CharBag?.Chars is null || loaded.CharBag.Chars.Count == 0)
                     return null;
+
+                if (nullTracker.NullPrimitiveCount > 0)
+                {
+                    _logger.LogWarning(
+                        "Save file for uid '{Uid}' contained {NullCount} null primitive field(s); coerced to default values.",
+                        uid,
+                        nullTracker.NullPrimitiveCount);
+                }
 
                 var canonicalUid = ResolveAuthoritativeUid(path, uid);
                 var uidChanged = !string.Equals(loaded.Uid, canonicalUid, StringComparison.Ordinal);
@@ -183,7 +241,9 @@ public sealed class JsonPlayerStore : IPlayerStore
                 }
                 loaded.Uid = canonicalUid;
 
-                var sanitized = SanitizePlayerNumericFields(loaded);
+                var collectionsHealed = SanitizeDeserializedCollections(loaded);
+                var numericSanitized = SanitizePlayerNumericFields(loaded);
+                var sanitized = nullTracker.NullPrimitiveCount > 0 || collectionsHealed || numericSanitized;
                 DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
                 var roleChanged = await EnsureUniqueRoleIdAsync(canonicalUid, loaded, ct);
                 if (loaded.ItemBag.NextWeaponInstId <= loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max())
@@ -385,10 +445,12 @@ public sealed class JsonPlayerStore : IPlayerStore
 
         await using var fs = OpenSharedRead(path);
         var loaded = await JsonSerializer.DeserializeAsync<PlayerSaveData>(fs, JsonOpts, ct);
-        if (loaded is null || loaded.CharBag.Chars.Count == 0)
+        loaded?.CharBag?.Chars?.RemoveAll(c => c is null);
+        if (loaded is null || loaded.CharBag?.Chars is null || loaded.CharBag.Chars.Count == 0)
             return null;
 
         loaded.Uid = ResolveAuthoritativeUid(path, uid);
+        SanitizeDeserializedCollections(loaded);
         SanitizePlayerNumericFields(loaded);
         DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
         return loaded;
@@ -516,6 +578,11 @@ public sealed class JsonPlayerStore : IPlayerStore
             foreach (var ch in player.CharBag.Chars)
             {
                 if (ch is null) continue;
+                if (ch.Level <= 0)
+                {
+                    ch.Level = 1;
+                    changed = true;
+                }
                 var hp = ch.Hp;
                 if (SanitizeDouble(ref hp, ch.IsDead ? 0.0 : 100.0))
                 {
@@ -1033,6 +1100,121 @@ public sealed class JsonPlayerStore : IPlayerStore
         return false;
     }
 
+    private static bool SanitizeDeserializedCollections(PlayerSaveData loaded)
+    {
+        var changed = false;
+
+        static bool RemoveNullDictionaryValues<TKey, TValue>(Dictionary<TKey, TValue>? dict)
+            where TKey : notnull
+            where TValue : class
+        {
+            if (dict is null || dict.Count == 0)
+                return false;
+
+            List<TKey>? nullKeys = null;
+            foreach (var (k, v) in dict)
+            {
+                if (v is null)
+                {
+                    nullKeys ??= [];
+                    nullKeys.Add(k);
+                }
+            }
+
+            if (nullKeys is null)
+                return false;
+
+            foreach (var k in nullKeys)
+                dict.Remove(k);
+            return true;
+        }
+
+        if (loaded.Base is null) { loaded.Base = new(); changed = true; }
+        if (loaded.GameVars is null) { loaded.GameVars = new(); changed = true; }
+        if (loaded.GameVars.ServerVars is null) { loaded.GameVars.ServerVars = []; changed = true; }
+        if (loaded.GameVars.ClientVars is null) { loaded.GameVars.ClientVars = []; changed = true; }
+        if (loaded.UnlockedSystems is null) { loaded.UnlockedSystems = []; changed = true; }
+        if (loaded.Bitset is null) { loaded.Bitset = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.Bitset);
+        if (loaded.Wallet is null) { loaded.Wallet = []; changed = true; }
+        if (loaded.Adventure is null) { loaded.Adventure = new(); changed = true; }
+        if (loaded.DomainDevLevels is null) { loaded.DomainDevLevels = []; changed = true; }
+        if (loaded.ItemBag is null) { loaded.ItemBag = new(); changed = true; }
+        if (loaded.ItemBag.Weapons is null) { loaded.ItemBag.Weapons = []; changed = true; }
+        else if (loaded.ItemBag.Weapons.RemoveAll(w => w is null) > 0) changed = true;
+        foreach (var w in loaded.ItemBag.Weapons)
+        {
+            if (w.WeaponLv == 0)
+            {
+                w.WeaponLv = 1;
+                changed = true;
+            }
+        }
+        if (loaded.ItemBag.Equips is null) { loaded.ItemBag.Equips = []; changed = true; }
+        else if (loaded.ItemBag.Equips.RemoveAll(e => e is null) > 0) changed = true;
+        if (loaded.ItemBag.Gems is null) { loaded.ItemBag.Gems = []; changed = true; }
+        else if (loaded.ItemBag.Gems.RemoveAll(g => g is null) > 0) changed = true;
+        if (loaded.ItemBag.StackableDepot is null) { loaded.ItemBag.StackableDepot = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.ItemBag.StackableDepot);
+        if (loaded.ItemBag.FactoryDepot is null) { loaded.ItemBag.FactoryDepot = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.ItemBag.FactoryDepot);
+        if (loaded.ItemBag.BagGrids is null) { loaded.ItemBag.BagGrids = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.ItemBag.BagGrids);
+
+        if (loaded.Scene is null) { loaded.Scene = new(); changed = true; }
+        if (loaded.Gacha is null) { loaded.Gacha = new(); changed = true; }
+        if (loaded.Gacha.Pools is null)
+        {
+            loaded.Gacha.Pools = [];
+            changed = true;
+        }
+        else
+        {
+            changed |= RemoveNullDictionaryValues(loaded.Gacha.Pools);
+            foreach (var poolRec in loaded.Gacha.Pools.Values)
+            {
+                if (poolRec.CumulativeRewardList is null) { poolRec.CumulativeRewardList = []; changed = true; }
+                if (poolRec.OnceAutoRewardCheckMap is null) { poolRec.OnceAutoRewardCheckMap = []; changed = true; }
+                if (poolRec.IntervalAutoRewardCheckMap is null) { poolRec.IntervalAutoRewardCheckMap = []; changed = true; }
+                if (poolRec.SelectedChoicePackItems is null) { poolRec.SelectedChoicePackItems = []; changed = true; }
+            }
+        }
+
+        if (loaded.Gacha.Categories is null)
+        {
+            loaded.Gacha.Categories = [];
+            changed = true;
+        }
+        else
+        {
+            changed |= RemoveNullDictionaryValues(loaded.Gacha.Categories);
+        }
+
+        if (loaded.Shop is null) { loaded.Shop = new(); changed = true; }
+        if (loaded.Mission is null) { loaded.Mission = new(); changed = true; }
+        if (loaded.Dungeon is null) { loaded.Dungeon = new(); changed = true; }
+        if (loaded.Factory is null) { loaded.Factory = new(); changed = true; }
+        if (loaded.Factory.Chapters is null) { loaded.Factory.Chapters = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.Factory.Chapters);
+        if (loaded.Sandbox is null) { loaded.Sandbox = new(); changed = true; }
+        if (loaded.Spaceship is null) { loaded.Spaceship = new(); changed = true; }
+        if (loaded.Spaceship.Rooms is null) { loaded.Spaceship.Rooms = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.Spaceship.Rooms);
+        if (loaded.Spaceship.Chars is null) { loaded.Spaceship.Chars = []; changed = true; }
+        changed |= RemoveNullDictionaryValues(loaded.Spaceship.Chars);
+        if (loaded.WorldPois is null) { loaded.WorldPois = new(); changed = true; }
+        if (loaded.Mail is null) { loaded.Mail = new(); changed = true; }
+        if (loaded.RedDot is null) { loaded.RedDot = new(); changed = true; }
+        if (loaded.BattlePass is null) { loaded.BattlePass = new(); changed = true; }
+        if (loaded.ProfileExtras is null) { loaded.ProfileExtras = new(); changed = true; }
+        if (loaded.Ranch is null) { loaded.Ranch = new(); changed = true; }
+        if (loaded.GameplayModes is null) { loaded.GameplayModes = new(); changed = true; }
+        if (loaded.InnManagement is null) { loaded.InnManagement = new(); changed = true; }
+        if (loaded.Social is null) { loaded.Social = new(); changed = true; }
+
+        return changed;
+    }
+
     private static bool IsValidUid(string? uid) =>
         !string.IsNullOrEmpty(uid) && uid.Length <= 16 && uid.All(char.IsAsciiLetterOrDigit);
 
@@ -1040,5 +1222,196 @@ public sealed class JsonPlayerStore : IPlayerStore
     {
         if (!IsValidUid(uid))
             throw new ArgumentException($"Invalid UID '{uid}': must be 1..16 ASCII alphanumeric characters.", nameof(uid));
+    }
+
+    private sealed class LenientInt32Converter : JsonConverter<int>
+    {
+        public override bool HandleNull => true;
+
+        public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                int.TryParse(reader.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetInt32();
+        }
+
+        public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+
+        public override int ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            int.Parse(reader.GetString() ?? throw new JsonException("Null int dictionary key."), NumberStyles.Integer, CultureInfo.InvariantCulture);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private sealed class LenientUInt32Converter : JsonConverter<uint>
+    {
+        public override bool HandleNull => true;
+
+        public override uint Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0u;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                uint.TryParse(reader.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetUInt32();
+        }
+
+        public override void Write(Utf8JsonWriter writer, uint value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+
+        public override uint ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            uint.Parse(reader.GetString() ?? throw new JsonException("Null uint dictionary key."), NumberStyles.Integer, CultureInfo.InvariantCulture);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, uint value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private sealed class LenientInt64Converter : JsonConverter<long>
+    {
+        public override bool HandleNull => true;
+
+        public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0L;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                long.TryParse(reader.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetInt64();
+        }
+
+        public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+
+        public override long ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            long.Parse(reader.GetString() ?? throw new JsonException("Null long dictionary key."), NumberStyles.Integer, CultureInfo.InvariantCulture);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, long value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private sealed class LenientUInt64Converter : JsonConverter<ulong>
+    {
+        public override bool HandleNull => true;
+
+        public override ulong Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0UL;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                ulong.TryParse(reader.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetUInt64();
+        }
+
+        public override void Write(Utf8JsonWriter writer, ulong value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value);
+
+        public override ulong ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            ulong.Parse(reader.GetString() ?? throw new JsonException("Null ulong dictionary key."), NumberStyles.Integer, CultureInfo.InvariantCulture);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, ulong value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private sealed class LenientSingleConverter : JsonConverter<float>
+    {
+        public override bool HandleNull => true;
+
+        public override float Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0f;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                float.TryParse(reader.GetString(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetSingle();
+        }
+
+        public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(float.IsFinite(value) ? value : 0f);
+    }
+
+    private sealed class LenientDoubleConverter : JsonConverter<double>
+    {
+        public override bool HandleNull => true;
+
+        public override double Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return 0.0;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                double.TryParse(reader.GetString(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetDouble();
+        }
+
+        public override void Write(Utf8JsonWriter writer, double value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(double.IsFinite(value) ? value : 0.0);
+    }
+
+    private sealed class LenientBooleanConverter : JsonConverter<bool>
+    {
+        public override bool HandleNull => true;
+
+        public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                ActiveNullTracker.Value?.MarkNullReplaced();
+                return false;
+            }
+            if (reader.TokenType == JsonTokenType.String &&
+                bool.TryParse(reader.GetString(), out var parsed))
+            {
+                return parsed;
+            }
+            return reader.GetBoolean();
+        }
+
+        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) =>
+            writer.WriteBooleanValue(value);
+
+        public override bool ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            bool.Parse(reader.GetString() ?? throw new JsonException("Null bool dictionary key."));
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value ? "true" : "false");
     }
 }
