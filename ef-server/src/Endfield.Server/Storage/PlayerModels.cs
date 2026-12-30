@@ -385,6 +385,16 @@ public sealed class GachaPoolRecord
     [JsonPropertyName("versionConfirmed")] public bool VersionConfirmed { get; set; }
     [JsonPropertyName("guaranteedUpStar6")] public bool GuaranteedUpStar6 { get; set; }
     [JsonPropertyName("guaranteedUpStar5")] public bool GuaranteedUpStar5 { get; set; }
+    [JsonPropertyName("isClosed")] public bool IsClosed { get; set; }
+    [JsonPropertyName("personalCloseReason")] public int PersonalCloseReason { get; set; }
+    [JsonPropertyName("cumulativeRewardList")] public List<int> CumulativeRewardList { get; set; } = [];
+    [JsonPropertyName("freeTenPullCount")] public int FreeTenPullCount { get; set; }
+    [JsonPropertyName("freeTenPullGrantedMask")] public int FreeTenPullGrantedMask { get; set; }
+    [JsonPropertyName("onceAutoRewardCheckMap")] public Dictionary<int, bool> OnceAutoRewardCheckMap { get; set; } = [];
+    [JsonPropertyName("intervalAutoRewardCheckMap")] public Dictionary<int, bool> IntervalAutoRewardCheckMap { get; set; } = [];
+    [JsonPropertyName("choicePackCount")] public int ChoicePackCount { get; set; }
+    [JsonPropertyName("choicePackGranted")] public bool ChoicePackGranted { get; set; }
+    [JsonPropertyName("selectedChoicePackItems")] public List<string> SelectedChoicePackItems { get; set; } = [];
 }
 
 public sealed class GachaCategoryRecord

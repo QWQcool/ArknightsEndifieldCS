@@ -1401,23 +1401,7 @@ public sealed class LoginSyncService
             rec.Version = pool.Version;
             rec.VersionConfirmed = true;
 
-            mgr.GachaPoolRoleDatas.Add(new SCD_GACHA_POOL_ROLE_DATA
-            {
-                GachaPoolId = pool.Id,
-                IsClosed = false,
-                PersonalCloseReason = 0,
-                TotalPullCount = rec.TotalPullCount,
-                HardGuaranteeProgress = rec.HardGuaranteeProgress,
-                SoftGuaranteeProgress = rec.SoftGuaranteeProgress,
-                Star5SoftGuaranteeProgress = rec.Star5SoftGuaranteeProgress,
-                UpGotCount = rec.UpGotCount,
-                TimestampToClose = 0,
-                FreeTenPullCount = 0,
-                ChoicePackCount = 0,
-                Star6GotCount = rec.Star6GotCount,
-                GachaPoolVersion = rec.Version,
-                GachaPoolVersionConfirmed = rec.VersionConfirmed
-            });
+            mgr.GachaPoolRoleDatas.Add(GachaHandlers.BuildPoolRoleData(pool, rec));
 
             var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
             if (seenCats.Add(cat.GachaPoolType))
