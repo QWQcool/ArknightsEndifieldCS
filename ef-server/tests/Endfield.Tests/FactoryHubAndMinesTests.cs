@@ -45,10 +45,15 @@ public sealed class FactoryHubAndMinesTests
 
             var assets = app.Services.GetRequiredService<AssetManager>();
 
-            // Pre-seed an existing endgame save whose ScenePanelLevels were 3 while PurchasedPanelStoreGoods was empty,
-            // and whose nodes had zero Direction (0,0,0), simulating pre-fix endgame saves on disk.
+            // Pre-seed an existing endgame save matching live pre-fix saves on disk (e.g. 73y352y.json):
+            // ScenePanelLevels = 3, all 54 FactoryPanelStores synthetically stuffed into PurchasedPanelStoreGoods
+            // with 0 UnlockedBusLines & 0 BusFreeLimits, 999,999 regional coupons, and zero Direction (0,0,0).
             var legacyEndgame = DefaultPlayerFactory.CreateDefault(uid, assets);
             legacyEndgame.Factory.PurchasedPanelStoreGoods.Clear();
+            legacyEndgame.Factory.PurchasedPanelStoreGoods.AddRange(assets.Extracted.FactoryPanelStores.Keys);
+            legacyEndgame.Factory.UnlockedBusLines.Clear();
+            legacyEndgame.Factory.BusFreeLimits.Clear();
+            Assert.Equal(54, legacyEndgame.Factory.PurchasedPanelStoreGoods.Count);
             legacyEndgame.Wallet["item_domain_tundra_coupon"] = 999_999L;
             legacyEndgame.Wallet["item_domain_jinlong_coupon"] = 999_999L;
             foreach (var ch in legacyEndgame.Factory.Chapters.Values)
@@ -63,6 +68,19 @@ public sealed class FactoryHubAndMinesTests
                 }
             }
 
+            // Also verify direct EnsureSchemaDefaults return value on a 54-good / 0-bus clone where only synthetic goods + panels need migration
+            var directProbe = JsonSerializer.Deserialize<PlayerSaveData>(JsonSerializer.Serialize(legacyEndgame, WriteJsonOpts))!;
+            Assert.True(DefaultPlayerFactory.EnsureSchemaDefaults(directProbe, assets));
+            Assert.Empty(directProbe.Factory.PurchasedPanelStoreGoods);
+            Assert.All(directProbe.Factory.Chapters.Values.SelectMany(c => c.ScenePanelLevels.Values), lv => Assert.Equal(1, lv));
+
+            // Conversely, if a player genuinely purchased all 54 goods (UnlockedBusLines non-empty), EnsureSchemaDefaults preserves all 54 & Lv 3!
+            var genuineAllBought = JsonSerializer.Deserialize<PlayerSaveData>(JsonSerializer.Serialize(legacyEndgame, WriteJsonOpts))!;
+            genuineAllBought.Factory.UnlockedBusLines["map01_lv001"] = ["map01_lv001_bus_1"];
+            _ = DefaultPlayerFactory.EnsureSchemaDefaults(genuineAllBought, assets);
+            Assert.Equal(54, genuineAllBought.Factory.PurchasedPanelStoreGoods.Count);
+            Assert.Equal(3, genuineAllBought.Factory.GetOrAddChapter("domain_1").ScenePanelLevels[2]);
+
             var playersDir = Path.Combine(storeDir, "players");
             Directory.CreateDirectory(playersDir);
             var savePath = Path.Combine(playersDir, $"{uid}.json");
@@ -72,6 +90,10 @@ public sealed class FactoryHubAndMinesTests
             {
                 await client.ConnectAsync("127.0.0.1", gamePort);
                 var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+
+                // Scope PanelStore must be cleared to 0 purchased goods so [E] upgrade terminals are fresh!
+                var facScope = sync.OfType<SC_FACTORY_SYNC_SCOPE>().Single();
+                Assert.Empty(facScope.PanelStore.Goods);
 
                 // Wallet must have abundant regional coupons (>= 20M) migrated automatically
                 var wallet = sync.OfType<SC_SYNC_WALLET>().Single();

@@ -472,6 +472,8 @@ public static class DefaultPlayerFactory
 
         if (!preserveCustomData)
             player.Factory.PurchasedPanelStoreGoods?.Clear();
+        else
+            ClearSyntheticLegacyPanelStoreGoods(player, assets);
 
         EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 1);
         EnsureWalletAndDepotsInitialized(player, assets);
@@ -684,6 +686,7 @@ public static class DefaultPlayerFactory
         var unlockedMerged = EnsureEndgameUnlockedSystems(player);
         var toolsSeeded = EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
+        var syntheticGoodsCleared = ClearSyntheticLegacyPanelStoreGoods(player, assets);
         var couponsSeeded = EnsureEndgameRegionalCouponsSeeded(player, assets, forceTopUp: false);
         var panelsReconciled = ReconcileScenePanelLevelsWithPurchasedGoods(player, assets);
         var nodesNormalized = NormalizeFactoryNodesOnLoad(player, assets);
@@ -708,7 +711,37 @@ public static class DefaultPlayerFactory
             }
         }
 
-        return wasOldSchema || unlockedMerged || toolsSeeded || couponsSeeded || panelsReconciled || nodesNormalized;
+        return wasOldSchema || unlockedMerged || toolsSeeded || syntheticGoodsCleared || couponsSeeded || panelsReconciled || nodesNormalized;
+    }
+
+    /// <summary>
+    /// Clears legacy synthetically stuffed <c>PurchasedPanelStoreGoods</c> created by pre-Option-A
+    /// <c>EnsureNewSystemDefaults</c> (which copied all 54 <c>FactoryPanelStores.Keys</c> without
+    /// executing any bus actions, leaving <c>UnlockedBusLines</c> and <c>BusFreeLimits</c> empty).
+    /// Genuine player purchases remain untouched.
+    /// </summary>
+    public static bool ClearSyntheticLegacyPanelStoreGoods(PlayerSaveData player, AssetManager assets)
+    {
+        if (string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var fac = player.Factory;
+        var hasAnyBusLine = fac.UnlockedBusLines is { Count: > 0 } &&
+                            fac.UnlockedBusLines.Values.Any(l => l is { Count: > 0 });
+        var hasAnyBusLimit = fac.BusFreeLimits is { Count: > 0 } &&
+                             fac.BusFreeLimits.Values.Any(m => m is { Count: > 0 });
+
+        if (assets.Extracted.FactoryPanelStores.Count > 0 &&
+            fac.PurchasedPanelStoreGoods is { Count: > 0 } &&
+            fac.PurchasedPanelStoreGoods.Count >= assets.Extracted.FactoryPanelStores.Count &&
+            !hasAnyBusLine &&
+            !hasAnyBusLimit)
+        {
+            fac.PurchasedPanelStoreGoods.Clear();
+            return true;
+        }
+
+        return false;
     }
 
     public static bool EnsureEndgameRegionalCouponsSeeded(
