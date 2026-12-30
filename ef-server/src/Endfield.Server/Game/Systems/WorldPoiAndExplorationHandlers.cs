@@ -413,8 +413,9 @@ public sealed class WorldPoiAndExplorationHandlers
         var anyDirty = false;
         foreach (var interact in req.InteractList)
         {
-            anyDirty |= await _battle.InteractSpInteractiveCoreAsync(ctx, interact, saveImmediately: false, ct);
-            resp.InteractResult.Add(true);
+            var (valid, dirty) = await _battle.InteractSpInteractiveCoreAsync(ctx, interact, saveImmediately: false, ct);
+            anyDirty |= dirty;
+            resp.InteractResult.Add(valid);
         }
 
         await ctx.SendAsync(resp, ct);

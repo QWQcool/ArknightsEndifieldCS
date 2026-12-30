@@ -1,16 +1,58 @@
+using System.Collections.Concurrent;
+using System.Collections.Frozen;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using Endfield.Proto;
 using Endfield.Server.Assets;
 using Endfield.Server.Storage;
 
 namespace Endfield.Server.Game.Systems;
 
+public sealed record SettledDungeonRunInfo(
+    string GameId,
+    long GameUniqueId,
+    bool IsPass,
+    int PassTime,
+    bool RewardsGranted,
+    long SettledAtSec);
+
 public sealed class SceneService
 {
     private const int ObjectsPerEnterViewMessage = 128;
+    public const int InteractiveObjType = (int)MOVE_OBJECT_TYPE.Interactive; // 5
+    public const uint WorldEntityTypeInteractive = 32u;
     public const long MoveSaveThrottleMs = 3000;
+
+    private static readonly string[] ServerSpawnableInteractivePrefixes =
+    [
+        "int_doodad_",
+        "int_factory_gas_",
+        "int_trchest_",
+        "int_collection_",
+        "int_campfire_",
+        "int_kite_platform",
+        "int_system_fac_",
+        "int_system_domain_",
+        "int_system_kite_station",
+        "int_system_world_energy_point",
+        "int_system_dungeon_entry",
+        "int_system_racing_dungeon_battle_entry",
+        "int_system_ranch",
+        "int_system_farm_terminal"
+    ];
+
+    private static readonly ConditionalWeakTable<AssetManager, IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>>>
+        ServerInteractivesCache = new();
+
     private readonly ILogger<SceneService> _logger;
     private readonly TrainerStateStore _trainers;
     private readonly ActiveDungeonRegistry _activeDungeons;
+    private readonly ConcurrentDictionary<string, SettledDungeonRunInfo> _lastSettledDungeons =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _settledDungeonLock = new();
+    private readonly ConcurrentDictionary<string, (int LevelId, HashSet<ulong> BrokenIds)> _visitBrokenInteractives =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _visitBrokenLock = new();
 
     public SceneService(
         ILogger<SceneService> logger,
@@ -61,6 +103,7 @@ public sealed class SceneService
     public async Task BeginChangeSceneAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
         ctx.Level.Reset();
+        ClearVisitBrokenInteractives(ctx.Uid);
         RespawnCharTeam(ctx);
 
         var scene = ctx.Player.Scene;
@@ -456,43 +499,382 @@ public sealed class SceneService
             return;
         }
 
-        if (!ctx.Assets.EnemiesByLevelId.TryGetValue(levelId, out var enemies) || enemies.Count == 0)
-            return;
+        var hasActiveDungeonInScene = activeDungeon is not null && activeDungeon.SceneNumId == levelId;
 
-        var container = new SCENE_OBJECT_DETAIL_CONTAINER();
-        foreach (var (id, info) in enemies)
+        if (ctx.Assets.EnemiesByLevelId.TryGetValue(levelId, out var enemies) && enemies.Count > 0)
         {
-            if (ctx.Level.IsEnemyKilled(id))
-                continue;
-            if (info.DetailId is null)
-                continue;
+            var container = new SCENE_OBJECT_DETAIL_CONTAINER();
+            foreach (var (id, info) in enemies)
+            {
+                if (ctx.Level.IsEnemyKilled(id))
+                    continue;
+                if (info.DetailId is null)
+                    continue;
 
-            var monster = BuildSceneMonster(
-                ctx.Assets,
-                id,
-                info.DetailId,
-                defaultMonsterLv,
-                info.Position,
-                info.Rotation,
-                levelId,
-                trainer.OneHitKill,
-                requireAttrTemplate: true);
-            if (monster is null)
-                continue;
+                var monster = BuildSceneMonster(
+                    ctx.Assets,
+                    id,
+                    info.DetailId,
+                    defaultMonsterLv,
+                    info.Position,
+                    info.Rotation,
+                    levelId,
+                    trainer.OneHitKill,
+                    requireAttrTemplate: true);
+                if (monster is null)
+                    continue;
 
-            container.MonsterList.Add(monster);
+                container.MonsterList.Add(monster);
 
-            if (container.MonsterList.Count >= ObjectsPerEnterViewMessage)
+                if (container.MonsterList.Count >= ObjectsPerEnterViewMessage)
+                {
+                    await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = container }, ct);
+                    container = new SCENE_OBJECT_DETAIL_CONTAINER();
+                }
+            }
+
+            if (container.MonsterList.Count > 0)
             {
                 await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = container }, ct);
-                container = new SCENE_OBJECT_DETAIL_CONTAINER();
             }
         }
 
-        if (container.MonsterList.Count > 0)
+        if (hasActiveDungeonInScene)
+            return;
+
+        var interactivesByLevel = GetServerInteractivesByLevel(ctx.Assets);
+        if (!interactivesByLevel.TryGetValue(levelId, out var interactives) || interactives.Count == 0)
+            return;
+
+        var pois = ctx.Player.WorldPois;
+        var interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+        foreach (var (entityId, info) in interactives)
         {
-            await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = container }, ct);
+            if (string.IsNullOrEmpty(info.DetailId))
+                continue;
+            if (IsInteractiveBrokenInCurrentVisit(ctx.Uid, levelId, entityId))
+                continue;
+            if (IsPermanentlyConsumedInteractive(pois, levelId, entityId, info.DetailId))
+                continue;
+
+            var meta = 0;
+            var objKey = $"{levelId}:{entityId}";
+            if (pois?.InteractiveMetas is { Count: > 0 } metas &&
+                metas.TryGetValue(objKey, out var rawMeta) &&
+                int.TryParse(rawMeta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMeta))
+            {
+                meta = parsedMeta;
+            }
+
+            var clientMeta = pois?.InteractiveClientMetas is { Count: > 0 } clientMetas &&
+                             clientMetas.TryGetValue(entityId, out var cm)
+                ? cm
+                : 0;
+
+            var pos = info.Position ?? new Vec3(0f, 0f, 0f);
+            var rot = info.Rotation ?? new Vec3(0f, 0f, 0f);
+            interactiveContainer.InteractiveList.Add(new SCENE_INTERACTIVE
+            {
+                CommonInfo = new SCENE_OBJECT_COMMON_INFO
+                {
+                    Id = entityId,
+                    Type = InteractiveObjType,
+                    Templateid = info.DetailId,
+                    Position = ToProtoVec(pos),
+                    Rotation = ToProtoVec(rot),
+                    SceneNumId = levelId,
+                    Hp = 100.0
+                },
+                OriginId = entityId,
+                Meta = meta,
+                ClientMeta = clientMeta
+            });
+
+            if (interactiveContainer.InteractiveList.Count >= ObjectsPerEnterViewMessage)
+            {
+                await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = interactiveContainer }, ct);
+                interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+            }
         }
+
+        if (interactiveContainer.InteractiveList.Count > 0)
+        {
+            await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = interactiveContainer }, ct);
+        }
+    }
+
+    public static IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> GetServerInteractivesByLevel(
+        AssetManager assets)
+    {
+        ArgumentNullException.ThrowIfNull(assets);
+        return ServerInteractivesCache.GetValue(assets, BuildServerInteractivesByLevel);
+    }
+
+    private static IReadOnlyDictionary<int, IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>> BuildServerInteractivesByLevel(
+        AssetManager assets)
+    {
+        var grouped = new Dictionary<int, List<(ulong EntityId, WorldEntityBriefInfo Info)>>();
+        var seenByLevel = new Dictionary<int, HashSet<ulong>>();
+
+        void AddInteractive(int levelId, ulong entityId, WorldEntityBriefInfo info)
+        {
+            if (string.IsNullOrEmpty(info.DetailId))
+                return;
+            if (!seenByLevel.TryGetValue(levelId, out var seen))
+            {
+                seen = [];
+                seenByLevel[levelId] = seen;
+            }
+            if (!seen.Add(entityId))
+                return;
+            if (!grouped.TryGetValue(levelId, out var list))
+            {
+                list = [];
+                grouped[levelId] = list;
+            }
+            list.Add((entityId, info));
+        }
+
+        foreach (var (levelId, entries) in assets.InteractivesByLevelId)
+        {
+            if (entries is null)
+                continue;
+            foreach (var (entityId, info) in entries)
+                AddInteractive(levelId, entityId, info);
+        }
+
+        foreach (var (entityId, info) in assets.WorldEntities)
+        {
+            if (info.EntityType != WorldEntityTypeInteractive || string.IsNullOrEmpty(info.DetailId))
+                continue;
+            if (!IsServerSpawnableInteractive(info.DetailId))
+                continue;
+
+            var levelId = (int)(entityId / 100_000_000UL);
+            AddInteractive(levelId, entityId, info);
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<(ulong EntityId, WorldEntityBriefInfo Info)>)kv.Value);
+    }
+
+    private static bool IsServerSpawnableInteractive(string detailId)
+    {
+        foreach (var prefix in ServerSpawnableInteractivePrefixes)
+        {
+            if (detailId.StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool IsAlwaysRespawningInteractive(string detailId)
+    {
+        if (detailId.StartsWith("int_doodad_core_", StringComparison.Ordinal) ||
+            detailId.StartsWith("int_doodad_ore_cluster_", StringComparison.Ordinal) ||
+            detailId.StartsWith("int_factory_gas_", StringComparison.Ordinal) ||
+            detailId.StartsWith("int_campfire_", StringComparison.Ordinal) ||
+            detailId.StartsWith("int_kite_platform", StringComparison.Ordinal) ||
+            detailId.StartsWith("int_system_", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (detailId.StartsWith("int_doodad_", StringComparison.Ordinal) &&
+            !detailId.Contains("_once", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsPermanentlyConsumedInteractive(
+        PlayerWorldPoisData? pois,
+        int levelId,
+        ulong entityId,
+        string detailId)
+    {
+        if (pois is null || IsAlwaysRespawningInteractive(detailId))
+            return false;
+
+        var objKey = $"{levelId}:{entityId}";
+        if (pois.SpInteractives is { Count: > 0 } spMap &&
+            spMap.TryGetValue(objKey, out var spRec) &&
+            spRec is not null &&
+            (spRec.HpRatio == 0UL ||
+             spRec.State is > 0 ||
+             spRec.LastOpType == (int)SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak))
+        {
+            return true;
+        }
+
+        if (pois.InteractiveMetas is { Count: > 0 } metas &&
+            metas.TryGetValue(objKey, out var rawMeta) &&
+            int.TryParse(rawMeta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMeta) &&
+            parsedMeta > 0)
+        {
+            return true;
+        }
+
+        if (pois.InteractiveClientMetas is { Count: > 0 } clientMetas &&
+            clientMetas.TryGetValue(entityId, out var clientMeta) &&
+            clientMeta > 0)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static VECTOR ToProtoVec(Vec3 v) => new()
+    {
+        X = float.IsFinite(v.X) ? v.X : 0f,
+        Y = float.IsFinite(v.Y) ? v.Y : 0f,
+        Z = float.IsFinite(v.Z) ? v.Z : 0f
+    };
+
+    public void ClearVisitBrokenInteractives(string uid)
+    {
+        if (string.IsNullOrWhiteSpace(uid))
+            return;
+
+        lock (_visitBrokenLock)
+        {
+            _visitBrokenInteractives.TryRemove(uid, out _);
+        }
+    }
+
+    public bool TryMarkInteractiveBrokenInCurrentVisit(string uid, int levelId, ulong entityId)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || entityId == 0)
+            return false;
+
+        lock (_visitBrokenLock)
+        {
+            if (!_visitBrokenInteractives.TryGetValue(uid, out var entry) || entry.LevelId != levelId)
+            {
+                entry = (levelId, []);
+                _visitBrokenInteractives[uid] = entry;
+            }
+            return entry.BrokenIds.Add(entityId);
+        }
+    }
+
+    public bool IsInteractiveBrokenInCurrentVisit(string uid, int levelId, ulong entityId)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || entityId == 0)
+            return false;
+
+        lock (_visitBrokenLock)
+        {
+            return _visitBrokenInteractives.TryGetValue(uid, out var entry) &&
+                   entry.LevelId == levelId &&
+                   entry.BrokenIds.Contains(entityId);
+        }
+    }
+
+    public void ClearLastSettledDungeonRun(string uid)
+    {
+        if (string.IsNullOrWhiteSpace(uid))
+            return;
+
+        lock (_settledDungeonLock)
+        {
+            _lastSettledDungeons.TryRemove(uid, out _);
+        }
+    }
+
+    public void RecordSettledDungeonRun(
+        string uid,
+        string gameId,
+        long gameUniqueId,
+        bool isPass,
+        int passTime,
+        bool rewardsGranted,
+        long settledAtSec)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(gameId))
+            return;
+
+        lock (_settledDungeonLock)
+        {
+            if (_lastSettledDungeons.TryGetValue(uid, out var existing) &&
+                string.Equals(existing.GameId, gameId, StringComparison.Ordinal) &&
+                (gameUniqueId == 0L || existing.GameUniqueId == 0L || existing.GameUniqueId == gameUniqueId))
+            {
+                _lastSettledDungeons[uid] = new SettledDungeonRunInfo(
+                    GameId: gameId,
+                    GameUniqueId: gameUniqueId != 0L ? gameUniqueId : existing.GameUniqueId,
+                    IsPass: existing.IsPass,
+                    PassTime: existing.PassTime > 0 ? existing.PassTime : passTime,
+                    RewardsGranted: existing.RewardsGranted || rewardsGranted,
+                    SettledAtSec: existing.SettledAtSec > 0 ? existing.SettledAtSec : settledAtSec);
+                return;
+            }
+
+            _lastSettledDungeons[uid] = new SettledDungeonRunInfo(
+                GameId: gameId,
+                GameUniqueId: gameUniqueId,
+                IsPass: isPass,
+                PassTime: Math.Max(1, passTime),
+                RewardsGranted: rewardsGranted,
+                SettledAtSec: settledAtSec);
+        }
+    }
+
+    public void RecordSettledDungeonFromSession(string uid, ActiveDungeonInstance? session, long settledAtSec)
+    {
+        if (session is null || (!session.IsCompleted && !session.RewardsGranted))
+            return;
+
+        RecordSettledDungeonRun(
+            uid,
+            session.GameId,
+            session.GameUniqueId,
+            isPass: session.IsCompleted ? session.IsPass : session.RewardsGranted,
+            passTime: session.PassTime > 0 ? session.PassTime : 1,
+            rewardsGranted: session.RewardsGranted,
+            settledAtSec: settledAtSec);
+    }
+
+    public bool TryMarkSettledDungeonRewardsGranted(string uid, string gameId)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(gameId))
+            return false;
+
+        lock (_settledDungeonLock)
+        {
+            if (!_lastSettledDungeons.TryGetValue(uid, out var existing) ||
+                !string.Equals(existing.GameId, gameId, StringComparison.Ordinal) ||
+                !existing.IsPass ||
+                existing.RewardsGranted)
+            {
+                return false;
+            }
+
+            _lastSettledDungeons[uid] = existing with { RewardsGranted = true };
+            return true;
+        }
+    }
+
+    public bool TryGetSettledDungeonRun(string uid, string? gameId, out SettledDungeonRunInfo info)
+    {
+        lock (_settledDungeonLock)
+        {
+            if (!string.IsNullOrWhiteSpace(uid) &&
+                _lastSettledDungeons.TryGetValue(uid, out var existing) &&
+                (string.IsNullOrWhiteSpace(gameId) ||
+                 string.Equals(existing.GameId, gameId, StringComparison.Ordinal)))
+            {
+                info = existing;
+                return true;
+            }
+        }
+
+        info = default!;
+        return false;
     }
 
     private static SCENE_MONSTER? BuildSceneMonster(
@@ -698,6 +1080,7 @@ public sealed class SceneService
                 ctx.Player.Dungeon.ActiveDungeonId = "";
                 _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out var removedSession);
                 var leaveSession = removedSession ?? activeDungeon;
+                RecordSettledDungeonFromSession(ctx.Uid, leaveSession, PlayerSessionContext.ServerTimeSec());
 
                 _logger.LogInformation(
                     "UID {Uid}: leaving active dungeon '{DungeonId}' on teleport to scene {TargetLevelId}.",

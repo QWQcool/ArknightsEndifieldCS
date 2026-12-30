@@ -496,18 +496,57 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         }, ct);
     }
 
-    public Task OnSceneClearCheckpointAsync(
+    public async Task OnSceneClearCheckpointAsync(
         PlayerSessionContext ctx,
         CS_SCENE_CLEAR_CHECKPOINT req,
         CancellationToken ct)
     {
+        var sceneNumId = ResolveSceneNumId(ctx, req.SceneNumId);
         _logger.LogDebug(
             "UID {Uid}: clear checkpoint scene={Scene} sourceUniqueId={SourceUniqueId}.",
             ctx.Uid,
-            ResolveSceneNumId(ctx, req.SceneNumId),
+            sceneNumId,
             req.SourceUniqueId);
 
-        return Task.CompletedTask;
+        var checkpoints = ctx.Player.WorldPois?.SpCheckpoints;
+        if (checkpoints is not { Count: > 0 })
+            return;
+
+        var removed = false;
+        if (req.SourceUniqueId != 0)
+        {
+            var directKey = $"{sceneNumId}:{req.SourceUniqueId}";
+            if (checkpoints.Remove(directKey))
+            {
+                removed = true;
+            }
+            else
+            {
+                var matchedBySource = checkpoints
+                    .Where(kv => kv.Value is not null &&
+                                 kv.Value.SceneNumId == sceneNumId &&
+                                 kv.Value.ObjId == req.SourceUniqueId)
+                    .Select(kv => kv.Key)
+                    .ToList();
+                foreach (var key in matchedBySource)
+                    removed |= checkpoints.Remove(key);
+            }
+        }
+
+        if (!removed)
+        {
+            var scenePrefix = $"{sceneNumId}:";
+            var sceneKeys = checkpoints
+                .Where(kv => (kv.Value is not null && kv.Value.SceneNumId == sceneNumId) ||
+                             kv.Key.StartsWith(scenePrefix, StringComparison.Ordinal))
+                .Select(kv => kv.Key)
+                .ToList();
+            foreach (var key in sceneKeys)
+                removed |= checkpoints.Remove(key);
+        }
+
+        if (removed)
+            await ctx.SaveAsync(ct);
     }
 
     public async Task OnSceneSubmitItemAsync(
@@ -690,6 +729,23 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         var nowSec = PlayerSessionContext.ServerTimeSec();
         var passTime = ComputeSessionPassTime(ctx, nowSec);
 
+        if (_activeDungeons.TryGetForSession(ctx, out var session) &&
+            session is not null &&
+            string.Equals(session.GameId, gameId, StringComparison.Ordinal))
+        {
+            if (session.TryMarkCompleted(false, passTime))
+            {
+                _sceneService.RecordSettledDungeonRun(
+                    ctx.Uid,
+                    gameId,
+                    session.GameUniqueId,
+                    isPass: false,
+                    passTime: passTime,
+                    rewardsGranted: session.RewardsGranted,
+                    settledAtSec: nowSec);
+            }
+        }
+
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
             GameId = gameId,
@@ -709,6 +765,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         _activeDungeons.TryRemoveForGeneration(ctx.Uid, ctx.SessionGeneration, out var session);
         if (string.IsNullOrWhiteSpace(gameId) && session is not null)
             gameId = session.GameId;
+
+        _sceneService.RecordSettledDungeonFromSession(ctx.Uid, session, PlayerSessionContext.ServerTimeSec());
 
         if (!string.IsNullOrWhiteSpace(gameId) &&
             string.Equals(ctx.Player.Dungeon.ActiveDungeonId, gameId, StringComparison.Ordinal))
@@ -731,6 +789,11 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         CancellationToken ct)
     {
         var gameId = ResolveGameId(ctx, req.GameId);
+        if (string.IsNullOrWhiteSpace(gameId) &&
+            _sceneService.TryGetSettledDungeonRun(ctx.Uid, null, out var fallbackSettled))
+        {
+            gameId = fallbackSettled.GameId;
+        }
         if (string.IsNullOrWhiteSpace(gameId))
             return;
 
@@ -751,12 +814,59 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         if (record.LastEnterTs == 0)
             record.LastEnterTs = nowSec;
 
-        if (session is null || session.TryMarkCompleted(true, passTime))
+        bool effectiveIsPass;
+        int effectivePassTime;
+
+        if (session is not null)
         {
+            if (session.TryMarkCompleted(true, passTime))
+            {
+                effectiveIsPass = true;
+                effectivePassTime = passTime;
+                record.IsPass = true;
+                record.ClearCount++;
+                if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+                    record.BestPassTime = passTime;
+
+                _sceneService.RecordSettledDungeonRun(
+                    ctx.Uid,
+                    gameId,
+                    session.GameUniqueId,
+                    isPass: true,
+                    passTime: passTime,
+                    rewardsGranted: session.RewardsGranted,
+                    settledAtSec: nowSec);
+
+                await ctx.SaveAsync(ct);
+            }
+            else
+            {
+                effectiveIsPass = session.IsPass;
+                effectivePassTime = session.PassTime > 0 ? session.PassTime : passTime;
+            }
+        }
+        else if (_sceneService.TryGetSettledDungeonRun(ctx.Uid, gameId, out var settledRun))
+        {
+            effectiveIsPass = settledRun.IsPass;
+            effectivePassTime = settledRun.PassTime > 0 ? settledRun.PassTime : passTime;
+        }
+        else
+        {
+            effectiveIsPass = true;
+            effectivePassTime = passTime;
             record.IsPass = true;
             record.ClearCount++;
             if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
                 record.BestPassTime = passTime;
+
+            _sceneService.RecordSettledDungeonRun(
+                ctx.Uid,
+                gameId,
+                gameUniqueId: 0L,
+                isPass: true,
+                passTime: passTime,
+                rewardsGranted: false,
+                settledAtSec: nowSec);
 
             await ctx.SaveAsync(ct);
         }
@@ -764,9 +874,9 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
             GameId = gameId,
-            IsPass = true,
+            IsPass = effectiveIsPass,
             ForceLeaveTs = nowSec + DefaultForceLeaveGraceSec,
-            PassTime = session is not null && session.PassTime > 0 ? session.PassTime : passTime,
+            PassTime = effectivePassTime,
             PassedExtraChallengeCount = 0
         }, ct);
         await SendModifyRecordAsync(ctx, record, ct);
@@ -930,6 +1040,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         }
 
         ctx.Level.ClearKilledEnemies();
+        _sceneService.ClearLastSettledDungeonRun(ctx.Uid);
 
         var uniqueId = _activeDungeons.NextGameUniqueId();
         var instId = $"train_{req.DungeonId}_{uniqueId}";
