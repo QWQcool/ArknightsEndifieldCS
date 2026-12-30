@@ -6,6 +6,18 @@ using System.Text.RegularExpressions;
 
 namespace Endfield.Launcher.Core;
 
+public enum PrebuiltMetaStatus
+{
+    Missing,
+    Valid,
+    Invalid,
+}
+
+public readonly record struct PrebuiltMetaInfo(
+    PrebuiltMetaStatus Status,
+    string Sha256,
+    string ErrorReason = "");
+
 public static class ClientPatchInspector
 {
     public const string GitLfsPointerHeader = "version https://git-lfs.github.com/spec/v1";
@@ -77,37 +89,85 @@ public static class ClientPatchInspector
         }
     }
 
-    public static string ReadPrebuiltMetaSha256(string? workspaceRoot)
+    private static bool IsValidSha256Hex(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length != 64)
+            return false;
+
+        foreach (var ch in value)
+        {
+            if (!((ch >= '0' && ch <= '9') ||
+                  (ch >= 'a' && ch <= 'f') ||
+                  (ch >= 'A' && ch <= 'F')))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public static PrebuiltMetaInfo InspectPrebuiltMeta(string? workspaceRoot)
     {
         if (string.IsNullOrWhiteSpace(workspaceRoot))
-            return "";
+            return new PrebuiltMetaInfo(PrebuiltMetaStatus.Missing, "");
 
         var metaPath = Path.Combine(Path.GetFullPath(workspaceRoot), "prebuilt", "gfsdk.meta.json");
         if (!File.Exists(metaPath))
-            return "";
+            return new PrebuiltMetaInfo(PrebuiltMetaStatus.Missing, "");
 
         try
         {
             var raw = File.ReadAllText(metaPath, Encoding.UTF8);
             using var doc = JsonDocument.Parse(raw);
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
-                return "";
+                return new PrebuiltMetaInfo(PrebuiltMetaStatus.Invalid, "", "prebuilt/gfsdk.meta.json root is not a JSON object");
 
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
-                if (prop.Name.Equals("sha256", StringComparison.OrdinalIgnoreCase) &&
-                    prop.Value.ValueKind == JsonValueKind.String)
+                if (prop.Name.Equals("sha256", StringComparison.OrdinalIgnoreCase))
                 {
-                    return (prop.Value.GetString() ?? "").Trim();
+                    if (prop.Value.ValueKind != JsonValueKind.String)
+                        return new PrebuiltMetaInfo(PrebuiltMetaStatus.Invalid, "", "prebuilt/gfsdk.meta.json 'sha256' is not a string");
+
+                    var sha = (prop.Value.GetString() ?? "").Trim();
+                    if (!IsValidSha256Hex(sha))
+                        return new PrebuiltMetaInfo(PrebuiltMetaStatus.Invalid, "", $"prebuilt/gfsdk.meta.json 'sha256' is not a valid 64-character hex SHA-256 ('{sha}')");
+
+                    return new PrebuiltMetaInfo(PrebuiltMetaStatus.Valid, sha.ToUpperInvariant());
                 }
             }
-        }
-        catch
-        {
-            // Ignore invalid metadata JSON
-        }
 
-        return "";
+            return new PrebuiltMetaInfo(PrebuiltMetaStatus.Invalid, "", "prebuilt/gfsdk.meta.json is missing required 'sha256' field");
+        }
+        catch (Exception ex)
+        {
+            return new PrebuiltMetaInfo(PrebuiltMetaStatus.Invalid, "", $"prebuilt/gfsdk.meta.json could not be parsed: {ex.Message}");
+        }
+    }
+
+    public static string ReadPrebuiltMetaSha256(string? workspaceRoot)
+    {
+        var meta = InspectPrebuiltMeta(workspaceRoot);
+        return meta.Status == PrebuiltMetaStatus.Valid ? meta.Sha256 : "";
+    }
+
+    /// <summary>
+    /// Returns the actual SHA-256 of any existing, non-LFS-pointer, PE 'MZ'-valid <c>prebuilt/gfsdk.dll</c>
+    /// strictly for historical patch recognition (decoupled from deployment eligibility).
+    /// Even when <c>prebuilt/gfsdk.dll</c> mismatches <c>gfsdk.meta.json</c> and cannot be deployed,
+    /// its SHA-256 must still be recognized so Official launch never classifies an installed older patch as clean.
+    /// </summary>
+    public static string TryReadRecognizedPrebuiltSha256(string? workspaceRoot)
+    {
+        if (string.IsNullOrWhiteSpace(workspaceRoot))
+            return "";
+
+        var prebuiltPath = Path.Combine(Path.GetFullPath(workspaceRoot), "prebuilt", "gfsdk.dll");
+        if (!File.Exists(prebuiltPath) || IsGitLfsPointerFile(prebuiltPath) || !HasValidPeMzHeader(prebuiltPath))
+            return "";
+
+        return TryComputeFileSha256(prebuiltPath);
     }
 
     public static PatchDllResolution ResolvePatchDll(
@@ -119,7 +179,8 @@ public static class ClientPatchInspector
             ? explicitBuiltPatchDllPath
             : string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "client", "zig-out", "bin", "gfsdk.dll");
         var prebuiltPath = string.IsNullOrEmpty(root) ? "" : Path.Combine(root, "prebuilt", "gfsdk.dll");
-        var prebuiltMetaSha = ReadPrebuiltMetaSha256(root);
+        var prebuiltMeta = InspectPrebuiltMeta(root);
+        var prebuiltMetaSha = prebuiltMeta.Status == PrebuiltMetaStatus.Valid ? prebuiltMeta.Sha256 : "";
 
         var builtExistsRaw = !string.IsNullOrEmpty(builtPath) && File.Exists(builtPath);
         var builtIsPointer = builtExistsRaw && IsGitLfsPointerFile(builtPath);
@@ -128,9 +189,12 @@ public static class ClientPatchInspector
         var prebuiltIsPointer = prebuiltExistsRaw && IsGitLfsPointerFile(prebuiltPath);
         var prebuiltHasMz = prebuiltExistsRaw && !prebuiltIsPointer && HasValidPeMzHeader(prebuiltPath);
         var prebuiltRawSha = prebuiltHasMz ? TryComputeFileSha256(prebuiltPath) : "";
-        var prebuiltShaMatchesMeta = !string.IsNullOrEmpty(prebuiltRawSha) &&
-            (string.IsNullOrEmpty(prebuiltMetaSha) ||
-             prebuiltRawSha.Equals(prebuiltMetaSha, StringComparison.OrdinalIgnoreCase));
+        var prebuiltShaMatchesMeta = !string.IsNullOrEmpty(prebuiltRawSha) && prebuiltMeta.Status switch
+        {
+            PrebuiltMetaStatus.Missing => true,
+            PrebuiltMetaStatus.Valid => prebuiltRawSha.Equals(prebuiltMeta.Sha256, StringComparison.OrdinalIgnoreCase),
+            _ => false, // gfsdk.meta.json exists on disk but is malformed/invalid -> reject deployment!
+        };
         var prebuiltValid = prebuiltHasMz && prebuiltShaMatchesMeta;
         var prebuiltSha = prebuiltValid ? prebuiltRawSha : "";
 
@@ -274,8 +338,17 @@ public static class ClientPatchInspector
         var extraKnownPatches = new List<string>();
         if (!string.IsNullOrWhiteSpace(patchRes.PrebuiltSha256))
             extraKnownPatches.Add(patchRes.PrebuiltSha256);
-        if (!string.IsNullOrWhiteSpace(patchRes.PrebuiltMetaSha256))
+        var recognizedPrebuiltSha = TryReadRecognizedPrebuiltSha256(root);
+        if (!string.IsNullOrWhiteSpace(recognizedPrebuiltSha) &&
+            !extraKnownPatches.Contains(recognizedPrebuiltSha, StringComparer.OrdinalIgnoreCase))
+        {
+            extraKnownPatches.Add(recognizedPrebuiltSha);
+        }
+        if (!string.IsNullOrWhiteSpace(patchRes.PrebuiltMetaSha256) &&
+            !extraKnownPatches.Contains(patchRes.PrebuiltMetaSha256, StringComparer.OrdinalIgnoreCase))
+        {
             extraKnownPatches.Add(patchRes.PrebuiltMetaSha256);
+        }
         if (savedMatchesTarget && savedState?.KnownPatchSha256s is not null)
         {
             foreach (var h in savedState.KnownPatchSha256s)

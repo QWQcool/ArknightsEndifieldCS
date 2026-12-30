@@ -206,26 +206,94 @@ function Test-HasValidPeMzHeader {
     }
 }
 
-function Get-PrebuiltPatchMetaSha256 {
+function Get-PrebuiltPatchMetaInfo {
     param([string]$Root = "")
     if ([string]::IsNullOrWhiteSpace($Root)) {
         $Root = Get-WorkspaceRoot
     }
     $metaPath = Join-Path $Root "prebuilt\gfsdk.meta.json"
     if (-not (Test-Path -LiteralPath $metaPath -PathType Leaf)) {
-        return ""
+        return [PSCustomObject]@{
+            Status      = "Missing"
+            Exists      = $false
+            IsValid     = $false
+            Sha256      = ""
+            ErrorReason = ""
+        }
     }
     try {
         $raw = Get-Content -LiteralPath $metaPath -Raw -Encoding UTF8
-        $meta = $raw | ConvertFrom-Json
-        if ($meta -and $meta.sha256) {
-            $sha = ([string]$meta.sha256).Trim().ToUpperInvariant()
-            if ($sha.Length -eq 64 -and $sha -match '^[0-9A-F]{64}$') {
-                return $sha
+        if ([string]::IsNullOrWhiteSpace($raw)) {
+            return [PSCustomObject]@{
+                Status      = "Invalid"
+                Exists      = $true
+                IsValid     = $false
+                Sha256      = ""
+                ErrorReason = "prebuilt\gfsdk.meta.json is empty or truncated"
             }
         }
+        $meta = $raw | ConvertFrom-Json
+        if (-not ($meta -is [System.Management.Automation.PSCustomObject])) {
+            return [PSCustomObject]@{
+                Status      = "Invalid"
+                Exists      = $true
+                IsValid     = $false
+                Sha256      = ""
+                ErrorReason = "prebuilt\gfsdk.meta.json root is not a JSON object"
+            }
+        }
+        $shaProp = $meta.PSObject.Properties | Where-Object { $_.Name -ieq "sha256" } | Select-Object -First 1
+        if (-not $shaProp) {
+            return [PSCustomObject]@{
+                Status      = "Invalid"
+                Exists      = $true
+                IsValid     = $false
+                Sha256      = ""
+                ErrorReason = "prebuilt\gfsdk.meta.json is missing required 'sha256' field"
+            }
+        }
+        if ($shaProp.Value -isnot [string]) {
+            return [PSCustomObject]@{
+                Status      = "Invalid"
+                Exists      = $true
+                IsValid     = $false
+                Sha256      = ""
+                ErrorReason = "prebuilt\gfsdk.meta.json 'sha256' is not a string"
+            }
+        }
+        $sha = $shaProp.Value.Trim().ToUpperInvariant()
+        if ($sha.Length -ne 64 -or $sha -notmatch '^[0-9A-F]{64}$') {
+            return [PSCustomObject]@{
+                Status      = "Invalid"
+                Exists      = $true
+                IsValid     = $false
+                Sha256      = ""
+                ErrorReason = "prebuilt\gfsdk.meta.json 'sha256' is not a valid 64-character hex SHA256 ('$sha')"
+            }
+        }
+        return [PSCustomObject]@{
+            Status      = "Valid"
+            Exists      = $true
+            IsValid     = $true
+            Sha256      = $sha
+            ErrorReason = ""
+        }
     } catch {
-        # Ignore malformed metadata; caller treats empty string as unavailable
+        return [PSCustomObject]@{
+            Status      = "Invalid"
+            Exists      = $true
+            IsValid     = $false
+            Sha256      = ""
+            ErrorReason = "prebuilt\gfsdk.meta.json could not be parsed: $($_.Exception.Message)"
+        }
+    }
+}
+
+function Get-PrebuiltPatchMetaSha256 {
+    param([string]$Root = "")
+    $info = Get-PrebuiltPatchMetaInfo -Root $Root
+    if ($info.Status -eq "Valid") {
+        return $info.Sha256
     }
     return ""
 }
@@ -237,7 +305,8 @@ function Resolve-EndfieldPatchDll {
     }
     $builtPath = Join-Path $Root "client\zig-out\bin\gfsdk.dll"
     $prebuiltPath = Join-Path $Root "prebuilt\gfsdk.dll"
-    $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
+    $prebuiltMeta = Get-PrebuiltPatchMetaInfo -Root $Root
+    $prebuiltMetaSha = if ($prebuiltMeta.Status -eq "Valid") { $prebuiltMeta.Sha256 } else { "" }
 
     # Priority 1: locally built client\zig-out\bin\gfsdk.dll
     if ((Test-Path -LiteralPath $builtPath -PathType Leaf) -and (-not (Test-IsGitLfsPointerFile -Path $builtPath))) {
@@ -253,7 +322,7 @@ function Resolve-EndfieldPatchDll {
         }
     }
 
-    # Priority 2: prebuilt\gfsdk.dll checked in via Git LFS (requires valid 'MZ' PE header + gfsdk.meta.json SHA256 match)
+    # Priority 2: prebuilt\gfsdk.dll checked in via Git LFS (requires valid 'MZ' PE header + valid gfsdk.meta.json SHA256 match)
     $prebuiltIsPointer = $false
     $prebuiltCorrupt = $false
     $prebuiltCorruptReason = ""
@@ -266,11 +335,15 @@ function Resolve-EndfieldPatchDll {
             $prebuiltCorrupt = $true
             $prebuiltCorruptReason = "prebuilt\gfsdk.dll does not have a valid PE 'MZ' header (truncated or corrupt file)"
             Write-Host "[WARN] $prebuiltCorruptReason." -ForegroundColor Yellow
+        } elseif ($prebuiltMeta.Status -eq "Invalid") {
+            $prebuiltCorrupt = $true
+            $prebuiltCorruptReason = $prebuiltMeta.ErrorReason
+            Write-Host "[WARN] $prebuiltCorruptReason." -ForegroundColor Yellow
         } else {
             $sha = Get-FileSha256 -Path $resolvedPrebuilt
-            if ($prebuiltMetaSha -and ($sha -ine $prebuiltMetaSha)) {
+            if ($prebuiltMeta.Status -eq "Valid" -and ($sha -ine $prebuiltMeta.Sha256)) {
                 $prebuiltCorrupt = $true
-                $prebuiltCorruptReason = "prebuilt\gfsdk.dll SHA256 ($sha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)"
+                $prebuiltCorruptReason = "prebuilt\gfsdk.dll SHA256 ($sha) does not match prebuilt\gfsdk.meta.json ($($prebuiltMeta.Sha256))"
                 Write-Host "[WARN] $prebuiltCorruptReason." -ForegroundColor Yellow
             } else {
                 return [PSCustomObject]@{

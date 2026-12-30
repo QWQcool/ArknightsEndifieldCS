@@ -220,6 +220,7 @@
       statusRunning: "运行中 · :10001 / :30000",
       statusPortConflict: "端口冲突 · {detail}",
       statusNeedClient: "未配置 Endfield.exe · 点击设置客户端",
+      statusSdkUnreadable: "SDK 文件被占用或无权限读取 · 请关闭占用进程",
       statusNeedPatch: "补丁待部署 · 启动时将自动完成",
       statusBusy: "正在执行：{task}",
       valReady: "就绪",
@@ -235,6 +236,7 @@
       valPatched: "已就绪",
       valStale: "需更新",
       valUnpatched: "待部署",
+      valUnreadable: "不可读/被占用",
       valLocalOnly: "仅本机",
       valNotDetected: "未检测",
       valPending: "待检",
@@ -278,6 +280,7 @@
       toastStopped: "已停止全部受管进程",
       toastServerToggled: "本地服务端状态已更新",
       toastGameLaunched: "已启动 Endfield.exe 客户端",
+      toastGameOnlyBlockedOfficial: "当前为「官服」模式，已阻止「仅启客户端」（避免向共用官服目录自动部署私服补丁）。请先切换为「私服」模式，或使用带护栏的「启动官服」。",
       toastOverlayToggled: "悬浮修改器状态已切换",
       toastWebGmOpened: "已在浏览器打开 Web GM 控制台",
       toastWebGmAutoStarting: "正在自动启动本地服务端并打开 Web GM 控制台...",
@@ -314,11 +317,13 @@
       btnGuardrailSettings: "护栏设置",
       stageAutoRestoreStash: "将自动还原暂存",
       stageAutoRestoreStashFmt: "将自动还原暂存 ({n})",
+      stageStashUnresolved: "暂存清单待恢复核验",
       stageStashPillTitle: "点击查看或立即恢复官服暂存文件",
       ctaOfficialMain: "启动官服",
       ctaOfficialSubLauncher: "鹰角官方启动器",
       ctaOfficialSubExe: "直启游戏客户端",
       ctaLaunchSubStash: "本地私服 · 将自动还原 {n} 项",
+      ctaLaunchSubStashUnresolved: "本地私服 · 存在待核验暂存清单",
       menuOfficial: "官服启动与安全护栏",
       menuOfficialSub: "鹰角启动器 · 原版还原 · 暂存防残留",
       officialTargetTitle: "官服启动方式",
@@ -365,8 +370,10 @@
       officialStashTitle: "官服暂存区状态",
       officialStashIdleBadge: "空闲",
       officialStashActiveBadge: "暂存 {n} 项",
+      officialStashUnresolvedBadge: "需恢复核验",
       officialStashEmptyDesc: "当前无暂存文件，所有私服配置与 EFMI 文件均在游戏目录原位。",
       officialStashActiveDesc: "当前已无损暂存 {n} 个私服/EFMI 文件，切回私服启动时将自动还原。",
+      officialStashUnresolvedDesc: "检测到未完成的暂存恢复清单（部分暂存文件缺失），私服启动已被保护拦截。请核对或放回原文件后点击立即恢复。",
       btnRestoreStashNow: "立即恢复暂存文件",
       officialModalTitle: "官服启动前安全核验",
       officialModalTargetLabel: "启动目标",
@@ -613,6 +620,7 @@
       statusRunning: "Running · :10001 / :30000",
       statusPortConflict: "Port Conflict · {detail}",
       statusNeedClient: "Endfield.exe not configured · Open Settings",
+      statusSdkUnreadable: "SDK DLL locked or unreadable · Close locking process",
       statusNeedPatch: "Patch pending · Auto-deploys on Launch",
       statusBusy: "Running: {task}",
       valReady: "Ready",
@@ -628,6 +636,7 @@
       valPatched: "Ready",
       valStale: "Update",
       valUnpatched: "Pending",
+      valUnreadable: "Locked / Unreadable",
       valLocalOnly: "Local Only",
       valNotDetected: "None",
       valPending: "Idle",
@@ -671,6 +680,7 @@
       toastStopped: "Stopped all managed processes",
       toastServerToggled: "Local server state updated",
       toastGameLaunched: "Launched Endfield.exe client",
+      toastGameOnlyBlockedOfficial: "Game Only is blocked while Official mode is selected (to prevent auto-patching a shared Official client). Switch to Private mode or use Launch Official with guardrails.",
       toastOverlayToggled: "Overlay trainer toggled",
       toastWebGmOpened: "Opened Web GM console in browser",
       toastWebGmAutoStarting: "Starting local server and opening Web GM Console...",
@@ -707,11 +717,13 @@
       btnGuardrailSettings: "Guardrails",
       stageAutoRestoreStash: "Auto-restore stash",
       stageAutoRestoreStashFmt: "Auto-restore stash ({n})",
+      stageStashUnresolved: "Stash recovery needed",
       stageStashPillTitle: "Click to inspect or restore stashed official files",
       ctaOfficialMain: "LAUNCH OFFICIAL",
       ctaOfficialSubLauncher: "Hypergryph Launcher",
       ctaOfficialSubExe: "Direct Endfield.exe",
       ctaLaunchSubStash: "Private · Auto-restore {n}",
+      ctaLaunchSubStashUnresolved: "Private · Stash recovery required",
       menuOfficial: "Official & Guardrails",
       menuOfficialSub: "Hypergryph Launcher · SDK Restore · Stash",
       officialTargetTitle: "Official Launch Target",
@@ -758,8 +770,10 @@
       officialStashTitle: "Official Stash Status",
       officialStashIdleBadge: "Idle",
       officialStashActiveBadge: "{n} Stashed",
+      officialStashUnresolvedBadge: "Recovery Needed",
       officialStashEmptyDesc: "No stashed files. All private config and EFMI files are in place.",
       officialStashActiveDesc: "{n} private/EFMI file(s) safely stashed; auto-restored when returning to Private mode.",
+      officialStashUnresolvedDesc: "Incomplete stash recovery manifest detected (missing payload file). Private launch is blocked until the file is restored or verified, then click Restore.",
       btnRestoreStashNow: "Restore Stashed Files Now",
       officialModalTitle: "Official Launch Safety Check",
       officialModalTargetLabel: "Launch Target",
@@ -1378,11 +1392,14 @@
         mockEmitStatus();
         return { ok: true };
       case "launchGameOnly":
+        if (mockStore.config.launchMode === "official") {
+          throw new Error(t("toastGameOnlyBlockedOfficial"));
+        }
         mockStore.processes.gameRunning = true;
         mockStore.processes.gamePid = 22196;
         mockPushLog("success", "launcher", "Launched Endfield.exe (UseShellExecute=true).");
         mockEmitStatus();
-        return { ok: true };
+        return { ok: true, config: { ...mockStore.config } };
       case "toggleOverlay":
         mockStore.processes.overlayRunning = !mockStore.processes.overlayRunning;
         mockStore.processes.overlayPid = mockStore.processes.overlayRunning ? 24012 : null;
@@ -2722,6 +2739,8 @@
       healthTone = "warn";
     } else if (serverActive || proc.gameRunning) {
       healthTone = "ok";
+    } else if (cli.patchState === "unreadable") {
+      healthTone = "err";
     } else if (!cli.exeExists || cli.patchState !== "patched") {
       healthTone = "warn";
     }
@@ -2738,6 +2757,8 @@
         statusText.textContent = t("statusRunning");
       } else if (!cli.exeExists) {
         statusText.textContent = t("statusNeedClient");
+      } else if (cli.patchState === "unreadable") {
+        statusText.textContent = t("statusSdkUnreadable");
       } else if (cli.patchState !== "patched") {
         statusText.textContent = t("statusNeedPatch");
       } else {
@@ -2762,12 +2783,18 @@
 
     if (cli.patchState === "patched") {
       setEnv("dot-env-patch", "val-env-patch", "ok", t("valPatched"));
+    } else if (cli.patchState === "unreadable") {
+      setEnv("dot-env-patch", "val-env-patch", "warn", t("valUnreadable"));
     } else if (cli.patchState === "stale") {
       setEnv("dot-env-patch", "val-env-patch", "warn", t("valStale"));
-    } else if (cli.exeExists) {
+    } else if (cli.patchState === "unpatched") {
       setEnv("dot-env-patch", "val-env-patch", "warn", t("valUnpatched"));
     } else {
       setEnv("dot-env-patch", "val-env-patch", "", t("valMissing"));
+    }
+    const patchPill = $("pill-env-patch");
+    if (patchPill) {
+      patchPill.setAttribute("title", cli.patchState === "unreadable" ? t("statusSdkUnreadable") : "");
     }
 
     const serverPill = $("pill-env-server");
@@ -2820,13 +2847,16 @@
 
     // Compact Official Guardrail status badge
     const guardAllOn = cfg.officialRestoreSdk !== false && cfg.officialStopOverlay !== false;
-    const guardBadgeText = stashActive
-      ? t("guardrailsStashFmt", { n: stashCount || 1 })
-      : (guardAllOn ? t("guardrailsActive") : t("guardrailsRelaxed"));
+    const stashUnresolved = stashActive && stashCount === 0;
+    const guardBadgeText = stashUnresolved
+      ? t("officialStashUnresolvedBadge")
+      : stashActive
+        ? t("guardrailsStashFmt", { n: stashCount })
+        : (guardAllOn ? t("guardrailsActive") : t("guardrailsRelaxed"));
     const guardBadgeEl = $("chip-guardrails-status");
     if (guardBadgeEl) {
       guardBadgeEl.textContent = guardBadgeText;
-      guardBadgeEl.classList.toggle("is-warn", !guardAllOn && !stashActive);
+      guardBadgeEl.classList.toggle("is-warn", (!guardAllOn && !stashActive) || stashUnresolved);
     }
     if ($("dock-official-summary")) {
       $("dock-official-summary").classList.toggle("is-hidden", !isOfficialMode);
@@ -2840,9 +2870,11 @@
       const showStashPill = !isOfficialMode && stashActive;
       $("stage-stash-pill").classList.toggle("is-hidden", !showStashPill);
       if (showStashPill && $("stage-stash-pill-text")) {
-        $("stage-stash-pill-text").textContent = stashCount > 0
-          ? t("stageAutoRestoreStashFmt", { n: stashCount })
-          : t("stageAutoRestoreStash");
+        $("stage-stash-pill-text").textContent = stashUnresolved
+          ? t("stageStashUnresolved")
+          : stashCount > 0
+            ? t("stageAutoRestoreStashFmt", { n: stashCount })
+            : t("stageAutoRestoreStash");
       }
     }
     if ($("stage-version-drift-banner")) {
@@ -2905,9 +2937,11 @@
     } else {
       if (ctaMain) ctaMain.textContent = t("ctaLaunchMain");
       if (ctaSub) {
-        ctaSub.textContent = stashActive && stashCount > 0
-          ? t("ctaLaunchSubStash", { n: stashCount })
-          : t("ctaLaunchSub", { ver });
+        ctaSub.textContent = stashUnresolved
+          ? t("ctaLaunchSubStashUnresolved")
+          : stashActive && stashCount > 0
+            ? t("ctaLaunchSubStash", { n: stashCount })
+            : t("ctaLaunchSub", { ver });
       }
       if (ctaBadge) ctaBadge.textContent = "PLAY";
     }
@@ -2926,9 +2960,12 @@
     const prevOfficial = $("preview-val-official");
     if (prevOfficial) {
       prevOfficial.className = "ios-row-preview";
-      if (stashActive) {
+      if (stashUnresolved) {
         prevOfficial.classList.add("is-warn");
-        prevOfficial.textContent = t("guardrailsStashFmt", { n: stashCount || 1 });
+        prevOfficial.textContent = t("officialStashUnresolvedBadge");
+      } else if (stashActive) {
+        prevOfficial.classList.add("is-warn");
+        prevOfficial.textContent = t("guardrailsStashFmt", { n: stashCount });
       } else if (guardAllOn) {
         prevOfficial.classList.add("is-ok");
         prevOfficial.textContent = t("guardrailsActive");
@@ -2944,9 +2981,15 @@
       if (cli.patchState === "patched") {
         prevClient.classList.add("is-ok");
         prevClient.textContent = t("valPatched");
-      } else if (cli.exeExists) {
+      } else if (cli.patchState === "unreadable") {
         prevClient.classList.add("is-warn");
-        prevClient.textContent = cli.patchState === "stale" ? t("valStale") : t("valUnpatched");
+        prevClient.textContent = t("valUnreadable");
+      } else if (cli.patchState === "stale") {
+        prevClient.classList.add("is-warn");
+        prevClient.textContent = t("valStale");
+      } else if (cli.patchState === "unpatched") {
+        prevClient.classList.add("is-warn");
+        prevClient.textContent = t("valUnpatched");
       } else {
         prevClient.textContent = t("valMissing");
       }
@@ -2989,6 +3032,9 @@
     if ($("chk-set-overlay")) $("chk-set-overlay").checked = Boolean(cfg.launchOverlay);
     if ($("chk-set-efmi")) $("chk-set-efmi").checked = Boolean(cfg.enableEfmiMods);
     if ($("chk-set-autogm")) $("chk-set-autogm").checked = Boolean(cfg.autoOpenGm);
+    if ($("btn-set-game-only")) {
+      $("btn-set-game-only").title = cfg.launchMode === "official" ? t("toastGameOnlyBlockedOfficial") : "";
+    }
 
     // Official & Guardrails sub-page (Block C)
     const offTarget = cfg.officialLaunchTarget === "exe" ? "exe" : "launcher";
@@ -3087,16 +3133,21 @@
 
     const stashActive = Boolean(cli.officialStashActive);
     const stashCount = Number(cli.officialStashCount) || 0;
+    const stashUnresolved = stashActive && stashCount === 0;
     if ($("official-stash-badge")) {
-      $("official-stash-badge").className = "status-badge " + (stashActive ? "is-warn" : "is-idle");
-      $("official-stash-badge").textContent = stashActive
-        ? t("officialStashActiveBadge", { n: stashCount || 1 })
-        : t("officialStashIdleBadge");
+      $("official-stash-badge").className = "status-badge " + (stashUnresolved ? "is-err" : stashActive ? "is-warn" : "is-idle");
+      $("official-stash-badge").textContent = stashUnresolved
+        ? t("officialStashUnresolvedBadge")
+        : stashActive
+          ? t("officialStashActiveBadge", { n: stashCount })
+          : t("officialStashIdleBadge");
     }
     if ($("official-stash-desc")) {
-      $("official-stash-desc").textContent = stashActive
-        ? t("officialStashActiveDesc", { n: stashCount || 1 })
-        : t("officialStashEmptyDesc");
+      $("official-stash-desc").textContent = stashUnresolved
+        ? t("officialStashUnresolvedDesc")
+        : stashActive
+          ? t("officialStashActiveDesc", { n: stashCount })
+          : t("officialStashEmptyDesc");
     }
     if ($("btn-restore-official-stash")) {
       $("btn-restore-official-stash").classList.toggle("is-hidden", !stashActive);
@@ -3122,15 +3173,22 @@
       if (cli.patchState === "patched") {
         patchBadge.classList.add("is-ok");
         patchBadge.textContent = t("valPatched");
+      } else if (cli.patchState === "unreadable") {
+        patchBadge.classList.add("is-err");
+        patchBadge.textContent = t("valUnreadable");
+        patchBadge.title = t("statusSdkUnreadable");
       } else if (cli.patchState === "stale") {
         patchBadge.classList.add("is-warn");
         patchBadge.textContent = t("valStale");
+        patchBadge.title = "";
       } else if (cli.patchState === "unpatched") {
         patchBadge.classList.add("is-warn");
         patchBadge.textContent = t("valUnpatched");
+        patchBadge.title = "";
       } else {
         patchBadge.classList.add("is-idle");
         patchBadge.textContent = t("valMissing");
+        patchBadge.title = "";
       }
     }
     const patchSource = String(cli.patchSource || (state.workspace && state.workspace.patchDllSource) || "missing").toLowerCase();
@@ -3906,6 +3964,13 @@
         if (d.client) state.client = d.client;
         if (d.workspace) state.workspace = d.workspace;
         renderStatusAndDeck();
+        break;
+      }
+      case "config": {
+        if (evt.data && typeof evt.data === "object") {
+          Object.assign(state.config, evt.data);
+          renderStatusAndDeck();
+        }
         break;
       }
       case "log": {
@@ -4772,6 +4837,10 @@
     }
     if ($("btn-set-game-only")) {
       $("btn-set-game-only").addEventListener("click", () => {
+        if (state.config.launchMode === "official") {
+          showToast(t("toastGameOnlyBlockedOfficial"), "warn");
+          return;
+        }
         runBusyAction("starting", () => invokeHost("launchGameOnly", {}, 60000), "toastGameLaunched");
       });
     }
@@ -4893,6 +4962,7 @@
         runBusyAction("restoreStash", async () => {
           const res = await invokeHost("restoreOfficialStash", {}, 60000);
           if (res) {
+            if (res.config && typeof res.config === "object") Object.assign(state.config, res.config);
             if (res.client) state.client = res.client;
             renderStatusAndDeck();
             const n = Number(res.restoredCount) || 0;
@@ -5103,13 +5173,16 @@
           showToast(t("toastConfigNotLoaded"), "warn");
           return;
         }
+        const remoteConfInputVal = ($("input-remote-conf") && $("input-remote-conf").value.trim()) || "";
         const networkPatch = {
           publicHost: ($("input-public-host") && $("input-public-host").value.trim()) || "",
-          remoteConfUrl: ($("input-remote-conf") && $("input-remote-conf").value.trim()) || "",
           confAddr: ($("input-conf-addr") && $("input-conf-addr").value.trim()) || "127.0.0.1:10001",
           gameAddr: ($("input-game-addr") && $("input-game-addr").value.trim()) || "127.0.0.1:30000",
           adminAddr: ($("input-admin-addr") && $("input-admin-addr").value.trim()) || "127.0.0.1:10088"
         };
+        if (dirtyNetworkFields.has("input-remote-conf") || remoteConfInputVal !== String(state.config.remoteConfUrl || "").trim()) {
+          networkPatch.remoteConfUrl = remoteConfInputVal;
+        }
         try {
           const updated = await invokeHost("saveConfig", networkPatch);
           if (updated && typeof updated === "object") {

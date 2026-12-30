@@ -120,6 +120,9 @@ if ($patchInfo.Source -eq "missing") {
     if ($patchInfo.IsLfsPointer) {
         throw "Prebuilt client patch DLL at $($patchInfo.Path) is an unpulled Git LFS pointer. Run 'git lfs pull' or '.\scripts\setup.ps1'."
     }
+    if ($patchInfo.IsCorruptPrebuilt) {
+        throw "Prebuilt client patch DLL validation failed ($($patchInfo.CorruptReason)). Run 'git lfs pull' or '.\scripts\setup.ps1'."
+    }
     throw "Client patch DLL not found (checked client\zig-out\bin\gfsdk.dll and prebuilt\gfsdk.dll). Run 'git lfs pull' or '.\scripts\setup.ps1'."
 }
 Write-Host "==> Patch DLL:  $($patchInfo.Path) (Source: $($patchInfo.Source))" -ForegroundColor DarkGray
@@ -329,7 +332,7 @@ if ($Server -eq "New") {
         Write-Host "    gamesv TCP:  tcp://$GameAddr (assets: $assetsDir, saves: $storeDir)"
         if (-not [string]::IsNullOrWhiteSpace($PublicHost)) { Write-Host "    Public Host: $($PublicHost.Trim())" -ForegroundColor Cyan }
         if (-not $NoAdmin) { Write-Host "    Web Admin:   http://$AdminAddr (GM Console / Box Importer / Save Export)" -ForegroundColor Yellow }
-        if ($overlayProc) { Write-Host "    Overlay:     PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan }
+        if ($overlayProc) { Write-Host "    Overlay:     PID $($overlayProc.Id) (Insert = Toggle Menu)" -ForegroundColor Cyan }
         Write-Host "    Client exe:  $targetExe"
         Write-Host "    Login tip:   Enter a digits-only or alphanumeric UID in the game's debug login window."
         Write-Host "==> Starting Endfield.Server (press Ctrl+C to stop)..." -ForegroundColor Cyan

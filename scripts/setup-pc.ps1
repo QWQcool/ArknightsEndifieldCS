@@ -100,8 +100,10 @@ $prebuiltDllPath = Join-Path $Root "prebuilt\gfsdk.dll"
 if ((Test-Path -LiteralPath $prebuiltDllPath -PathType Leaf) -and
     (-not (Test-IsGitLfsPointerFile -Path $prebuiltDllPath)) -and
     (Test-HasValidPeMzHeader -Path $prebuiltDllPath)) {
+    # Always include any PE 'MZ'-valid prebuilt\gfsdk.dll SHA256 for historical patch recognition
+    # even when it mismatches gfsdk.meta.json, so an older installed patch is never backed up as original.
     $candidatePrebuiltSha = Get-FileSha256 -Path $prebuiltDllPath
-    if ((-not $patchInfo.PrebuiltMetaSha256) -or ($candidatePrebuiltSha -ieq $patchInfo.PrebuiltMetaSha256)) {
+    if ($candidatePrebuiltSha) {
         $extraKnownPatches += $candidatePrebuiltSha
     }
 }

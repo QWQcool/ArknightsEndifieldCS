@@ -17,17 +17,23 @@ $ServerDir = Join-Path $Root "server"
 $EfServerDir = Join-Path $Root "ef-server"
 $ClientDir = Join-Path $Root "client"
 $prebuiltDll = Join-Path $Root "prebuilt\gfsdk.dll"
-$prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
+$prebuiltMeta = Get-PrebuiltPatchMetaInfo -Root $Root
+$prebuiltMetaSha = if ($prebuiltMeta.Status -eq "Valid") { $prebuiltMeta.Sha256 } else { "" }
 $prebuiltExists = Test-Path -LiteralPath $prebuiltDll -PathType Leaf
 $prebuiltIsPointer = $prebuiltExists -and (Test-IsGitLfsPointerFile -Path $prebuiltDll)
 $prebuiltHasMz = $prebuiltExists -and (-not $prebuiltIsPointer) -and (Test-HasValidPeMzHeader -Path $prebuiltDll)
 $prebuiltActualSha = if ($prebuiltHasMz) { Get-FileSha256 -Path $prebuiltDll } else { "" }
-$prebuiltShaMatchesMeta = ($prebuiltActualSha -ne "") -and ((-not $prebuiltMetaSha) -or ($prebuiltActualSha -ieq $prebuiltMetaSha))
+$prebuiltShaMatchesMeta = ($prebuiltActualSha -ne "") -and (
+    ($prebuiltMeta.Status -eq "Missing") -or
+    ($prebuiltMeta.Status -eq "Valid" -and ($prebuiltActualSha -ieq $prebuiltMeta.Sha256))
+)
 $prebuiltValid = $prebuiltHasMz -and $prebuiltShaMatchesMeta
 $prebuiltCorruptReason = ""
 if ($prebuiltExists -and (-not $prebuiltIsPointer) -and (-not $prebuiltValid)) {
     if (-not $prebuiltHasMz) {
         $prebuiltCorruptReason = "prebuilt\gfsdk.dll does not have a valid PE 'MZ' header (truncated or corrupt file)"
+    } elseif ($prebuiltMeta.Status -eq "Invalid") {
+        $prebuiltCorruptReason = $prebuiltMeta.ErrorReason
     } else {
         $prebuiltCorruptReason = "prebuilt\gfsdk.dll SHA256 ($prebuiltActualSha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)"
     }
@@ -130,9 +136,15 @@ if (-not $SkipBuild) {
     if (-not $SkipClient) {
         if ($usingPrebuiltClient) {
             $prebuiltSha = Get-FileSha256 -Path $prebuiltDll
-            $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
-            if ((-not (Test-HasValidPeMzHeader -Path $prebuiltDll)) -or ($prebuiltMetaSha -and ($prebuiltSha -ine $prebuiltMetaSha))) {
-                throw "prebuilt\gfsdk.dll failed PE 'MZ' header or gfsdk.meta.json SHA256 verification ($prebuiltSha vs $prebuiltMetaSha)."
+            $prebuiltMetaCheck = Get-PrebuiltPatchMetaInfo -Root $Root
+            if (-not (Test-HasValidPeMzHeader -Path $prebuiltDll)) {
+                throw "prebuilt\gfsdk.dll failed PE 'MZ' header verification."
+            }
+            if ($prebuiltMetaCheck.Status -eq "Invalid") {
+                throw "prebuilt\gfsdk.meta.json verification failed: $($prebuiltMetaCheck.ErrorReason)."
+            }
+            if ($prebuiltMetaCheck.Status -eq "Valid" -and ($prebuiltSha -ine $prebuiltMetaCheck.Sha256)) {
+                throw "prebuilt\gfsdk.dll failed gfsdk.meta.json SHA256 verification ($prebuiltSha vs $($prebuiltMetaCheck.Sha256))."
             }
             Write-Host "==> Using verified prebuilt LR/C client patch DLL (skipping Zig compile): $prebuiltDll" -ForegroundColor Cyan
         } else {

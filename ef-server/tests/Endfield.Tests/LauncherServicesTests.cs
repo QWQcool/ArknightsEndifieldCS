@@ -1439,12 +1439,35 @@ public sealed class LauncherServicesTests
             Assert.Equal("d3d11.dll", singleRemaining.RelativePath);
             Assert.Equal(d3d11Sha, singleRemaining.Sha256);
 
+            // P2-13: Unresolved manifest (missing payload) MUST still report Active=true (with Count=0, UnresolvedCount=1)
+            // so the UI surfaces recovery warnings and keeps restore controls visible while Private launch stays blocked.
+            var (detailedActive, detailedValid, detailedUnresolved, detailedManifest) = OfficialLaunchGuard.InspectStashDetailed(workspace, gameDir);
+            Assert.True(detailedActive);
+            Assert.Equal(0, detailedValid);
+            Assert.Equal(1, detailedUnresolved);
+            Assert.NotNull(detailedManifest);
+
+            var (inspectActive, inspectCount, _) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.True(inspectActive);
+            Assert.Equal(0, inspectCount);
+
+            var (combinedActive, combinedCount) = OfficialLaunchGuard.InspectCombinedStash(workspace, gameDir, gameDir);
+            Assert.True(combinedActive);
+            Assert.Equal(0, combinedCount);
+
+            var inspectedUnresolved = ClientPatchInspector.Inspect(workspace, new LauncherConfig { ExePath = Path.Combine(gameDir, "Endfield.exe") });
+            Assert.True(inspectedUnresolved.OfficialStashActive);
+            Assert.Equal(0, inspectedUnresolved.OfficialStashCount);
+
             // 3. Once destPath already exists matching entry.Sha256, RestoreStash recognizes it and cleans up manifest.json!
             File.WriteAllBytes(d3d11Path, [(byte)'M', (byte)'Z', 0x01, 0x02, 0x03]);
             var recovery = OfficialLaunchGuard.RestoreStash(workspace, gameDir);
             Assert.Equal(0, recovery.RestoredCount);
             Assert.False(File.Exists(manifestPath));
             Assert.False(Directory.Exists(stashDir));
+            var (afterActive, afterCount, _) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.False(afterActive);
+            Assert.Equal(0, afterCount);
         }
         finally
         {
@@ -1491,7 +1514,456 @@ public sealed class LauncherServicesTests
         var ipv6AnyDualOrV6 = new[] { new IPEndPoint(IPAddress.IPv6Any, 10001) };
         Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("[::1]", 10001, ipv6AnyDualOrV6));
         Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("::", 10001, ipv6AnyDualOrV6));
-        Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("0.0.0.0", 10001, ipv6AnyDualOrV6));
+        Assert.True(LaunchArgsBuilder.IsLocalTcpPortListening("localhost", 10001, ipv6AnyDualOrV6));
+        // Consistent strict address-family table matching: IPv6Any alone does not prove IPv4 acceptance
+        Assert.False(LaunchArgsBuilder.IsLocalTcpPortListening("0.0.0.0", 10001, ipv6AnyDualOrV6));
         Assert.False(LaunchArgsBuilder.IsLocalTcpPortListening("127.0.0.1", 10001, ipv6AnyDualOrV6));
+        // Ambiguous dual-stack detector flags both IPv4 forms so IsTcpPortListeningAsync can run a targeted IPv4 probe
+        Assert.True(LaunchArgsBuilder.HasAmbiguousDualStackListener("127.0.0.1", 10001, ipv6AnyDualOrV6));
+        Assert.True(LaunchArgsBuilder.HasAmbiguousDualStackListener("0.0.0.0", 10001, ipv6AnyDualOrV6));
+        Assert.False(LaunchArgsBuilder.HasAmbiguousDualStackListener("[::1]", 10001, ipv6AnyDualOrV6));
+        Assert.False(LaunchArgsBuilder.HasAmbiguousDualStackListener("127.0.0.1", 10001, ipv4LoopbackOnly));
+    }
+
+    [Fact]
+    public async Task LaunchArgsBuilder_DualStackVsIpv6OnlyLiveSockets_IsTcpPortListeningAsync()
+    {
+        // Dual-mode [::] listener accepts IPv4 (127.0.0.1 / 0.0.0.0) and IPv6 ([::1] / ::)
+        using var dualListener = new System.Net.Sockets.TcpListener(IPAddress.IPv6Any, 0);
+        dualListener.Server.DualMode = true;
+        dualListener.Start();
+        var dualPort = ((IPEndPoint)dualListener.LocalEndpoint).Port;
+
+        // IPv6-only [::] listener accepts IPv6 ([::1] / ::) but rejects IPv4 (127.0.0.1 / 0.0.0.0)
+        using var v6OnlyListener = new System.Net.Sockets.TcpListener(IPAddress.IPv6Any, 0);
+        v6OnlyListener.Server.DualMode = false;
+        v6OnlyListener.Start();
+        var v6OnlyPort = ((IPEndPoint)v6OnlyListener.LocalEndpoint).Port;
+
+        try
+        {
+            var dualOnlyTable = new[] { new IPEndPoint(IPAddress.IPv6Any, dualPort) };
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("127.0.0.1", dualPort, timeoutMs: 500, cachedLocalListeners: dualOnlyTable));
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("0.0.0.0", dualPort, timeoutMs: 500, cachedLocalListeners: dualOnlyTable));
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("[::1]", dualPort, timeoutMs: 500, cachedLocalListeners: dualOnlyTable));
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("::", dualPort, timeoutMs: 500, cachedLocalListeners: dualOnlyTable));
+
+            var v6OnlyTable = new[] { new IPEndPoint(IPAddress.IPv6Any, v6OnlyPort) };
+            Assert.False(await LaunchArgsBuilder.IsTcpPortListeningAsync("127.0.0.1", v6OnlyPort, timeoutMs: 500, cachedLocalListeners: v6OnlyTable));
+            Assert.False(await LaunchArgsBuilder.IsTcpPortListeningAsync("0.0.0.0", v6OnlyPort, timeoutMs: 500, cachedLocalListeners: v6OnlyTable));
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("[::1]", v6OnlyPort, timeoutMs: 500, cachedLocalListeners: v6OnlyTable));
+            Assert.True(await LaunchArgsBuilder.IsTcpPortListeningAsync("::", v6OnlyPort, timeoutMs: 500, cachedLocalListeners: v6OnlyTable));
+        }
+        finally
+        {
+            dualListener.Stop();
+            v6OnlyListener.Stop();
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_StashFiles_LockedSecondFilePreservesCommittedStashOfFirstDeletedFile()
+    {
+        var workspace = CreateTempDir("p0_1_stash_rollback");
+        try
+        {
+            var gameDir = Path.Combine(workspace, "GameDir");
+            Directory.CreateDirectory(gameDir);
+
+            var lrcPath = Path.Combine(gameDir, "lrc_server.txt");
+            var d3d11Path = Path.Combine(gameDir, "d3d11.dll");
+            File.WriteAllText(lrcPath, "http://10.1.2.3:10001\n", Encoding.UTF8);
+            File.WriteAllBytes(d3d11Path, [(byte)'M', (byte)'Z', 0x42, 0x43]);
+
+            // Hold d3d11.dll readable (FileShare.Read) so copying & hashing succeed and manifest commits,
+            // while FileShare excludes Delete so deleting original d3d11.dll fails AFTER lrc_server.txt was deleted!
+            using (var deleteLock = new FileStream(d3d11Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsAny<IOException>(() =>
+                    OfficialLaunchGuard.StashFiles(workspace, gameDir, cleanResidue: true, stashEfmi: true));
+            }
+
+            // Original lrc_server.txt was deleted, so its committed stash copy and manifest MUST survive!
+            Assert.False(File.Exists(lrcPath));
+            var stashDir = OfficialLaunchGuard.GetStashDir(workspace, gameDir);
+            Assert.True(File.Exists(Path.Combine(stashDir, "manifest.json")));
+            Assert.True(File.Exists(Path.Combine(stashDir, "lrc_server.txt")));
+            Assert.True(File.Exists(Path.Combine(stashDir, "d3d11.dll")));
+
+            // Restore recovers the deleted lrc_server.txt losslessly
+            var restored = OfficialLaunchGuard.RestoreStash(workspace, gameDir);
+            Assert.Equal(2, restored.RestoredCount);
+            Assert.Equal("http://10.1.2.3:10001\n", File.ReadAllText(lrcPath, Encoding.UTF8));
+
+            // Pre-commit failure (exclusive read lock on second file before WriteManifestAtomic) MUST still roll back uncommitted payloads
+            var gameDir2 = Path.Combine(workspace, "GameDirPreCommit");
+            Directory.CreateDirectory(gameDir2);
+            var lrcPath2 = Path.Combine(gameDir2, "lrc_server.txt");
+            var d3d11Path2 = Path.Combine(gameDir2, "d3d11.dll");
+            File.WriteAllText(lrcPath2, "http://10.9.9.9:10001\n", Encoding.UTF8);
+            File.WriteAllBytes(d3d11Path2, [(byte)'M', (byte)'Z', 0x55]);
+
+            using (var readLock = new FileStream(d3d11Path2, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.ThrowsAny<IOException>(() =>
+                    OfficialLaunchGuard.StashFiles(workspace, gameDir2, cleanResidue: true, stashEfmi: true));
+            }
+
+            // Originals untouched and uncommitted stash file cleaned up
+            Assert.True(File.Exists(lrcPath2));
+            var stashDir2 = OfficialLaunchGuard.GetStashDir(workspace, gameDir2);
+            Assert.False(File.Exists(Path.Combine(stashDir2, "manifest.json")));
+            Assert.False(File.Exists(Path.Combine(stashDir2, "lrc_server.txt")));
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void ClientPatchInspector_RejectedPrebuiltDll_NotDeployedYetStillRecognizedForOfficialGuardrail()
+    {
+        var workspace = CreateTempDir("p0_2_prebuilt_recognition");
+        try
+        {
+            var prebuiltDir = Path.Combine(workspace, "prebuilt");
+            Directory.CreateDirectory(prebuiltDir);
+            var prebuiltDll = Path.Combine(prebuiltDir, "gfsdk.dll");
+            var metaPath = Path.Combine(prebuiltDir, "gfsdk.meta.json");
+
+            // Older MZ-valid prebuilt DLL remains on disk while gfsdk.meta.json has advanced to a newer hash
+            var oldPrebuiltBytes = new byte[256];
+            oldPrebuiltBytes[0] = (byte)'M';
+            oldPrebuiltBytes[1] = (byte)'Z';
+            oldPrebuiltBytes[2] = 0x77;
+            File.WriteAllBytes(prebuiltDll, oldPrebuiltBytes);
+            var oldPrebuiltSha = ClientPatchInspector.ComputeFileSha256(prebuiltDll);
+
+            var newerMetaSha = new string('A', 64);
+            File.WriteAllText(metaPath, $$"""{"clientVersion":"1.7.2","dllName":"gfsdk.dll","sha256":"{{newerMetaSha}}"}""", Encoding.UTF8);
+
+            // 1. Deployment eligibility MUST reject the mismatched prebuilt binary
+            var res = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("missing", res.Source);
+            Assert.False(res.Exists);
+            Assert.False(res.PrebuiltExists);
+            Assert.Equal("", res.PrebuiltSha256);
+            Assert.Equal(newerMetaSha, res.PrebuiltMetaSha256);
+            Assert.Equal(oldPrebuiltSha, ClientPatchInspector.TryReadRecognizedPrebuiltSha256(workspace));
+
+            // 2. Installed older prebuilt DLL in game directory WITHOUT .bak or client_state.json
+            //    MUST STILL be classified as patched (NEVER unpatched!) and hard-blocked for Official launch.
+            var gameDir = Path.Combine(workspace, "OfficialGame");
+            Directory.CreateDirectory(gameDir);
+            var exePath = Path.Combine(gameDir, "Endfield.exe");
+            File.WriteAllText(exePath, "MZ");
+            File.Copy(prebuiltDll, Path.Combine(gameDir, "hgsdk.dll"), overwrite: true);
+
+            var cfg = new LauncherConfig { ExePath = exePath, OfficialLaunchTarget = "exe" };
+            var snap = ClientPatchInspector.Inspect(workspace, cfg);
+            Assert.Equal("patched", snap.PatchState);
+            Assert.False(snap.HasBackup);
+
+            var plan = OfficialLaunchGuard.BuildPlan(workspace, cfg, snap, snap, new ProcessStatusSnapshot());
+            Assert.False(plan.CanLaunch);
+            Assert.Contains(plan.Steps, s => s.Id == "sdk-restore" && s.Severity == "block");
+            Assert.DoesNotContain(plan.Steps, s => s.Id == "sdk-restore" && s.Severity == "ok");
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void ClientPatchInspector_MalformedOrInvalidPrebuiltMeta_RejectsPrebuiltDeployment()
+    {
+        var workspace = CreateTempDir("p1_9_meta_validation");
+        try
+        {
+            var prebuiltDir = Path.Combine(workspace, "prebuilt");
+            Directory.CreateDirectory(prebuiltDir);
+            var prebuiltDll = Path.Combine(prebuiltDir, "gfsdk.dll");
+            var metaPath = Path.Combine(prebuiltDir, "gfsdk.meta.json");
+
+            var validMz = new byte[128];
+            validMz[0] = (byte)'M';
+            validMz[1] = (byte)'Z';
+            validMz[2] = 0x33;
+            File.WriteAllBytes(prebuiltDll, validMz);
+            var actualSha = ClientPatchInspector.ComputeFileSha256(prebuiltDll);
+
+            // 1. Missing gfsdk.meta.json -> allowed (Status=Missing)
+            Assert.Equal(PrebuiltMetaStatus.Missing, ClientPatchInspector.InspectPrebuiltMeta(workspace).Status);
+            var rNoMeta = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("prebuilt", rNoMeta.Source);
+            Assert.True(rNoMeta.PrebuiltExists);
+
+            // 2. Malformed / truncated / non-object / missing sha256 / short or non-hex sha256 -> REJECTED!
+            string[] invalidMetas =
+            [
+                "",
+                "{\"sha256\":",
+                "[]",
+                "{\"clientVersion\":\"1.7.2\"}",
+                "{\"sha256\": 12345}",
+                "{\"sha256\": \"bad\"}",
+                "{\"sha256\": \"" + new string('Z', 64) + "\"}",
+            ];
+            foreach (var badMeta in invalidMetas)
+            {
+                File.WriteAllText(metaPath, badMeta, Encoding.UTF8);
+                var info = ClientPatchInspector.InspectPrebuiltMeta(workspace);
+                Assert.Equal(PrebuiltMetaStatus.Invalid, info.Status);
+                Assert.Equal("", ClientPatchInspector.ReadPrebuiltMetaSha256(workspace));
+
+                var rBad = ClientPatchInspector.ResolvePatchDll(workspace);
+                Assert.Equal("missing", rBad.Source);
+                Assert.False(rBad.Exists);
+                Assert.False(rBad.PrebuiltExists);
+                Assert.Equal("", rBad.PrebuiltSha256);
+                Assert.Equal("", rBad.PrebuiltMetaSha256);
+                // Historical recognition still works even when meta is corrupt
+                Assert.Equal(actualSha, ClientPatchInspector.TryReadRecognizedPrebuiltSha256(workspace));
+            }
+
+            // 3. Valid lowercase 64-hex matching SHA -> accepted
+            File.WriteAllText(metaPath, $$"""{"sha256":"{{actualSha.ToLowerInvariant()}}"}""", Encoding.UTF8);
+            var validInfo = ClientPatchInspector.InspectPrebuiltMeta(workspace);
+            Assert.Equal(PrebuiltMetaStatus.Valid, validInfo.Status);
+            Assert.Equal(actualSha, validInfo.Sha256);
+            var rValid = ClientPatchInspector.ResolvePatchDll(workspace);
+            Assert.Equal("prebuilt", rValid.Source);
+            Assert.True(rValid.PrebuiltExists);
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void LaunchArgsBuilder_TryReadLrcServerUrl_SkipsSemicolonAndHashComments_AndDetectsReadFailure()
+    {
+        var tempGameDir = CreateTempDir("p0_3_lrc_comments_and_lock");
+        try
+        {
+            // Missing file -> false, readFailed=false
+            Assert.False(LaunchArgsBuilder.TryReadLrcServerUrl(tempGameDir, out var missingUrl, out var missingFailed));
+            Assert.Equal("", missingUrl);
+            Assert.False(missingFailed);
+
+            // Both ';' and '#' comment lines skipped (matching patches/apply_patches.py:4166)
+            var lrcPath = Path.Combine(tempGameDir, "lrc_server.txt");
+            File.WriteAllText(lrcPath, "\n  ; semicolon comment\n# hash comment\n  http://192.168.10.20:10001  \n", Encoding.UTF8);
+            Assert.True(LaunchArgsBuilder.TryReadLrcServerUrl(tempGameDir, out var parsedUrl, out var parsedFailed));
+            Assert.Equal("http://192.168.10.20:10001", parsedUrl);
+            Assert.False(parsedFailed);
+            Assert.Equal("http://192.168.10.20:10001", LaunchArgsBuilder.ReadLrcServerUrl(tempGameDir));
+
+            // Exclusively locked file -> returns false with readFailed=true so caller preserves the file
+            using (var exclusive = new FileStream(lrcPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.False(LaunchArgsBuilder.TryReadLrcServerUrl(tempGameDir, out var lockedUrl, out var lockedFailed));
+                Assert.Equal("", lockedUrl);
+                Assert.True(lockedFailed);
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempGameDir);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_RemoveStashedFile_PrunesClearedLrcServerWithoutAffectingOtherEntries()
+    {
+        var workspace = CreateTempDir("p1_5_remove_stashed");
+        try
+        {
+            var gameDir = Path.Combine(workspace, "GameDir");
+            Directory.CreateDirectory(gameDir);
+            var lrcPath = Path.Combine(gameDir, "lrc_server.txt");
+            var d3d11Path = Path.Combine(gameDir, "d3d11.dll");
+            File.WriteAllText(lrcPath, "http://10.0.0.5:10001\n", Encoding.UTF8);
+            File.WriteAllBytes(d3d11Path, [(byte)'M', (byte)'Z', 0x09]);
+
+            OfficialLaunchGuard.StashFiles(workspace, gameDir, cleanResidue: true, stashEfmi: true);
+            Assert.False(File.Exists(lrcPath));
+            Assert.False(File.Exists(d3d11Path));
+
+            // User explicitly clears remoteConfUrl while stashed in Official mode -> prune lrc_server.txt from stash
+            Assert.True(OfficialLaunchGuard.RemoveStashedFile(workspace, gameDir, "lrc_server.txt"));
+            Assert.False(OfficialLaunchGuard.RemoveStashedFile(workspace, gameDir, "lrc_server.txt")); // idempotent
+
+            var (activeAfterPrune, countAfterPrune, _) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.True(activeAfterPrune);
+            Assert.Equal(1, countAfterPrune);
+
+            // Switching back to Private mode restores d3d11.dll ONLY; cleared lrc_server.txt is NOT resurrected
+            var restored = OfficialLaunchGuard.RestoreStash(workspace, gameDir);
+            Assert.Equal(1, restored.RestoredCount);
+            Assert.True(File.Exists(d3d11Path));
+            Assert.False(File.Exists(lrcPath));
+
+            // Removing the last remaining stashed file cleans up manifest.json and stash directory completely
+            File.WriteAllText(lrcPath, "http://10.0.0.6:10001\n", Encoding.UTF8);
+            OfficialLaunchGuard.StashFiles(workspace, gameDir, cleanResidue: true, stashEfmi: false);
+            Assert.True(OfficialLaunchGuard.RemoveStashedFile(workspace, gameDir, "lrc_server.txt"));
+            var (emptyActive, emptyCount, emptyManifest) = OfficialLaunchGuard.InspectStash(workspace, gameDir);
+            Assert.False(emptyActive);
+            Assert.Equal(0, emptyCount);
+            Assert.Null(emptyManifest);
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_ResolveClonedExePaths_SupportsFlatAndNestedHypergryphLayouts()
+    {
+        var workspace = CreateTempDir("p1_7_nested_clone");
+        try
+        {
+            // Nested Hypergryph layout: <Root>\games\Arknights Endfield\Endfield.exe
+            var srcNested = Path.Combine(workspace, "SrcLauncherRoot");
+            var dstNested = Path.Combine(workspace, "DstCloneRoot");
+            var srcNestedExe = Path.Combine(srcNested, "games", "Arknights Endfield", "Endfield.exe");
+            var dstNestedExe = Path.Combine(dstNested, "games", "Arknights Endfield", "Endfield.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(srcNestedExe)!);
+            Directory.CreateDirectory(Path.GetDirectoryName(dstNestedExe)!);
+            File.WriteAllText(srcNestedExe, "MZ");
+            File.WriteAllText(dstNestedExe, "MZ");
+
+            var (resolvedSrcNested, resolvedDstNested) = OfficialLaunchGuard.ResolveClonedExePaths(srcNested, dstNested);
+            Assert.Equal(Path.GetFullPath(srcNestedExe), resolvedSrcNested);
+            Assert.Equal(Path.GetFullPath(dstNestedExe), resolvedDstNested);
+
+            // Flat layout: <Root>\Endfield.exe
+            var srcFlat = Path.Combine(workspace, "SrcFlat");
+            var dstFlat = Path.Combine(workspace, "DstFlat");
+            Directory.CreateDirectory(srcFlat);
+            Directory.CreateDirectory(dstFlat);
+            var srcFlatExe = Path.Combine(srcFlat, "Endfield.exe");
+            var dstFlatExe = Path.Combine(dstFlat, "Endfield.exe");
+            File.WriteAllText(srcFlatExe, "MZ");
+            File.WriteAllText(dstFlatExe, "MZ");
+
+            var (resolvedSrcFlat, resolvedDstFlat) = OfficialLaunchGuard.ResolveClonedExePaths(srcFlat, dstFlat);
+            Assert.Equal(Path.GetFullPath(srcFlatExe), resolvedSrcFlat);
+            Assert.Equal(Path.GetFullPath(dstFlatExe), resolvedDstFlat);
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void OfficialLaunchGuard_BuildPlan_LauncherSymlinkResolvesPhysicalSiblingMismatch()
+    {
+        var workspace = CreateTempDir("p1_8_launcher_symlink");
+        try
+        {
+            var realLauncherRoot = Path.Combine(workspace, "RealHG");
+            var realSiblingGameDir = Path.Combine(realLauncherRoot, "games", "Arknights Endfield");
+            Directory.CreateDirectory(realSiblingGameDir);
+            var realLauncherExe = Path.Combine(realLauncherRoot, "Launcher.exe");
+            File.WriteAllText(realLauncherExe, "MZ");
+            File.WriteAllText(Path.Combine(realSiblingGameDir, "Endfield.exe"), "MZ");
+
+            var configuredGameDir = Path.Combine(workspace, "OtherGameDir");
+            Directory.CreateDirectory(configuredGameDir);
+            var configuredExe = Path.Combine(configuredGameDir, "Endfield.exe");
+            File.WriteAllText(configuredExe, "MZ");
+            File.WriteAllText(Path.Combine(configuredGameDir, "hgsdk.dll"), "CLEAN_SDK");
+
+            // 1. Test file symlink (C:\Links\Launcher.exe -> RealHG\Launcher.exe) when permitted by OS
+            var linksDir = Path.Combine(workspace, "Links");
+            Directory.CreateDirectory(linksDir);
+            var symlinkLauncher = Path.Combine(linksDir, "Launcher.exe");
+            var symlinkCreated = false;
+            try
+            {
+                File.CreateSymbolicLink(symlinkLauncher, realLauncherExe);
+                symlinkCreated = File.Exists(symlinkLauncher);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
+
+            if (symlinkCreated)
+            {
+                // Logical Links\games\Arknights Endfield does NOT exist, only physical RealHG\games\Arknights Endfield does!
+                Assert.False(Directory.Exists(Path.Combine(linksDir, "games", "Arknights Endfield")));
+                var cfgSym = new LauncherConfig
+                {
+                    ExePath = configuredExe,
+                    OfficialLauncherPath = symlinkLauncher,
+                    OfficialLaunchTarget = "launcher",
+                };
+                var snapSym = ClientPatchInspector.Inspect(workspace, cfgSym);
+                var planSym = OfficialLaunchGuard.BuildPlan(workspace, cfgSym, snapSym, snapSym, new ProcessStatusSnapshot());
+                Assert.False(planSym.CanLaunch);
+                Assert.Contains(planSym.Steps, s => s.Id == "launcher-dir-mismatch" && s.Severity == "block");
+            }
+
+            // 2. Also verify directory junction -> RealHG resolves physical sibling consistently (works without elevation)
+            var junctionRoot = Path.Combine(workspace, "JunctionHG");
+            var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionRoot}\" \"{realLauncherRoot}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using (var proc = System.Diagnostics.Process.Start(psi))
+            {
+                proc?.WaitForExit(3000);
+            }
+
+            var junctionLauncher = Path.Combine(junctionRoot, "Launcher.exe");
+            if (File.Exists(junctionLauncher))
+            {
+                var cfgJunc = new LauncherConfig
+                {
+                    ExePath = configuredExe,
+                    OfficialLauncherPath = junctionLauncher,
+                    OfficialLaunchTarget = "launcher",
+                };
+                var snapJunc = ClientPatchInspector.Inspect(workspace, cfgJunc);
+                var planJunc = OfficialLaunchGuard.BuildPlan(workspace, cfgJunc, snapJunc, snapJunc, new ProcessStatusSnapshot());
+                Assert.False(planJunc.CanLaunch);
+                Assert.Contains(planJunc.Steps, s => s.Id == "launcher-dir-mismatch" && s.Severity == "block");
+            }
+        }
+        finally
+        {
+            TryDeleteDir(workspace);
+        }
+    }
+
+    [Fact]
+    public void LaunchArgsBuilder_ValidateEndfieldAdminStatusPayload_RequiresPositiveGamePortConfirmation()
+    {
+        // Reject missing/empty/non-object ports (P1-11)
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other","ports":{}}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other","ports":[]}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other","ports":"30000"}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other","ports":null}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other"}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"","ports":{"gameListeningPort":30000}}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"other","ports":{}}""", 0));
+
+        // Reject mismatched ports
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"127.0.0.1:30001","gameListeningPort":30001}}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"127.0.0.1:30001"}}""", 30000));
+        Assert.False(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"bad-endpoint"}}""", 30000));
+
+        // Accept positive confirmation via gameListeningPort (even with ephemeral :0 config) or ports.game
+        Assert.True(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"conf":"127.0.0.1:10001","game":"127.0.0.1:30000","gameListeningPort":30000,"admin":"127.0.0.1:10088"}}""", 30000));
+        Assert.True(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"127.0.0.1:0","gameListeningPort":30000}}""", 30000));
+        Assert.True(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"127.0.0.1:30000"}}""", 30000));
+        Assert.True(LaunchArgsBuilder.ValidateEndfieldAdminStatusPayload("""{"serverName":"Endfield","ports":{"game":"[::1]:30000"}}""", 30000));
     }
 }

@@ -103,7 +103,7 @@ if ($Server -eq "New") {
                 -ArgumentList @("--admin-url", $overlayAdminUrl) `
                 -WorkingDirectory $overlayDir `
                 -PassThru
-            Write-Host "    Overlay     : PID $($overlayProc.Id) (Insert/F1 menu, F2 fly, F3 kill nearby, F4 skip mission)" -ForegroundColor Cyan
+            Write-Host "    Overlay     : PID $($overlayProc.Id) (Insert = Toggle Menu)" -ForegroundColor Cyan
         } elseif ($Overlay -and $NoAdmin) {
             Write-Host "[WARN] -Overlay skipped because -NoAdmin is set." -ForegroundColor Yellow
         }

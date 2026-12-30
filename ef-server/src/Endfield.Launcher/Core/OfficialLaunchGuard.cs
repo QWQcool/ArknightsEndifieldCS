@@ -74,49 +74,73 @@ public static class OfficialLaunchGuard
     public static string GetStashManifestPath(string workspaceRoot, string gameDir) =>
         Path.Combine(GetStashDir(workspaceRoot, gameDir), "manifest.json");
 
-    public static (bool Active, int Count, OfficialStashManifest? Manifest) InspectStash(string workspaceRoot, string? gameDir)
+    public static (bool Active, int ValidCount, int UnresolvedCount, OfficialStashManifest? Manifest) InspectStashDetailed(string workspaceRoot, string? gameDir)
     {
         if (string.IsNullOrWhiteSpace(workspaceRoot) || string.IsNullOrWhiteSpace(gameDir))
-            return (false, 0, null);
+            return (false, 0, 0, null);
+
+        string manifestPath;
+        string stashDir;
+        try
+        {
+            stashDir = GetStashDir(workspaceRoot, gameDir);
+            manifestPath = Path.Combine(stashDir, "manifest.json");
+            if (!File.Exists(manifestPath))
+                return (false, 0, 0, null);
+        }
+        catch
+        {
+            return (false, 0, 0, null);
+        }
 
         try
         {
-            var stashDir = GetStashDir(workspaceRoot, gameDir);
-            var manifestPath = Path.Combine(stashDir, "manifest.json");
-            if (!File.Exists(manifestPath))
-                return (false, 0, null);
-
             var raw = File.ReadAllText(manifestPath, Encoding.UTF8);
             var manifest = JsonSerializer.Deserialize<OfficialStashManifest>(raw, LauncherConfigStore.JsonOptions);
-            if (manifest is null || manifest.Entries is null || manifest.Entries.Count == 0)
-                return (false, 0, manifest);
+            if (manifest is null || manifest.Entries is null)
+                return (true, 0, 1, manifest);
+            if (manifest.Entries.Count == 0)
+                return (false, 0, 0, manifest);
 
             var validCount = 0;
+            var unresolvedCount = 0;
             foreach (var entry in manifest.Entries)
             {
                 if (string.IsNullOrWhiteSpace(entry.StashFileName) ||
                     entry.StashFileName != Path.GetFileName(entry.StashFileName) ||
                     LauncherMediaStore.ContainsTraversalSegment(entry.StashFileName))
                 {
+                    unresolvedCount++;
                     continue;
                 }
 
                 var stashedFile = Path.Combine(stashDir, entry.StashFileName);
                 if (File.Exists(stashedFile))
                     validCount++;
+                else
+                    unresolvedCount++;
             }
 
-            return (validCount > 0, validCount, manifest);
+            return (validCount > 0 || unresolvedCount > 0, validCount, unresolvedCount, manifest);
         }
         catch
         {
-            return (false, 0, null);
+            // A present but unreadable/corrupt manifest still blocks RestoreStash on Private launch;
+            // report Active=true with 0 valid files so the UI keeps recovery controls visible.
+            return (File.Exists(manifestPath), 0, 1, null);
         }
+    }
+
+    public static (bool Active, int Count, OfficialStashManifest? Manifest) InspectStash(string workspaceRoot, string? gameDir)
+    {
+        var (active, validCount, _, manifest) = InspectStashDetailed(workspaceRoot, gameDir);
+        return (active, validCount, manifest);
     }
 
     public static (bool Active, int Count) InspectCombinedStash(string workspaceRoot, string? privateGameDir, string? officialGameDir)
     {
         var checkedHashes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var anyActive = false;
         var total = 0;
 
         foreach (var dir in new[] { privateGameDir, officialGameDir })
@@ -130,11 +154,13 @@ public static class OfficialLaunchGuard
             if (!checkedHashes.Add(hash))
                 continue;
 
-            var (_, count, _) = InspectStash(workspaceRoot, dir);
+            var (active, count, _) = InspectStash(workspaceRoot, dir);
+            if (active)
+                anyActive = true;
             total += count;
         }
 
-        return (total > 0, total);
+        return (anyActive || total > 0, total);
     }
 
     public static OfficialStashResult StashFiles(
@@ -224,6 +250,7 @@ public static class OfficialLaunchGuard
         var copiedPairs = new List<(string RelativePath, string SourcePath)>();
         var newlyCreatedStashFiles = new List<string>();
         var supersededStashFiles = new List<string>();
+        var manifestCommitted = false;
 
         try
         {
@@ -323,6 +350,7 @@ public static class OfficialLaunchGuard
                 Entries = entriesByRel.Values.OrderBy(static e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToList(),
             };
             WriteManifestAtomic(manifestPath, manifest);
+            manifestCommitted = true;
 
             var activeStashNames = new HashSet<string>(
                 manifest.Entries.Select(static e => Path.GetFileName(e.StashFileName)),
@@ -352,14 +380,19 @@ public static class OfficialLaunchGuard
         }
         catch
         {
-            foreach (var created in newlyCreatedStashFiles)
+            // NEVER delete committed stash payloads once WriteManifestAtomic succeeded:
+            // some original files may already have been deleted, making the stash their only surviving copy.
+            if (!manifestCommitted)
             {
-                try
+                foreach (var created in newlyCreatedStashFiles)
                 {
-                    if (File.Exists(created))
-                        File.Delete(created);
+                    try
+                    {
+                        if (File.Exists(created))
+                            File.Delete(created);
+                    }
+                    catch { }
                 }
-                catch { }
             }
             throw;
         }
@@ -503,6 +536,96 @@ public static class OfficialLaunchGuard
         };
     }
 
+    public static bool RemoveStashedFile(string workspaceRoot, string? gameDir, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(workspaceRoot) ||
+            string.IsNullOrWhiteSpace(gameDir) ||
+            string.IsNullOrWhiteSpace(relativePath))
+        {
+            return false;
+        }
+
+        ValidateRelativePathSafe(relativePath);
+
+        var fullGameDir = Path.GetFullPath(gameDir);
+        var stashDir = GetStashDir(workspaceRoot, fullGameDir);
+        var manifestPath = Path.Combine(stashDir, "manifest.json");
+        if (!File.Exists(manifestPath))
+            return false;
+
+        var raw = File.ReadAllText(manifestPath, Encoding.UTF8);
+        var manifest = JsonSerializer.Deserialize<OfficialStashManifest>(raw, LauncherConfigStore.JsonOptions);
+        if (manifest is null || manifest.Entries is null || manifest.Entries.Count == 0)
+            return false;
+
+        var targetRel = relativePath.Trim().Replace('/', '\\');
+        var removedEntries = new List<OfficialStashEntry>();
+        var remainingEntries = new List<OfficialStashEntry>();
+
+        foreach (var entry in manifest.Entries)
+        {
+            var entryRel = (entry.RelativePath ?? "").Trim().Replace('/', '\\');
+            if (string.Equals(entryRel, targetRel, StringComparison.OrdinalIgnoreCase))
+                removedEntries.Add(entry);
+            else
+                remainingEntries.Add(entry);
+        }
+
+        if (removedEntries.Count == 0)
+            return false;
+
+        // Commit updated manifest (or delete empty manifest) BEFORE deleting stash payloads.
+        if (remainingEntries.Count > 0)
+        {
+            var updatedManifest = new OfficialStashManifest
+            {
+                Version = manifest.Version,
+                GameDir = manifest.GameDir,
+                StashedAtUtc = manifest.StashedAtUtc,
+                Entries = remainingEntries,
+            };
+            WriteManifestAtomic(manifestPath, updatedManifest);
+        }
+        else
+        {
+            TryDeleteFileWithRetry(manifestPath);
+        }
+
+        var remainingStashNames = new HashSet<string>(
+            remainingEntries
+                .Where(static e => !string.IsNullOrWhiteSpace(e.StashFileName))
+                .Select(static e => Path.GetFileName(e.StashFileName)),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var removed in removedEntries)
+        {
+            if (string.IsNullOrWhiteSpace(removed.StashFileName))
+                continue;
+            try
+            {
+                ValidateStashFileNameSafe(removed.StashFileName);
+                if (remainingStashNames.Contains(removed.StashFileName))
+                    continue;
+                var stashFilePath = Path.GetFullPath(Path.Combine(stashDir, removed.StashFileName));
+                if (ClientPatchInspector.IsPathWithinRoot(stashFilePath, stashDir) &&
+                    !ClientPatchInspector.PathEscapesRootViaReparse(stashFilePath, stashDir) &&
+                    File.Exists(stashFilePath))
+                {
+                    TryDeleteFileWithRetry(stashFilePath);
+                }
+            }
+            catch
+            {
+                // Manifest is already updated; ignore residual cleanup failure
+            }
+        }
+
+        if (remainingEntries.Count == 0)
+            TryDeleteDirectoryIfEmpty(stashDir);
+
+        return true;
+    }
+
     public static ResolvedOfficialPaths ResolveOfficialPaths(
         LauncherConfig config,
         string? detectedLauncherPath = null,
@@ -559,6 +682,87 @@ public static class OfficialLaunchGuard
             OfficialIsSharedDir: isSharedDir,
             OfficialLauncherPathResolved: launcherPath,
             OfficialLauncherExists: launcherExists);
+    }
+
+    /// <summary>
+    /// Locates <c>Endfield.exe</c> inside <paramref name="rootDir"/>, checking the root first,
+    /// then the standard Hypergryph nested layout <c>games\Arknights Endfield\Endfield.exe</c>,
+    /// then any subdirectory up to depth 2 (matching <c>scripts/clone-client.ps1</c>).
+    /// </summary>
+    public static string FindEndfieldExeInDir(string? rootDir)
+    {
+        if (string.IsNullOrWhiteSpace(rootDir) || !Directory.Exists(rootDir))
+            return "";
+
+        var fullRoot = Path.GetFullPath(rootDir);
+        var rootExe = Path.Combine(fullRoot, "Endfield.exe");
+        if (File.Exists(rootExe))
+            return rootExe;
+
+        var standardNested = Path.Combine(fullRoot, "games", "Arknights Endfield", "Endfield.exe");
+        if (File.Exists(standardNested))
+            return standardNested;
+
+        var queue = new Queue<(string Dir, int Depth)>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(fullRoot)),
+        };
+        queue.Enqueue((fullRoot, 0));
+
+        while (queue.Count > 0)
+        {
+            var (dir, depth) = queue.Dequeue();
+            if (depth > 0)
+            {
+                var candidate = Path.Combine(dir, "Endfield.exe");
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+
+            if (depth >= 2)
+                continue;
+
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(dir).OrderBy(static p => p, StringComparer.OrdinalIgnoreCase))
+                {
+                    var phys = NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(sub));
+                    if (visited.Add(phys))
+                        queue.Enqueue((sub, depth + 1));
+                }
+            }
+            catch
+            {
+                // Ignore inaccessible subdirectories
+            }
+        }
+
+        return "";
+    }
+
+    public static (string SourceExe, string ClonedExe) ResolveClonedExePaths(string sourceDir, string targetDir)
+    {
+        var fullSource = Path.GetFullPath(sourceDir.Trim());
+        var fullTarget = Path.GetFullPath(targetDir.Trim());
+        var sourceExe = FindEndfieldExeInDir(fullSource);
+        var clonedExe = "";
+
+        if (!string.IsNullOrEmpty(sourceExe))
+        {
+            var relExe = Path.GetRelativePath(fullSource, sourceExe);
+            if (!string.IsNullOrWhiteSpace(relExe) && !LauncherMediaStore.ContainsTraversalSegment(relExe))
+            {
+                var mirrorCandidate = Path.Combine(fullTarget, relExe);
+                if (File.Exists(mirrorCandidate))
+                    clonedExe = mirrorCandidate;
+            }
+        }
+
+        if (string.IsNullOrEmpty(clonedExe))
+            clonedExe = FindEndfieldExeInDir(fullTarget);
+
+        return (sourceExe, clonedExe);
     }
 
     public static (string ExePath, string LauncherPath) DetectOfficialPaths(bool forceRefresh = false)
@@ -935,32 +1139,54 @@ public static class OfficialLaunchGuard
         var resolvedLauncherPath = !string.IsNullOrWhiteSpace(officialClient.OfficialLauncherPathResolved)
             ? officialClient.OfficialLauncherPathResolved
             : privateClient.OfficialLauncherPathResolved;
-        if (!string.IsNullOrWhiteSpace(resolvedLauncherPath) &&
-            File.Exists(resolvedLauncherPath) &&
-            string.Equals(Path.GetFileName(resolvedLauncherPath), "Launcher.exe", StringComparison.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(resolvedLauncherPath) && File.Exists(resolvedLauncherPath))
         {
-            var launcherRoot = SafeGetDirectoryName(resolvedLauncherPath);
-            var siblingOfficialDir = string.IsNullOrEmpty(launcherRoot)
-                ? ""
-                : Path.Combine(launcherRoot, "games", "Arknights Endfield");
-            if (!string.IsNullOrEmpty(siblingOfficialDir) && Directory.Exists(siblingOfficialDir))
+            string physicalLauncherPath;
+            try
             {
-                var siblingPhys = NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(siblingOfficialDir));
-                var configuredOfficialPhys = string.IsNullOrWhiteSpace(officialClient.GameDir)
-                    ? ""
-                    : NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(officialClient.GameDir));
-                if (!string.Equals(siblingPhys, configuredOfficialPhys, StringComparison.OrdinalIgnoreCase))
+                physicalLauncherPath = ClientPatchInspector.ResolvePhysicalPath(resolvedLauncherPath);
+            }
+            catch
+            {
+                physicalLauncherPath = resolvedLauncherPath;
+            }
+
+            if (string.Equals(Path.GetFileName(physicalLauncherPath), "Launcher.exe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(Path.GetFileName(resolvedLauncherPath), "Launcher.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                var candidateRoots = new List<string>();
+                var physicalRoot = SafeGetDirectoryName(physicalLauncherPath);
+                if (!string.IsNullOrEmpty(physicalRoot))
+                    candidateRoots.Add(physicalRoot);
+                var logicalRoot = SafeGetDirectoryName(resolvedLauncherPath);
+                if (!string.IsNullOrEmpty(logicalRoot) &&
+                    !string.Equals(logicalRoot, physicalRoot, StringComparison.OrdinalIgnoreCase))
                 {
-                    var mismatchSeverity = targetKind == "launcher" ? "block" : "warn";
-                    var inspectedLabelZh = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(未配置)" : officialClient.GameDir;
-                    var inspectedLabelEn = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(unconfigured)" : officialClient.GameDir;
-                    AddStep(
-                        "launcher-dir-mismatch",
-                        mismatchSeverity,
-                        "官方启动器游戏目录与当前官服校验目录不一致",
-                        "Hypergryph Launcher game directory differs from OfficialGameDir",
-                        $"官方启动器同级存在游戏目录 '{siblingOfficialDir}'，与当前官服护栏校验目录 '{inspectedLabelZh}' 不一致。请在「官服护栏」中将官服 Endfield.exe 指向真实官服目录。",
-                        $"Hypergryph Launcher sibling game directory '{siblingOfficialDir}' differs from inspected OfficialGameDir '{inspectedLabelEn}'. Configure Official Endfield.exe to point to the actual official client.");
+                    candidateRoots.Add(logicalRoot);
+                }
+
+                var siblingOfficialDir = candidateRoots
+                    .Select(static r => Path.Combine(r, "games", "Arknights Endfield"))
+                    .FirstOrDefault(Directory.Exists) ?? "";
+                if (!string.IsNullOrEmpty(siblingOfficialDir))
+                {
+                    var siblingPhys = NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(siblingOfficialDir));
+                    var configuredOfficialPhys = string.IsNullOrWhiteSpace(officialClient.GameDir)
+                        ? ""
+                        : NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(officialClient.GameDir));
+                    if (!string.Equals(siblingPhys, configuredOfficialPhys, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var mismatchSeverity = targetKind == "launcher" ? "block" : "warn";
+                        var inspectedLabelZh = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(未配置)" : officialClient.GameDir;
+                        var inspectedLabelEn = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(unconfigured)" : officialClient.GameDir;
+                        AddStep(
+                            "launcher-dir-mismatch",
+                            mismatchSeverity,
+                            "官方启动器游戏目录与当前官服校验目录不一致",
+                            "Hypergryph Launcher game directory differs from OfficialGameDir",
+                            $"官方启动器同级存在游戏目录 '{siblingOfficialDir}'，与当前官服护栏校验目录 '{inspectedLabelZh}' 不一致。请在「官服护栏」中将官服 Endfield.exe 指向真实官服目录。",
+                            $"Hypergryph Launcher sibling game directory '{siblingOfficialDir}' differs from inspected OfficialGameDir '{inspectedLabelEn}'. Configure Official Endfield.exe to point to the actual official client.");
+                    }
                 }
             }
         }

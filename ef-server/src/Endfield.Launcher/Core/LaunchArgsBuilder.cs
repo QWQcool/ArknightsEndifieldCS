@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 
 namespace Endfield.Launcher.Core;
 
@@ -353,8 +354,10 @@ public static class LaunchArgsBuilder
 
             if (isIpv4Wildcard)
             {
-                // 0.0.0.0 matches IPv4 listeners or dual-stack IPv6Any ([::])
-                if (epAddr.AddressFamily == AddressFamily.InterNetwork || epAddr.Equals(IPAddress.IPv6Any))
+                // 0.0.0.0 matches explicit IPv4 listeners only. Windows GetActiveTcpListeners() does not expose
+                // IPV6_V6ONLY, so IPv6Any ([::]) cannot be assumed to accept IPv4 from the table alone
+                // (callers can use HasAmbiguousDualStackListener to run a targeted IPv4 TCP probe when needed).
+                if (epAddr.AddressFamily == AddressFamily.InterNetwork)
                     return true;
                 continue;
             }
@@ -403,14 +406,184 @@ public static class LaunchArgsBuilder
         return false;
     }
 
-    public static string ReadLrcServerUrl(string? gameDir)
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="host"/> is an IPv4 target (e.g. <c>127.0.0.1</c> or
+    /// <c>0.0.0.0</c>) that has no matching IPv4 entry in <paramref name="activeListeners"/>, yet an
+    /// <see cref="IPAddress.IPv6Any"/> (<c>[::]</c>) listener is bound on <paramref name="port"/>.
+    /// Because <see cref="IPGlobalProperties.GetActiveTcpListeners"/> omits <c>IPV6_V6ONLY</c>, callers
+    /// can probe IPv4 directly in this narrow case to distinguish dual-mode <c>[::]</c> from IPv6-only <c>[::]</c>.
+    /// </summary>
+    public static bool HasAmbiguousDualStackListener(string? host, int port, IPEndPoint[]? activeListeners = null)
     {
+        if (port is < 1 or > 65535)
+            return false;
+
+        var trimmed = (host ?? "").Trim().Trim('[', ']');
+        var isIpv4Target = trimmed == "0.0.0.0";
+        if (!isIpv4Target && IPAddress.TryParse(trimmed, out var parsedIp))
+        {
+            var normalized = parsedIp.IsIPv4MappedToIPv6 ? parsedIp.MapToIPv4() : parsedIp;
+            isIpv4Target = normalized.AddressFamily == AddressFamily.InterNetwork;
+        }
+        if (!isIpv4Target)
+            return false;
+
+        var listeners = activeListeners ?? GetActiveLocalTcpListeners();
+        if (listeners.Length == 0 || IsLocalTcpPortListening(host, port, listeners))
+            return false;
+
+        foreach (var ep in listeners)
+        {
+            if (ep.Port == port && ep.Address.Equals(IPAddress.IPv6Any))
+                return true;
+        }
+
+        return false;
+    }
+
+    public static async Task<bool> IsTcpPortListeningAsync(
+        string host,
+        int port,
+        int timeoutMs = 200,
+        IPEndPoint[]? cachedLocalListeners = null)
+    {
+        if (port is < 1 or > 65535)
+            return false;
+
+        if (IsLocalProbeHost(host))
+        {
+            var listeners = cachedLocalListeners ?? GetActiveLocalTcpListeners();
+            if (IsLocalTcpPortListening(host, port, listeners))
+                return true;
+
+            // Windows GetActiveTcpListeners() reports dual-mode [::] sockets solely as IPv6Any
+            // without exposing IPV6_V6ONLY. Only when an IPv4 target has no explicit IPv4 listener
+            // but an IPv6Any listener exists on the same port, probe IPv4 directly to distinguish
+            // dual-stack [::] (accepts IPv4) from IPv6-only [::] (rejects IPv4).
+            if (!HasAmbiguousDualStackListener(host, port, listeners))
+                return false;
+        }
+
+        var probeHost = ConvertToProbeHost(host);
+        var hasIp = IPAddress.TryParse(probeHost, out var probeIp);
+        using var tcp = hasIp && probeIp is not null
+            ? new TcpClient(probeIp.AddressFamily)
+            : new TcpClient();
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try
+        {
+            if (hasIp && probeIp is not null)
+                await tcp.ConnectAsync(probeIp, port, cts.Token);
+            else
+                await tcp.ConnectAsync(probeHost, port, cts.Token);
+            return tcp.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Validates a JSON response from <c>/api/admin/status</c>.
+    /// Requires <c>serverName</c> (non-empty string) and <c>ports</c> (JSON object) with explicit
+    /// positive confirmation of the game port matching <paramref name="expectedGamePort"/> when provided
+    /// (rejects empty <c>ports: {}</c>, non-object <c>ports</c>, and mismatched game ports).
+    /// </summary>
+    public static bool ValidateEndfieldAdminStatusPayload(string? body, int expectedGamePort = 0)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return false;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+
+            string? serverName = null;
+            JsonElement? portsObj = null;
+
+            foreach (var prop in root.EnumerateObject())
+            {
+                if (prop.Name.Equals("serverName", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    serverName = prop.Value.GetString();
+                }
+                else if (prop.Name.Equals("ports", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.Object)
+                        return false;
+                    portsObj = prop.Value;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(serverName) || portsObj is null)
+                return false;
+
+            var ports = portsObj.Value;
+            var listeningPort = 0;
+            string? gameAddr = null;
+            foreach (var prop in ports.EnumerateObject())
+            {
+                if (prop.Name.Equals("gameListeningPort", StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind == JsonValueKind.Number &&
+                    prop.Value.TryGetInt32(out var lp))
+                {
+                    listeningPort = lp;
+                }
+                else if (prop.Name.Equals("game", StringComparison.OrdinalIgnoreCase) &&
+                         prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    gameAddr = prop.Value.GetString();
+                }
+            }
+
+            if (expectedGamePort > 0)
+            {
+                if (listeningPort > 0)
+                    return listeningPort == expectedGamePort;
+
+                if (string.IsNullOrWhiteSpace(gameAddr))
+                    return false;
+
+                var (_, reportedPort) = ParseHostPort(gameAddr);
+                return reportedPort == expectedGamePort;
+            }
+
+            if (listeningPort > 0)
+                return true;
+
+            if (string.IsNullOrWhiteSpace(gameAddr))
+                return false;
+
+            var (_, fallbackPort) = ParseHostPort(gameAddr);
+            return fallbackPort > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the first non-empty, non-comment (<c>#</c> or <c>;</c>) line from <c>lrc_server.txt</c>,
+    /// matching the LR/C Zig client parser in <c>patches/apply_patches.py</c>.
+    /// Sets <paramref name="readFailed"/> to <see langword="true"/> when an I/O or access error prevents
+    /// reading an existing file so callers preserve it instead of deleting it.
+    /// </summary>
+    public static bool TryReadLrcServerUrl(string? gameDir, out string url, out bool readFailed)
+    {
+        url = "";
+        readFailed = false;
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
-            return "";
+            return false;
 
         var filePath = Path.Combine(gameDir, "lrc_server.txt");
         if (!File.Exists(filePath))
-            return "";
+            return false;
 
         try
         {
@@ -429,17 +602,33 @@ public static class LaunchArgsBuilder
             while (lineReader.ReadLine() is { } rawLine)
             {
                 var line = rawLine.Trim();
-                if (string.IsNullOrEmpty(line) || line.StartsWith('#'))
+                if (string.IsNullOrEmpty(line) || line.StartsWith('#') || line.StartsWith(';'))
                     continue;
-                return line;
+                url = line;
+                return true;
             }
+
+            return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
         }
         catch
         {
-            // Ignore read failure
+            readFailed = true;
+            return false;
         }
+    }
 
-        return "";
+    public static string ReadLrcServerUrl(string? gameDir)
+    {
+        TryReadLrcServerUrl(gameDir, out var url, out _);
+        return url;
     }
 
     public static bool IsValidLrcServerUrl(string? url)

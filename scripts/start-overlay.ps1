@@ -51,7 +51,4 @@ $proc = Start-Process -FilePath $exe `
 Write-Host "==> Started Endfield.Overlay (PID $($proc.Id))" -ForegroundColor Green
 Write-Host "    Admin API : $adminUrl"
 Write-Host "    Bridge    : 127.0.0.1:$BridgePort"
-Write-Host "    Hotkeys   : Insert / F1 = Toggle Menu" -ForegroundColor Cyan
-Write-Host "                F2          = Toggle Free Fly" -ForegroundColor Cyan
-Write-Host "                F3          = Kill Nearby Enemies" -ForegroundColor Cyan
-Write-Host "                F4          = Skip Current Mission" -ForegroundColor Cyan
+Write-Host "    Hotkey    : Insert = Toggle Menu" -ForegroundColor Cyan
