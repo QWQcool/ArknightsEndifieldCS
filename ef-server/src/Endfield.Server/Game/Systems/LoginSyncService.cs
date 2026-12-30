@@ -606,16 +606,17 @@ public sealed class LoginSyncService
                 foreach (var lvl in chapterPanels.Levels)
                 {
                     var (bwMax, tpMax, btlMax) = ctx.Assets.ResolveLevelBandwidth(chapterId, lvl.LevelId, domainDevLv);
+                    var (bwCur, tpCur, btlCur) = ComputeSceneBandwidthUsage(ch, ctx.Assets, lvl.SceneId);
                     var sceneProto = new SCD_FACTORY_SYNC_SCENE
                     {
                         SceneId = lvl.SceneId,
                         Bandwidth = new SCD_FACTORY_SYNC_SCENE_BANDWIDTH
                         {
-                            Current = 0,
+                            Current = bwCur,
                             Max = bwMax,
-                            TravelPoleCurrent = 0,
+                            TravelPoleCurrent = tpCur,
                             TravelPoleMax = tpMax,
-                            BattleCurrent = 0,
+                            BattleCurrent = btlCur,
                             BattleMax = btlMax,
                             SpCurrent = 0,
                             SpMax = 0
@@ -693,16 +694,17 @@ public sealed class LoginSyncService
                         continue;
 
                     var (bwMax, tpMax, btlMax) = ctx.Assets.ResolveLevelBandwidth(chapterId, levelId, domainDevLv);
+                    var (bwCur, tpCur, btlCur) = ComputeSceneBandwidthUsage(ch, ctx.Assets, sceneId);
                     var sceneProto = new SCD_FACTORY_SYNC_SCENE
                     {
                         SceneId = sceneId,
                         Bandwidth = new SCD_FACTORY_SYNC_SCENE_BANDWIDTH
                         {
-                            Current = 0,
+                            Current = bwCur,
                             Max = bwMax,
-                            TravelPoleCurrent = 0,
+                            TravelPoleCurrent = tpCur,
                             TravelPoleMax = tpMax,
-                            BattleCurrent = 0,
+                            BattleCurrent = btlCur,
                             BattleMax = btlMax,
                             SpCurrent = 0,
                             SpMax = 0
@@ -763,10 +765,11 @@ public sealed class LoginSyncService
 
             if (ch.PendingBatches is { Count: > 0 })
             {
-                foreach (var pendingBatch in ch.PendingBatches.Values.OrderBy(b => b.SlotId))
+                foreach (var pendingBatch in ch.PendingBatches
+                             .Where(kv => kv.Key >= 0 && kv.Value is not null && kv.Value.SlotId >= 0)
+                             .Select(kv => kv.Value)
+                             .OrderBy(b => b.SlotId))
                 {
-                    if (pendingBatch is null)
-                        continue;
                     syncChapter.PendingPlace.PendingPlaceInfo.Add(
                         FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped, ctx.Assets, ch));
                 }
@@ -845,8 +848,6 @@ public sealed class LoginSyncService
             else
             {
                 gen += node.PowerGen;
-                if (node.PowerGen == 0 && node.BatteryBurn is { EnergyCurrent: > 0 })
-                    gen += Math.Min(150L, node.BatteryBurn.EnergyCurrent);
             }
 
             cost += node.PowerCost;
@@ -884,6 +885,8 @@ public sealed class LoginSyncService
                 ? [singleChapter]
                 : assets.Extracted.FactoryChapterPanels.Values;
 
+        // Priority 1: Current spatial position inside a scene's panels (or exact DefaultHub position)
+        // on the matching map so moved sub-hubs track their destination scene's upgrade level.
         foreach (var cp in chapters)
         {
             if (cp.Levels is null)
@@ -891,7 +894,55 @@ public sealed class LoginSyncService
 
             foreach (var lvl in cp.Levels)
             {
-                if (!string.IsNullOrEmpty(node.InstKey))
+                if (node.MapId != 0 && lvl.MapId != 0 && node.MapId != lvl.MapId && node.MapId != lvl.SceneId)
+                    continue;
+
+                if (lvl.Panels is { Count: > 0 } &&
+                    lvl.Panels.Any(p =>
+                        node.PosX >= p.X && node.PosX < p.X + p.L &&
+                        node.PosZ >= p.Z && node.PosZ < p.Z + p.W))
+                {
+                    return lvl.SceneId;
+                }
+
+                if (lvl.DefaultHub is { } defHub &&
+                    defHub.X == node.PosX &&
+                    defHub.Z == node.PosZ)
+                {
+                    return lvl.SceneId;
+                }
+            }
+        }
+
+        // Priority 2: Explicit MapId matching a unique SceneId that owns panels (and is distinct from chapter MapId).
+        if (node.MapId > 0)
+        {
+            foreach (var cp in chapters)
+            {
+                if (cp.Levels is null)
+                    continue;
+
+                foreach (var lvl in cp.Levels)
+                {
+                    if (lvl.Panels is { Count: > 0 } &&
+                        lvl.SceneId == node.MapId &&
+                        lvl.SceneId != lvl.MapId)
+                    {
+                        return lvl.SceneId;
+                    }
+                }
+            }
+        }
+
+        // Priority 3: Fallback to static InstKey when position is outside all panel rects.
+        if (!string.IsNullOrEmpty(node.InstKey))
+        {
+            foreach (var cp in chapters)
+            {
+                if (cp.Levels is null)
+                    continue;
+
+                foreach (var lvl in cp.Levels)
                 {
                     if (lvl.DefaultHub is { } defHub &&
                         string.Equals(defHub.InstKey, node.InstKey, StringComparison.Ordinal))
@@ -906,30 +957,110 @@ public sealed class LoginSyncService
                     }
                 }
             }
-
-            foreach (var lvl in cp.Levels)
-            {
-                if (node.MapId != 0 && lvl.MapId != 0 && node.MapId != lvl.MapId)
-                    continue;
-
-                if (lvl.DefaultHub is { } defHub &&
-                    defHub.X == node.PosX &&
-                    defHub.Z == node.PosZ)
-                {
-                    return lvl.SceneId;
-                }
-
-                if (lvl.Panels is { Count: > 0 } &&
-                    lvl.Panels.Any(p =>
-                        node.PosX >= p.X && node.PosX < p.X + p.L &&
-                        node.PosZ >= p.Z && node.PosZ < p.Z + p.W))
-                {
-                    return lvl.SceneId;
-                }
-            }
         }
 
         return 0;
+    }
+
+    public static int ResolveNodeSceneId(FactoryNodeRecord node, AssetManager? assets, string? chapterId = null)
+    {
+        if (assets is null)
+            return 0;
+
+        var hubOrPanelScene = ResolveHubSceneId(node, assets, chapterId);
+        if (hubOrPanelScene > 0)
+            return hubOrPanelScene;
+
+        var resolvedChapter = !string.IsNullOrWhiteSpace(chapterId)
+            ? chapterId
+            : (node.MapId > 0 && assets.TryResolveChapterForMapId(node.MapId, out var chFromMap) ? chFromMap : null);
+
+        if (string.IsNullOrWhiteSpace(resolvedChapter) ||
+            !assets.Extracted.FactoryChapterPanels.TryGetValue(resolvedChapter, out var cp) ||
+            cp.Levels is not { Count: > 0 })
+        {
+            return 0;
+        }
+
+        // Match explicit SceneId when distinct from chapter MapId.
+        if (node.MapId > 0)
+        {
+            var directScene = cp.Levels.FirstOrDefault(l => l.SceneId == node.MapId && l.SceneId != l.MapId);
+            if (directScene is not null)
+                return directScene.SceneId;
+        }
+
+        // Match open-world nodes (e.g. travel poles, turrets, miners) to their scene using spatial bounds.
+        var bestSceneId = 0;
+        long bestDistSq = long.MaxValue;
+        long bestCenterDistSq = long.MaxValue;
+
+        foreach (var lvl in cp.Levels)
+        {
+            if (lvl.SceneId <= 0 ||
+                !assets.FactorySceneSpatialBounds.TryGetValue((resolvedChapter, lvl.SceneId), out var b))
+            {
+                continue;
+            }
+
+            long dx = node.PosX < b.MinX ? b.MinX - node.PosX : (node.PosX > b.MaxX ? node.PosX - b.MaxX : 0);
+            long dz = node.PosZ < b.MinZ ? b.MinZ - node.PosZ : (node.PosZ > b.MaxZ ? node.PosZ - b.MaxZ : 0);
+            var distSq = dx * dx + dz * dz;
+            var dcx2 = 2L * node.PosX - (b.MinX + b.MaxX);
+            var dcz2 = 2L * node.PosZ - (b.MinZ + b.MaxZ);
+            var centerDistSq = dcx2 * dcx2 + dcz2 * dcz2;
+
+            if (distSq < bestDistSq ||
+                (distSq == bestDistSq && centerDistSq < bestCenterDistSq) ||
+                (distSq == bestDistSq && centerDistSq == bestCenterDistSq && lvl.SceneId < bestSceneId))
+            {
+                bestDistSq = distSq;
+                bestCenterDistSq = centerDistSq;
+                bestSceneId = lvl.SceneId;
+            }
+        }
+
+        return bestSceneId;
+    }
+
+    public static (int Current, int TravelPoleCurrent, int BattleCurrent) ComputeSceneBandwidthUsage(
+        FactoryChapterState chapter,
+        AssetManager? assets,
+        int sceneId)
+    {
+        if (assets is null || sceneId <= 0 || chapter.Nodes.Count == 0)
+            return (0, 0, 0);
+
+        var current = 0;
+        var travelPoles = 0;
+        var battleBuildings = 0;
+
+        foreach (var node in chapter.Nodes)
+        {
+            if (ResolveNodeSceneId(node, assets, chapter.ChapterId) != sceneId)
+                continue;
+
+            FactoryBuildingEntry? bld = null;
+            if (!string.IsNullOrWhiteSpace(node.TemplateId))
+                assets.Extracted.FactoryBuildings.TryGetValue(node.TemplateId, out bld);
+
+            if (bld is not null && bld.Bandwidth > 0)
+                current += bld.Bandwidth;
+
+            var isTravelPole = bld is not null
+                ? bld.Type == 16 && (bld.Bandwidth > 0 || bld.CanDelete)
+                : node.NodeType == 15;
+            if (isTravelPole)
+                travelPoles++;
+
+            var isBattle = bld is not null
+                ? bld.Type == 21 && (bld.Bandwidth > 0 || bld.CanDelete)
+                : node.NodeType is 14 or 21;
+            if (isBattle)
+                battleBuildings++;
+        }
+
+        return (current, travelPoles, battleBuildings);
     }
 
     private static int ResolveHubPanelLevel(
@@ -1077,7 +1208,7 @@ public sealed class LoginSyncService
         if (node.NodeType is 4 or 36)
         {
             var collector = new SCD_FAC_COM_COLLECTOR();
-            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);
             if (!string.IsNullOrWhiteSpace(miningId))
                 collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
 
@@ -1092,7 +1223,7 @@ public sealed class LoginSyncService
         else if (node.NodeType == 50)
         {
             var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR();
-            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: true);
             if (!string.IsNullOrWhiteSpace(miningId))
                 gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
 
@@ -1184,6 +1315,30 @@ public sealed class LoginSyncService
         FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
         FactoryHandlers.AttachExtraNodeComponents(proto, node);
         return proto;
+    }
+
+    internal static string? ResolveAdvertisedMinerItemId(
+        FactoryNodeRecord node,
+        AssetManager? assets,
+        bool isGasCollector)
+    {
+        var miningId = node.MiningItemId;
+        if (string.IsNullOrWhiteSpace(miningId))
+            return null;
+
+        if (isGasCollector)
+            return miningId.StartsWith("item_gas_", StringComparison.Ordinal) ? miningId : null;
+
+        if (assets is not null &&
+            !string.IsNullOrWhiteSpace(node.TemplateId) &&
+            assets.FactoryMiners.TryGetValue(node.TemplateId, out var minerCfg) &&
+            minerCfg.Mineable is { Count: > 0 } &&
+            !minerCfg.Mineable.Any(m => string.Equals(m.MiningItemId, miningId, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        return miningId;
     }
 
     public static async Task SyncAdventureAsync(PlayerSessionContext ctx, CancellationToken ct)

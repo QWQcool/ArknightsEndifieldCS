@@ -100,6 +100,7 @@ public static class ServerHostFactory
         builder.Services.AddSingleton<PacketDispatcher>();
         builder.Services.AddSingleton<GameTcpServer>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTcpServer>());
+        builder.Services.AddHostedService<FactoryProductionTicker>();
 
         var app = builder.Build();
         var sessionRegistry = app.Services.GetRequiredService<SessionRegistry>();

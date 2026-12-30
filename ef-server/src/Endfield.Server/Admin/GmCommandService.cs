@@ -1895,6 +1895,7 @@ public sealed class GmCommandService
                 }
 
                 DefaultPlayerFactory.EnsureDefaultFactoryHubs(player, _assets, defaultPanelLevel: 3);
+                DefaultPlayerFactory.UnlockAllPanelStoreGoods(player, _assets);
 
                 await _store.SaveAsync(player, ct);
 

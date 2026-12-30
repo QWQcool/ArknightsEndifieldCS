@@ -909,11 +909,15 @@ public sealed class FactoryOpsExpansionTests
                     }
                 });
                 Assert.Equal(FACTORY_OP_RET_CODE.Ok, bmMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
-                Assert.Equal((15, 2, 3), (pole1.PosX, pole1.PosY, pole1.PosZ));
-                Assert.Equal(90, pole1.DirY);
+                // travel_pole_1 occupies 3x3 ([10..12, 0..2]); rotating 90 deg around (10,0,0) maps
+                // [10..12, 0..2] -> [10..12, -2..0], + offset (5,2,3) -> min corner (15,2,1) and Dir (0,0,1) -> (1,0,0)!
+                Assert.Equal((15, 2, 1), (pole1.PosX, pole1.PosY, pole1.PosZ));
+                Assert.Equal((1, 0, 0), (pole1.DirX, pole1.DirY, pole1.DirZ));
                 var pole2 = chapter.Nodes.Single(n => n.NodeId == pole2Id);
-                // rel=(10,0,0) rotated 90 deg -> (0,-10) + start(10,0,0) + offset(5,2,3) = (15,2,-7)
-                Assert.Equal((15, 2, -7), (pole2.PosX, pole2.PosY, pole2.PosZ));
+                // travel_pole_1 occupies 3x3 ([20..22, 0..2]); rel [10..12, 0..2] rotated 90 deg -> [0..2, -12..-10]
+                // + start(10,0,0) + offset(5,2,3) -> min corner (15,2,-9) and Dir (1,0,0)!
+                Assert.Equal((15, 2, -9), (pole2.PosX, pole2.PosY, pole2.PosZ));
+                Assert.Equal((1, 0, 0), (pole2.DirX, pole2.DirY, pole2.DirZ));
 
                 // 4. SubmitItemToPendingData & CancelOneBatchPending (reject unknown slot, clamp excess, cancel refund, full materialization + NoItemConsume)
                 liveCtx.Player.ItemBag.GetOrAddFactoryDepot(chapterId)["item_iron_bottle"] = 30;

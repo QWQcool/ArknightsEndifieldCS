@@ -84,6 +84,16 @@ public sealed class AssetManager : IDisposable
         FrozenDictionary<int, IReadOnlyList<FactoryMinePointEntry>>.Empty;
     public IReadOnlyDictionary<(int MapId, int VoxelX, int VoxelZ), FactoryMinePointEntry> FactoryMinesByMapVoxel { get; private set; } =
         FrozenDictionary<(int, int, int), FactoryMinePointEntry>.Empty;
+    public IReadOnlyDictionary<(string ChapterId, int MapId), IReadOnlyList<FactoryMinePointEntry>> FactoryMinesByChapterAndMap { get; private set; } =
+        FrozenDictionary<(string, int), IReadOnlyList<FactoryMinePointEntry>>.Empty;
+    public IReadOnlyDictionary<string, IReadOnlySet<int>> FactoryMapIdsByChapter { get; private set; } =
+        FrozenDictionary<string, IReadOnlySet<int>>.Empty;
+    public IReadOnlyDictionary<int, string> FactoryMapIdToChapter { get; private set; } =
+        FrozenDictionary<int, string>.Empty;
+    public IReadOnlyDictionary<(string ChapterId, int SceneId), (int MinX, int MaxX, int MinZ, int MaxZ)> FactorySceneSpatialBounds { get; private set; } =
+        FrozenDictionary<(string, int), (int, int, int, int)>.Empty;
+    public IReadOnlyDictionary<string, FactoryPanelStoreConditionEntry> FactoryPanelStoreConditions { get; private set; } =
+        FrozenDictionary<string, FactoryPanelStoreConditionEntry>.Empty;
     public IReadOnlyList<FactoryMinePointEntry> AllFactoryMines { get; private set; } = [];
 
     public AssetManager(ServerOptions options, ILogger<AssetManager> logger)
@@ -467,33 +477,100 @@ public sealed class AssetManager : IDisposable
         return ResolveMapIdForChapter(ResolveDomainForLevel(sceneNumId));
     }
 
-    public int ResolveFcNodeType(string templateId, int fallbackBuildingType = 0)
+    public bool TryResolveKnownFcNodeType(string? templateId, out int fcNodeType)
     {
-        if (!string.IsNullOrEmpty(templateId) &&
-            (templateId is "miner_1" or "miner_2" or "miner_3" or "miner_4" ||
-             FactoryMiners.ContainsKey(templateId)))
+        fcNodeType = 0;
+        if (string.IsNullOrWhiteSpace(templateId))
+            return false;
+
+        if (templateId is "miner_1" or "miner_2" or "miner_3" or "miner_4" ||
+            FactoryMiners.ContainsKey(templateId))
         {
-            return 4; // FCNodeType.Collector (FacBuildingType.Miner == 8 collided with WaterCollector == 36 in reverse map)
+            fcNodeType = 4; // FCNodeType.Collector (FacBuildingType.Miner == 8 collided with WaterCollector == 36 in reverse map)
+            return true;
         }
 
-        var bldType = !string.IsNullOrEmpty(templateId) &&
-                      Extracted.FactoryBuildings.TryGetValue(templateId, out var bld)
-            ? bld.Type
-            : fallbackBuildingType;
+        if (Extracted.FactoryBuildings.TryGetValue(templateId, out var bld))
+        {
+            if (bld.Type == 8)
+            {
+                fcNodeType = 4;
+                return true;
+            }
 
+            if (Extracted.FactoryBuildingTypeToNodeType.TryGetValue(bld.Type, out var fcType) && fcType > 0)
+            {
+                fcNodeType = fcType;
+                return true;
+            }
+
+            if (bld.Type > 0)
+            {
+                fcNodeType = bld.Type;
+                return true;
+            }
+        }
+
+        switch (templateId)
+        {
+            case "sp_hub_1":
+                fcNodeType = 3;
+                return true;
+            case "sp_sub_hub_1":
+                fcNodeType = 22;
+                return true;
+            case "sp_hub_2":
+                fcNodeType = 55;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public int ResolveFcNodeType(string templateId, int fallbackBuildingType = 0)
+    {
+        if (TryResolveKnownFcNodeType(templateId, out var knownType))
+            return knownType;
+
+        var bldType = fallbackBuildingType;
         if (bldType == 8)
             return 4;
 
         if (Extracted.FactoryBuildingTypeToNodeType.TryGetValue(bldType, out var fcType))
             return fcType;
 
-        return templateId switch
+        return bldType;
+    }
+
+    public bool IsMapInChapter(string chapterId, int mapId)
+    {
+        if (string.IsNullOrWhiteSpace(chapterId) || mapId <= 0)
+            return false;
+
+        if (FactoryMapIdsByChapter.TryGetValue(chapterId, out var mapIds) && mapIds.Contains(mapId))
+            return true;
+
+        if (Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var cp))
         {
-            "sp_hub_1" => 3,
-            "sp_sub_hub_1" => 22,
-            "sp_hub_2" => 55,
-            _ => bldType
-        };
+            if (cp.MapId == mapId)
+                return true;
+            if (cp.Levels is { Count: > 0 } && cp.Levels.Any(l => l.MapId == mapId))
+                return true;
+        }
+
+        return false;
+    }
+
+    public bool TryResolveChapterForMapId(int mapId, out string chapterId)
+    {
+        if (mapId > 0 && FactoryMapIdToChapter.TryGetValue(mapId, out var found) && !string.IsNullOrWhiteSpace(found))
+        {
+            chapterId = found;
+            return true;
+        }
+
+        chapterId = "";
+        return false;
     }
 
     public (int Width, int Height, int Depth) ResolveFactoryBuildingDimensions(string? templateId, int nodeType = 0)
@@ -519,10 +596,13 @@ public sealed class AssetManager : IDisposable
         return (1, 1, 1);
     }
 
+    public const int MaxMineElevationTolerance = 12;
+
     public bool TryResolveMineForPlacement(
         string? chapterId,
         int mapId,
         int posX,
+        int posY,
         int posZ,
         int dirX,
         int dirZ,
@@ -533,19 +613,27 @@ public sealed class AssetManager : IDisposable
         matchedMine = null;
         IReadOnlyList<FactoryMinePointEntry>? candidates = null;
 
-        if (mapId > 0 && FactoryMinesByMapId.TryGetValue(mapId, out var byMap) && byMap.Count > 0)
+        if (!string.IsNullOrWhiteSpace(chapterId))
+        {
+            if (mapId > 0)
+            {
+                if (!IsMapInChapter(chapterId, mapId))
+                    return false;
+
+                if (FactoryMinesByChapterAndMap.TryGetValue((chapterId, mapId), out var byChapterMap) &&
+                    byChapterMap.Count > 0)
+                {
+                    candidates = byChapterMap;
+                }
+            }
+            else if (FactoryMinesByChapter.TryGetValue(chapterId, out var byCh) && byCh.Count > 0)
+            {
+                candidates = byCh;
+            }
+        }
+        else if (mapId > 0 && FactoryMinesByMapId.TryGetValue(mapId, out var byMap) && byMap.Count > 0)
         {
             candidates = byMap;
-        }
-        else if (!string.IsNullOrWhiteSpace(chapterId) &&
-                 FactoryMinesByChapter.TryGetValue(chapterId, out var byCh) &&
-                 byCh.Count > 0)
-        {
-            candidates = byCh;
-        }
-        else if (AllFactoryMines.Count > 0)
-        {
-            candidates = AllFactoryMines;
         }
 
         if (candidates is not { Count: > 0 })
@@ -568,10 +656,11 @@ public sealed class AssetManager : IDisposable
         var centerZ2 = minZ + maxZ; // 2 * centerZ
 
         var hasDroneMode = isGasCollector || (minerCfg?.HasDroneMode ?? false);
-        var maxChebyshevTolerance = hasDroneMode ? 16 : 6;
+        var maxChebyshevTolerance = hasDroneMode ? 16 : 1;
 
         long bestAabbDistSq = long.MaxValue;
         long bestCenterDistSq = long.MaxValue;
+        long bestElevDiff = long.MaxValue;
         long bestLogicId = long.MaxValue;
 
         foreach (var mine in candidates)
@@ -590,6 +679,10 @@ public sealed class AssetManager : IDisposable
                 continue;
             }
 
+            var elevDiff = Math.Abs((long)posY - mine.Trans.VoxelY);
+            if (elevDiff > MaxMineElevationTolerance)
+                continue;
+
             var vx = mine.Trans.VoxelX;
             var vz = mine.Trans.VoxelZ;
             long dxOut = vx < minX ? minX - vx : (vx > maxX ? vx - maxX : 0);
@@ -604,10 +697,12 @@ public sealed class AssetManager : IDisposable
 
             if (aabbDistSq < bestAabbDistSq ||
                 (aabbDistSq == bestAabbDistSq && centerDistSq < bestCenterDistSq) ||
-                (aabbDistSq == bestAabbDistSq && centerDistSq == bestCenterDistSq && mine.LogicId < bestLogicId))
+                (aabbDistSq == bestAabbDistSq && centerDistSq == bestCenterDistSq && elevDiff < bestElevDiff) ||
+                (aabbDistSq == bestAabbDistSq && centerDistSq == bestCenterDistSq && elevDiff == bestElevDiff && mine.LogicId < bestLogicId))
             {
                 bestAabbDistSq = aabbDistSq;
                 bestCenterDistSq = centerDistSq;
+                bestElevDiff = elevDiff;
                 bestLogicId = mine.LogicId;
                 matchedMine = mine;
             }
@@ -627,8 +722,10 @@ public sealed class AssetManager : IDisposable
             Path.Combine(extractedDir, "FactoryMinerTable.json"), ct);
         var tPanels = LoadOptionalJsonAsync<Dictionary<string, FactoryChapterPanelsWithMinesEntry>>(
             Path.Combine(extractedDir, "FactoryChapterPanels.json"), ct);
+        var tPanelStoreConds = LoadOptionalJsonAsync<Dictionary<string, FactoryPanelStoreConditionEntry>>(
+            Path.Combine(extractedDir, "FactoryPanelStoreTable.json"), ct);
 
-        await Task.WhenAll(tBldDims, tMiners, tPanels);
+        await Task.WhenAll(tBldDims, tMiners, tPanels, tPanelStoreConds);
 
         if (tBldDims.Result is { Count: > 0 } bldDims)
         {
@@ -648,17 +745,104 @@ public sealed class AssetManager : IDisposable
                 .ToFrozenDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
         }
 
+        if (tPanelStoreConds.Result is { Count: > 0 } panelStoreConds)
+        {
+            FactoryPanelStoreConditions = panelStoreConds
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                .ToFrozenDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        }
+
         if (tPanels.Result is { Count: > 0 } panels)
         {
             FactoryChapterPanelsWithMines = panels.ToFrozenDictionary(StringComparer.Ordinal);
 
             var byChapter = new Dictionary<string, List<FactoryMinePointEntry>>(StringComparer.Ordinal);
             var byMap = new Dictionary<int, List<FactoryMinePointEntry>>();
+            var byChapterMap = new Dictionary<(string ChapterId, int MapId), List<FactoryMinePointEntry>>();
+            var mapIdsByChapter = new Dictionary<string, HashSet<int>>(StringComparer.Ordinal);
+            var mapIdToChapter = new Dictionary<int, string>();
             var byMapVoxel = new Dictionary<(int MapId, int VoxelX, int VoxelZ), FactoryMinePointEntry>();
+            var sceneBounds = new Dictionary<(string ChapterId, int SceneId), (int MinX, int MaxX, int MinZ, int MaxZ)>();
             var allMines = new List<FactoryMinePointEntry>(256);
+
+            static void ExpandBounds(
+                Dictionary<(string ChapterId, int SceneId), (int MinX, int MaxX, int MinZ, int MaxZ)> boundsMap,
+                string chId,
+                int scId,
+                int minX,
+                int maxX,
+                int minZ,
+                int maxZ)
+            {
+                if (scId <= 0)
+                    return;
+                var key = (chId, scId);
+                if (boundsMap.TryGetValue(key, out var cur))
+                {
+                    boundsMap[key] = (
+                        Math.Min(cur.MinX, minX),
+                        Math.Max(cur.MaxX, maxX),
+                        Math.Min(cur.MinZ, minZ),
+                        Math.Max(cur.MaxZ, maxZ));
+                }
+                else
+                {
+                    boundsMap[key] = (minX, maxX, minZ, maxZ);
+                }
+            }
+
+            foreach (var (chapterId, cp) in Extracted.FactoryChapterPanels)
+            {
+                if (!mapIdsByChapter.TryGetValue(chapterId, out var chMaps))
+                {
+                    chMaps = [];
+                    mapIdsByChapter[chapterId] = chMaps;
+                }
+                if (cp.MapId > 0)
+                {
+                    chMaps.Add(cp.MapId);
+                    mapIdToChapter.TryAdd(cp.MapId, chapterId);
+                }
+                if (cp.Levels is null)
+                    continue;
+
+                foreach (var lvl in cp.Levels)
+                {
+                    if (lvl.MapId > 0)
+                    {
+                        chMaps.Add(lvl.MapId);
+                        mapIdToChapter.TryAdd(lvl.MapId, chapterId);
+                    }
+                    if (lvl.Panels is { Count: > 0 })
+                    {
+                        foreach (var p in lvl.Panels)
+                            ExpandBounds(sceneBounds, chapterId, lvl.SceneId, p.X, p.X + Math.Max(0, p.L - 1), p.Z, p.Z + Math.Max(0, p.W - 1));
+                    }
+                    if (lvl.SoilPanels is { Count: > 0 })
+                    {
+                        foreach (var sp in lvl.SoilPanels)
+                            ExpandBounds(sceneBounds, chapterId, lvl.SceneId, sp.X, sp.X + Math.Max(0, sp.L - 1), sp.Z, sp.Z + Math.Max(0, sp.W - 1));
+                    }
+                    if (lvl.DefaultHub is { } dh)
+                    {
+                        ExpandBounds(sceneBounds, chapterId, lvl.SceneId, dh.X, dh.X, dh.Z, dh.Z);
+                    }
+                }
+            }
 
             foreach (var (chapterId, chapterEntry) in panels)
             {
+                if (!mapIdsByChapter.TryGetValue(chapterId, out var chMaps))
+                {
+                    chMaps = [];
+                    mapIdsByChapter[chapterId] = chMaps;
+                }
+                if (chapterEntry.MapId > 0)
+                {
+                    chMaps.Add(chapterEntry.MapId);
+                    mapIdToChapter.TryAdd(chapterEntry.MapId, chapterId);
+                }
+
                 if (chapterEntry?.Levels is null)
                     continue;
 
@@ -670,14 +854,30 @@ public sealed class AssetManager : IDisposable
 
                 foreach (var lvl in chapterEntry.Levels)
                 {
-                    if (lvl?.Mines is not { Count: > 0 })
+                    if (lvl is null)
                         continue;
 
                     var mapId = lvl.MapId > 0 ? lvl.MapId : chapterEntry.MapId;
+                    if (mapId > 0)
+                    {
+                        chMaps.Add(mapId);
+                        mapIdToChapter.TryAdd(mapId, chapterId);
+                    }
+
+                    if (lvl.Mines is not { Count: > 0 })
+                        continue;
+
                     if (!byMap.TryGetValue(mapId, out var mapList))
                     {
                         mapList = [];
                         byMap[mapId] = mapList;
+                    }
+
+                    var cmKey = (chapterId, mapId);
+                    if (!byChapterMap.TryGetValue(cmKey, out var cmList))
+                    {
+                        cmList = [];
+                        byChapterMap[cmKey] = cmList;
                     }
 
                     foreach (var mine in lvl.Mines)
@@ -686,8 +886,10 @@ public sealed class AssetManager : IDisposable
                             continue;
                         chList.Add(mine);
                         mapList.Add(mine);
+                        cmList.Add(mine);
                         allMines.Add(mine);
                         byMapVoxel.TryAdd((mapId, mine.Trans.VoxelX, mine.Trans.VoxelZ), mine);
+                        ExpandBounds(sceneBounds, chapterId, lvl.SceneId, mine.Trans.VoxelX, mine.Trans.VoxelX, mine.Trans.VoxelZ, mine.Trans.VoxelZ);
                     }
                 }
             }
@@ -699,6 +901,15 @@ public sealed class AssetManager : IDisposable
             FactoryMinesByMapId = byMap.ToFrozenDictionary(
                 kv => kv.Key,
                 kv => (IReadOnlyList<FactoryMinePointEntry>)kv.Value);
+            FactoryMinesByChapterAndMap = byChapterMap.ToFrozenDictionary(
+                kv => kv.Key,
+                kv => (IReadOnlyList<FactoryMinePointEntry>)kv.Value);
+            FactoryMapIdsByChapter = mapIdsByChapter.ToFrozenDictionary(
+                kv => kv.Key,
+                kv => (IReadOnlySet<int>)kv.Value.ToFrozenSet(),
+                StringComparer.Ordinal);
+            FactoryMapIdToChapter = mapIdToChapter.ToFrozenDictionary();
+            FactorySceneSpatialBounds = sceneBounds.ToFrozenDictionary();
             FactoryMinesByMapVoxel = byMapVoxel.ToFrozenDictionary();
             AllFactoryMines = allMines;
         }
@@ -1619,3 +1830,11 @@ public sealed class AssetManager : IDisposable
         }
     }
 }
+
+public sealed record ConditionParamsWrapper(
+    [property: System.Text.Json.Serialization.JsonPropertyName("conditionParams")] List<string>? ConditionParams);
+
+public sealed record FactoryPanelStoreConditionEntry(
+    [property: System.Text.Json.Serialization.JsonPropertyName("id")] string Id,
+    [property: System.Text.Json.Serialization.JsonPropertyName("conditions")] List<int>? Conditions = null,
+    [property: System.Text.Json.Serialization.JsonPropertyName("conditionParamsList")] List<ConditionParamsWrapper>? ConditionParamsList = null);

@@ -33,6 +33,7 @@ public sealed class FactoryHandlers
     private const int MaxReportContentLength = 2_000;
     private const int MaxGasJarBundleCount = 100_000;
     private const uint ComponentIdStride = 10;
+    private const uint UdPipePreferredOffset = 6;
 
     private const string DefaultLiquidWaterId = "item_liquid_water";
     private const string EmptyCopperJarId = "item_copper_jar";
@@ -404,7 +405,7 @@ public sealed class FactoryHandlers
                     FactoryNodeRecord? peerNode = null;
                     if (hasExplicitBpNodeIds)
                         placedByBpNodeId.TryGetValue(peerBpId, out peerNode);
-                    if (peerNode is null && peerBpId >= 0 && peerBpId < placedByBpIndex.Count)
+                    else if (peerBpId >= 0 && peerBpId < placedByBpIndex.Count)
                         peerNode = placedByBpIndex[peerBpId];
 
                     if (peerNode is not null && !ReferenceEquals(peerNode, placedNode))
@@ -447,17 +448,31 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.Dismantle:
             {
                 var d = req.Dismantle;
-                var removed = await DismantleSingleNodeAsync(
-                    ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
-                if (!removed)
+                var targetNode = FindNodeById(chapter, d.NodeId);
+                if (targetNode is null)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = $"Node {d.NodeId} not found.";
                 }
+                else if (!CanDismantleNode(targetNode, ctx.Assets))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Node {d.NodeId} ({targetNode.TemplateId}) cannot be dismantled.";
+                }
                 else
                 {
-                    powerChanged = true;
-                    stateMutated = true;
+                    var removed = await DismantleSingleNodeAsync(
+                        ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                    if (!removed)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"Node {d.NodeId} could not be dismantled.";
+                    }
+                    else
+                    {
+                        powerChanged = true;
+                        stateMutated = true;
+                    }
                 }
                 ret.Dismantle = new SCD_FACTORY_OP_RET_DISMANTLE();
                 break;
@@ -491,7 +506,7 @@ public sealed class FactoryHandlers
                 chapter.PendingBatches ??= [];
                 foreach (var slotId in b.SlotId)
                 {
-                    if (chapter.PendingBatches.Remove(slotId, out var batch) && batch is not null)
+                    if (slotId >= 0 && chapter.PendingBatches.Remove(slotId, out var batch) && batch is not null)
                     {
                         if (b.ItemBackToDepot)
                             await RefundPendingBatchItemsAsync(ctx, chapterId, batch, ct);
@@ -750,6 +765,8 @@ public sealed class FactoryHandlers
                     await _inventory.AddStackableItemAsync(ctx.Player, ctx, m.ItemId, -moveCount, ct: ct);
 
                 AddToNodeCache(node, m.ItemId, moveCount);
+                if (node.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(node, m.ItemId, moveCount))
+                    powerChanged = true;
                 modifiedNodes.Add(node);
                 stateMutated = true;
 
@@ -806,6 +823,8 @@ public sealed class FactoryHandlers
 
                 if (movedAny)
                 {
+                    if (node.NodeType == NodeTypeBurnPower)
+                        powerChanged = true;
                     modifiedNodes.Add(node);
                     stateMutated = true;
                 }
@@ -858,6 +877,8 @@ public sealed class FactoryHandlers
                 }, ct);
 
                 AddToNodeCache(node, itemId, moveCount);
+                if (node.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(node, itemId, moveCount))
+                    powerChanged = true;
                 modifiedNodes.Add(node);
                 stateMutated = true;
 
@@ -960,6 +981,8 @@ public sealed class FactoryHandlers
                         }, ct);
                     }
 
+                    if (node.NodeType == NodeTypeBurnPower)
+                        powerChanged = true;
                     modifiedNodes.Add(node);
                     stateMutated = true;
                 }
@@ -983,6 +1006,10 @@ public sealed class FactoryHandlers
                 {
                     RemoveFromNodeCache(fromNode, m.ItemId, count);
                     AddToNodeCache(toNode, m.ItemId, count);
+                    if (fromNode.NodeType == NodeTypeBurnPower)
+                        powerChanged = true;
+                    if (toNode.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(toNode, m.ItemId, count))
+                        powerChanged = true;
                     modifiedNodes.Add(fromNode);
                     if (!ReferenceEquals(fromNode, toNode))
                         modifiedNodes.Add(toNode);
@@ -2056,6 +2083,8 @@ public sealed class FactoryHandlers
 
                 foreach (var (itemId, count) in snapshot)
                 {
+                    RemoveFromNodeCache(node, itemId, count);
+
                     var addedToBag = AddItemToBagRespectingStack(
                         ctx.Player.ItemBag,
                         itemId,
@@ -2070,8 +2099,6 @@ public sealed class FactoryHandlers
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, overflow, ct);
                         depotOverflowIds.Add(itemId);
                     }
-
-                    RemoveFromNodeCache(node, itemId, count);
                 }
 
                 if (touchedBag.Count > 0 || deletedBag.Count > 0)
@@ -2085,6 +2112,8 @@ public sealed class FactoryHandlers
 
                 if (snapshot.Count > 0)
                 {
+                    if (node.NodeType == NodeTypeBurnPower)
+                        powerChanged = true;
                     modifiedNodes.Add(node);
                     stateMutated = true;
                 }
@@ -2102,6 +2131,14 @@ public sealed class FactoryHandlers
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = $"Battery component {q.ComId} not found.";
+                    ret.QuickPutBattery = opRet;
+                    break;
+                }
+
+                if (node.NodeType != NodeTypeBurnPower)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Node {node.NodeId} ({node.TemplateId}) is not a burn-power generator.";
                     ret.QuickPutBattery = opRet;
                     break;
                 }
@@ -2218,7 +2255,8 @@ public sealed class FactoryHandlers
                 node.CacheTransport ??= new FactoryCacheTransportState();
                 if (toDepot.Count > 0)
                 {
-                    node.CacheItems.Clear();
+                    foreach (var (itemId, count) in node.CacheItems.ToList())
+                        RemoveFromNodeCache(node, itemId, count);
                     node.GridBoxSlots?.Clear();
                     foreach (var (itemId, count) in toDepot)
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
@@ -2227,6 +2265,8 @@ public sealed class FactoryHandlers
                     node.CacheTransport.InUse = false;
                     node.CacheTransport.LastTransferTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                     opRet.Success = true;
+                    if (node.NodeType == NodeTypeBurnPower)
+                        powerChanged = true;
                     modifiedNodes.Add(node);
                     stateMutated = true;
                 }
@@ -2597,7 +2637,7 @@ public sealed class FactoryHandlers
                 var pendingSlotsToShift = new List<FactoryPendingBatchRecord>();
                 foreach (var slotId in bm.SlotId.Distinct())
                 {
-                    if (chapter.PendingBatches.TryGetValue(slotId, out var batch) && batch is not null)
+                    if (slotId >= 0 && chapter.PendingBatches.TryGetValue(slotId, out var batch) && batch is not null)
                     {
                         batch.Nodes ??= [];
                         pendingSlotsToShift.Add(batch);
@@ -2621,7 +2661,7 @@ public sealed class FactoryHandlers
 
                 foreach (var node in allNodesToTransform)
                 {
-                    if (!TryTransformNodePosition(node, bm.RelatedPos, out var nx, out var ny, out var nz, out var ndx, out var ndy, out var ndz, out var newPoints))
+                    if (!TryTransformNodePosition(node, bm.RelatedPos, ctx.Assets, out var nx, out var ny, out var nz, out var ndx, out var ndy, out var ndz, out var newPoints))
                     {
                         overflow = true;
                         break;
@@ -2796,6 +2836,7 @@ public sealed class FactoryHandlers
                 // If pending batch had pre-defined nodes and all pre-cost items are now fulfilled, materialize them!
                 if (batch.Nodes.Count > 0 && batch.PreCostItems.Values.All(v => v <= 0))
                 {
+                    var materialized = new List<FactoryNodeRecord>(batch.Nodes.Count);
                     foreach (var pNode in batch.Nodes)
                     {
                         if (pNode.NodeId == 0 || chapter.Nodes.Any(n => n.NodeId == pNode.NodeId))
@@ -2808,8 +2849,10 @@ public sealed class FactoryHandlers
                             UpdateMinerVeinBinding(chapter, ctx.Assets, pNode);
                         chapter.Nodes.Add(pNode);
                         modifiedNodes.Add(pNode);
+                        materialized.Add(pNode);
                     }
 
+                    RecordPaidConstructionRefunds(chapter, materialized, batch.SubmittedItems);
                     chapter.PendingBatches.Remove(sub.SlotId);
                     pendingChanges.Add((sub.SlotId, null));
                     powerChanged = true;
@@ -3670,9 +3713,13 @@ public sealed class FactoryHandlers
             if (node.IsDeactive) continue;
             if (IsMinerOrGasCollector(node))
             {
-                var miningId = ResolveMinerOutputItemId(chapter, ctx.Assets, node, out var rate);
+                var miningId = ResolveMinerOutputItemId(chapter, ctx.Assets, node, out var rate, out var consumeItem);
                 if (!string.IsNullOrWhiteSpace(miningId) && rate > 0)
+                {
                     theoreticalGen[miningId] = theoreticalGen.GetValueOrDefault(miningId) + rate;
+                    if (consumeItem is { Count: > 0 } && !string.IsNullOrWhiteSpace(consumeItem.Id))
+                        theoreticalCost[consumeItem.Id] = theoreticalCost.GetValueOrDefault(consumeItem.Id) + consumeItem.Count;
+                }
                 continue;
             }
             if (!TryResolveMachineFormula(ctx.Assets, node, out var formula)) continue;
@@ -3804,14 +3851,24 @@ public sealed class FactoryHandlers
 
                 if (IsMinerOrGasCollector(node))
                 {
-                    var miningItemId = ResolveMinerOutputItemId(chapter, assets, node, out var produceRate);
+                    var miningItemId = ResolveMinerOutputItemId(chapter, assets, node, out var produceRate, out var consumeItem);
                     if (!string.IsNullOrWhiteSpace(miningItemId) && produceRate > 0)
                     {
+                        if (consumeItem is { Count: > 0 } && !string.IsNullOrWhiteSpace(consumeItem.Id))
+                        {
+                            var availConsume = node.CacheItems.GetValueOrDefault(consumeItem.Id);
+                            if (availConsume < consumeItem.Count)
+                                continue;
+                        }
+
                         var maxCache = Math.Max(DefaultCacheStackLimit, GetMaxBackpackStack(miningItemId, assets));
                         var curInCache = node.CacheItems.GetValueOrDefault(miningItemId);
                         var space = maxCache - curInCache;
                         if (space > 0)
                         {
+                            if (consumeItem is { Count: > 0 } && !string.IsNullOrWhiteSpace(consumeItem.Id))
+                                RemoveFromNodeCache(node, consumeItem.Id, consumeItem.Count);
+
                             var add = Math.Min(produceRate, space);
                             AddToNodeCache(node, miningItemId, add);
                             cacheModifiedNodes.Add(node);
@@ -3886,9 +3943,14 @@ public sealed class FactoryHandlers
             var batteryBurnTicked = false;
             foreach (var node in chapter.Nodes)
             {
-                if (node.IsDeactive || node.BatteryBurn is not { EnergyCurrent: > 0 } burn)
+                if (node.IsDeactive ||
+                    node.NodeType != NodeTypeBurnPower ||
+                    node.BatteryBurn is not { EnergyCurrent: > 0 } burn)
+                {
                     continue;
+                }
                 burn.EnergyCurrent = Math.Max(0, burn.EnergyCurrent - 1);
+                ConsumeBurnedBatteryFuelFromCache(node, burn);
                 cacheModifiedNodes.Add(node);
                 batteryBurnTicked = true;
             }
@@ -4054,6 +4116,7 @@ public sealed class FactoryHandlers
                 chapter.ChapterId,
                 node.MapId,
                 node.PosX,
+                node.PosY,
                 node.PosZ,
                 node.DirX,
                 node.DirZ,
@@ -4074,18 +4137,19 @@ public sealed class FactoryHandlers
         FactoryChapterState chapter,
         AssetManager assets,
         FactoryNodeRecord node,
-        out int produceRate)
+        out int produceRate,
+        out ItemCountEntry? consumeItem)
     {
         produceRate = 1;
-        var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId)
-            ? node.MiningItemId
-            : node.SelectedItemId;
+        consumeItem = null;
 
+        var miningId = node.MiningItemId;
         if (string.IsNullOrWhiteSpace(miningId) &&
             assets.TryResolveMineForPlacement(
                 chapter.ChapterId,
                 node.MapId,
                 node.PosX,
+                node.PosY,
                 node.PosZ,
                 node.DirX,
                 node.DirZ,
@@ -4098,15 +4162,29 @@ public sealed class FactoryHandlers
             miningId = mine.ItemId;
         }
 
-        if (!string.IsNullOrWhiteSpace(miningId) &&
-            !string.IsNullOrWhiteSpace(node.TemplateId) &&
+        if (string.IsNullOrWhiteSpace(miningId))
+            return null;
+
+        var isGasCollector = node.NodeType == NodeTypeGasCollector ||
+                             string.Equals(node.TemplateId, "gas_pump_1", StringComparison.Ordinal);
+        if (isGasCollector)
+        {
+            return miningId.StartsWith("item_gas_", StringComparison.Ordinal) ? miningId : null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.TemplateId) &&
             assets.FactoryMiners.TryGetValue(node.TemplateId, out var minerCfg) &&
             minerCfg.Mineable is { Count: > 0 })
         {
             var spec = minerCfg.Mineable.FirstOrDefault(m =>
                 string.Equals(m.MiningItemId, miningId, StringComparison.Ordinal));
-            if (spec is not null && spec.ProduceRate > 0)
+            if (spec is null)
+                return null;
+
+            if (spec.ProduceRate > 0)
                 produceRate = spec.ProduceRate;
+            if (spec.ConsumeItem is { Count: > 0 } && !string.IsNullOrWhiteSpace(spec.ConsumeItem.Id))
+                consumeItem = spec.ConsumeItem;
         }
 
         return miningId;
@@ -4265,10 +4343,10 @@ public sealed class FactoryHandlers
                 ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
         }
 
-        // Conserve any ConveyorItems at removed indices
+        // Snapshot items at removed indices before mutating conveyor state atomically in memory.
+        var removedItems = new Dictionary<string, int>(StringComparer.Ordinal);
         if (node.ConveyorItems is { Count: > 0 })
         {
-            var removedItems = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var remIdx in removeSet)
             {
                 if (node.ConveyorItems.TryGetValue(remIdx, out var slot) &&
@@ -4289,15 +4367,13 @@ public sealed class FactoryHandlers
                     removedItems[slot.Id] = (int)Math.Min(int.MaxValue, (long)removedItems.GetValueOrDefault(slot.Id) + slot.Count);
                 }
             }
-
-            if (removedItems.Count > 0)
-                await ReturnConservedItemsAsync(ctx, chapterId, removedItems, returnCacheToDepot, ct);
         }
 
         var oldPoints = node.ConveyorPoints;
         var oldItems = node.ConveyorItems;
 
-        // First surviving segment mutates the existing node in place
+        // Mutate conveyor geometry, items, and split nodes in memory BEFORE awaiting any socket I/O
+        // so a mid-send disconnect can never leave both credited inventory and un-mutated belt items.
         var firstSeg = segments[0];
         node.ConveyorPoints = firstSeg.Select(i => oldPoints[i]).ToList();
         if (node.ConveyorPoints[0].Length >= 3)
@@ -4333,6 +4409,9 @@ public sealed class FactoryHandlers
             chapter.Nodes.Add(splitNode);
             modifiedNodes.Add(splitNode);
         }
+
+        if (removedItems.Count > 0)
+            await ReturnConservedItemsAsync(ctx, chapterId, removedItems, returnCacheToDepot, ct);
 
         return true;
     }
@@ -4423,7 +4502,7 @@ public sealed class FactoryHandlers
         CancellationToken ct)
     {
         var node = FindNodeById(chapter, nodeId);
-        if (node is null)
+        if (node is null || !CanDismantleNode(node, ctx.Assets))
             return false;
 
         var toReturn = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -4454,8 +4533,18 @@ public sealed class FactoryHandlers
             node.ConveyorItems.Clear();
         }
 
-        if (toReturn.Count > 0)
-            await ReturnConservedItemsAsync(ctx, chapterId, toReturn, returnCacheToDepot, ct);
+        if (node.NodeId > 0 &&
+            node.NodeId <= int.MaxValue &&
+            chapter.PendingBatches is not null &&
+            chapter.PendingBatches.Remove(-(int)node.NodeId, out var paidRecord) &&
+            paidRecord?.SubmittedItems is { Count: > 0 })
+        {
+            foreach (var (itemId, count) in paidRecord.SubmittedItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                    toReturn[itemId] = (int)Math.Min(int.MaxValue, (long)toReturn.GetValueOrDefault(itemId) + count);
+            }
+        }
 
         DetachUdPipePeer(chapter, node, modifiedNodes);
 
@@ -4488,7 +4577,70 @@ public sealed class FactoryHandlers
 
         chapter.Nodes.Remove(node);
         removedNodeIds.Add(node.NodeId);
+
+        if (toReturn.Count > 0)
+            await ReturnConservedItemsAsync(ctx, chapterId, toReturn, returnCacheToDepot, ct);
+
         return true;
+    }
+
+    private static bool CanDismantleNode(FactoryNodeRecord node, AssetManager assets)
+    {
+        if (IsHubNodeType(node.NodeType))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(node.TemplateId) &&
+            assets.Extracted.FactoryBuildings.TryGetValue(node.TemplateId, out var bld) &&
+            !bld.CanDelete)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void RecordPaidConstructionRefunds(
+        FactoryChapterState chapter,
+        List<FactoryNodeRecord> materializedNodes,
+        Dictionary<string, int>? submittedItems)
+    {
+        if (materializedNodes.Count == 0 || submittedItems is not { Count: > 0 })
+            return;
+
+        chapter.PendingBatches ??= [];
+        var count = materializedNodes.Count;
+        var perNodeRefunds = new Dictionary<string, int>[count];
+        for (var i = 0; i < count; i++)
+            perNodeRefunds[i] = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        foreach (var (itemId, total) in submittedItems)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || total <= 0)
+                continue;
+
+            var baseShare = total / count;
+            var rem = total % count;
+            for (var i = 0; i < count; i++)
+            {
+                var share = baseShare + (i < rem ? 1 : 0);
+                if (share > 0)
+                    perNodeRefunds[i][itemId] = share;
+            }
+        }
+
+        for (var i = 0; i < count; i++)
+        {
+            var node = materializedNodes[i];
+            if (perNodeRefunds[i].Count == 0 || node.NodeId == 0 || node.NodeId > int.MaxValue)
+                continue;
+
+            var refundKey = -(int)node.NodeId;
+            chapter.PendingBatches[refundKey] = new FactoryPendingBatchRecord
+            {
+                SlotId = refundKey,
+                SubmittedItems = perNodeRefunds[i]
+            };
+        }
     }
 
     private static bool IsHubNodeType(int nodeType) => nodeType is 3 or 22 or 55;
@@ -4515,8 +4667,16 @@ public sealed class FactoryHandlers
     private static FactoryNodeRecord? FindNodeByComponentOrNodeId(FactoryChapterState chapter, uint id) =>
         FindNodeByComponentId(chapter, id);
 
-    public static uint ResolveUdPipeComponentId(FactoryNodeRecord node) =>
-        (node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u) + 2u;
+    public static uint ResolveUdPipeComponentId(FactoryNodeRecord node)
+    {
+        var proto = LoginSyncService.BuildFactoryNodeProto(node, inPower: false);
+        var existing = proto.Components.FirstOrDefault(
+            c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.UdPipe);
+        if (existing is not null && existing.ComponentId > 0)
+            return existing.ComponentId;
+
+        return AllocateExtraComponentId(proto, node, UdPipePreferredOffset);
+    }
 
     private static uint AllocateNodeId(FactoryChapterState chapter)
     {
@@ -4712,7 +4872,7 @@ public sealed class FactoryHandlers
             !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Collector))
         {
             var collector = new SCD_FAC_COM_COLLECTOR();
-            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets: null, isGasCollector: false);
             if (!string.IsNullOrWhiteSpace(miningId))
                 collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
             AddComponent(ComPosCollector, ComTypeCollector, 0u, new SCD_FAC_COM { Collector = collector });
@@ -4721,7 +4881,7 @@ public sealed class FactoryHandlers
                  !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.GasCollector))
         {
             var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR();
-            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets: null, isGasCollector: true);
             if (!string.IsNullOrWhiteSpace(miningId))
                 gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
             AddComponent(ComPosGasCollector, ComTypeGasCollector, 0u, new SCD_FAC_COM { GasCollector = gasCollector });
@@ -4807,7 +4967,7 @@ public sealed class FactoryHandlers
         if ((node.UdPipeConnComId != 0 || node.NodeType is NodeTypeUdPipeLoader or NodeTypeUdPipeUnloader) &&
             !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.UdPipe))
         {
-            AddComponent(ComPosFluidUdPipe, ComTypeFluidUdPipe, 2u, new SCD_FAC_COM
+            AddComponent(ComPosFluidUdPipe, ComTypeFluidUdPipe, UdPipePreferredOffset, new SCD_FAC_COM
             {
                 UdPipe = new SCD_FAC_COM_FLUID_UD_PIPE
                 {
@@ -5353,9 +5513,38 @@ public sealed class FactoryHandlers
         return true;
     }
 
+    private static void RotateCardinalDirectionY(int dirX, int dirZ, int rotateYDeg, out int newDirX, out int newDirZ)
+    {
+        if (dirX == 0 && dirZ == 0)
+            dirZ = 1;
+
+        var normY = ((rotateYDeg % 360) + 360) % 360;
+        var snapped = (((int)Math.Round(normY / 90.0) % 4) + 4) % 4 * 90;
+        switch (snapped)
+        {
+            case 90:
+                newDirX = dirZ;
+                newDirZ = -dirX;
+                break;
+            case 180:
+                newDirX = -dirX;
+                newDirZ = -dirZ;
+                break;
+            case 270:
+                newDirX = -dirZ;
+                newDirZ = dirX;
+                break;
+            default:
+                newDirX = dirX;
+                newDirZ = dirZ;
+                break;
+        }
+    }
+
     private static bool TryTransformNodePosition(
         FactoryNodeRecord node,
         CSD_FACTORY_AREA_RELATED_POS? rel,
+        AssetManager assets,
         out int newX,
         out int newY,
         out int newZ,
@@ -5365,18 +5554,15 @@ public sealed class FactoryHandlers
         out List<int[]>? newPoints)
     {
         newPoints = null;
-        if (!TryTransformPoint(node.PosX, node.PosY, node.PosZ, rel, out newX, out newY, out newZ))
-        {
-            newDirX = newDirY = newDirZ = 0;
-            return false;
-        }
+        var origDirX = node.DirX;
+        var origDirY = node.DirY;
+        var origDirZ = node.DirZ;
+        if (origDirX == 0 && origDirY == 0 && origDirZ == 0)
+            origDirZ = 1;
 
-        var rx = rel?.AreaRotate?.X ?? 0;
         var ry = rel?.AreaRotate?.Y ?? 0;
-        var rz = rel?.AreaRotate?.Z ?? 0;
-        newDirX = rx != 0 ? ((node.DirX + rx) % 360 + 360) % 360 : node.DirX;
-        newDirY = ry != 0 ? ((node.DirY + ry) % 360 + 360) % 360 : node.DirY;
-        newDirZ = rz != 0 ? ((node.DirZ + rz) % 360 + 360) % 360 : node.DirZ;
+        RotateCardinalDirectionY(origDirX, origDirZ, ry, out newDirX, out newDirZ);
+        newDirY = origDirY;
 
         if (node.ConveyorPoints is { Count: > 0 })
         {
@@ -5385,23 +5571,162 @@ public sealed class FactoryHandlers
             {
                 if (pt.Length < 3) continue;
                 if (!TryTransformPoint(pt[0], pt[1], pt[2], rel, out var ptx, out var pty, out var ptz))
+                {
+                    newX = newY = newZ = 0;
                     return false;
+                }
                 transformedPts.Add([ptx, pty, ptz]);
             }
             newPoints = transformedPts;
+
+            if (transformedPts.Count > 0)
+            {
+                newX = transformedPts[0][0];
+                newY = transformedPts[0][1];
+                newZ = transformedPts[0][2];
+                return true;
+            }
+
+            return TryTransformPoint(node.PosX, node.PosY, node.PosZ, rel, out newX, out newY, out newZ);
         }
 
+        // Transform the building's full occupied voxel footprint [minCorner, maxCorner]
+        // and take the new minimum corner so non-square & multi-voxel footprints rotate accurately.
+        var (width, _, depth) = assets.ResolveFactoryBuildingDimensions(node.TemplateId, node.NodeType);
+        var rotated90 = Math.Abs(origDirX) == 1 && origDirZ == 0;
+        var spanX = Math.Max(1, rotated90 ? depth : width);
+        var spanZ = Math.Max(1, rotated90 ? width : depth);
+        var minX = node.PosX;
+        var maxX = node.PosX + spanX - 1;
+        var minZ = node.PosZ;
+        var maxZ = node.PosZ + spanZ - 1;
+
+        if (!TryTransformPoint(minX, node.PosY, minZ, rel, out var x0, out var y0, out var z0) ||
+            !TryTransformPoint(maxX, node.PosY, minZ, rel, out var x1, out _, out var z1) ||
+            !TryTransformPoint(minX, node.PosY, maxZ, rel, out var x2, out _, out var z2) ||
+            !TryTransformPoint(maxX, node.PosY, maxZ, rel, out var x3, out _, out var z3))
+        {
+            newX = newY = newZ = 0;
+            return false;
+        }
+
+        newX = Math.Min(Math.Min(x0, x1), Math.Min(x2, x3));
+        newY = y0;
+        newZ = Math.Min(Math.Min(z0, z1), Math.Min(z2, z3));
         return true;
+    }
+
+    private static bool TryGetBatteryEnergyValue(string? itemId, out int energyValue)
+    {
+        if (!string.IsNullOrWhiteSpace(itemId))
+        {
+            foreach (var (knownId, energy) in KnownBatterySpecs)
+            {
+                if (string.Equals(knownId, itemId, StringComparison.Ordinal))
+                {
+                    energyValue = energy;
+                    return true;
+                }
+            }
+        }
+
+        energyValue = 0;
+        return false;
+    }
+
+    private static bool CreditBatteryBurnEnergy(FactoryNodeRecord node, string itemId, int count)
+    {
+        if (count <= 0 || !TryGetBatteryEnergyValue(itemId, out var energyPerBattery))
+            return false;
+
+        node.BatteryBurn ??= new FactoryBatteryBurnState();
+        node.BatteryBurn.BurnItemId = itemId;
+        var addedEnergy = (long)count * energyPerBattery;
+        node.BatteryBurn.EnergyLoaded = (int)Math.Min(int.MaxValue, (long)node.BatteryBurn.EnergyLoaded + addedEnergy);
+        node.BatteryBurn.EnergyCurrent = (int)Math.Min(int.MaxValue, (long)node.BatteryBurn.EnergyCurrent + addedEnergy);
+        return true;
+    }
+
+    private static void DeductBatteryBurnEnergy(FactoryNodeRecord node, string itemId, int removedCount)
+    {
+        if (removedCount <= 0 ||
+            node.BatteryBurn is not { EnergyCurrent: > 0 } burn ||
+            !TryGetBatteryEnergyValue(itemId, out var energyPerBattery))
+        {
+            return;
+        }
+
+        var deducted = (long)removedCount * energyPerBattery;
+        var nextCurrent = Math.Max(0L, (long)burn.EnergyCurrent - deducted);
+        burn.EnergyCurrent = (int)nextCurrent;
+        if (burn.EnergyLoaded > burn.EnergyCurrent)
+            burn.EnergyLoaded = (int)Math.Max(nextCurrent, (long)burn.EnergyLoaded - deducted);
+    }
+
+    private static void ConsumeBurnedBatteryFuelFromCache(FactoryNodeRecord node, FactoryBatteryBurnState burn)
+    {
+        if (node.CacheItems.Count == 0)
+            return;
+
+        long totalCachedBatteryEnergy = 0;
+        foreach (var (itemId, cnt) in node.CacheItems)
+        {
+            if (cnt > 0 && TryGetBatteryEnergyValue(itemId, out var energy))
+                totalCachedBatteryEnergy += (long)cnt * energy;
+        }
+
+        while (totalCachedBatteryEnergy > burn.EnergyCurrent)
+        {
+            string? consumeId = null;
+            int consumeEnergy = 0;
+
+            if (!string.IsNullOrWhiteSpace(burn.BurnItemId) &&
+                node.CacheItems.TryGetValue(burn.BurnItemId, out var activeCnt) &&
+                activeCnt > 0 &&
+                TryGetBatteryEnergyValue(burn.BurnItemId, out var activeEnergy))
+            {
+                consumeId = burn.BurnItemId;
+                consumeEnergy = activeEnergy;
+            }
+            else
+            {
+                foreach (var (knownId, energy) in KnownBatterySpecs)
+                {
+                    if (node.CacheItems.TryGetValue(knownId, out var cnt) && cnt > 0)
+                    {
+                        consumeId = knownId;
+                        consumeEnergy = energy;
+                        break;
+                    }
+                }
+            }
+
+            if (consumeId is null || consumeEnergy <= 0)
+                break;
+
+            var cur = node.CacheItems[consumeId];
+            if (cur <= 1)
+                node.CacheItems.Remove(consumeId);
+            else
+                node.CacheItems[consumeId] = cur - 1;
+
+            if (string.IsNullOrWhiteSpace(burn.BurnItemId))
+                burn.BurnItemId = consumeId;
+            totalCachedBatteryEnergy -= consumeEnergy;
+        }
     }
 
     private static void RemoveFromNodeCache(FactoryNodeRecord node, string itemId, int count)
     {
-        if (count <= 0 || !node.CacheItems.TryGetValue(itemId, out var cur)) return;
-        var next = cur - count;
+        if (count <= 0 || !node.CacheItems.TryGetValue(itemId, out var cur) || cur <= 0) return;
+        var actualRemoved = Math.Min(cur, count);
+        var next = cur - actualRemoved;
         if (next <= 0)
             node.CacheItems.Remove(itemId);
         else
             node.CacheItems[itemId] = next;
+
+        DeductBatteryBurnEnergy(node, itemId, actualRemoved);
     }
 
     public static string ResolveLiquidBodyItemId(FactoryChapterState chapter, string? liquidBodyInstKey)

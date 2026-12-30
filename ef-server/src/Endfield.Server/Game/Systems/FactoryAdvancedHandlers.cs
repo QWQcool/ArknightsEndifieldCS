@@ -1132,6 +1132,90 @@ public sealed class FactoryAdvancedHandlers
             }
         }
 
+        // Enforce prerequisite panel purchases (5046 on panel upgrades), tech nodes (5003), and sequential panel level progression.
+        var isPanelLevelUpgrade = good.GoodType == 1 ||
+                                  (good.Actions is { Count: > 0 } && good.Actions.Contains(ActionUnlockPanelLevel));
+        if (ctx.Assets.FactoryPanelStoreConditions.TryGetValue(good.Id, out var condEntry) &&
+            condEntry.Conditions is { Count: > 0 } &&
+            condEntry.ConditionParamsList is { Count: > 0 })
+        {
+            var condCount = Math.Min(condEntry.Conditions.Count, condEntry.ConditionParamsList.Count);
+            for (var i = 0; i < condCount; i++)
+            {
+                var condCode = condEntry.Conditions[i];
+                var cParams = condEntry.ConditionParamsList[i]?.ConditionParams;
+                if (cParams is not { Count: > 0 } || string.IsNullOrWhiteSpace(cParams[0]))
+                    continue;
+
+                if (condCode == 5046 &&
+                    isPanelLevelUpgrade &&
+                    !fac.PurchasedPanelStoreGoods.Contains(cParams[0], StringComparer.Ordinal))
+                {
+                    _logger.LogWarning(
+                        "UID {Uid}: prerequisite panel store good '{Prereq}' not purchased before '{Id}'.",
+                        ctx.Uid, cParams[0], good.Id);
+                    await SendErrorCodeAsync(
+                        ctx,
+                        CODE.ErrFactoryOpInvalid,
+                        $"Prerequisite panel store good '{cParams[0]}' must be purchased first.",
+                        ct);
+                    return;
+                }
+
+                if (condCode == 5003 &&
+                    !fac.UnlockedTechNodes.Contains(cParams[0], StringComparer.Ordinal))
+                {
+                    _logger.LogWarning(
+                        "UID {Uid}: prerequisite tech node '{TechId}' not unlocked before buying '{Id}'.",
+                        ctx.Uid, cParams[0], good.Id);
+                    await SendErrorCodeAsync(
+                        ctx,
+                        CODE.ErrFactoryOpInvalid,
+                        $"Prerequisite tech node '{cParams[0]}' must be unlocked first.",
+                        ct);
+                    return;
+                }
+            }
+        }
+
+        if (good.Actions is { Count: > 0 } && good.ActionParamsList is { Count: > 0 })
+        {
+            var preActionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < preActionCount; i++)
+            {
+                if (good.Actions[i] != ActionUnlockPanelLevel)
+                    continue;
+
+                var actionParams = good.ActionParamsList[i]?.ActionParams;
+                if (actionParams is not { Count: >= 2 } ||
+                    string.IsNullOrWhiteSpace(actionParams[0]) ||
+                    !int.TryParse(actionParams[1], out var targetPanelLevel))
+                {
+                    continue;
+                }
+
+                var chapterId = ctx.Assets.ResolveDomainForLevel(actionParams[0]);
+                var sceneId = ResolveSceneId(ctx.Assets, chapterId, actionParams[0]);
+                if (sceneId <= 0)
+                    continue;
+
+                var chapter = fac.GetOrAddChapter(chapterId);
+                var currentLevel = Math.Max(1, chapter.ScenePanelLevels.GetValueOrDefault(sceneId, 1));
+                if (targetPanelLevel > currentLevel + 1)
+                {
+                    _logger.LogWarning(
+                        "UID {Uid}: cannot purchase panel level {TargetLv} for scene {SceneId} while current level is {CurLv}.",
+                        ctx.Uid, targetPanelLevel, sceneId, currentLevel);
+                    await SendErrorCodeAsync(
+                        ctx,
+                        CODE.ErrFactoryOpInvalid,
+                        $"Prerequisite panel level {targetPanelLevel - 1} must be unlocked before level {targetPanelLevel}.",
+                        ct);
+                    return;
+                }
+            }
+        }
+
         if (good.Cost > 0 && !_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
         {
             var currency = string.IsNullOrWhiteSpace(good.CurrencyType)
@@ -1195,6 +1279,7 @@ public sealed class FactoryAdvancedHandlers
                         ? devLv
                         : 1u;
                     var (bwMax, tpMax, btlMax) = ctx.Assets.ResolveLevelBandwidth(chapterId, levelId, domainDevLv);
+                    var (bwCur, tpCur, btlCur) = LoginSyncService.ComputeSceneBandwidthUsage(chapter, ctx.Assets, sceneId);
 
                     var sceneModify = new SC_FACTORY_MODIFY_CHAPTER_SCENE
                     {
@@ -1203,11 +1288,11 @@ public sealed class FactoryAdvancedHandlers
                         SceneId = sceneId,
                         Bandwidth = new SCD_FACTORY_SYNC_SCENE_BANDWIDTH
                         {
-                            Current = 0,
+                            Current = bwCur,
                             Max = bwMax,
-                            TravelPoleCurrent = 0,
+                            TravelPoleCurrent = tpCur,
                             TravelPoleMax = tpMax,
-                            BattleCurrent = 0,
+                            BattleCurrent = btlCur,
                             BattleMax = btlMax,
                             SpCurrent = 0,
                             SpMax = 0

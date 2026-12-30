@@ -287,8 +287,11 @@ public static class DefaultPlayerFactory
         {
             foreach (var node in ch.Nodes)
             {
-                if (!string.IsNullOrEmpty(node.TemplateId))
-                    node.NodeType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+                if (assets.TryResolveKnownFcNodeType(node.TemplateId, out var resolvedType) &&
+                    resolvedType > 0)
+                {
+                    node.NodeType = resolvedType;
+                }
                 if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                     node.DirZ = 1;
             }
@@ -471,7 +474,11 @@ public static class DefaultPlayerFactory
         UnionStrings(player.Factory.VisibleFormulas, allFormulas);
 
         if (!preserveCustomData)
+        {
             player.Factory.PurchasedPanelStoreGoods?.Clear();
+            player.Factory.UnlockedBusLines?.Clear();
+            player.Factory.BusFreeLimits?.Clear();
+        }
         else
             ClearSyntheticLegacyPanelStoreGoods(player, assets);
 
@@ -562,8 +569,11 @@ public static class DefaultPlayerFactory
         {
             foreach (var node in ch.Nodes)
             {
-                if (!string.IsNullOrEmpty(node.TemplateId))
-                    node.NodeType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+                if (assets.TryResolveKnownFcNodeType(node.TemplateId, out var resolvedType) &&
+                    resolvedType > 0)
+                {
+                    node.NodeType = resolvedType;
+                }
             }
         }
 
@@ -612,6 +622,8 @@ public static class DefaultPlayerFactory
         player.WorldPois.RecycleBins.Clear();
         player.WorldPois.Settlements?.Clear();
         player.Factory.PurchasedPanelStoreGoods?.Clear();
+        player.Factory.UnlockedBusLines?.Clear();
+        player.Factory.BusFreeLimits?.Clear();
         player.Factory.SewageTreatPlantLevels?.Clear();
         player.Factory.SoilMgrs?.Clear();
         player.Factory.Wonder ??= new FactoryWonderRecord();
@@ -714,10 +726,15 @@ public static class DefaultPlayerFactory
         return wasOldSchema || unlockedMerged || toolsSeeded || syntheticGoodsCleared || couponsSeeded || panelsReconciled || nodesNormalized;
     }
 
+    private const int ActionUnlockBusLine = 5114;
+    private const int ActionAddBusFreeLimit = 5122;
+
     /// <summary>
     /// Clears legacy synthetically stuffed <c>PurchasedPanelStoreGoods</c> created by pre-Option-A
     /// <c>EnsureNewSystemDefaults</c> (which copied all 54 <c>FactoryPanelStores.Keys</c> without
-    /// executing any bus actions, leaving <c>UnlockedBusLines</c> and <c>BusFreeLimits</c> empty).
+    /// executing all bus unlock / bus free-limit actions). Even if stale partial bus records survive
+    /// from earlier preset toggles, a genuinely full-purchased 54-good save must satisfy every
+    /// <c>ActionUnlockBusLine</c> and cumulative <c>ActionAddBusFreeLimit</c> in the catalog.
     /// Genuine player purchases remain untouched.
     /// </summary>
     public static bool ClearSyntheticLegacyPanelStoreGoods(PlayerSaveData player, AssetManager assets)
@@ -726,22 +743,243 @@ public static class DefaultPlayerFactory
             return false;
 
         var fac = player.Factory;
-        var hasAnyBusLine = fac.UnlockedBusLines is { Count: > 0 } &&
-                            fac.UnlockedBusLines.Values.Any(l => l is { Count: > 0 });
-        var hasAnyBusLimit = fac.BusFreeLimits is { Count: > 0 } &&
-                             fac.BusFreeLimits.Values.Any(m => m is { Count: > 0 });
+        var catalog = assets.Extracted.FactoryPanelStores;
+        if (catalog.Count <= 0 ||
+            fac.PurchasedPanelStoreGoods is not { Count: > 0 } ||
+            fac.PurchasedPanelStoreGoods.Count < catalog.Count)
+        {
+            return false;
+        }
 
-        if (assets.Extracted.FactoryPanelStores.Count > 0 &&
-            fac.PurchasedPanelStoreGoods is { Count: > 0 } &&
-            fac.PurchasedPanelStoreGoods.Count >= assets.Extracted.FactoryPanelStores.Count &&
-            !hasAnyBusLine &&
-            !hasAnyBusLimit)
+        // Check whether every catalog bus line unlock and cumulative bus free-limit action
+        // implied by owning all 54 goods is actually reflected in UnlockedBusLines / BusFreeLimits.
+        var expectedBusLines = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var expectedBusLimits = new Dictionary<(string LevelId, int PanelIndex), (int StartLimit, int FreeLimit)>();
+
+        foreach (var good in catalog.Values)
+        {
+            if (good.Actions is not { Count: > 0 } || good.ActionParamsList is not { Count: > 0 })
+                continue;
+
+            var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < actionCount; i++)
+            {
+                var action = good.Actions[i];
+                var ap = good.ActionParamsList[i]?.ActionParams;
+                if (ap is null)
+                    continue;
+
+                if (action == ActionUnlockBusLine && ap.Count >= 2 &&
+                    !string.IsNullOrWhiteSpace(ap[0]) && !string.IsNullOrWhiteSpace(ap[1]))
+                {
+                    if (!expectedBusLines.TryGetValue(ap[0], out var set))
+                    {
+                        set = new HashSet<string>(StringComparer.Ordinal);
+                        expectedBusLines[ap[0]] = set;
+                    }
+                    set.Add(ap[1]);
+                }
+                else if (action == ActionAddBusFreeLimit && ap.Count >= 4 &&
+                         !string.IsNullOrWhiteSpace(ap[0]) &&
+                         int.TryParse(ap[2], out var panelIndex) &&
+                         int.TryParse(ap[3], out var delta) &&
+                         delta > 0)
+                {
+                    var key = (ap[0], panelIndex);
+                    var cur = expectedBusLimits.GetValueOrDefault(key);
+                    var isSource = string.Equals(ap[1], "log_hongs_bus_source", StringComparison.OrdinalIgnoreCase) ||
+                                   ap[1].Contains("source", StringComparison.OrdinalIgnoreCase);
+                    expectedBusLimits[key] = isSource
+                        ? (cur.StartLimit + delta, cur.FreeLimit)
+                        : (cur.StartLimit, cur.FreeLimit + delta);
+                }
+            }
+        }
+
+        var allBusActionsMatched = true;
+        foreach (var (levelId, busIds) in expectedBusLines)
+        {
+            if (fac.UnlockedBusLines is null ||
+                !fac.UnlockedBusLines.TryGetValue(levelId, out var actualList) ||
+                actualList is null)
+            {
+                allBusActionsMatched = false;
+                break;
+            }
+
+            foreach (var busId in busIds)
+            {
+                if (!actualList.Contains(busId, StringComparer.Ordinal))
+                {
+                    allBusActionsMatched = false;
+                    break;
+                }
+            }
+
+            if (!allBusActionsMatched)
+                break;
+        }
+
+        if (allBusActionsMatched)
+        {
+            foreach (var ((levelId, panelIndex), (expStart, expFree)) in expectedBusLimits)
+            {
+                if (fac.BusFreeLimits is null ||
+                    !fac.BusFreeLimits.TryGetValue(levelId, out var panelMap) ||
+                    panelMap is null ||
+                    !panelMap.TryGetValue(panelIndex, out var rec) ||
+                    rec is null ||
+                    rec.BusStartLimit < expStart ||
+                    rec.BusFreeLimit < expFree)
+                {
+                    allBusActionsMatched = false;
+                    break;
+                }
+            }
+        }
+
+        if (!allBusActionsMatched && (expectedBusLines.Count > 0 || expectedBusLimits.Count > 0))
         {
             fac.PurchasedPanelStoreGoods.Clear();
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Purchases and executes all catalog panel store goods (panel level unlocks, bus line unlocks,
+    /// and bus free limits) idempotently so GM <c>factory unlockall</c> persists Lv 3 panels across
+    /// cold logins and passes synthetic-legacy checks.
+    /// </summary>
+    public static void UnlockAllPanelStoreGoods(PlayerSaveData player, AssetManager assets)
+    {
+        var fac = player.Factory;
+        fac.PurchasedPanelStoreGoods ??= [];
+        fac.UnlockedBusLines ??= [];
+        fac.BusFreeLimits ??= [];
+
+        var owned = new HashSet<string>(fac.PurchasedPanelStoreGoods, StringComparer.Ordinal);
+        foreach (var good in assets.Extracted.FactoryPanelStores.Values.OrderBy(g => g.Id, StringComparer.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(good.Id))
+                continue;
+
+            var newlyAdded = owned.Add(good.Id);
+            if (newlyAdded)
+                fac.PurchasedPanelStoreGoods.Add(good.Id);
+
+            if (good.Actions is not { Count: > 0 } || good.ActionParamsList is not { Count: > 0 })
+                continue;
+
+            var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < actionCount; i++)
+            {
+                var action = good.Actions[i];
+                var ap = good.ActionParamsList[i]?.ActionParams;
+                if (ap is null)
+                    continue;
+
+                if (action == ActionUnlockPanelLevel && ap.Count >= 2 &&
+                    !string.IsNullOrWhiteSpace(ap[0]) &&
+                    int.TryParse(ap[1], out var targetLv))
+                {
+                    var levelId = ap[0];
+                    var chapterId = assets.ResolveDomainForLevel(levelId);
+                    var sceneId = assets.LevelsByStrId.TryGetValue(levelId, out var lvCfg) && lvCfg.IdNum > 0
+                        ? lvCfg.IdNum
+                        : (assets.Extracted.LevelBasicInfos.TryGetValue(levelId, out var lvInfo) && lvInfo.IdNum > 0
+                            ? lvInfo.IdNum
+                            : 0);
+                    if (sceneId <= 0 && assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var cp) && cp.Levels is not null)
+                    {
+                        sceneId = cp.Levels.FirstOrDefault(l => string.Equals(l.LevelId, levelId, StringComparison.Ordinal))?.SceneId ?? 0;
+                    }
+                    if (sceneId > 0)
+                    {
+                        var ch = fac.GetOrAddChapter(chapterId);
+                        ch.ScenePanelLevels[sceneId] = Math.Max(ch.ScenePanelLevels.GetValueOrDefault(sceneId, 1), Math.Max(1, targetLv));
+                    }
+                }
+                else if (action == ActionUnlockBusLine && ap.Count >= 2 &&
+                         !string.IsNullOrWhiteSpace(ap[0]) &&
+                         !string.IsNullOrWhiteSpace(ap[1]))
+                {
+                    if (!fac.UnlockedBusLines.TryGetValue(ap[0], out var busList))
+                    {
+                        busList = [];
+                        fac.UnlockedBusLines[ap[0]] = busList;
+                    }
+                    if (!busList.Contains(ap[1], StringComparer.Ordinal))
+                        busList.Add(ap[1]);
+                }
+                else if (newlyAdded && action == ActionAddBusFreeLimit && ap.Count >= 4 &&
+                         !string.IsNullOrWhiteSpace(ap[0]) &&
+                         int.TryParse(ap[2], out var panelIndex) &&
+                         int.TryParse(ap[3], out var delta) &&
+                         delta > 0)
+                {
+                    if (!fac.BusFreeLimits.TryGetValue(ap[0], out var panelMap))
+                    {
+                        panelMap = [];
+                        fac.BusFreeLimits[ap[0]] = panelMap;
+                    }
+                    if (!panelMap.TryGetValue(panelIndex, out var limitRec))
+                    {
+                        limitRec = new FactoryBusFreeLimitRecord();
+                        panelMap[panelIndex] = limitRec;
+                    }
+                    var isSource = string.Equals(ap[1], "log_hongs_bus_source", StringComparison.OrdinalIgnoreCase) ||
+                                   ap[1].Contains("source", StringComparison.OrdinalIgnoreCase);
+                    if (isSource)
+                        limitRec.BusStartLimit += delta;
+                    else
+                        limitRec.BusFreeLimit += delta;
+                }
+            }
+        }
+
+        // Ensure BusFreeLimits meet full catalog sums even if some goods had been partially marked before unlockall.
+        var expectedBusLimits = new Dictionary<(string LevelId, int PanelIndex), (int StartLimit, int FreeLimit)>();
+        foreach (var good in assets.Extracted.FactoryPanelStores.Values)
+        {
+            if (good.Actions is not { Count: > 0 } || good.ActionParamsList is not { Count: > 0 })
+                continue;
+            var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < actionCount; i++)
+            {
+                if (good.Actions[i] != ActionAddBusFreeLimit)
+                    continue;
+                var ap = good.ActionParamsList[i]?.ActionParams;
+                if (ap is not { Count: >= 4 } || string.IsNullOrWhiteSpace(ap[0]) ||
+                    !int.TryParse(ap[2], out var panelIndex) || !int.TryParse(ap[3], out var delta) || delta <= 0)
+                    continue;
+                var key = (ap[0], panelIndex);
+                var cur = expectedBusLimits.GetValueOrDefault(key);
+                var isSource = string.Equals(ap[1], "log_hongs_bus_source", StringComparison.OrdinalIgnoreCase) ||
+                               ap[1].Contains("source", StringComparison.OrdinalIgnoreCase);
+                expectedBusLimits[key] = isSource
+                    ? (cur.StartLimit + delta, cur.FreeLimit)
+                    : (cur.StartLimit, cur.FreeLimit + delta);
+            }
+        }
+        foreach (var ((levelId, panelIndex), (expStart, expFree)) in expectedBusLimits)
+        {
+            if (!fac.BusFreeLimits.TryGetValue(levelId, out var panelMap))
+            {
+                panelMap = [];
+                fac.BusFreeLimits[levelId] = panelMap;
+            }
+            if (!panelMap.TryGetValue(panelIndex, out var limitRec))
+            {
+                limitRec = new FactoryBusFreeLimitRecord();
+                panelMap[panelIndex] = limitRec;
+            }
+            if (limitRec.BusStartLimit < expStart)
+                limitRec.BusStartLimit = expStart;
+            if (limitRec.BusFreeLimit < expFree)
+                limitRec.BusFreeLimit = expFree;
+        }
     }
 
     public static bool EnsureEndgameRegionalCouponsSeeded(
@@ -889,14 +1127,12 @@ public static class DefaultPlayerFactory
         {
             foreach (var node in ch.Nodes)
             {
-                if (!string.IsNullOrWhiteSpace(node.TemplateId))
+                if (assets.TryResolveKnownFcNodeType(node.TemplateId, out var resolvedType) &&
+                    resolvedType > 0 &&
+                    node.NodeType != resolvedType)
                 {
-                    var resolvedType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
-                    if (resolvedType > 0 && node.NodeType != resolvedType)
-                    {
-                        node.NodeType = resolvedType;
-                        changed = true;
-                    }
+                    node.NodeType = resolvedType;
+                    changed = true;
                 }
 
                 if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
@@ -911,6 +1147,7 @@ public static class DefaultPlayerFactory
                         chapterId,
                         node.MapId,
                         node.PosX,
+                        node.PosY,
                         node.PosZ,
                         node.DirX,
                         node.DirZ,
@@ -926,8 +1163,18 @@ public static class DefaultPlayerFactory
 
             if (ch.PendingBatches is { Count: > 0 })
             {
-                foreach (var batch in ch.PendingBatches.Values)
+                var existingNodeIds = ch.Nodes.Select(n => n.NodeId).ToHashSet();
+                var staleRefundKeys = new List<int>();
+                foreach (var (slotKey, batch) in ch.PendingBatches)
                 {
+                    if (slotKey < 0)
+                    {
+                        var trackedNodeId = (uint)(-slotKey);
+                        if (!existingNodeIds.Contains(trackedNodeId))
+                            staleRefundKeys.Add(slotKey);
+                        continue;
+                    }
+
                     if (batch?.Nodes is null)
                         continue;
                     foreach (var pNode in batch.Nodes)
@@ -938,6 +1185,12 @@ public static class DefaultPlayerFactory
                             changed = true;
                         }
                     }
+                }
+
+                foreach (var staleKey in staleRefundKeys)
+                {
+                    ch.PendingBatches.Remove(staleKey);
+                    changed = true;
                 }
             }
         }
