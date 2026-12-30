@@ -270,7 +270,7 @@ public static class TrainerEndpoints
 
                 if (oneHitKillChanged)
                 {
-                    await sceneService.RefreshVisibleObjectsAsync(liveCtx, ct);
+                    await sceneService.RefreshVisibleObjectsAsync(liveCtx, ct, includeInteractives: false);
                     syncedLive = true;
                 }
 

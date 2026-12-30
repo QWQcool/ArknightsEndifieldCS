@@ -1,6 +1,10 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
+using Endfield.Server.Game;
 using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Options;
@@ -95,7 +99,8 @@ public sealed class WorldMinesAndDungeonAuditTests
             var originiumCluster = spawnedInteractives.First(i => i.CommonInfo.Templateid == "int_doodad_ore_cluster_originium");
             var quartzCluster = spawnedInteractives.First(i => i.CommonInfo.Templateid == "int_doodad_ore_cluster_quartz");
             var ironCluster = spawnedInteractives.First(i => i.CommonInfo.Templateid == "int_doodad_ore_cluster_iron");
-            var spcstoneDoodad = spawnedInteractives.First(i => i.CommonInfo.Templateid.StartsWith("int_doodad_spcstone_", StringComparison.Ordinal));
+            var spcstoneDoodad = spawnedInteractives.Single(i => i.CommonInfo.Id == 2100030457UL);
+            Assert.Equal("int_doodad_spcstone_1_1", spcstoneDoodad.CommonInfo.Templateid);
             var sampleChest = spawnedInteractives.First(i => i.CommonInfo.Templateid.StartsWith("int_trchest_", StringComparison.Ordinal));
             Assert.Contains(spawnedInteractives, i => i.CommonInfo.Templateid.StartsWith("int_collection_", StringComparison.Ordinal));
 
@@ -159,13 +164,15 @@ public sealed class WorldMinesAndDungeonAuditTests
             Assert.Equal(ironBefore + 2, inventory.GetItemCount(liveCtx.Player, "item_iron_ore"));
 
             var origBeforeSpc = inventory.GetItemCount(liveCtx.Player, "item_originium_ore");
+            var spcBefore = inventory.GetItemCount(liveCtx.Player, "item_plant_spcstone_1_1");
             await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
             {
                 ObjId = spcstoneDoodad.CommonInfo.Id,
                 OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak
             });
             await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
-            Assert.Equal(origBeforeSpc + 1, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+            Assert.Equal(spcBefore + 1, inventory.GetItemCount(liveCtx.Player, "item_plant_spcstone_1_1"));
+            Assert.Equal(origBeforeSpc, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
 
             // 4. Mark sampleChest opened via ClientMeta = 1, teleport to a 0-enemy scene (base01_lv001 -> campfires still spawn!),
             //    then teleport back to map01_lv001 -> chest stays filtered out while mine cores & broken ore clusters respawn!
@@ -588,7 +595,13 @@ public sealed class WorldMinesAndDungeonAuditTests
             Assert.Equal(80.5f, liveCtx.Player.Scene.Position[1], 2);
             Assert.Equal(-415.0f, liveCtx.Player.Scene.Position[2], 2);
 
-            // Clear specific checkpoint 8102 via CS_SCENE_CLEAR_CHECKPOINT -> next revival lands at checkpoint 8101!
+            // Clear specific checkpoint 8102 TWICE via CS_SCENE_CLEAR_CHECKPOINT -> replay must NOT wipe checkpoint 8101,
+            // so next revival still lands at checkpoint 8101!
+            await client.SendAsync(new CS_SCENE_CLEAR_CHECKPOINT
+            {
+                SceneNumId = sceneNumId,
+                SourceUniqueId = 8102UL
+            });
             await client.SendAsync(new CS_SCENE_CLEAR_CHECKPOINT
             {
                 SceneNumId = sceneNumId,
@@ -596,6 +609,7 @@ public sealed class WorldMinesAndDungeonAuditTests
             });
             await DrainWithPingBarrierAsync(client);
 
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{sceneNumId}:8101"));
             await KillLeaderAndReviveAsync(client, leaderId, sceneNumId, seqId: 11);
             Assert.Equal(110.5f, liveCtx.Player.Scene.Position[0], 2);
             Assert.Equal(45.0f, liveCtx.Player.Scene.Position[1], 2);
@@ -783,6 +797,7 @@ public sealed class WorldMinesAndDungeonAuditTests
             Assert.Equal([false], cpCapResp.InteractResult);
             Assert.Equal(256, liveCtx.Player.WorldPois.SpCheckpoints.Count);
 
+            // Unmatched nonzero SourceUniqueId must NOT wipe the scene's checkpoints!
             await client.SendAsync(new CS_SCENE_CLEAR_CHECKPOINT
             {
                 SceneNumId = curSceneId,
@@ -790,8 +805,664 @@ public sealed class WorldMinesAndDungeonAuditTests
             });
             await DrainWithPingBarrierAsync(client);
 
+            Assert.Equal(256, liveCtx.Player.WorldPois.SpCheckpoints.Count);
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{curSceneId}:1"));
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey("999:1"));
+
+            // SourceUniqueId = 0 explicitly clears ONLY current scene checkpoints without touching scene 999!
+            await client.SendAsync(new CS_SCENE_CLEAR_CHECKPOINT
+            {
+                SceneNumId = curSceneId,
+                SourceUniqueId = 0UL
+            });
+            await DrainWithPingBarrierAsync(client);
+
             Assert.Single(liveCtx.Player.WorldPois.SpCheckpoints);
             Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey("999:1"));
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task Round2P1AndP2_DungeonRewardReplay_InterruptSafety_TrainerKillSave_DungeonCheckpoints_AndCacheLifecycle()
+    {
+        var storeDir = TestPaths.CreateTempDir("track3_r2_dungeon_fixes");
+        const string uid = "trk3r2dng1";
+
+        try
+        {
+            var (confPort, gamePort, adminPort) = ReserveThreeDistinctPorts();
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var inventory = app.Services.GetRequiredService<InventoryService>();
+            var sceneService = app.Services.GetRequiredService<SceneService>();
+            var battleHandlers = app.Services.GetRequiredService<BattleAndDungeonHandlers>();
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var initialSync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var overworldSceneId = initialSync.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = overworldSceneId });
+            var initLoad = await DrainWithPingBarrierAsync(client);
+            var leaderId = initLoad.OfType<SC_SELF_SCENE_INFO>().Single().TeamInfo.CurLeaderId;
+
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+
+            // --- P1-1 Part A: Forged ReqReward without an active completed session or settled run must be rejected ---
+            var staminaInit = liveCtx!.Player.Adventure.CurStamina;
+            var matInit = inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2");
+            var expInit = ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure);
+
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
+            {
+                GameId = "dung01_charbreak01",
+                RewardMultiplier = 1
+            });
+            var forgedMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(forgedMsgs.OfType<SC_SYNC_STAMINA>());
+            Assert.Empty(forgedMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
+            Assert.Empty(forgedMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>());
+            Assert.Equal(staminaInit, liveCtx.Player.Adventure.CurStamina);
+            Assert.Equal(matInit, inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2"));
+            Assert.Equal(expInit, ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure));
+            Assert.False(liveCtx.Player.Dungeon.Records.ContainsKey("dung01_charbreak01"));
+
+            // --- P1-1 Part B: Complete & claim dung01_charbreak01, enter ANOTHER dungeon, then replay ReqReward for dung01_charbreak01 ---
+            await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_charbreak01", TeamIndex = 0 });
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_DO_COMPLETION
+            {
+                GameId = "dung01_charbreak01",
+                IsPass = true
+            });
+            await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
+            {
+                GameId = "dung01_charbreak01",
+                RewardMultiplier = 1
+            });
+            await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+
+            var staminaAfterClaim1 = liveCtx.Player.Adventure.CurStamina;
+            var matAfterClaim1 = inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2");
+            var expAfterClaim1 = ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure);
+            Assert.Equal(staminaInit - 40u, staminaAfterClaim1);
+            Assert.Equal(matInit + 8, matAfterClaim1);
+            Assert.Equal(expInit + 240L, expAfterClaim1);
+
+            // Transition directly to another dungeon (dung01_bossrush01_01) and replay delayed ReqReward for dung01_charbreak01.
+            await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_01", TeamIndex = 0 });
+            var bossEnterMsgs = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            var bossSceneId = bossEnterMsgs.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
+            {
+                GameId = "dung01_charbreak01",
+                RewardMultiplier = 1
+            });
+            var crossReplayMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            Assert.Empty(crossReplayMsgs.OfType<SC_SYNC_STAMINA>());
+            Assert.Empty(crossReplayMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
+            Assert.Equal(staminaAfterClaim1, liveCtx.Player.Adventure.CurStamina);
+            Assert.Equal(matAfterClaim1, inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2"));
+            Assert.Equal(expAfterClaim1, ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure));
+
+            // --- P2-12: Checkpoint saved in dung01_bossrush01_01 must NOT bleed into dung01_bossrush01_02 on same scene 210 ---
+            // First seed an overworld checkpoint on overworldSceneId to prove overworld checkpoints are preserved.
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+            {
+                liveCtx.Player.WorldPois.SpCheckpoints[$"{overworldSceneId}:8500"] = new SpCheckpointRecord
+                {
+                    SceneNumId = overworldSceneId,
+                    ObjId = 8500UL,
+                    Pos = [12f, 34f, -56f],
+                    Rot = [0f, 0f, 0f],
+                    ModifyTime = 1UL
+                };
+                return Task.CompletedTask;
+            });
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = bossSceneId });
+            await DrainWithPingBarrierAsync(client);
+
+            await MoveLeaderAsync(client, leaderId, bossSceneId, 42.5f, 9.0f, -33.25f);
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 8501UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.SetCheckpoint,
+                SetCheckpoint = new SP_INTERACTIVE_OP_ARG_SET_CHECKPOINT { IsClear = false }
+            });
+            await client.ExpectAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>();
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{bossSceneId}:8501"));
+
+            // Enter dung01_bossrush01_02 (also scene 210) -> checkpoint 8501 must be cleared while overworld 8500 stays intact!
+            await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_02", TeamIndex = 0 });
+            var boss2Enter = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            var boss2SceneId = boss2Enter.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            Assert.Equal(bossSceneId, boss2SceneId);
+            Assert.False(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{bossSceneId}:8501"));
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{overworldSceneId}:8500"));
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = boss2SceneId });
+            await DrainWithPingBarrierAsync(client);
+
+            await MoveLeaderAsync(client, leaderId, boss2SceneId, 77.0f, 11.0f, -88.0f);
+            await KillLeaderAndReviveAsync(client, leaderId, boss2SceneId, seqId: 20);
+            var boss2Cfg = assets.LevelsByNumId[boss2SceneId];
+            Assert.Equal(boss2Cfg.PlayerInitPos.X, liveCtx.Player.Scene.Position[0], 2);
+            Assert.Equal(boss2Cfg.PlayerInitPos.Y, liveCtx.Player.Scene.Position[1], 2);
+            Assert.Equal(boss2Cfg.PlayerInitPos.Z, liveCtx.Player.Scene.Position[2], 2);
+
+            // Set checkpoint in _02 then CS_RESTART_DUNGEON -> restart must also clear dungeon checkpoints!
+            await MoveLeaderAsync(client, leaderId, boss2SceneId, 55.0f, 12.0f, -66.0f);
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 8502UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.SetCheckpoint,
+                SetCheckpoint = new SP_INTERACTIVE_OP_ARG_SET_CHECKPOINT { IsClear = false }
+            });
+            await client.ExpectAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>();
+            Assert.True(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{boss2SceneId}:8502"));
+
+            await client.SendAsync(new CS_RESTART_DUNGEON
+            {
+                DungeonId = "dung01_bossrush01_02",
+                CompletionStatus = DUNGEON_COMPLETION_STATUS.DcStatusBeforeReward
+            });
+            await DrainWithPingBarrierAsync(client);
+            Assert.False(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{boss2SceneId}:8502"));
+
+            // --- P1-1 Part C: Re-entering dung01_charbreak01 creates an INCOMPLETE session; ReqReward before completion must be rejected ---
+            await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_charbreak01", TeamIndex = 0 });
+            var charBreakEnter = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            var charBreakSceneId = charBreakEnter.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = charBreakSceneId });
+            await DrainWithPingBarrierAsync(client);
+
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
+            {
+                GameId = "dung01_charbreak01",
+                RewardMultiplier = 1
+            });
+            var incompleteMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(incompleteMsgs.OfType<SC_SYNC_STAMINA>());
+            Assert.Empty(incompleteMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
+            Assert.Equal(staminaAfterClaim1, liveCtx.Player.Adventure.CurStamina);
+            Assert.Equal(matAfterClaim1, inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2"));
+
+            // --- P2-10: Early DoCompletion on stamina dungeon + Trainer KillNearbyEnemiesAsync MUST persist kill EXP/gold/count ---
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_DO_COMPLETION
+            {
+                GameId = "dung01_charbreak01",
+                IsPass = true
+            });
+            await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+
+            var killsBeforeTrainer = liveCtx.Player.Dungeon.TotalEnemyKills;
+            var goldBeforeTrainer = liveCtx.Player.Wallet.GetValueOrDefault("item_gold");
+            var expBeforeTrainer = ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure);
+
+            var (trainerKilledCount, _, trainerGold, trainerExp) = await sessions.RunWithPlayerLockAsync(uid, () =>
+                battleHandlers.KillNearbyEnemiesAsync(liveCtx, radius: 0f, maxCount: 50, grantDrops: false, CancellationToken.None));
+            await DrainWithPingBarrierAsync(client);
+
+            Assert.True(trainerKilledCount >= 1);
+            Assert.True(trainerGold > 0);
+            Assert.True(trainerExp > 0);
+
+            var persistedAfterTrainerKill = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(persistedAfterTrainerKill);
+            Assert.Equal(killsBeforeTrainer + trainerKilledCount, persistedAfterTrainerKill!.Dungeon.TotalEnemyKills);
+            Assert.Equal(goldBeforeTrainer + trainerGold, persistedAfterTrainerKill.Wallet.GetValueOrDefault("item_gold"));
+            Assert.Equal(expBeforeTrainer + trainerExp, ComputeCumulativeAdventureExp(assets, persistedAfterTrainerKill.Adventure));
+
+            // --- P1-2: Leave stamina dungeon WITHOUT claiming yet, verify interrupt-safe post-leave claim ---
+            await client.SendAsync(new CS_GAME_MECHANICS_CONFIRM_LEAVE_GAME_INST
+            {
+                GameId = "dung01_charbreak01"
+            });
+            await client.ExpectAsync<SC_GAME_MECHANICS_SYNC_LEAVE_GAME_INST>();
+
+            Assert.True(sceneService.TryGetSettledDungeonRun(uid, "dung01_charbreak01", out var preClaimSettled));
+            Assert.True(preClaimSettled.IsPass);
+            Assert.False(preClaimSettled.RewardsGranted);
+
+            var staminaBeforePostLeave = liveCtx.Player.Adventure.CurStamina;
+            var matBeforePostLeave = inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2");
+            var expBeforePostLeave = ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure);
+
+            // Part A: Cancelled connection before claim must NOT mutate stamina/rewards OR mark settledRun.RewardsGranted!
+            using (var cancelledCts = new CancellationTokenSource())
+            {
+                cancelledCts.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    sessions.RunWithPlayerLockAsync(uid, () =>
+                        battleHandlers.OnGameMechanicsReqRewardAsync(
+                            liveCtx,
+                            new CS_GAME_MECHANICS_REQ_REWARD { GameId = "dung01_charbreak01", RewardMultiplier = 1 },
+                            cancelledCts.Token)));
+            }
+
+            Assert.Equal(staminaBeforePostLeave, liveCtx.Player.Adventure.CurStamina);
+            Assert.Equal(matBeforePostLeave, inventory.GetItemCount(liveCtx.Player, "item_char_break_stage_1_2"));
+            Assert.True(sceneService.TryGetSettledDungeonRun(uid, "dung01_charbreak01", out var stillUnclaimed));
+            Assert.False(stillUnclaimed.RewardsGranted);
+
+            // Part B: Send post-leave ReqReward, receive SC_SYNC_STAMINA -> immediately verify disk save ALREADY committed
+            // BOTH stamina deduction AND full rewards atomically BEFORE SC_SYNC_STAMINA was even emitted!
+            await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
+            {
+                GameId = "dung01_charbreak01",
+                RewardMultiplier = 1
+            });
+            var staminaSyncMsg = await client.ExpectAsync<SC_SYNC_STAMINA>();
+            Assert.Equal(-40, staminaSyncMsg.Delta);
+
+            var diskAtStaminaSync = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(diskAtStaminaSync);
+            Assert.Equal(staminaBeforePostLeave - 40u, diskAtStaminaSync!.Adventure.CurStamina);
+            Assert.Equal(matBeforePostLeave + 8, inventory.GetItemCount(diskAtStaminaSync, "item_char_break_stage_1_2"));
+            Assert.Equal(expBeforePostLeave + 240L, ComputeCumulativeAdventureExp(assets, diskAtStaminaSync.Adventure));
+
+            await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+
+            // --- P2-14: SettledDungeonRun TTL expiry + disconnect cleanup via DI-injected SessionRegistry ---
+            var expiredNow = PlayerSessionContext.ServerTimeSec();
+            sceneService.RecordSettledDungeonRun(
+                uid,
+                "dung_expired_ttl_test",
+                gameUniqueId: 999_001L,
+                isPass: true,
+                passTime: 10,
+                rewardsGranted: false,
+                settledAtSec: expiredNow - sceneService.SettledDungeonTtlSec - 5L,
+                sessionGeneration: liveCtx.SessionGeneration);
+            Assert.False(sceneService.TryGetSettledDungeonRun(uid, "dung_expired_ttl_test", out _));
+
+            // Explicitly disconnect without reconnect ticket -> DI-registered disconnect hook must clear all per-UID caches!
+            Assert.True(sceneService.HasCachedStateForUid(uid));
+            liveCtx.IsExplicitLogout = true;
+            await client.DisposeAsync();
+
+            var cleanupDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (sceneService.HasCachedStateForUid(uid) && DateTime.UtcNow < cleanupDeadline)
+                await Task.Delay(25);
+
+            Assert.False(sceneService.HasCachedStateForUid(uid));
+
+            // Abandoned reconnect path: disconnect WITH reconnect ticket retains cache for seamless reconnect,
+            // then a cold login abandons the ticket and clears stale-generation caches!
+            await using (var clientReconnectable = new HeadlessClient())
+            {
+                await clientReconnectable.ConnectAsync("127.0.0.1", gamePort);
+                await clientReconnectable.LoginAndCollectInitialSyncAsync(uid);
+                Assert.True(sessions.TryGet(uid, out var reconCtx) && reconCtx is not null);
+
+                sceneService.RecordSettledDungeonRun(
+                    uid,
+                    "dung_abandoned_recon_test",
+                    gameUniqueId: 999_002L,
+                    isPass: true,
+                    passTime: 12,
+                    rewardsGranted: false,
+                    settledAtSec: PlayerSessionContext.ServerTimeSec(),
+                    sessionGeneration: reconCtx!.SessionGeneration);
+                Assert.True(sceneService.TryGetSettledDungeonRun(uid, "dung_abandoned_recon_test", out _));
+            }
+
+            // Wait for disconnect finalization; reconnect ticket is saved so cache must still be preserved!
+            var ticketDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (sessions.TryGet(uid, out _) && DateTime.UtcNow < ticketDeadline)
+                await Task.Delay(25);
+            Assert.True(sceneService.TryGetSettledDungeonRun(uid, "dung_abandoned_recon_test", out _));
+
+            // Fresh cold login abandons the saved reconnect ticket -> InvokeAbandonedReconnectCleanupAsync clears stale cache!
+            await using (var coldClient = new HeadlessClient())
+            {
+                await coldClient.ConnectAsync("127.0.0.1", gamePort);
+                await coldClient.LoginAndCollectInitialSyncAsync(uid);
+                Assert.False(sceneService.TryGetSettledDungeonRun(uid, "dung_abandoned_recon_test", out _));
+
+                if (sessions.TryGet(uid, out var coldCtx) && coldCtx is not null)
+                    coldCtx.IsExplicitLogout = true;
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task Round2P1AndP2_DoodadValidation_ExplicitIdempotency_GroupUnlock_DuplicateLoad_PartialDamage_BossStaticEnemy_AndBatchOpValidation()
+    {
+        var storeDir = TestPaths.CreateTempDir("track3_r2_world_fixes");
+        const string uid = "trk3r2wld1";
+
+        try
+        {
+            var (confPort, gamePort, adminPort) = ReserveThreeDistinctPorts();
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            opts.EnableAdminConsole = true;
+
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var inventory = app.Services.GetRequiredService<InventoryService>();
+            var sceneService = app.Services.GetRequiredService<SceneService>();
+
+            using var adminHttp = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{adminPort}") };
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var initialSync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var map01Lv001Id = initialSync.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            Assert.Equal(21, map01Lv001Id);
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+
+            // --- P1-6: Doodad group unlock filtering at domain development level 1 (group 2100030082 -> 4 of 5 unlocked; 2100030769 locked) ---
+            var domain1 = assets.ResolveDomainForLevel(map01Lv001Id);
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+            {
+                liveCtx!.Player.DomainDevLevels[domain1] = 1u;
+                liveCtx.Player.Adventure.WorldLevel = 1;
+                return Task.CompletedTask;
+            });
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv001Id });
+            var lv1LoadMsgs = await DrainWithPingBarrierAsync(client);
+            var lv1Interactives = lv1LoadMsgs
+                .OfType<SC_OBJECT_ENTER_VIEW>()
+                .SelectMany(v => v.Detail.InteractiveList)
+                .Select(i => i.CommonInfo.Id)
+                .ToHashSet();
+
+            Assert.Contains(2100030765UL, lv1Interactives);
+            Assert.Contains(2100030766UL, lv1Interactives);
+            Assert.Contains(2100030767UL, lv1Interactives);
+            Assert.Contains(2100030768UL, lv1Interactives);
+            Assert.DoesNotContain(2100030769UL, lv1Interactives);
+
+            // Breaking locked child 2100030769 at Lv 1 must be rejected cleanly (0 ore, no leave-view, no SP state).
+            var origBeforeLocked = inventory.GetItemCount(liveCtx!.Player, "item_originium_ore");
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100030769UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 0UL
+            });
+            var lockedBreakMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(lockedBreakMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeLocked, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+            Assert.False(liveCtx.Player.WorldPois.SpInteractives.ContainsKey($"{map01Lv001Id}:2100030769"));
+
+            // --- P2-8: Stale SceneNumId load-finish, duplicate load-finish, and trainer oneHitKill toggle must NOT resend interactives ---
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = 98 });
+            var staleLoadMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(staleLoadMsgs.OfType<SC_SELF_SCENE_INFO>());
+            Assert.Empty(staleLoadMsgs.OfType<SC_OBJECT_ENTER_VIEW>());
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv001Id });
+            var dupLoadMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Single(dupLoadMsgs.OfType<SC_SELF_SCENE_INFO>());
+            Assert.Empty(dupLoadMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList));
+
+            var ohkResp = await adminHttp.PostAsync(
+                "/api/admin/trainer/state",
+                new StringContent(JsonSerializer.Serialize(new { uid, oneHitKill = true }), Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.OK, ohkResp.StatusCode);
+            var ohkMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.NotEmpty(ohkMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.MonsterList));
+            Assert.Empty(ohkMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList));
+
+            // Raise DomainDevLevel to 6 -> RefreshVisibleObjectsAsync spawns newly unlocked 2100030769 WITHOUT resending old ones!
+            await sessions.RunWithPlayerLockAsync(uid, async () =>
+            {
+                liveCtx.Player.DomainDevLevels[domain1] = 6u;
+                await sceneService.RefreshVisibleObjectsAsync(liveCtx, CancellationToken.None);
+            });
+            var unlockRefreshMsgs = await DrainWithPingBarrierAsync(client);
+            var newlySpawnedIds = unlockRefreshMsgs
+                .OfType<SC_OBJECT_ENTER_VIEW>()
+                .SelectMany(v => v.Detail.InteractiveList)
+                .Select(i => i.CommonInfo.Id)
+                .ToList();
+            Assert.Contains(2100030769UL, newlySpawnedIds);
+            Assert.DoesNotContain(2100030765UL, newlySpawnedIds);
+
+            // --- P1-3 & P1-4: Non-breakable chest rejection, foreign-scene rejection, and explicit ItemId break idempotency ---
+            // Chest 2100010036 (int_trchest_common) must NOT be breakable and must NOT become consumed!
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100010036UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 0UL
+            });
+            var chestBreakMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(chestBreakMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.False(liveCtx.Player.WorldPois.SpInteractives.ContainsKey($"{map01Lv001Id}:2100010036"));
+
+            // Empty-ItemId break on 2100020577 grants 2 ore; following it with explicit ItemId must grant 0 ore!
+            var origBeforeCluster = inventory.GetItemCount(liveCtx.Player, "item_originium_ore");
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100020577UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 0UL
+            });
+            var firstBreakMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Single(firstBreakMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeCluster + 2, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100020577UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                ItemId = "item_originium_ore"
+            });
+            var explicitAfterEmptyMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(explicitAfterEmptyMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeCluster + 2, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+
+            // Explicit ItemId break on fresh cluster 2100030765 grants 1 ore once; replaying explicit ItemId grants 0!
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100030765UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                ItemId = "item_originium_ore"
+            });
+            var explicitFirstMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Single(explicitFirstMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeCluster + 3, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100030765UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                ItemId = "item_originium_ore"
+            });
+            var explicitReplayMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(explicitReplayMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeCluster + 3, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+
+            // --- P2-13: Batch OpType vs DataCase mismatch must NOT execute mismatched oneof and must return InteractResult=false ---
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE_LIST
+            {
+                InteractList =
+                {
+                    new CS_SCENE_INTERACT_SP_INTERACTIVE
+                    {
+                        ObjId = 9801UL,
+                        OpType = SP_INTERACTIVE_OP_TYPE.SetState,
+                        SetCheckpoint = new SP_INTERACTIVE_OP_ARG_SET_CHECKPOINT { IsClear = false }
+                    },
+                    new CS_SCENE_INTERACT_SP_INTERACTIVE
+                    {
+                        ObjId = 9802UL,
+                        OpType = SP_INTERACTIVE_OP_TYPE.SetState,
+                        State = 4
+                    }
+                }
+            });
+            var mismatchBatchResp = (await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE_LIST>(client))
+                .OfType<SC_SCENE_INTERACT_SP_INTERACTIVE_LIST>()
+                .Single();
+            Assert.Equal([false, true], mismatchBatchResp.InteractResult);
+            Assert.False(liveCtx.Player.WorldPois.SpCheckpoints.ContainsKey($"{map01Lv001Id}:9801"));
+            Assert.False(liveCtx.Player.WorldPois.SpInteractives.ContainsKey($"{map01Lv001Id}:9801"));
+            Assert.Equal(4, liveCtx.Player.WorldPois.SpInteractives[$"{map01Lv001Id}:9802"].State);
+
+            // Teleport to level 98 -> delayed break for level-21 ore 2100020577 must be rejected!
+            var baseLevelId = assets.LevelsByStrId["base01_lv001"].IdNum;
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(liveCtx, baseLevelId, 0f, 2.4f, -45.5f, CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = baseLevelId });
+            await DrainWithPingBarrierAsync(client);
+
+            var origBeforeForeign = inventory.GetItemCount(liveCtx.Player, "item_originium_ore");
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 2100020577UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 0UL
+            });
+            var foreignBreakMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(foreignBreakMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(origBeforeForeign, inventory.GetItemCount(liveCtx.Player, "item_originium_ore"));
+            Assert.False(liveCtx.Player.WorldPois.SpInteractives.ContainsKey($"{baseLevelId}:2100020577"));
+
+            // --- P2-9: Partial damage (NewHpRatio=5000) on _once doodad 3400021133 must NOT permanently suppress it on reload ---
+            const int map01Lv005Id = 34;
+            var lv34Cfg = assets.LevelsByNumId[map01Lv005Id];
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx,
+                    map01Lv005Id,
+                    lv34Cfg.PlayerInitPos.X,
+                    lv34Cfg.PlayerInitPos.Y,
+                    lv34Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv005Id });
+            var lv34Load1 = await DrainWithPingBarrierAsync(client);
+            Assert.Contains(
+                lv34Load1.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                i => i.CommonInfo.Id == 3400021133UL);
+
+            // Apply partial damage (5000 > 0) to _once doodad 3400021133.
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 3400021133UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 5000UL
+            });
+            var partialOnceMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(partialOnceMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(5000UL, liveCtx.Player.WorldPois.SpInteractives[$"{map01Lv005Id}:3400021133"].HpRatio);
+
+            // Leave scene 34 and return -> 3400021133 MUST still spawn because HpRatio > 0!
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(liveCtx, baseLevelId, 0f, 2.4f, -45.5f, CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx,
+                    map01Lv005Id,
+                    lv34Cfg.PlayerInitPos.X,
+                    lv34Cfg.PlayerInitPos.Y,
+                    lv34Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv005Id });
+            var lv34Load2 = await DrainWithPingBarrierAsync(client);
+            Assert.Contains(
+                lv34Load2.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                i => i.CommonInfo.Id == 3400021133UL);
+
+            // Now break 3400021133 fully (NewHpRatio=0) -> on reload it MUST be permanently filtered out!
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = 3400021133UL,
+                OpType = SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak,
+                NewHpRatio = 0UL
+            });
+            await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(liveCtx, baseLevelId, 0f, 2.4f, -45.5f, CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx,
+                    map01Lv005Id,
+                    lv34Cfg.PlayerInitPos.X,
+                    lv34Cfg.PlayerInitPos.Y,
+                    lv34Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv005Id });
+            var lv34Load3 = await DrainWithPingBarrierAsync(client);
+            Assert.DoesNotContain(
+                lv34Load3.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                i => i.CommonInfo.Id == 3400021133UL);
+
+            // --- P2-7: Boss-scene unspawned static enemy 41100000008 in dung02_bossrush02_01 must be rejected ---
+            await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung02_bossrush02_01", TeamIndex = 0 });
+            var bossRush2Enter = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            var bossRush2SceneId = bossRush2Enter.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            Assert.Equal(411, bossRush2SceneId);
+
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = bossRush2SceneId });
+            var bossRush2Load = await DrainWithPingBarrierAsync(client);
+            var syntheticBoss = Assert.Single(bossRush2Load.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.MonsterList));
+            Assert.True(syntheticBoss.CommonInfo.Id >= ActiveDungeonRegistry.DungeonEnemyEntityIdBase);
+
+            var killsBeforeStatic = liveCtx.Player.Dungeon.TotalEnemyKills;
+            var goldBeforeStatic = liveCtx.Player.Wallet.GetValueOrDefault("item_gold");
+            var expBeforeStatic = ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure);
+
+            await client.SendAsync(new CS_BATTLE_OP
+            {
+                ClientData = new BATTLE_CLIENT_DATA
+                {
+                    OpList =
+                    {
+                        new BATTLE_CLIENT_OP_DATA
+                        {
+                            OwnerId = 41100000008UL,
+                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                            SeqId = 50,
+                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            {
+                                EntityInstId = 41100000008UL,
+                                SceneNumId = bossRush2SceneId
+                            }
+                        }
+                    }
+                }
+            });
+            var staticKillMsgs = await DrainWithPingBarrierAsync(client);
+            Assert.Empty(staticKillMsgs.OfType<SC_SCENE_DROP_CREATE>());
+            Assert.Empty(staticKillMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(killsBeforeStatic, liveCtx.Player.Dungeon.TotalEnemyKills);
+            Assert.Equal(goldBeforeStatic, liveCtx.Player.Wallet.GetValueOrDefault("item_gold"));
+            Assert.Equal(expBeforeStatic, ComputeCumulativeAdventureExp(assets, liveCtx.Player.Adventure));
 
             await app.StopAsync();
         }

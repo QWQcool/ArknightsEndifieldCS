@@ -532,8 +532,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
                     removed |= checkpoints.Remove(key);
             }
         }
-
-        if (!removed)
+        else
         {
             var scenePrefix = $"{sceneNumId}:";
             var sceneKeys = checkpoints
@@ -768,12 +767,22 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
 
         _sceneService.RecordSettledDungeonFromSession(ctx.Uid, session, PlayerSessionContext.ServerTimeSec());
 
+        var dirty = false;
+        var dungeonSceneNumId = session?.SceneNumId > 0
+            ? session.SceneNumId
+            : ActiveDungeonRegistry.ResolveDungeonSceneNumId(ctx.Assets, gameId);
+        if (dungeonSceneNumId > 0)
+            dirty |= SceneService.ClearSceneCheckpoints(ctx.Player, dungeonSceneNumId);
+
         if (!string.IsNullOrWhiteSpace(gameId) &&
             string.Equals(ctx.Player.Dungeon.ActiveDungeonId, gameId, StringComparison.Ordinal))
         {
             ctx.Player.Dungeon.ActiveDungeonId = "";
-            await ctx.SaveAsync(ct);
+            dirty = true;
         }
+
+        if (dirty)
+            await ctx.SaveAsync(ct);
 
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_LEAVE_GAME_INST
         {
@@ -835,7 +844,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
                     isPass: true,
                     passTime: passTime,
                     rewardsGranted: session.RewardsGranted,
-                    settledAtSec: nowSec);
+                    settledAtSec: nowSec,
+                    sessionGeneration: ctx.SessionGeneration);
 
                 await ctx.SaveAsync(ct);
             }
@@ -866,7 +876,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
                 isPass: true,
                 passTime: passTime,
                 rewardsGranted: false,
-                settledAtSec: nowSec);
+                settledAtSec: nowSec,
+                sessionGeneration: ctx.SessionGeneration);
 
             await ctx.SaveAsync(ct);
         }
@@ -1027,10 +1038,20 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         }
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
+        var prevDungeonId = dungeonData.ActiveDungeonId;
         dungeonData.ActiveDungeonId = req.DungeonId;
 
         var record = GetOrAddDungeonRecord(dungeonData, req.DungeonId);
         record.LastEnterTs = nowSec;
+
+        var previousSceneNumId = ctx.Player.Scene.LevelId;
+        if (_activeDungeons.TryGetForSession(ctx, out var prevSession) && prevSession is not null)
+        {
+            if (!string.Equals(prevSession.GameId, req.DungeonId, StringComparison.Ordinal))
+                _sceneService.RecordSettledDungeonFromSession(ctx.Uid, prevSession, nowSec);
+            if (prevSession.SceneNumId > 0)
+                SceneService.ClearSceneCheckpoints(ctx.Player, prevSession.SceneNumId);
+        }
 
         if (targetLevel is not null)
         {
@@ -1039,8 +1060,17 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             ctx.Player.Scene.Rotation = [targetLevel.PlayerInitRot.X, targetLevel.PlayerInitRot.Y, targetLevel.PlayerInitRot.Z];
         }
 
+        var targetSceneNumId = targetLevel?.IdNum ?? ctx.Player.Scene.LevelId;
+        SceneService.ClearSceneCheckpoints(ctx.Player, targetSceneNumId);
+        if (previousSceneNumId != targetSceneNumId && !string.IsNullOrEmpty(prevDungeonId) && prevSession is null)
+        {
+            var prevDungeonScene = ActiveDungeonRegistry.ResolveDungeonSceneNumId(ctx.Assets, prevDungeonId);
+            if (prevDungeonScene > 0)
+                SceneService.ClearSceneCheckpoints(ctx.Player, prevDungeonScene);
+        }
+
         ctx.Level.ClearKilledEnemies();
-        _sceneService.ClearLastSettledDungeonRun(ctx.Uid);
+        _sceneService.ClearSettledDungeonRun(ctx.Uid, req.DungeonId);
 
         var uniqueId = _activeDungeons.NextGameUniqueId();
         var instId = $"train_{req.DungeonId}_{uniqueId}";
