@@ -17,9 +17,21 @@ $ServerDir = Join-Path $Root "server"
 $EfServerDir = Join-Path $Root "ef-server"
 $ClientDir = Join-Path $Root "client"
 $prebuiltDll = Join-Path $Root "prebuilt\gfsdk.dll"
+$prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
 $prebuiltExists = Test-Path -LiteralPath $prebuiltDll -PathType Leaf
 $prebuiltIsPointer = $prebuiltExists -and (Test-IsGitLfsPointerFile -Path $prebuiltDll)
-$prebuiltValid = $prebuiltExists -and (-not $prebuiltIsPointer)
+$prebuiltHasMz = $prebuiltExists -and (-not $prebuiltIsPointer) -and (Test-HasValidPeMzHeader -Path $prebuiltDll)
+$prebuiltActualSha = if ($prebuiltHasMz) { Get-FileSha256 -Path $prebuiltDll } else { "" }
+$prebuiltShaMatchesMeta = ($prebuiltActualSha -ne "") -and ((-not $prebuiltMetaSha) -or ($prebuiltActualSha -ieq $prebuiltMetaSha))
+$prebuiltValid = $prebuiltHasMz -and $prebuiltShaMatchesMeta
+$prebuiltCorruptReason = ""
+if ($prebuiltExists -and (-not $prebuiltIsPointer) -and (-not $prebuiltValid)) {
+    if (-not $prebuiltHasMz) {
+        $prebuiltCorruptReason = "prebuilt\gfsdk.dll does not have a valid PE 'MZ' header (truncated or corrupt file)"
+    } else {
+        $prebuiltCorruptReason = "prebuilt\gfsdk.dll SHA256 ($prebuiltActualSha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)"
+    }
+}
 
 $usingPrebuiltClient = $false
 if ((-not $SkipBuild) -and (-not $SkipClient)) {
@@ -27,17 +39,22 @@ if ((-not $SkipBuild) -and (-not $SkipClient)) {
         if ($prebuiltIsPointer) {
             throw "Prebuilt client patch DLL at $prebuiltDll is an unpulled Git LFS pointer. Run 'git lfs pull' first, or omit -UsePrebuilt to compile locally with Zig."
         }
+        if ($prebuiltCorruptReason) {
+            throw "Prebuilt client patch DLL validation failed: $prebuiltCorruptReason. Run 'git lfs pull' to repair or omit -UsePrebuilt to compile locally with Zig."
+        }
         if (-not $prebuiltValid) {
             throw "-UsePrebuilt was specified, but prebuilt\gfsdk.dll was not found at $prebuiltDll. Run 'git lfs pull' or omit -UsePrebuilt to compile locally with Zig."
         }
         $usingPrebuiltClient = $true
-        Write-Host "==> -UsePrebuilt enabled: using prebuilt\gfsdk.dll and skipping client Zig compile." -ForegroundColor Cyan
+        Write-Host "==> -UsePrebuilt enabled: using verified prebuilt\gfsdk.dll and skipping client Zig compile." -ForegroundColor Cyan
     } elseif (($Server -eq "New") -and (-not (Get-ZigExe))) {
         if ($prebuiltValid) {
             $usingPrebuiltClient = $true
-            Write-Host "==> Zig $script:RequiredZigVersion is not installed and valid prebuilt\gfsdk.dll exists; skipping client Zig compile (using prebuilt DLL)." -ForegroundColor Cyan
+            Write-Host "==> Zig $script:RequiredZigVersion is not installed and verified prebuilt\gfsdk.dll exists; skipping client Zig compile (using prebuilt DLL)." -ForegroundColor Cyan
         } elseif ($prebuiltIsPointer) {
             Write-Host "[WARN] prebuilt\gfsdk.dll is an unpulled Git LFS pointer (run 'git lfs pull' to skip Zig). Proceeding with local Zig build..." -ForegroundColor Yellow
+        } elseif ($prebuiltCorruptReason) {
+            Write-Host "[WARN] $prebuiltCorruptReason. Proceeding with local Zig build..." -ForegroundColor Yellow
         }
     }
 }
@@ -114,10 +131,10 @@ if (-not $SkipBuild) {
         if ($usingPrebuiltClient) {
             $prebuiltSha = Get-FileSha256 -Path $prebuiltDll
             $prebuiltMetaSha = Get-PrebuiltPatchMetaSha256 -Root $Root
-            if ($prebuiltMetaSha -and ($prebuiltSha -ine $prebuiltMetaSha)) {
-                Write-Host "[WARN] prebuilt\gfsdk.dll SHA256 ($prebuiltSha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)." -ForegroundColor Yellow
+            if ((-not (Test-HasValidPeMzHeader -Path $prebuiltDll)) -or ($prebuiltMetaSha -and ($prebuiltSha -ine $prebuiltMetaSha))) {
+                throw "prebuilt\gfsdk.dll failed PE 'MZ' header or gfsdk.meta.json SHA256 verification ($prebuiltSha vs $prebuiltMetaSha)."
             }
-            Write-Host "==> Using prebuilt LR/C client patch DLL (skipping Zig compile): $prebuiltDll" -ForegroundColor Cyan
+            Write-Host "==> Using verified prebuilt LR/C client patch DLL (skipping Zig compile): $prebuiltDll" -ForegroundColor Cyan
         } else {
             Write-Host "==> Building LR/C client patch DLL ($Optimize)..." -ForegroundColor Cyan
             Push-Location $ClientDir

@@ -186,6 +186,26 @@ function Test-IsGitLfsPointerFile {
     }
 }
 
+function Test-HasValidPeMzHeader {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+    try {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if ($item.Length -lt 2) { return $false }
+        $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+        $fs = [System.IO.File]::Open($item.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+        try {
+            $header = New-Object byte[] 2
+            $read = $fs.Read($header, 0, 2)
+            return ($read -eq 2 -and $header[0] -eq 0x4D -and $header[1] -eq 0x5A)
+        } finally {
+            $fs.Dispose()
+        }
+    } catch {
+        return $false
+    }
+}
+
 function Get-PrebuiltPatchMetaSha256 {
     param([string]$Root = "")
     if ([string]::IsNullOrWhiteSpace($Root)) {
@@ -227,37 +247,53 @@ function Resolve-EndfieldPatchDll {
             Source             = "built"
             Sha256             = (Get-FileSha256 -Path $resolvedBuilt)
             IsLfsPointer       = $false
+            IsCorruptPrebuilt  = $false
+            CorruptReason      = ""
             PrebuiltMetaSha256 = $prebuiltMetaSha
         }
     }
 
-    # Priority 2: prebuilt\gfsdk.dll checked in via Git LFS
+    # Priority 2: prebuilt\gfsdk.dll checked in via Git LFS (requires valid 'MZ' PE header + gfsdk.meta.json SHA256 match)
     $prebuiltIsPointer = $false
+    $prebuiltCorrupt = $false
+    $prebuiltCorruptReason = ""
+    $resolvedPrebuilt = ""
     if (Test-Path -LiteralPath $prebuiltPath -PathType Leaf) {
+        $resolvedPrebuilt = (Resolve-Path -LiteralPath $prebuiltPath).Path
         if (Test-IsGitLfsPointerFile -Path $prebuiltPath) {
             $prebuiltIsPointer = $true
+        } elseif (-not (Test-HasValidPeMzHeader -Path $resolvedPrebuilt)) {
+            $prebuiltCorrupt = $true
+            $prebuiltCorruptReason = "prebuilt\gfsdk.dll does not have a valid PE 'MZ' header (truncated or corrupt file)"
+            Write-Host "[WARN] $prebuiltCorruptReason." -ForegroundColor Yellow
         } else {
-            $resolvedPrebuilt = (Resolve-Path -LiteralPath $prebuiltPath).Path
             $sha = Get-FileSha256 -Path $resolvedPrebuilt
             if ($prebuiltMetaSha -and ($sha -ine $prebuiltMetaSha)) {
-                Write-Host "[WARN] prebuilt\gfsdk.dll SHA256 ($sha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)." -ForegroundColor Yellow
-            }
-            return [PSCustomObject]@{
-                Path               = $resolvedPrebuilt
-                Source             = "prebuilt"
-                Sha256             = $sha
-                IsLfsPointer       = $false
-                PrebuiltMetaSha256 = $prebuiltMetaSha
+                $prebuiltCorrupt = $true
+                $prebuiltCorruptReason = "prebuilt\gfsdk.dll SHA256 ($sha) does not match prebuilt\gfsdk.meta.json ($prebuiltMetaSha)"
+                Write-Host "[WARN] $prebuiltCorruptReason." -ForegroundColor Yellow
+            } else {
+                return [PSCustomObject]@{
+                    Path               = $resolvedPrebuilt
+                    Source             = "prebuilt"
+                    Sha256             = $sha
+                    IsLfsPointer       = $false
+                    IsCorruptPrebuilt  = $false
+                    CorruptReason      = ""
+                    PrebuiltMetaSha256 = $prebuiltMetaSha
+                }
             }
         }
     }
 
-    $missingPath = if ($prebuiltIsPointer) { (Resolve-Path -LiteralPath $prebuiltPath).Path } else { "" }
+    $missingPath = if ($prebuiltIsPointer -or $prebuiltCorrupt) { $resolvedPrebuilt } else { "" }
     return [PSCustomObject]@{
         Path               = $missingPath
         Source             = "missing"
         Sha256             = ""
         IsLfsPointer       = $prebuiltIsPointer
+        IsCorruptPrebuilt  = $prebuiltCorrupt
+        CorruptReason      = $prebuiltCorruptReason
         PrebuiltMetaSha256 = $prebuiltMetaSha
     }
 }

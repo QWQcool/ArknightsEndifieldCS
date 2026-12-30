@@ -118,10 +118,6 @@ public static class WindowTracker
     public const int VK_SHIFT = 0x10;
     public const int VK_CONTROL = 0x11;
     public const int VK_MENU = 0x12;
-    public const int VK_F1 = 0x70;
-    public const int VK_F2 = 0x71;
-    public const int VK_F3 = 0x72;
-    public const int VK_F4 = 0x73;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT

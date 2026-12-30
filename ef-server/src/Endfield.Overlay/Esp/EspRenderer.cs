@@ -414,7 +414,7 @@ public static class EspRenderer
     public static void RenderWatermark(float x = 14f, float y = 14f)
     {
         var drawList = ImGui.GetBackgroundDrawList();
-        const string text = "Endfield Trainer [Insert/F1]";
+        const string text = "Endfield Trainer [Insert]";
         var textSize = ImGui.CalcTextSize(text);
         var min = new Vector2(x, y);
         var max = new Vector2(x + textSize.X + 18f, y + textSize.Y + 10f);

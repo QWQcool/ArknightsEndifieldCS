@@ -212,7 +212,8 @@ public static class OfficialLaunchGuard
             {
                 if (!string.IsNullOrWhiteSpace(e.RelativePath) &&
                     !string.IsNullOrWhiteSpace(e.StashFileName) &&
-                    File.Exists(Path.Combine(stashDir, Path.GetFileName(e.StashFileName))))
+                    string.Equals(e.StashFileName, Path.GetFileName(e.StashFileName), StringComparison.Ordinal) &&
+                    !LauncherMediaStore.ContainsTraversalSegment(e.RelativePath))
                 {
                     entriesByRel[e.RelativePath] = e;
                 }
@@ -221,69 +222,147 @@ public static class OfficialLaunchGuard
 
         var manifestPath = Path.Combine(stashDir, "manifest.json");
         var copiedPairs = new List<(string RelativePath, string SourcePath)>();
+        var newlyCreatedStashFiles = new List<string>();
+        var supersededStashFiles = new List<string>();
 
-        foreach (var (rel, cat, fullPath) in existingTargets)
+        try
         {
-            var info = new FileInfo(fullPath);
-            var srcSha = ClientPatchInspector.ComputeFileSha256(fullPath);
-            var stashFileName = Path.GetFileName(rel);
-            var destPath = Path.Combine(stashDir, stashFileName);
-            var tmpPath = Path.Combine(stashDir, $".tmp_{stashFileName}.{Guid.NewGuid():N}");
-
-            try
+            foreach (var (rel, cat, fullPath) in existingTargets)
             {
-                File.Copy(fullPath, tmpPath, overwrite: true);
-                var copiedSha = ClientPatchInspector.ComputeFileSha256(tmpPath);
-                if (!string.Equals(copiedSha, srcSha, StringComparison.OrdinalIgnoreCase))
+                var info = new FileInfo(fullPath);
+                var srcSha = ClientPatchInspector.ComputeFileSha256(fullPath);
+                var baseFileName = Path.GetFileName(rel);
+                var baseDestPath = Path.Combine(stashDir, baseFileName);
+
+                string stashFileName;
+                string destPath;
+                var needWritePayload = true;
+
+                if (!File.Exists(baseDestPath))
                 {
-                    throw new IOException($"SHA256 verification failed while stashing '{rel}'. Original file left untouched.");
+                    stashFileName = baseFileName;
+                    destPath = baseDestPath;
+                }
+                else
+                {
+                    var existingDestSha = ClientPatchInspector.TryComputeFileSha256(baseDestPath);
+                    if (!string.IsNullOrEmpty(existingDestSha) &&
+                        string.Equals(existingDestSha, srcSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        stashFileName = baseFileName;
+                        destPath = baseDestPath;
+                        needWritePayload = false;
+                    }
+                    else
+                    {
+                        // Never overwrite an existing stashed file of different SHA before WriteManifestAtomic succeeds!
+                        stashFileName = $"{srcSha[..12].ToLowerInvariant()}_{baseFileName}";
+                        destPath = Path.Combine(stashDir, stashFileName);
+                        if (File.Exists(destPath))
+                        {
+                            var existingPrefixedSha = ClientPatchInspector.TryComputeFileSha256(destPath);
+                            if (!string.IsNullOrEmpty(existingPrefixedSha) &&
+                                string.Equals(existingPrefixedSha, srcSha, StringComparison.OrdinalIgnoreCase))
+                            {
+                                needWritePayload = false;
+                            }
+                        }
+                    }
                 }
 
-                File.Move(tmpPath, destPath, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(tmpPath))
+                if (needWritePayload)
                 {
-                    try { File.Delete(tmpPath); } catch { }
+                    var tmpPath = Path.Combine(stashDir, $".tmp_{stashFileName}.{Guid.NewGuid():N}");
+                    var existedBefore = File.Exists(destPath);
+                    try
+                    {
+                        File.Copy(fullPath, tmpPath, overwrite: true);
+                        var copiedSha = ClientPatchInspector.ComputeFileSha256(tmpPath);
+                        if (!string.Equals(copiedSha, srcSha, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new IOException($"SHA256 verification failed while stashing '{rel}'. Original file left untouched.");
+                        }
+
+                        File.Move(tmpPath, destPath, overwrite: true);
+                        if (!existedBefore)
+                            newlyCreatedStashFiles.Add(destPath);
+                    }
+                    finally
+                    {
+                        if (File.Exists(tmpPath))
+                        {
+                            try { File.Delete(tmpPath); } catch { }
+                        }
+                    }
                 }
+
+                if (entriesByRel.TryGetValue(rel, out var prevEntry) &&
+                    !string.IsNullOrWhiteSpace(prevEntry.StashFileName) &&
+                    !string.Equals(prevEntry.StashFileName, stashFileName, StringComparison.OrdinalIgnoreCase))
+                {
+                    supersededStashFiles.Add(Path.Combine(stashDir, Path.GetFileName(prevEntry.StashFileName)));
+                }
+
+                entriesByRel[rel] = new OfficialStashEntry
+                {
+                    RelativePath = rel,
+                    Category = cat,
+                    StashFileName = stashFileName,
+                    Sha256 = srcSha,
+                    SizeBytes = info.Length,
+                };
+                copiedPairs.Add((rel, fullPath));
             }
 
-            entriesByRel[rel] = new OfficialStashEntry
+            // Persist manifest atomically BEFORE deleting originals or superseded stash files so a crash is always lossless.
+            var manifest = new OfficialStashManifest
             {
-                RelativePath = rel,
-                Category = cat,
-                StashFileName = stashFileName,
-                Sha256 = srcSha,
-                SizeBytes = info.Length,
+                Version = 1,
+                GameDir = fullGameDir,
+                StashedAtUtc = DateTime.UtcNow.ToString("O"),
+                Entries = entriesByRel.Values.OrderBy(static e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToList(),
             };
-            copiedPairs.Add((rel, fullPath));
+            WriteManifestAtomic(manifestPath, manifest);
+
+            var activeStashNames = new HashSet<string>(
+                manifest.Entries.Select(static e => Path.GetFileName(e.StashFileName)),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (var oldStashPath in supersededStashFiles)
+            {
+                if (!activeStashNames.Contains(Path.GetFileName(oldStashPath)))
+                {
+                    try { TryDeleteFileWithRetry(oldStashPath); } catch { }
+                }
+            }
+
+            foreach (var (rel, sourcePath) in copiedPairs)
+            {
+                TryDeleteFileWithRetry(sourcePath);
+                stashedNow.Add(rel);
+            }
+
+            return new OfficialStashResult
+            {
+                StashedCount = stashedNow.Count,
+                DeletedResidueCount = deletedFiles.Count,
+                TotalActiveStashCount = manifest.Entries.Count,
+                StashedFiles = stashedNow,
+                DeletedFiles = deletedFiles,
+            };
         }
-
-        // Persist manifest atomically BEFORE deleting originals so a crash is always lossless.
-        var manifest = new OfficialStashManifest
+        catch
         {
-            Version = 1,
-            GameDir = fullGameDir,
-            StashedAtUtc = DateTime.UtcNow.ToString("O"),
-            Entries = entriesByRel.Values.OrderBy(static e => e.RelativePath, StringComparer.OrdinalIgnoreCase).ToList(),
-        };
-        WriteManifestAtomic(manifestPath, manifest);
-
-        foreach (var (rel, sourcePath) in copiedPairs)
-        {
-            TryDeleteFileWithRetry(sourcePath);
-            stashedNow.Add(rel);
+            foreach (var created in newlyCreatedStashFiles)
+            {
+                try
+                {
+                    if (File.Exists(created))
+                        File.Delete(created);
+                }
+                catch { }
+            }
+            throw;
         }
-
-        return new OfficialStashResult
-        {
-            StashedCount = stashedNow.Count,
-            DeletedResidueCount = deletedFiles.Count,
-            TotalActiveStashCount = manifest.Entries.Count,
-            StashedFiles = stashedNow,
-            DeletedFiles = deletedFiles,
-        };
     }
 
     public static OfficialRestoreResult RestoreStash(string workspaceRoot, string gameDir)
@@ -332,10 +411,31 @@ public static class OfficialLaunchGuard
         }
 
         var restoredFiles = new List<string>();
+        var unresolvedEntries = new List<OfficialStashEntry>();
+
         foreach (var (entry, stashFilePath, destPath) in plan)
         {
             if (!File.Exists(stashFilePath))
+            {
+                var alreadyRestored = false;
+                if (File.Exists(destPath))
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.Sha256))
+                    {
+                        var destSha = ClientPatchInspector.TryComputeFileSha256(destPath);
+                        alreadyRestored = !string.IsNullOrEmpty(destSha) &&
+                                          string.Equals(destSha, entry.Sha256, StringComparison.OrdinalIgnoreCase);
+                    }
+                    else
+                    {
+                        alreadyRestored = entry.SizeBytes <= 0 || new FileInfo(destPath).Length == entry.SizeBytes;
+                    }
+                }
+
+                if (!alreadyRestored)
+                    unresolvedEntries.Add(entry);
                 continue;
+            }
 
             var destParent = Path.GetDirectoryName(destPath);
             if (!string.IsNullOrEmpty(destParent))
@@ -376,6 +476,21 @@ public static class OfficialLaunchGuard
 
             TryDeleteFileWithRetry(stashFilePath);
             restoredFiles.Add(entry.RelativePath);
+        }
+
+        if (unresolvedEntries.Count > 0)
+        {
+            var remainingManifest = new OfficialStashManifest
+            {
+                Version = manifest.Version,
+                GameDir = manifest.GameDir,
+                StashedAtUtc = manifest.StashedAtUtc,
+                Entries = unresolvedEntries,
+            };
+            WriteManifestAtomic(manifestPath, remainingManifest);
+            var missingList = string.Join(", ", unresolvedEntries.Select(static e => e.RelativePath));
+            throw new IOException(
+                $"Official stash restore incomplete: missing stashed payload for {missingList} (and destination file does not match expected SHA-256). Unresolved entries remain recorded in '{manifestPath}'.");
         }
 
         TryDeleteFileWithRetry(manifestPath);
@@ -816,7 +931,41 @@ public static class OfficialLaunchGuard
             }
         }
 
-        // 3. SDK Patch & Hard-Block Check (NEVER allow entering Official with a patched SDK lacking .bak!)
+        // 2b. Verify Hypergryph <Root>\Launcher.exe sibling <Root>\games\Arknights Endfield matches inspected OfficialGameDir
+        var resolvedLauncherPath = !string.IsNullOrWhiteSpace(officialClient.OfficialLauncherPathResolved)
+            ? officialClient.OfficialLauncherPathResolved
+            : privateClient.OfficialLauncherPathResolved;
+        if (!string.IsNullOrWhiteSpace(resolvedLauncherPath) &&
+            File.Exists(resolvedLauncherPath) &&
+            string.Equals(Path.GetFileName(resolvedLauncherPath), "Launcher.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            var launcherRoot = SafeGetDirectoryName(resolvedLauncherPath);
+            var siblingOfficialDir = string.IsNullOrEmpty(launcherRoot)
+                ? ""
+                : Path.Combine(launcherRoot, "games", "Arknights Endfield");
+            if (!string.IsNullOrEmpty(siblingOfficialDir) && Directory.Exists(siblingOfficialDir))
+            {
+                var siblingPhys = NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(siblingOfficialDir));
+                var configuredOfficialPhys = string.IsNullOrWhiteSpace(officialClient.GameDir)
+                    ? ""
+                    : NormalizeDirKey(ClientPatchInspector.ResolvePhysicalPath(officialClient.GameDir));
+                if (!string.Equals(siblingPhys, configuredOfficialPhys, StringComparison.OrdinalIgnoreCase))
+                {
+                    var mismatchSeverity = targetKind == "launcher" ? "block" : "warn";
+                    var inspectedLabelZh = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(未配置)" : officialClient.GameDir;
+                    var inspectedLabelEn = string.IsNullOrWhiteSpace(officialClient.GameDir) ? "(unconfigured)" : officialClient.GameDir;
+                    AddStep(
+                        "launcher-dir-mismatch",
+                        mismatchSeverity,
+                        "官方启动器游戏目录与当前官服校验目录不一致",
+                        "Hypergryph Launcher game directory differs from OfficialGameDir",
+                        $"官方启动器同级存在游戏目录 '{siblingOfficialDir}'，与当前官服护栏校验目录 '{inspectedLabelZh}' 不一致。请在「官服护栏」中将官服 Endfield.exe 指向真实官服目录。",
+                        $"Hypergryph Launcher sibling game directory '{siblingOfficialDir}' differs from inspected OfficialGameDir '{inspectedLabelEn}'. Configure Official Endfield.exe to point to the actual official client.");
+                }
+            }
+        }
+
+        // 3. SDK Patch & Hard-Block Check (NEVER allow entering Official with a patched or unreadable SDK!)
         var officialGameDir = officialClient.GameDir;
         var isPatchedOrStale = officialClient.PatchState is "patched" or "stale";
         var dllLabel = string.IsNullOrWhiteSpace(officialClient.DllName) ? "hgsdk.dll" : officialClient.DllName;
@@ -830,6 +979,16 @@ public static class OfficialLaunchGuard
                 "SDK path escapes game directory",
                 $"检测到 {dllLabel} 或其备份路径通过符号链接越出游戏目录，已阻止自动操作。",
                 $"Detected {dllLabel} or its backup escaping the game directory via reparse point; operation blocked.");
+        }
+        else if (officialClient.PatchState == "unreadable")
+        {
+            AddStep(
+                "sdk-restore",
+                "block",
+                "无法读取 SDK 文件（文件被占用或无权限）",
+                "Hard Block: SDK DLL is unreadable or locked",
+                $"目标目录中的 {dllLabel} 存在但无法读取校验 SHA-256（可能被其他进程锁定或权限不足），为确保官服安全已强制阻止启动。",
+                $"{dllLabel} exists in the official game directory but could not be read/hashed (locked or access denied). Launch is hard-blocked because SDK cleanliness cannot be verified.");
         }
         else if (isPatchedOrStale && !officialClient.HasBackup)
         {
@@ -876,6 +1035,16 @@ public static class OfficialLaunchGuard
                 "Official game directory not configured",
                 "未配置客户端目录，跳过本地 SDK 状态检查。",
                 "Client directory not configured; skipping local SDK verification.");
+        }
+        else if (officialClient.PatchState == "missing")
+        {
+            AddStep(
+                "sdk-restore",
+                "warn",
+                "未找到官服 SDK 动态库",
+                "Official SDK DLL missing",
+                $"官服目录中未检测到 {dllLabel}，请通过鹰角官方启动器校验并修复游戏文件。",
+                $"{dllLabel} was not found in the official game directory. Repair game files via Hypergryph Launcher.");
         }
         else
         {

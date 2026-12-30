@@ -535,17 +535,11 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
     private void PrimeHotkeys()
     {
         _keys.PrimeKey(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT));
-        _keys.PrimeKey(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1));
-        _keys.PrimeKey(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2));
-        _keys.PrimeKey(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3));
-        _keys.PrimeKey(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4));
     }
 
     private void IdleSleepWithHotkeySampling(int totalSleepMs)
     {
         var endTick = Environment.TickCount64 + totalSleepMs;
-        var targetHwnd = TrackedHwnd;
-        var overlayHwnd = window?.Handle ?? nint.Zero;
 
         while (true)
         {
@@ -555,62 +549,26 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
             Thread.Sleep((int)Math.Min(remaining, IdleHotkeySliceMs));
 
-            var hasModifier = WindowTracker.HasModifierKeyDown();
-            var isForeground = WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd);
-            var allowMenuToggle = !hasModifier;
-            var allowGameHotkeys = isForeground && !hasModifier;
-
-            var wake = false;
-            wake |= _keys.SampleWithLatch(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT), allowMenuToggle);
-            wake |= _keys.SampleWithLatch(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1), allowMenuToggle);
-            wake |= _keys.SampleWithLatch(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2), allowGameHotkeys);
-            wake |= _keys.SampleWithLatch(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3), allowGameHotkeys);
-            wake |= _keys.SampleWithLatch(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4), allowGameHotkeys);
-
-            if (wake)
+            var allowMenuToggle = !WindowTracker.HasModifierKeyDown();
+            if (_keys.SampleWithLatch(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT), allowMenuToggle))
                 break;
         }
     }
 
     private void ProcessHotkeys()
     {
-        var targetHwnd = TrackedHwnd;
         var overlayHwnd = window?.Handle ?? nint.Zero;
-        var isForeground = WindowTracker.IsForegroundMatching(targetHwnd, overlayHwnd);
-        var hasModifier = WindowTracker.HasModifierKeyDown();
-        var allowMenuToggle = !hasModifier;
-        var allowGameHotkeys = isForeground && !hasModifier;
+        var allowMenuToggle = !WindowTracker.HasModifierKeyDown();
 
-        // Always sample & update EVERY tracked key BEFORE any gating/return so modifier release order
-        // (e.g. releasing Ctrl before F4) or focus switches can never trigger stale held keys.
+        // Always sample & update tracked key BEFORE any gating so modifier release order
+        // (e.g. releasing Ctrl before Insert) can never trigger stale held keys.
         var insertPressed = _keys.ConsumePressed(WindowTracker.VK_INSERT, WindowTracker.IsKeyDown(WindowTracker.VK_INSERT), allowMenuToggle);
-        var f1Pressed = _keys.ConsumePressed(WindowTracker.VK_F1, WindowTracker.IsKeyDown(WindowTracker.VK_F1), allowMenuToggle);
-        var f2Pressed = _keys.ConsumePressed(WindowTracker.VK_F2, WindowTracker.IsKeyDown(WindowTracker.VK_F2), allowGameHotkeys);
-        var f3Pressed = _keys.ConsumePressed(WindowTracker.VK_F3, WindowTracker.IsKeyDown(WindowTracker.VK_F3), allowGameHotkeys);
-        var f4Pressed = _keys.ConsumePressed(WindowTracker.VK_F4, WindowTracker.IsKeyDown(WindowTracker.VK_F4), allowGameHotkeys);
-
-        if (insertPressed || f1Pressed)
+        if (insertPressed)
         {
             _menuOpen = !_menuOpen;
             if (!_menuOpen && overlayHwnd != nint.Zero)
                 WindowTracker.EnsureClickThrough(overlayHwnd);
         }
-
-        if (!allowGameHotkeys)
-            return;
-
-        if (f2Pressed && CanSendBridgeWrites(out _))
-        {
-            _flyEnabled = !_flyEnabled;
-            _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
-            _bridge.SendCommandFireAndForget(_flyEnabled ? "SET fly 1" : "SET fly 0");
-        }
-
-        if (f3Pressed && CanTriggerServerGameHotkeys())
-            _server.KillNearbyFireAndForget(_auraRadius, 100, true);
-
-        if (f4Pressed && CanTriggerServerGameHotkeys())
-            _server.SkipMissionFireAndForget(null, "mission");
     }
 
     private bool HasTargetConflictOrPidMismatch(out string? reason)
@@ -659,15 +617,6 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
 
     private bool CanSendBridgeWrites(out string? blockReason) =>
         !HasTargetConflictOrPidMismatch(out blockReason);
-
-    private bool CanTriggerServerGameHotkeys()
-    {
-        if (HasTargetConflictOrPidMismatch(out _))
-            return false;
-
-        return _server.TryGetValidatedTargetUid(out _, out _) &&
-               _server.StateSnapshot.State?.Online == true;
-    }
 
     private bool CanRunAutoActions(out string? blockReason)
     {
@@ -745,7 +694,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         ImGui.SetNextWindowSizeConstraints(new Vector2(560f, 420f), new Vector2(1400f, 1000f));
 
         var open = true;
-        if (!ImGui.Begin("Endfield 控制台  [Insert/F1 隐藏 | X 退出]", ref open, ImGuiWindowFlags.NoCollapse))
+        if (!ImGui.Begin("Endfield 控制台  [Insert 隐藏 | X 退出]", ref open, ImGuiWindowFlags.NoCollapse))
         {
             ImGui.End();
             if (!open)
@@ -833,13 +782,13 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         ImGui.TextColored(bridgeState.IsConnected ? ColorOnline : ColorOffline,
             bridgeState.IsConnected ? $"| [在线] 桥接 {bridgeState.LastLatencyMs:0.#}ms" : "| [离线] 桥接");
 
-        var hideBtnWidth = 88f;
+        var hideBtnWidth = 60f;
         ImGui.SameLine();
         var avail = ImGui.GetContentRegionAvail().X;
         if (avail > hideBtnWidth + 12f)
         {
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + avail - hideBtnWidth);
-            if (ImGui.SmallButton("隐藏 [F1]"))
+            if (ImGui.SmallButton("隐藏"))
                 _menuOpen = false;
         }
     }
@@ -1106,7 +1055,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             if (_autoKillAura && !canAutoAction && !string.IsNullOrEmpty(autoBlockReason))
                 ImGui.TextColored(ColorWarn, $"自动清怪已暂停: {autoBlockReason}");
             ImGui.BeginDisabled(!canServerWrite);
-            if (ImGui.Button("立即清理周围怪 [F3]"))
+            if (ImGui.Button("立即清理周围怪"))
                 _server.KillNearbyFireAndForget(_auraRadius, 100, true);
             ImGui.EndDisabled();
 
@@ -1175,7 +1124,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
             ImGui.TextColored(AccentGold, "移动与本地战斗开关");
 
             ImGui.BeginDisabled(!canBridgeWrite);
-            if (ImGui.Checkbox("自由飞行 / 穿墙 (WASD + Space/Ctrl) [F2]", ref _flyEnabled))
+            if (ImGui.Checkbox("自由飞行 / 穿墙 (WASD + Space/Ctrl)", ref _flyEnabled))
             {
                 _bridgeUiSuppressSyncUntilTick = Environment.TickCount64 + 350;
                 _bridge.SendCommandFireAndForget(_flyEnabled ? "SET fly 1" : "SET fly 0");
@@ -1477,7 +1426,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
                 ImGui.TextColored(ColorWarn, $"写操作已锁定: {serverWriteBlockReason}");
 
             ImGui.BeginDisabled(!canServerWrite);
-            if (ImGui.Button("一键跳过当前任务 [F4]"))
+            if (ImGui.Button("一键跳过当前任务"))
                 _server.SkipMissionFireAndForget(null, "mission");
             ImGui.SameLine();
             if (ImGui.Button("推进一步任务"))
@@ -1770,7 +1719,7 @@ public sealed class EndfieldOverlayApp : ClickableTransparentOverlay.Overlay
         }
         else
         {
-            ImGui.TextColored(ColorMuted, "热键: [Insert/F1] 菜单  [F2] 飞行  [F3] 清怪  [F4] 跳任务");
+            ImGui.TextColored(ColorMuted, "热键: [Insert] 显示/隐藏菜单");
         }
     }
 

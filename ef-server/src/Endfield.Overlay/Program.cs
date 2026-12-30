@@ -553,26 +553,26 @@ internal static class Program
         Assert(queue.Count == 0 && queue.Generation == genBeforeClear + 1,
             "ClearAndAdvanceGeneration must empty queue and bump generation");
 
-        // 5. [O-P2-10 & O-P2-13] KeyTracker modifier release order & idle-sleep latch.
+        // 5. [O-P2-10 & O-P2-13] KeyTracker modifier release order & idle-sleep latch (Insert-only hotkey).
         var kt = new KeyTracker();
-        // Frame 1: Ctrl+F4 held -> allowTrigger=false, but F4 state IS updated!
-        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: false),
-            "Ctrl+F4 must not trigger F4");
-        // Frame 2: Ctrl released while F4 STILL held -> allowTrigger=true, must NOT trigger!
-        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: true),
-            "Releasing Ctrl before F4 must not trigger accidental F4");
-        // Frame 3: F4 released, Frame 4: clean F4 press -> MUST trigger!
-        Assert(!kt.ConsumePressed(WindowTracker.VK_F4, isDown: false, allowTrigger: true),
-            "Releasing F4 must not trigger");
-        Assert(kt.ConsumePressed(WindowTracker.VK_F4, isDown: true, allowTrigger: true),
-            "Clean F4 press after release must trigger");
+        // Frame 1: Ctrl+Insert held -> allowTrigger=false, but Insert state IS updated!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: true, allowTrigger: false),
+            "Ctrl+Insert must not trigger Insert");
+        // Frame 2: Ctrl released while Insert STILL held -> allowTrigger=true, must NOT trigger!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: true, allowTrigger: true),
+            "Releasing Ctrl before Insert must not trigger accidental Insert");
+        // Frame 3: Insert released, Frame 4: clean Insert press -> MUST trigger!
+        Assert(!kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: false, allowTrigger: true),
+            "Releasing Insert must not trigger");
+        Assert(kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: true, allowTrigger: true),
+            "Clean Insert press after release must trigger");
 
         // Short tap latched during idle sleep slice and released before next Render() frame:
-        Assert(!kt.ConsumePressed(WindowTracker.VK_F1, isDown: false, allowTrigger: true), "Reset F1");
-        Assert(kt.SampleWithLatch(WindowTracker.VK_F1, isDown: true, allowLatch: true),
-            "Idle slice should latch F1 tap");
-        Assert(kt.ConsumePressed(WindowTracker.VK_F1, isDown: false, allowTrigger: true),
-            "Latched short F1 tap must still be consumed on next Render()");
+        Assert(!kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: false, allowTrigger: true), "Reset Insert");
+        Assert(kt.SampleWithLatch(WindowTracker.VK_INSERT, isDown: true, allowLatch: true),
+            "Idle slice should latch Insert tap");
+        Assert(kt.ConsumePressed(WindowTracker.VK_INSERT, isDown: false, allowTrigger: true),
+            "Latched short Insert tap must still be consumed on next Render()");
 
         // 6. [O-P2-11] UIPI 3-way status distinction (Ok vs Mismatch vs Unverified).
         var mediumNonElev = new ProcessElevationInfo(true, false, 0x2000u, 0);

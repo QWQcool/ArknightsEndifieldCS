@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Text;
 
 namespace Endfield.Launcher.Core;
@@ -247,7 +248,13 @@ public static class LaunchArgsBuilder
     public static string BuildAdminHttpUrl(string? adminAddr)
     {
         var ep = ParseHostPort(string.IsNullOrWhiteSpace(adminAddr) ? "127.0.0.1:10088" : adminAddr);
-        return $"http://{ConvertToProbeHost(ep.Host)}:{ep.Port}";
+        return $"http://{FormatUrlHost(ep.Host)}:{ep.Port}";
+    }
+
+    public static string FormatUrlHost(string host)
+    {
+        var probe = ConvertToProbeHost(host);
+        return probe.Contains(':') ? $"[{probe}]" : probe;
     }
 
     public static (string Host, int Port) ParseHostPort(string endpoint)
@@ -259,6 +266,13 @@ public static class LaunchArgsBuilder
         var idx = trimmed.LastIndexOf(':');
         if (idx <= 0 || idx >= trimmed.Length - 1)
             throw new ArgumentException($"Invalid host:port endpoint '{endpoint}'.", nameof(endpoint));
+
+        if (trimmed.StartsWith('['))
+        {
+            var closeBracket = trimmed.IndexOf(']');
+            if (closeBracket <= 1 || closeBracket + 1 != idx)
+                throw new ArgumentException($"Invalid bracketed IPv6 endpoint '{endpoint}'.", nameof(endpoint));
+        }
 
         var host = trimmed[..idx].Trim('[', ']');
         var portStr = trimmed[(idx + 1)..];
@@ -273,7 +287,8 @@ public static class LaunchArgsBuilder
         var trimmed = (host ?? "").Trim().Trim('[', ']');
         return trimmed switch
         {
-            "" or "0.0.0.0" or "::" or "*" => "127.0.0.1",
+            "" or "0.0.0.0" or "*" => "127.0.0.1",
+            "::" => "::1",
             _ => trimmed,
         };
     }
@@ -314,29 +329,74 @@ public static class LaunchArgsBuilder
             return false;
 
         var trimmed = (host ?? "").Trim().Trim('[', ']');
-        var isWildcardTarget = string.IsNullOrEmpty(trimmed) || trimmed is "0.0.0.0" or "::" or "*";
+        var isAnyWildcard = string.IsNullOrEmpty(trimmed) || trimmed == "*";
+        var isIpv4Wildcard = trimmed == "0.0.0.0";
+        var isIpv6Wildcard = trimmed == "::";
         var isLocalhostName = trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
         IPAddress? targetIp = null;
-        if (!isWildcardTarget && !isLocalhostName && IPAddress.TryParse(trimmed, out var parsedIp))
-            targetIp = parsedIp;
+        if (!isAnyWildcard && !isIpv4Wildcard && !isIpv6Wildcard && !isLocalhostName &&
+            IPAddress.TryParse(trimmed, out var parsedIp))
+        {
+            targetIp = parsedIp.IsIPv4MappedToIPv6 ? parsedIp.MapToIPv4() : parsedIp;
+        }
 
         foreach (var ep in listeners)
         {
             if (ep.Port != port)
                 continue;
 
-            if (isWildcardTarget || ep.Address.Equals(IPAddress.Any) || ep.Address.Equals(IPAddress.IPv6Any))
+            var epAddr = ep.Address.IsIPv4MappedToIPv6 ? ep.Address.MapToIPv4() : ep.Address;
+
+            if (isAnyWildcard)
                 return true;
 
-            if (isLocalhostName && IPAddress.IsLoopback(ep.Address))
-                return true;
+            if (isIpv4Wildcard)
+            {
+                // 0.0.0.0 matches IPv4 listeners or dual-stack IPv6Any ([::])
+                if (epAddr.AddressFamily == AddressFamily.InterNetwork || epAddr.Equals(IPAddress.IPv6Any))
+                    return true;
+                continue;
+            }
+
+            if (isIpv6Wildcard)
+            {
+                // :: matches IPv6 listeners ([::1] / [::] / local IPv6)
+                if (epAddr.AddressFamily == AddressFamily.InterNetworkV6)
+                    return true;
+                continue;
+            }
+
+            if (isLocalhostName)
+            {
+                if ((epAddr.AddressFamily == AddressFamily.InterNetwork &&
+                     (IPAddress.IsLoopback(epAddr) || epAddr.Equals(IPAddress.Any))) ||
+                    (epAddr.AddressFamily == AddressFamily.InterNetworkV6 &&
+                     (IPAddress.IsLoopback(epAddr) || epAddr.Equals(IPAddress.IPv6Any))))
+                {
+                    return true;
+                }
+                continue;
+            }
 
             if (targetIp is not null)
             {
-                if (ep.Address.Equals(targetIp))
-                    return true;
-                if (IPAddress.IsLoopback(targetIp) && IPAddress.IsLoopback(ep.Address))
-                    return true;
+                if (targetIp.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    if (epAddr.AddressFamily == AddressFamily.InterNetwork &&
+                        (epAddr.Equals(targetIp) || epAddr.Equals(IPAddress.Any)))
+                    {
+                        return true;
+                    }
+                }
+                else if (targetIp.AddressFamily == AddressFamily.InterNetworkV6)
+                {
+                    if (epAddr.AddressFamily == AddressFamily.InterNetworkV6 &&
+                        (epAddr.Equals(targetIp) || epAddr.Equals(IPAddress.IPv6Any)))
+                    {
+                        return true;
+                    }
+                }
             }
         }
 
@@ -382,6 +442,19 @@ public static class LaunchArgsBuilder
         return "";
     }
 
+    public static bool IsValidLrcServerUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return false;
+
+        var trimmed = url.Trim();
+        var hasHttpScheme = trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+                            trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        return hasHttpScheme &&
+               !trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)) &&
+               Uri.TryCreate(trimmed, UriKind.Absolute, out _);
+    }
+
     public static void SyncLrcServerFile(string gameDir, string? customServerUrl, bool removeWhenEmpty = false)
     {
         if (string.IsNullOrWhiteSpace(gameDir) || !Directory.Exists(gameDir))
@@ -405,11 +478,7 @@ public static class LaunchArgsBuilder
             return;
         }
 
-        var hasHttpScheme = trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                            trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
-        if (!hasHttpScheme ||
-            trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)) ||
-            !Uri.TryCreate(trimmed, UriKind.Absolute, out _))
+        if (!IsValidLrcServerUrl(trimmed))
         {
             throw new ArgumentException($"Invalid lrc_server.txt URL '{trimmed}'. Expected http:// or https:// without whitespace.");
         }

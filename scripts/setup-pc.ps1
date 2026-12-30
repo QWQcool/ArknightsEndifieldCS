@@ -15,6 +15,9 @@ if ($patchInfo.Source -eq "missing") {
     if ($patchInfo.IsLfsPointer) {
         throw "Prebuilt client patch DLL at $($patchInfo.Path) is an unpulled Git LFS pointer. Run 'git lfs pull' to fetch the prebuilt gfsdk.dll, or run '.\scripts\setup.ps1' to compile it locally with Zig."
     }
+    if ($patchInfo.IsCorruptPrebuilt) {
+        throw "Prebuilt client patch DLL validation failed ($($patchInfo.CorruptReason)). Run 'git lfs pull' to repair prebuilt\gfsdk.dll, or run '.\scripts\setup.ps1' to compile it locally with Zig."
+    }
     throw "Client patch DLL not found (checked client\zig-out\bin\gfsdk.dll and prebuilt\gfsdk.dll). Run 'git lfs pull' or '.\scripts\setup.ps1' first."
 }
 $PatchDll = $patchInfo.Path
@@ -94,8 +97,13 @@ if ($patchInfo.PrebuiltMetaSha256) {
     $extraKnownPatches += $patchInfo.PrebuiltMetaSha256
 }
 $prebuiltDllPath = Join-Path $Root "prebuilt\gfsdk.dll"
-if ((Test-Path -LiteralPath $prebuiltDllPath -PathType Leaf) -and (-not (Test-IsGitLfsPointerFile -Path $prebuiltDllPath))) {
-    $extraKnownPatches += (Get-FileSha256 -Path $prebuiltDllPath)
+if ((Test-Path -LiteralPath $prebuiltDllPath -PathType Leaf) -and
+    (-not (Test-IsGitLfsPointerFile -Path $prebuiltDllPath)) -and
+    (Test-HasValidPeMzHeader -Path $prebuiltDllPath)) {
+    $candidatePrebuiltSha = Get-FileSha256 -Path $prebuiltDllPath
+    if ((-not $patchInfo.PrebuiltMetaSha256) -or ($candidatePrebuiltSha -ieq $patchInfo.PrebuiltMetaSha256)) {
+        $extraKnownPatches += $candidatePrebuiltSha
+    }
 }
 
 $targetIsKnownPatch = Test-IsKnownPatchDll -FilePath $TargetDll -FileSha256 $currentTargetSha -BuiltPatchSha256 $patchSha -ExtraKnownPatchHashes $extraKnownPatches

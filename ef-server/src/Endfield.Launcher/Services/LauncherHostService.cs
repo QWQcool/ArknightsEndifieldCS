@@ -312,10 +312,32 @@ public sealed class LauncherHostService : IAsyncDisposable
             if (runResult.ExitCode != 0)
                 throw new InvalidOperationException(FormatScriptFailure("clone-client.ps1", runResult));
 
+            var fullSourceDir = Path.GetFullPath(sourceDir.Trim());
+            var sourceExe = Path.Combine(fullSourceDir, "Endfield.exe");
             var clonedExe = Path.Combine(Path.GetFullPath(targetDir.Trim()), "Endfield.exe");
             var config = _configStore.Load();
             if (File.Exists(clonedExe))
             {
+                if (string.IsNullOrWhiteSpace(config.OfficialExePath))
+                {
+                    if (File.Exists(sourceExe))
+                    {
+                        config.OfficialExePath = sourceExe;
+                        _logs.Append("patch", "info", $"Recorded source Endfield.exe as OfficialExePath: {sourceExe}");
+                    }
+                    else if (!string.IsNullOrWhiteSpace(config.ExePath))
+                    {
+                        string prevFull;
+                        try { prevFull = Path.GetFullPath(config.ExePath.Trim()); }
+                        catch { prevFull = config.ExePath.Trim(); }
+                        if (!string.Equals(prevFull, clonedExe, StringComparison.OrdinalIgnoreCase))
+                        {
+                            config.OfficialExePath = config.ExePath;
+                            _logs.Append("patch", "info", $"Recorded previous Endfield.exe as OfficialExePath: {config.ExePath}");
+                        }
+                    }
+                }
+
                 config.ExePath = clonedExe;
                 config = _configStore.Save(config);
                 _logs.Append("patch", "success", $"Switched active client to cloned executable: {clonedExe}");
@@ -493,27 +515,9 @@ public sealed class LauncherHostService : IAsyncDisposable
     private Task<object> StartAllAsync() =>
         RunSerializedTaskAsync("starting", async () =>
         {
-            var config = _configStore.Load();
-            if (string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath))
-                throw new FileNotFoundException("Endfield.exe not configured or missing. Choose Endfield.exe in Client tab first.");
-
-            RestoreOfficialStashBeforePrivateLaunch(config);
-
-            var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-            LogVersionDriftWarningIfNeeded(client);
-
-            if (client.PatchState is "unpatched" or "stale")
-            {
-                _logs.Append("patch", "info", $"Client patch state is '{client.PatchState}' (source: {client.PatchSource}); applying/refreshing LR/C patch automatically...");
-                await ApplyPatchCoreAsync(config.ExePath, config.Region, force: false);
-                client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-            }
-            else if (client.PatchState == "missing")
-            {
-                throw new InvalidOperationException("Could not locate hgsdk.dll or gfsdk.dll inside the selected game directory.");
-            }
-
-            ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
+            var (config, client) = await PreparePrivateClientForLaunchAsync(
+                _configStore.Load(),
+                "Endfield.exe not configured or missing. Choose Endfield.exe in Client tab first.");
 
             await EnsureServerRunningAsync(config);
             LaunchGameCore(config, client);
@@ -560,15 +564,9 @@ public sealed class LauncherHostService : IAsyncDisposable
     private Task<object> LaunchGameOnlyAsync() =>
         RunSerializedTaskAsync("launching-game", async () =>
         {
-            var config = _configStore.Load();
-            if (string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath))
-                throw new FileNotFoundException("Endfield.exe not found. Configure a valid game path first.");
-
-            RestoreOfficialStashBeforePrivateLaunch(config);
-
-            var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
-            LogVersionDriftWarningIfNeeded(client);
-            ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
+            var (config, client) = await PreparePrivateClientForLaunchAsync(
+                _configStore.Load(),
+                "Endfield.exe not found. Configure a valid game path first.");
 
             var plan = LaunchGameCore(config, client);
             var processes = await CaptureProcessStatusAsync(config);
@@ -581,6 +579,50 @@ public sealed class LauncherHostService : IAsyncDisposable
                 args = plan.Args,
             };
         });
+
+    private async Task<(LauncherConfig Config, ClientInspectionSnapshot Client)> PreparePrivateClientForLaunchAsync(
+        LauncherConfig config,
+        string missingExeMessage)
+    {
+        if (string.IsNullOrWhiteSpace(config.ExePath) || !File.Exists(config.ExePath))
+            throw new FileNotFoundException(missingExeMessage);
+
+        var runningGames = Process.GetProcessesByName("Endfield");
+        if (runningGames.Length > 0)
+        {
+            var pids = string.Join(", ", runningGames.Select(static p => TryGetProcessId(p)?.ToString() ?? "?"));
+            foreach (var p in runningGames) p.Dispose();
+            throw new InvalidOperationException(
+                $"Endfield.exe is already running (PID: {pids}). Close the running game before launching Private mode.");
+        }
+
+        config = RestoreOfficialStashBeforePrivateLaunch(config);
+
+        var client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        LogVersionDriftWarningIfNeeded(client);
+
+        if (client.PatchState is "unpatched" or "stale")
+        {
+            _logs.Append("patch", "info", $"Client patch state is '{client.PatchState}' (source: {client.PatchSource}); applying/refreshing LR/C patch automatically...");
+            await ApplyPatchCoreAsync(config.ExePath, config.Region, force: false);
+            client = ClientPatchInspector.Inspect(WorkspaceRoot, config);
+        }
+
+        if (client.PatchState == "missing")
+        {
+            throw new InvalidOperationException("Could not locate hgsdk.dll or gfsdk.dll inside the selected game directory.");
+        }
+
+        if (client.PatchState == "unreadable")
+        {
+            throw new InvalidOperationException(
+                $"SDK DLL '{client.TargetDllPath}' exists on disk but could not be read (locked or access denied). Close any process locking the file and retry.");
+        }
+
+        config = ReconcileLrcServerFileBeforeLaunch(config, client.GameDir);
+        client.CustomServerUrl = LaunchArgsBuilder.ReadLrcServerUrl(client.GameDir);
+        return (config, client);
+    }
 
     private Task<object> ToggleOverlayAsync() =>
         RunSerializedTaskAsync("overlay", async () =>
@@ -711,7 +753,10 @@ public sealed class LauncherHostService : IAsyncDisposable
         if (!confListening || !gameListening)
             return false;
 
-        return await ProbeEndfieldServerHealthAsync(confHost, confPort, gamePort, timeoutMs: 450);
+        if (!await ProbeEndfieldServerHealthAsync(confHost, confPort, gamePort, timeoutMs: 450))
+            return false;
+
+        return await ProbeEndfieldAdminStatusAsync(adminHost, adminPort, gamePort, timeoutMs: 450);
     }
 
     private string OpenWebGmInternal(LauncherConfig config)
@@ -1043,7 +1088,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                     throw new InvalidOperationException(FormatScriptFailure("restore-pc.ps1", restoreResult));
 
                 var verifiedOfficial = InspectOfficialClient(config, ClientPatchInspector.Inspect(WorkspaceRoot, config));
-                if (verifiedOfficial.PatchState is "patched" or "stale")
+                if (verifiedOfficial.PatchState is "patched" or "stale" or "unreadable")
                 {
                     throw new InvalidOperationException(
                         $"Official safety check failed: {verifiedOfficial.DllName} still reports '{verifiedOfficial.PatchState}' after restore. Aborting Official launch.");
@@ -1134,6 +1179,19 @@ public sealed class LauncherHostService : IAsyncDisposable
                 if (result.RestoredCount > 0)
                 {
                     restoredFiles.AddRange(result.RestoredFiles);
+                    if (!string.IsNullOrWhiteSpace(privateDir) &&
+                        string.Equals(dir, privateDir, StringComparison.OrdinalIgnoreCase) &&
+                        string.IsNullOrWhiteSpace(config.RemoteConfUrl) &&
+                        result.RestoredFiles.Any(static f => string.Equals(f, "lrc_server.txt", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var restoredUrl = LaunchArgsBuilder.ReadLrcServerUrl(dir);
+                        if (LaunchArgsBuilder.IsValidLrcServerUrl(restoredUrl))
+                        {
+                            config.RemoteConfUrl = restoredUrl;
+                            config = _configStore.Save(config);
+                            _logs.Append("launcher", "info", $"Adopted restored lrc_server.txt URL into remoteConfUrl: {restoredUrl}");
+                        }
+                    }
                 }
             }
 
@@ -1307,19 +1365,34 @@ public sealed class LauncherHostService : IAsyncDisposable
         return ClientPatchInspector.Inspect(WorkspaceRoot, officialCfg);
     }
 
-    private void RestoreOfficialStashBeforePrivateLaunch(LauncherConfig config)
+    private LauncherConfig RestoreOfficialStashBeforePrivateLaunch(LauncherConfig config)
     {
         var gameDir = TryGetGameDir(config.ExePath);
         if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
-            return;
+            return config;
 
         var restored = OfficialLaunchGuard.RestoreStash(WorkspaceRoot, gameDir);
         if (restored.RestoredCount > 0)
         {
             _logs.Append("launcher", "success",
                 $"Auto-restored {restored.RestoredCount} stashed private/EFMI file(s) before Private launch: {string.Join(", ", restored.RestoredFiles)}.");
+
+            if (string.IsNullOrWhiteSpace(config.RemoteConfUrl) &&
+                restored.RestoredFiles.Any(static f => string.Equals(f, "lrc_server.txt", StringComparison.OrdinalIgnoreCase)))
+            {
+                var restoredUrl = LaunchArgsBuilder.ReadLrcServerUrl(gameDir);
+                if (LaunchArgsBuilder.IsValidLrcServerUrl(restoredUrl))
+                {
+                    config.RemoteConfUrl = restoredUrl;
+                    config = _configStore.Save(config);
+                    _logs.Append("launcher", "info", $"Adopted restored lrc_server.txt URL into remoteConfUrl: {restoredUrl}");
+                }
+            }
+
             EmitEvent("mods", ListModsForConfig(config));
         }
+
+        return config;
     }
 
     private void LogVersionDriftWarningIfNeeded(ClientInspectionSnapshot client)
@@ -1359,10 +1432,10 @@ public sealed class LauncherHostService : IAsyncDisposable
         _logs.Append("overlay", "info", "Official guardrail: stopped Endfield.Overlay.");
     }
 
-    private void ReconcileLrcServerFileBeforeLaunch(LauncherConfig config, string? gameDir)
+    private LauncherConfig ReconcileLrcServerFileBeforeLaunch(LauncherConfig config, string? gameDir)
     {
         if (string.IsNullOrEmpty(gameDir) || !Directory.Exists(gameDir))
-            return;
+            return config;
 
         var desired = (config.RemoteConfUrl ?? "").Trim();
         var lrcPath = Path.Combine(gameDir, "lrc_server.txt");
@@ -1378,9 +1451,20 @@ public sealed class LauncherHostService : IAsyncDisposable
         }
         else if (File.Exists(lrcPath))
         {
-            LaunchArgsBuilder.SyncLrcServerFile(gameDir, "", removeWhenEmpty: true);
-            _logs.Append("launcher", "info", "Removed stale lrc_server.txt (remoteConfUrl is empty).");
+            if (LaunchArgsBuilder.IsValidLrcServerUrl(actual))
+            {
+                config.RemoteConfUrl = actual;
+                config = _configStore.Save(config);
+                _logs.Append("launcher", "info", $"Preserved existing lrc_server.txt URL and adopted into remoteConfUrl: {actual}");
+            }
+            else
+            {
+                LaunchArgsBuilder.SyncLrcServerFile(gameDir, "", removeWhenEmpty: true);
+                _logs.Append("launcher", "info", "Removed empty/invalid lrc_server.txt (remoteConfUrl is empty).");
+            }
         }
+
+        return config;
     }
 
     private async Task ApplyPatchCoreAsync(string exePath, string region, bool force)
@@ -1394,7 +1478,7 @@ public sealed class LauncherHostService : IAsyncDisposable
                     "prebuilt/gfsdk.dll is a Git LFS pointer (not pulled yet). Run 'git lfs pull' (or click Pull Git LFS in Onboarding) or build with scripts/setup.ps1.");
             }
             throw new FileNotFoundException(
-                "No valid gfsdk.dll patch found (checked client/zig-out/bin/gfsdk.dll and prebuilt/gfsdk.dll). Pull Git LFS or run Rebuild All.");
+                "No valid gfsdk.dll patch found (checked client/zig-out/bin/gfsdk.dll and prebuilt/gfsdk.dll with PE 'MZ' + gfsdk.meta.json SHA-256 verification). Pull Git LFS or run Rebuild All.");
         }
 
         var gameDir = TryGetGameDir(exePath);
@@ -1452,6 +1536,21 @@ public sealed class LauncherHostService : IAsyncDisposable
             await ProbeEndfieldServerHealthAsync(confEp.Host, confEp.Port, gameEp.Port, timeoutMs: 500))
         {
             _logs.Append("server", "warn", $"Verified external Endfield.Server already listening on {config.ConfAddr} / {config.GameAddr}; reusing active instance.");
+            if (!config.NoAdmin)
+            {
+                var adminServing = adminListening &&
+                                   await ProbeEndfieldAdminStatusAsync(adminEp.Host, adminEp.Port, gameEp.Port, timeoutMs: 500);
+                if (!adminServing)
+                {
+                    var detail = adminListening
+                        ? $"port {config.AdminAddr} is occupied, but /api/admin/status did not match the external Endfield.Server on game port {gameEp.Port}"
+                        : $"configured AdminAddr ({config.AdminAddr}) is not listening";
+                    _logs.Append(
+                        "server",
+                        "warn",
+                        $"External Endfield.Server Admin port mismatch: {detail}. Update AdminAddr in Network settings (or restart external server without --no-admin) for Web GM Console and Overlay Trainer.");
+                }
+            }
             return;
         }
 
@@ -2114,7 +2213,7 @@ public sealed class LauncherHostService : IAsyncDisposable
             ConfAddr = config.ConfAddr,
             GameAddr = config.GameAddr,
             AdminAddr = config.AdminAddr,
-            AdminUrl = $"http://{LaunchArgsBuilder.ConvertToProbeHost(adminHost)}:{adminPort}",
+            AdminUrl = $"http://{LaunchArgsBuilder.FormatUrlHost(adminHost)}:{adminPort}",
             GameRunning = gamePid.HasValue,
             GamePid = gamePid,
             OverlayRunning = overlayPid.HasValue,
@@ -2446,8 +2545,8 @@ public sealed class LauncherHostService : IAsyncDisposable
         int expectedGamePort,
         int timeoutMs = 450)
     {
-        var probeHost = LaunchArgsBuilder.ConvertToProbeHost(confHost);
-        var url = $"http://{probeHost}:{confPort}/health";
+        var urlHost = LaunchArgsBuilder.FormatUrlHost(confHost);
+        var url = $"http://{urlHost}:{confPort}/health";
         using var cts = new CancellationTokenSource(timeoutMs);
         try
         {
@@ -2482,6 +2581,63 @@ public sealed class LauncherHostService : IAsyncDisposable
                 catch
                 {
                     return false;
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> ProbeEndfieldAdminStatusAsync(
+        string adminHost,
+        int adminPort,
+        int expectedGamePort = 0,
+        int timeoutMs = 450)
+    {
+        var urlHost = LaunchArgsBuilder.FormatUrlHost(adminHost);
+        var url = $"http://{urlHost}:{adminPort}/api/admin/status";
+        using var cts = new CancellationTokenSource(timeoutMs);
+        try
+        {
+            using var resp = await ProbeHttp.GetAsync(url, HttpCompletionOption.ResponseContentRead, cts.Token);
+            if (!resp.IsSuccessStatusCode)
+                return false;
+
+            var body = await resp.Content.ReadAsStringAsync(cts.Token);
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return false;
+
+            if (string.IsNullOrWhiteSpace(GetOptionalString(root, "serverName")) ||
+                !HasPropertyIgnoreCase(root, "ports"))
+            {
+                return false;
+            }
+
+            if (expectedGamePort > 0)
+            {
+                foreach (var prop in root.EnumerateObject())
+                {
+                    if (prop.Name.Equals("ports", StringComparison.OrdinalIgnoreCase) &&
+                        prop.Value.ValueKind == JsonValueKind.Object)
+                    {
+                        var gameAddr = GetOptionalString(prop.Value, "game");
+                        var listeningPort = GetOptionalInt(prop.Value, "gameListeningPort");
+                        if (listeningPort > 0 && listeningPort != expectedGamePort)
+                            return false;
+                        if (!string.IsNullOrWhiteSpace(gameAddr))
+                        {
+                            var (_, reportedPort) = LaunchArgsBuilder.ParseHostPort(gameAddr);
+                            if (reportedPort != expectedGamePort && listeningPort <= 0)
+                                return false;
+                        }
+                        break;
+                    }
                 }
             }
 

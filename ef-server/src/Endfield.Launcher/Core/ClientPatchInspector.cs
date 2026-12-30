@@ -44,6 +44,39 @@ public static class ClientPatchInspector
         }
     }
 
+    public static bool HasValidPeMzHeader(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return false;
+
+        int[] retryDelaysMs = [40, 80, 150];
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                using var stream = new FileStream(
+                    filePath,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                Span<byte> header = stackalloc byte[2];
+                var read = stream.ReadAtLeast(header, minimumBytes: 2, throwOnEndOfStream: false);
+                return read >= 2 && header[0] == (byte)'M' && header[1] == (byte)'Z';
+            }
+            catch (Exception ex) when (
+                (ex is IOException and not FileNotFoundException and not DirectoryNotFoundException
+                 || ex is UnauthorizedAccessException) &&
+                attempt < retryDelaysMs.Length)
+            {
+                Thread.Sleep(retryDelaysMs[attempt]);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
     public static string ReadPrebuiltMetaSha256(string? workspaceRoot)
     {
         if (string.IsNullOrWhiteSpace(workspaceRoot))
@@ -93,8 +126,13 @@ public static class ClientPatchInspector
 
         var prebuiltExistsRaw = !string.IsNullOrEmpty(prebuiltPath) && File.Exists(prebuiltPath);
         var prebuiltIsPointer = prebuiltExistsRaw && IsGitLfsPointerFile(prebuiltPath);
-        var prebuiltValid = prebuiltExistsRaw && !prebuiltIsPointer;
-        var prebuiltSha = prebuiltValid ? TryComputeFileSha256(prebuiltPath) : "";
+        var prebuiltHasMz = prebuiltExistsRaw && !prebuiltIsPointer && HasValidPeMzHeader(prebuiltPath);
+        var prebuiltRawSha = prebuiltHasMz ? TryComputeFileSha256(prebuiltPath) : "";
+        var prebuiltShaMatchesMeta = !string.IsNullOrEmpty(prebuiltRawSha) &&
+            (string.IsNullOrEmpty(prebuiltMetaSha) ||
+             prebuiltRawSha.Equals(prebuiltMetaSha, StringComparison.OrdinalIgnoreCase));
+        var prebuiltValid = prebuiltHasMz && prebuiltShaMatchesMeta;
+        var prebuiltSha = prebuiltValid ? prebuiltRawSha : "";
 
         if (builtExistsRaw && !builtIsPointer)
         {
@@ -253,7 +291,8 @@ public static class ClientPatchInspector
             snapshot.BuiltPatchSha256,
             snapshot.HasBackup,
             savedMatchesTarget && savedState is not null ? savedState.PatchedSha256 : "",
-            extraKnownPatches);
+            extraKnownPatches,
+            targetDllExists: File.Exists(snapshot.TargetDllPath));
 
         return snapshot;
     }
@@ -264,10 +303,11 @@ public static class ClientPatchInspector
         string builtPatchSha256,
         bool hasBackup,
         string savedPatchedSha256 = "",
-        IEnumerable<string>? additionalKnownPatchSha256s = null)
+        IEnumerable<string>? additionalKnownPatchSha256s = null,
+        bool targetDllExists = false)
     {
         if (string.IsNullOrWhiteSpace(currentDllSha256))
-            return "missing";
+            return targetDllExists ? "unreadable" : "missing";
 
         var hasBuilt = !string.IsNullOrWhiteSpace(builtPatchSha256);
         var matchesBuilt = hasBuilt && currentDllSha256.Equals(builtPatchSha256, StringComparison.OrdinalIgnoreCase);
@@ -481,7 +521,7 @@ public static class ClientPatchInspector
         }
     }
 
-    private static string TryComputeFileSha256(string filePath)
+    public static string TryComputeFileSha256(string filePath)
     {
         try
         {
