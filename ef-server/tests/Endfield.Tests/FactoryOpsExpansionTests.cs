@@ -965,6 +965,29 @@ public sealed class FactoryOpsExpansionTests
                 Assert.False(chapter.PendingBatches.ContainsKey(2));
                 Assert.Contains(chapter.Nodes, n => n.TemplateId == "travel_pole_2" && n.PosX == 99 && n.PosZ == 99);
 
+                // Partial pending batch in slot 3 persists and hydrates into SC_FACTORY_SYNC_CHAPTER.PendingPlace on reconnect
+                chapter.PendingBatches[3] = new FactoryPendingBatchRecord
+                {
+                    SlotId = 3,
+                    PreCostItems = new Dictionary<string, int>(StringComparer.Ordinal) { ["item_iron_bottle"] = 10 },
+                    Nodes =
+                    [
+                        new FactoryNodeRecord { NodeId = 777, TemplateId = "travel_pole_1", NodeType = 15, MapId = 1, PosX = 42, PosY = 0, PosZ = 42 }
+                    ]
+                };
+                var partialPendMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "pend_partial3", ChapterId = chapterId,
+                    SubmitItemToPendingData = new CSD_FACTORY_OP_SUBMIT_ITEM_TO_PENDING_DATA
+                    {
+                        SlotId = 3,
+                        SubmitItems = { ["item_iron_bottle"] = 4 }
+                    }
+                });
+                Assert.Equal(FACTORY_OP_RET_CODE.Ok, partialPendMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
+                var partialPendMod = Assert.Single(partialPendMsgs.OfType<SC_FACTORY_MODIFY_PENDING_DATA>(), p => p.SlotId == 3);
+                Assert.Equal(6, partialPendMod.PendingData.PreCostItems["item_iron_bottle"]);
+
                 // 5. SetSocialLike & SubmitReportSign
                 var likeMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
                 {
@@ -1092,6 +1115,13 @@ public sealed class FactoryOpsExpansionTests
                 Assert.Equal([101, 202], chSync.Nodes.Single(n => n.NodeId == signId).Components.Single(c => c.Sign is not null).Sign.SignId);
                 Assert.True(chSync.Nodes.Single(n => n.NodeId == pipeLoaderId).Components.Single(c => c.UdPipe is not null).UdPipe.ConnComId > 0);
                 Assert.Equal(["formation_heng_1", "", "formation_hui_1"], chSync.Nodes.Single(n => n.NodeId == stakeId).Components.Single(c => c.FormationStake is not null).FormationStake.SelectedFormationIds);
+
+                // Verify partial pending batch slot 3 hydrated into SC_FACTORY_SYNC_CHAPTER.PendingPlace on reconnect
+                var syncedPending3 = Assert.Single(chSync.PendingPlace.PendingPlaceInfo, p => p.SlotId == 3);
+                Assert.Equal(6, syncedPending3.PreCostItems["item_iron_bottle"]);
+                var syncedPendingNode = Assert.Single(syncedPending3.Nodes);
+                Assert.Equal("travel_pole_1", syncedPendingNode.TemplateId);
+                Assert.Equal(42, syncedPendingNode.Transform.Position.X);
             }
 
             await app.StopAsync();
@@ -1338,6 +1368,16 @@ public sealed class FactoryOpsExpansionTests
             Assert.Equal(2, bpNodes.Count);
             Assert.True(bpNodes.Single(n => n.TemplateId == "log_box_valve_1").Components.Single(c => c.BoxValve is not null).BoxValve.SpeedLimitEnable);
             Assert.True(bpNodes.Single(n => n.TemplateId == "mix_pool_1").Components.Single(c => c.FluidReaction is not null).FluidReaction.AutoClearCacheWhenAllBlock);
+
+            // Unknown non-empty SceneName must NOT match any scene (ModifiedCount == 0, valve stays enabled)
+            var unknownSceneClose = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+            {
+                Index = "edge_close_unknown", ChapterId = chapterId,
+                BatchCloseValveSpeedLimit = new CSD_FACTORY_OP_BATCH_CLOSE_VALVE_SPEED_LIMIT { SceneName = "nonexistent_scene_xyz", NodeType = 0 }
+            })).OfType<SC_FACTORY_OP_RET>().Single();
+            Assert.Equal(FACTORY_OP_RET_CODE.Ok, unknownSceneClose.RetCode);
+            Assert.Equal(0, unknownSceneClose.BatchCloseValveSpeedLimit.ModifiedCount);
+            Assert.True(chapter.Nodes.Single(n => n.TemplateId == "log_box_valve_1").ValveState!.SpeedLimitEnable);
 
             // SceneName="1" (mapId=1) does NOT close mapId=2 valve; SceneName="2" (mapId=2) DOES!
             var missClose = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP

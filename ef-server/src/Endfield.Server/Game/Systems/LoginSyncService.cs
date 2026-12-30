@@ -760,6 +760,17 @@ public sealed class LoginSyncService
                 syncChapter.Quickbars.Add(qb);
             }
 
+            if (ch.PendingBatches is { Count: > 0 })
+            {
+                foreach (var pendingBatch in ch.PendingBatches.Values.OrderBy(b => b.SlotId))
+                {
+                    if (pendingBatch is null)
+                        continue;
+                    syncChapter.PendingPlace.PendingPlaceInfo.Add(
+                        FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped));
+                }
+            }
+
             await ctx.SendAsync(syncChapter, ct);
 
             await ctx.SendAsync(new SC_FACTORY_HS

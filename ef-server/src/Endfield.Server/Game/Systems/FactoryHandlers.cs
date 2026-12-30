@@ -439,6 +439,7 @@ public sealed class FactoryHandlers
                     }
                 }
 
+                chapter.PendingBatches ??= [];
                 foreach (var slotId in b.SlotId)
                 {
                     if (chapter.PendingBatches.Remove(slotId, out var batch))
@@ -2349,21 +2350,25 @@ public sealed class FactoryHandlers
                     break;
                 }
 
-                var targetMapId = ResolveSceneNameToMapId(ctx.Assets, b.SceneName);
+                var hasSceneFilter = !string.IsNullOrWhiteSpace(b.SceneName);
+                var targetMapId = hasSceneFilter ? ResolveSceneNameToMapId(ctx.Assets, b.SceneName) : 0;
                 var modifiedCount = 0;
 
-                foreach (var node in chapter.Nodes)
+                if (!hasSceneFilter || targetMapId > 0)
                 {
-                    if (node.ValveState is not { SpeedLimitEnable: true })
-                        continue;
-                    if (b.NodeType > 0 && node.NodeType != b.NodeType)
-                        continue;
-                    if (targetMapId > 0 && node.MapId != targetMapId)
-                        continue;
+                    foreach (var node in chapter.Nodes)
+                    {
+                        if (node.ValveState is not { SpeedLimitEnable: true })
+                            continue;
+                        if (b.NodeType > 0 && node.NodeType != b.NodeType)
+                            continue;
+                        if (hasSceneFilter && node.MapId != targetMapId)
+                            continue;
 
-                    node.ValveState.SpeedLimitEnable = false;
-                    modifiedNodes.Add(node);
-                    modifiedCount++;
+                        node.ValveState.SpeedLimitEnable = false;
+                        modifiedNodes.Add(node);
+                        modifiedCount++;
+                    }
                 }
 
                 if (modifiedCount > 0)
@@ -2528,11 +2533,15 @@ public sealed class FactoryHandlers
                         targets.Add(node);
                 }
 
+                chapter.PendingBatches ??= [];
                 var pendingSlotsToShift = new List<FactoryPendingBatchRecord>();
                 foreach (var slotId in bm.SlotId.Distinct())
                 {
-                    if (chapter.PendingBatches.TryGetValue(slotId, out var batch))
+                    if (chapter.PendingBatches.TryGetValue(slotId, out var batch) && batch is not null)
+                    {
+                        batch.Nodes ??= [];
                         pendingSlotsToShift.Add(batch);
+                    }
                 }
 
                 if (targets.Count == 0 && pendingSlotsToShift.Count == 0)
@@ -2676,11 +2685,15 @@ public sealed class FactoryHandlers
                         await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
                 }
 
-                if (!chapter.PendingBatches.TryGetValue(sub.SlotId, out var batch))
+                chapter.PendingBatches ??= [];
+                if (!chapter.PendingBatches.TryGetValue(sub.SlotId, out var batch) || batch is null)
                 {
                     batch = new FactoryPendingBatchRecord { SlotId = sub.SlotId };
                     chapter.PendingBatches[sub.SlotId] = batch;
                 }
+                batch.PreCostItems ??= [];
+                batch.SubmittedItems ??= [];
+                batch.Nodes ??= [];
 
                 foreach (var (itemId, count) in sub.SubmitItems)
                 {
@@ -2726,8 +2739,10 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.CancelOneBatchPending:
             {
                 var c = req.CancelOneBatchPending;
+                chapter.PendingBatches ??= [];
                 if (c.SlotId < 0 || c.SlotId > MaxPendingSlotId ||
-                    !chapter.PendingBatches.Remove(c.SlotId, out var batch))
+                    !chapter.PendingBatches.Remove(c.SlotId, out var batch) ||
+                    batch is null)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = $"Pending batch slot {c.SlotId} not found.";
@@ -2861,6 +2876,7 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                ctx.Player.Factory.ReportedSignNodeIds ??= [];
                 if (!ctx.Player.Factory.ReportedSignNodeIds.Contains(r.NodeId))
                 {
                     ctx.Player.Factory.ReportedSignNodeIds.Add(r.NodeId);
@@ -4691,6 +4707,8 @@ public sealed class FactoryHandlers
         FactoryPendingBatchRecord batch,
         CancellationToken ct)
     {
+        if (batch.SubmittedItems is null)
+            return;
         foreach (var (itemId, count) in batch.SubmittedItems)
         {
             if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
@@ -4698,7 +4716,7 @@ public sealed class FactoryHandlers
         }
     }
 
-    private static SCD_BATCH_PENDING_BUILDING_DATA BuildPendingBatchProto(
+    internal static SCD_BATCH_PENDING_BUILDING_DATA BuildPendingBatchProto(
         FactoryPendingBatchRecord batch,
         bool inPower)
     {
@@ -4706,13 +4724,22 @@ public sealed class FactoryHandlers
         {
             SlotId = batch.SlotId
         };
-        foreach (var (itemId, count) in batch.PreCostItems)
+        if (batch.PreCostItems is not null)
         {
-            if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
-                proto.PreCostItems[itemId] = count;
+            foreach (var (itemId, count) in batch.PreCostItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                    proto.PreCostItems[itemId] = count;
+            }
         }
-        foreach (var node in batch.Nodes)
-            proto.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(node, inPower));
+        if (batch.Nodes is not null)
+        {
+            foreach (var node in batch.Nodes)
+            {
+                if (node is not null)
+                    proto.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(node, inPower));
+            }
+        }
         return proto;
     }
 
