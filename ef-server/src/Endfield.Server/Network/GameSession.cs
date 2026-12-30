@@ -23,6 +23,7 @@ public sealed class ReconnectSessionRecord
     public required IReadOnlyList<(ulong DownSeqId, byte[] FrameBytes)> ReplayFrames { get; init; }
     public ulong ReplayEvictedUpToDownSeqId { get; init; }
     public required DateTimeOffset ExpiresAtUtc { get; init; }
+    public ulong RoleId { get; init; }
     public long SessionGeneration { get; init; }
     public ulong LastClientTs { get; init; }
     public ulong ActiveVisitHostRoleId { get; init; }
@@ -43,6 +44,7 @@ public sealed class SessionRegistry
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _playerLocks = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ReconnectSessionRecord> _reconnectTickets = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<Func<PlayerSessionContext, Task>> _disconnectHooks = new();
+    private readonly ConcurrentQueue<Func<string, ulong, Task>> _abandonedReconnectCleanupHooks = new();
 
     public TimeSpan ReconnectTtl { get; set; } = DefaultReconnectTtl;
 
@@ -56,9 +58,17 @@ public sealed class SessionRegistry
         _reconnectTickets[record.Uid] = record;
     }
 
-    public bool TryTakeReconnectRecord(string uid, string reconnectToken, out ReconnectSessionRecord? record)
+    public bool TryTakeReconnectRecord(string uid, string reconnectToken, out ReconnectSessionRecord? record) =>
+        TryTakeReconnectRecord(uid, reconnectToken, out record, out _);
+
+    internal bool TryTakeReconnectRecord(
+        string uid,
+        string reconnectToken,
+        out ReconnectSessionRecord? record,
+        out ReconnectSessionRecord? expiredRemovedRecord)
     {
         record = null;
+        expiredRemovedRecord = null;
         if (string.IsNullOrWhiteSpace(uid) || string.IsNullOrWhiteSpace(reconnectToken))
             return false;
 
@@ -67,8 +77,11 @@ public sealed class SessionRegistry
 
         if (existing.ExpiresAtUtc <= DateTimeOffset.UtcNow)
         {
-            ((ICollection<KeyValuePair<string, ReconnectSessionRecord>>)_reconnectTickets)
-                .Remove(new KeyValuePair<string, ReconnectSessionRecord>(uid, existing));
+            if (((ICollection<KeyValuePair<string, ReconnectSessionRecord>>)_reconnectTickets)
+                .Remove(new KeyValuePair<string, ReconnectSessionRecord>(uid, existing)))
+            {
+                expiredRemovedRecord = existing;
+            }
             return false;
         }
 
@@ -300,6 +313,30 @@ public sealed class SessionRegistry
             }
         }
     }
+
+    public void RegisterAbandonedReconnectCleanupHook(Func<string, ulong, Task> hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        _abandonedReconnectCleanupHooks.Enqueue(hook);
+    }
+
+    internal async Task InvokeAbandonedReconnectCleanupAsync(string uid, ulong roleId, ILogger? logger = null)
+    {
+        if (roleId == 0 && string.IsNullOrWhiteSpace(uid))
+            return;
+
+        foreach (var hook in _abandonedReconnectCleanupHooks)
+        {
+            try
+            {
+                await hook(uid, roleId);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Abandoned reconnect cleanup hook failed for UID '{Uid}' (roleId={RoleId}).", uid, roleId);
+            }
+        }
+    }
 }
 
 public sealed class GameSession : IAsyncDisposable
@@ -489,6 +526,7 @@ public sealed class GameSession : IAsyncDisposable
             ReplayFrames = frames,
             ReplayEvictedUpToDownSeqId = evictedUpTo,
             ExpiresAtUtc = DateTimeOffset.UtcNow + _registry.ReconnectTtl,
+            RoleId = ctx.Player.Base.RoleId,
             SessionGeneration = ctx.SessionGeneration,
             LastClientTs = ctx.LastClientTs,
             ActiveVisitHostRoleId = ctx.ActiveVisitHostRoleId,
@@ -602,6 +640,7 @@ public sealed class GameSession : IAsyncDisposable
                 {
                     var rejectReason = ReconnectRejectReason.None;
                     ulong rejectedReplayFloor = 0;
+                    ulong abandonedTicketRoleId = 0;
                     PlayerSessionContext? incompleteSupersededCtx = null;
                     var claimedIncompleteFinalize = false;
 
@@ -680,11 +719,19 @@ public sealed class GameSession : IAsyncDisposable
                             existingCtx.IsSuperseded = true;
                             _registry.Unregister(existingCtx);
                         }
-                        else if (_registry.TryTakeReconnectRecord(loginReq.Uid, loginReq.ReconnectToken, out var cachedRecord) &&
+                        else if (_registry.TryTakeReconnectRecord(
+                                     loginReq.Uid,
+                                     loginReq.ReconnectToken,
+                                     out var cachedRecord,
+                                     out var expiredRecord) &&
                                  cachedRecord is not null)
                         {
                             matchedRecord = cachedRecord;
                             takenFromTicketCache = true;
+                        }
+                        else if (expiredRecord is not null && !_registry.TryGet(loginReq.Uid, out _))
+                        {
+                            abandonedTicketRoleId = expiredRecord.RoleId;
                         }
 
                         if (matchedRecord is null)
@@ -697,6 +744,8 @@ public sealed class GameSession : IAsyncDisposable
                         {
                             rejectReason = ReconnectRejectReason.BehindReplayFloor;
                             rejectedReplayFloor = matchedRecord.ReplayEvictedUpToDownSeqId;
+                            if (takenFromTicketCache && !_registry.TryGet(loginReq.Uid, out _))
+                                abandonedTicketRoleId = matchedRecord.RoleId;
                             return;
                         }
 
@@ -808,6 +857,9 @@ public sealed class GameSession : IAsyncDisposable
                             await incompleteSupersededCtx.WaitForFinalizeCompletedAsync();
                         }
                     }
+
+                    if (abandonedTicketRoleId != 0)
+                        await _registry.InvokeAbandonedReconnectCleanupAsync(loginReq.Uid, abandonedTicketRoleId, _logger);
 
                     if (rejectReason != ReconnectRejectReason.None)
                     {
@@ -938,6 +990,10 @@ public sealed class GameSession : IAsyncDisposable
                             _sendLock.Release();
                         }
                     }, sessionToken);
+                    if (supersededCtx is null && ctx is not null)
+                    {
+                        await _registry.InvokeAbandonedReconnectCleanupAsync(ctx.Uid, ctx.Player.Base.RoleId, _logger);
+                    }
                 }
             }
             finally

@@ -155,6 +155,7 @@ public sealed class MultiplayerRoomHandlers
         _assets = assets;
         _inventory = inventory;
         _logger = logger;
+        _sessions.RegisterAbandonedReconnectCleanupHook((_, roleId) => EvictPlayerRoomsAndQueuesAsync(roleId));
     }
 
     // -------------------------------------------------------------------------
@@ -190,13 +191,33 @@ public sealed class MultiplayerRoomHandlers
 
     public async Task OnPlayerDisconnectedAsync(PlayerSessionContext ctx)
     {
+        if (ctx.HasReconnectTicketSaved)
+            return;
+
         var roleId = ctx.Player.Base.RoleId;
-        RemoveFromQuickMatchQueue(roleId, out _);
+        await EvictPlayerRoomsAndQueuesAsync(
+            roleId,
+            ctx.ActiveMatchRoomCode,
+            ctx.ActivePlayRoomCode);
+
         ctx.ActiveQuickMatchGameType = 0;
+        ctx.ActiveMatchRoomCode = "";
+        ctx.ActivePlayRoomCode = "";
+    }
+
+    internal async Task EvictPlayerRoomsAndQueuesAsync(
+        ulong roleId,
+        string? hintedMatchRoomCode = null,
+        string? hintedPlayRoomCode = null)
+    {
+        if (roleId == 0)
+            return;
+
+        RemoveFromQuickMatchQueue(roleId, out _);
 
         var matchCodes = new HashSet<string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(ctx.ActiveMatchRoomCode))
-            matchCodes.Add(ctx.ActiveMatchRoomCode);
+        if (!string.IsNullOrWhiteSpace(hintedMatchRoomCode))
+            matchCodes.Add(hintedMatchRoomCode);
 
         foreach (var (code, room) in _matchRooms)
         {
@@ -219,11 +240,9 @@ public sealed class MultiplayerRoomHandlers
                 CancellationToken.None);
         }
 
-        ctx.ActiveMatchRoomCode = "";
-
         var playCodes = new HashSet<string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(ctx.ActivePlayRoomCode))
-            playCodes.Add(ctx.ActivePlayRoomCode);
+        if (!string.IsNullOrWhiteSpace(hintedPlayRoomCode))
+            playCodes.Add(hintedPlayRoomCode);
 
         foreach (var (code, room) in _playRooms)
         {
@@ -244,8 +263,6 @@ public sealed class MultiplayerRoomHandlers
                 callerCtx: null,
                 CancellationToken.None);
         }
-
-        ctx.ActivePlayRoomCode = "";
     }
 
     // -------------------------------------------------------------------------

@@ -1751,15 +1751,18 @@ public sealed class Batch6StabilityRegressionTests
             var assets = app.Services.GetRequiredService<AssetManager>();
             var sessions = app.Services.GetRequiredService<SessionRegistry>();
             var activeDungeons = app.Services.GetRequiredService<ActiveDungeonRegistry>();
+            var multiplayerRooms = app.Services.GetRequiredService<MultiplayerRoomHandlers>();
 
             string token1;
             string token2;
+            string realMatchRoomCode;
+            string realPlayRoomCode;
             ulong rodinEntityId;
             int dungeonSceneNumId;
             long originalGeneration;
             ulong client2LastDownSeq;
 
-            // 1. Cold login, enter Boss Rush dungeon (Rodin Lv40), start challenge, and attach room codes.
+            // 1. Cold login, enter Boss Rush dungeon (Rodin Lv40), start challenge, and join real MatchRoom + PlayRoom + QuickMatch queue.
             var client1 = new HeadlessClient();
             try
             {
@@ -1789,12 +1792,42 @@ public sealed class Batch6StabilityRegressionTests
                 var startResp = await client1.ExpectAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_START>();
                 Assert.Equal("dung01_bossrush01_01", startResp.GameId);
 
+                // Create a real MatchRoom, a real PlayRoom, and enter the real QuickMatch queue via MultiplayerRoomHandlers!
+                await client1.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                    OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.New
+                });
+                var matchCreateMsgs = await DrainWithPingBarrierAsync(client1);
+                var matchOpRsp = matchCreateMsgs.OfType<SC_MULTIPLAYER_MATCH_ROOM_OP>().Single();
+                Assert.Equal(0, matchOpRsp.Errcode);
+                realMatchRoomCode = matchOpRsp.RoomShareCode;
+                Assert.False(string.IsNullOrWhiteSpace(realMatchRoomCode));
+                Assert.True(multiplayerRooms.TryGetMatchRoomState(realMatchRoomCode, out var matchState1));
+                Assert.Equal(MULTIPLAYER_MATCH_ROOM_STATE.Joinable, matchState1.State);
+
+                await client1.SendAsync(new CS_MULTIPLAYER_ROOM_GAME_START_ALL_NPC_ROOM
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack
+                });
+                var playCreateMsgs = await DrainWithPingBarrierAsync(client1);
+                var playStartRsp = playCreateMsgs.OfType<SC_MULTIPLAYER_ROOM_GAME_START_ALL_NPC_ROOM>().Single();
+                Assert.Equal(0, playStartRsp.Errcode);
+                realPlayRoomCode = playStartRsp.RoomShareCode;
+                Assert.False(string.IsNullOrWhiteSpace(realPlayRoomCode));
+
+                await client1.SendAsync(new CS_QUICK_MATCH_START
+                {
+                    MatchGameType = MultiplayerRoomHandlers.MatchGameTypeBlackjack
+                });
+                await DrainWithPingBarrierAsync(client1);
+
                 Assert.True(sessions.TryGet(uid, out var ctx1) && ctx1 is not null);
                 Assert.True(ctx1!.IsFullSyncCompleted);
                 originalGeneration = ctx1.SessionGeneration;
-                ctx1.ActiveMatchRoomCode = "MATCH_ROOM_42";
-                ctx1.ActivePlayRoomCode = "PLAY_ROOM_99";
-                ctx1.ActiveQuickMatchGameType = 2;
+                Assert.Equal(realMatchRoomCode, ctx1.ActiveMatchRoomCode);
+                Assert.Equal(realPlayRoomCode, ctx1.ActivePlayRoomCode);
+                Assert.Equal(MultiplayerRoomHandlers.MatchGameTypeBlackjack, ctx1.ActiveQuickMatchGameType);
 
                 Assert.True(activeDungeons.TryGetForSession(ctx1, out var inst1) && inst1 is not null);
                 Assert.Equal(originalGeneration, inst1!.SessionGeneration);
@@ -1833,9 +1866,10 @@ public sealed class Batch6StabilityRegressionTests
                     Assert.True(sessions.TryGet(uid, out var ctx2) && ctx2 is not null);
                     Assert.Equal(originalGeneration, ctx2!.SessionGeneration);
                     Assert.True(ctx2.IsFullSyncCompleted);
-                    Assert.Equal("MATCH_ROOM_42", ctx2.ActiveMatchRoomCode);
-                    Assert.Equal("PLAY_ROOM_99", ctx2.ActivePlayRoomCode);
-                    Assert.Equal(2, ctx2.ActiveQuickMatchGameType);
+                    Assert.Equal(realMatchRoomCode, ctx2.ActiveMatchRoomCode);
+                    Assert.Equal(realPlayRoomCode, ctx2.ActivePlayRoomCode);
+                    Assert.Equal(MultiplayerRoomHandlers.MatchGameTypeBlackjack, ctx2.ActiveQuickMatchGameType);
+                    Assert.True(multiplayerRooms.TryGetMatchRoomState(realMatchRoomCode, out _));
                     Assert.True(activeDungeons.TryGetForSession(ctx2, out var inst2) && ReferenceEquals(inst1, inst2));
                 } // Abrupt TCP close on client2 without CS_LOGOUT -> triggers Case 2 disconnect ticket & hooks
             }
@@ -1850,75 +1884,120 @@ public sealed class Batch6StabilityRegressionTests
                 await Task.Delay(20);
             Assert.False(sessions.TryGet(uid, out _));
 
-            // ActiveDungeonInstance MUST remain alive across transient socket drop when reconnect ticket was saved.
+            // Both ActiveDungeonInstance AND live MatchRoom/PlayRoom/QuickMatch memberships MUST survive transient Case 2 drop!
             Assert.True(activeDungeons.TryGet(uid, out var preservedDungeon) && preservedDungeon is not null);
             Assert.Equal(originalGeneration, preservedDungeon!.SessionGeneration);
             Assert.False(preservedDungeon.IsCompleted);
+            Assert.True(multiplayerRooms.TryGetMatchRoomState(realMatchRoomCode, out var preservedMatchState));
+            Assert.Equal(MULTIPLAYER_MATCH_ROOM_STATE.Joinable, preservedMatchState.State);
 
-            // 3. Case 2 seamless reconnect from saved ticket -> inherits SessionGeneration & room codes and kills Boss!
-            await using var client3 = new HeadlessClient();
-            await client3.ConnectAsync("127.0.0.1", gamePort);
-            await client3.SendAsync(new CS_LOGIN
+            // 3. Case 2 seamless reconnect from saved ticket -> inherits SessionGeneration & live room memberships and kills Boss!
+            await using (var client3 = new HeadlessClient())
             {
-                Uid = uid,
-                ClientVersion = "1.7.2",
-                ReconnectToken = token2,
-                LastRecvDownSeqid = client2LastDownSeq
-            });
-
-            var first3 = await client3.ReadNextRawAsync();
-            Assert.NotNull(first3);
-            var scLogin3 = Assert.IsType<SC_LOGIN>(first3!.Value.Message);
-            Assert.True(scLogin3.IsReconnect);
-
-            ulong lastDown3 = 0;
-            while (true)
-            {
-                var item = await client3.ReadNextRawAsync();
-                Assert.NotNull(item);
-                lastDown3 = item!.Value.Head.DownSeqid;
-                if (item.Value.Message is SC_RECONNECT_INCR)
-                    break;
-            }
-            client3.SetExpectedDownSeqId(lastDown3 + 1);
-
-            Assert.True(sessions.TryGet(uid, out var ctx3) && ctx3 is not null);
-            Assert.Equal(originalGeneration, ctx3!.SessionGeneration);
-            Assert.Equal("MATCH_ROOM_42", ctx3.ActiveMatchRoomCode);
-            Assert.Equal("PLAY_ROOM_99", ctx3.ActivePlayRoomCode);
-            Assert.Equal(2, ctx3.ActiveQuickMatchGameType);
-            Assert.True(activeDungeons.TryGetForSession(ctx3, out var inst3) && ReferenceEquals(preservedDungeon, inst3));
-
-            await client3.SendAsync(new CS_BATTLE_OP
-            {
-                ClientData = new BATTLE_CLIENT_DATA
+                await client3.ConnectAsync("127.0.0.1", gamePort);
+                await client3.SendAsync(new CS_LOGIN
                 {
-                    OpList =
+                    Uid = uid,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = token2,
+                    LastRecvDownSeqid = client2LastDownSeq
+                });
+
+                var first3 = await client3.ReadNextRawAsync();
+                Assert.NotNull(first3);
+                var scLogin3 = Assert.IsType<SC_LOGIN>(first3!.Value.Message);
+                Assert.True(scLogin3.IsReconnect);
+
+                ulong lastDown3 = 0;
+                while (true)
+                {
+                    var item = await client3.ReadNextRawAsync();
+                    Assert.NotNull(item);
+                    lastDown3 = item!.Value.Head.DownSeqid;
+                    if (item.Value.Message is SC_RECONNECT_INCR)
+                        break;
+                }
+                client3.SetExpectedDownSeqId(lastDown3 + 1);
+
+                Assert.True(sessions.TryGet(uid, out var ctx3) && ctx3 is not null);
+                Assert.Equal(originalGeneration, ctx3!.SessionGeneration);
+                Assert.Equal(realMatchRoomCode, ctx3.ActiveMatchRoomCode);
+                Assert.Equal(realPlayRoomCode, ctx3.ActivePlayRoomCode);
+                Assert.Equal(MultiplayerRoomHandlers.MatchGameTypeBlackjack, ctx3.ActiveQuickMatchGameType);
+                Assert.True(activeDungeons.TryGetForSession(ctx3, out var inst3) && ReferenceEquals(preservedDungeon, inst3));
+
+                // Verify live PlayRoom and QuickMatch queue remain functional using restored context fields (omitting RoomShareCode)!
+                await client3.SendAsync(new CS_FULL_SYNC_MULTIPLAYER_PLAY_ROOM_INFO
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack
+                });
+                await client3.SendAsync(new CS_MATCH_QUERY_STATUS());
+                var roomVerifyMsgs = await DrainWithPingBarrierAsync(client3);
+                var playInfoSync = roomVerifyMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_INFO_SYNC>().Single();
+                Assert.Equal(0, playInfoSync.Errcode);
+                Assert.Equal(realPlayRoomCode, playInfoSync.RoomShareCode);
+                var matchStatusRsp = roomVerifyMsgs.OfType<SC_MATCH_QUERY_STATUS_RSP>().Single();
+                Assert.Equal(MultiplayerRoomHandlers.MatchGameTypeBlackjack, matchStatusRsp.MatchGameType);
+                Assert.Equal(1, matchStatusRsp.MemberNum);
+
+                await client3.SendAsync(new CS_BATTLE_OP
+                {
+                    ClientData = new BATTLE_CLIENT_DATA
                     {
-                        new BATTLE_CLIENT_OP_DATA
+                        OpList =
                         {
-                            OwnerId = rodinEntityId,
-                            OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
-                            SeqId = 10,
-                            EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                            new BATTLE_CLIENT_OP_DATA
                             {
-                                EntityInstId = rodinEntityId,
-                                SceneNumId = dungeonSceneNumId
+                                OwnerId = rodinEntityId,
+                                OpType = BATTLE_ACTION_OPERATE_TYPE.BattleOpEntityDie,
+                                SeqId = 10,
+                                EntityDieOpData = new BATTLE_ENTITY_DIE_OP_DATA
+                                {
+                                    EntityInstId = rodinEntityId,
+                                    SceneNumId = dungeonSceneNumId
+                                }
                             }
                         }
                     }
-                }
-            });
+                });
 
-            var killMsgs = await DrainWithPingBarrierAsync(client3);
-            var completeMsg = Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>());
-            Assert.Equal("dung01_bossrush01_01", completeMsg.GameId);
-            Assert.True(completeMsg.IsPass);
-            Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>());
+                var killMsgs = await DrainWithPingBarrierAsync(client3);
+                var completeMsg = Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>());
+                Assert.Equal("dung01_bossrush01_01", completeMsg.GameId);
+                Assert.True(completeMsg.IsPass);
+                Assert.Single(killMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>());
 
-            var savedAfterKill = await store.LoadIfExistsAsync(uid, assets);
-            Assert.NotNull(savedAfterKill);
-            Assert.Equal(1, savedAfterKill!.Dungeon.Records["dung01_bossrush01_01"].ClearCount);
+                var savedAfterKill = await store.LoadIfExistsAsync(uid, assets);
+                Assert.NotNull(savedAfterKill);
+                Assert.Equal(1, savedAfterKill!.Dungeon.Records["dung01_bossrush01_01"].ClearCount);
+            } // Abrupt TCP close on client3 -> saves another Case 2 ticket while realMatchRoomCode/realPlayRoomCode are still open
+
+            var drop3Deadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uid, out _) && DateTime.UtcNow < drop3Deadline)
+                await Task.Delay(20);
+            Assert.False(sessions.TryGet(uid, out _));
+            Assert.True(multiplayerRooms.TryGetMatchRoomState(realMatchRoomCode, out _));
+
+            // 4. Cold login instead of seamless reconnect -> invalidates abandoned ticket AND evicts stale MatchRoom/PlayRoom/QuickMatch!
+            await using (var client4 = new HeadlessClient())
+            {
+                await client4.ConnectAsync("127.0.0.1", gamePort);
+                await client4.LoginAndCollectInitialSyncAsync(uid);
+
+                Assert.False(multiplayerRooms.TryGetMatchRoomState(realMatchRoomCode, out _));
+
+                await client4.SendAsync(new CS_FULL_SYNC_MULTIPLAYER_PLAY_ROOM_INFO
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                    RoomShareCode = realPlayRoomCode
+                });
+                await client4.SendAsync(new CS_MATCH_QUERY_STATUS());
+                var coldCheckMsgs = await DrainWithPingBarrierAsync(client4);
+                var stalePlayRsp = coldCheckMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_INFO_SYNC>().Single();
+                Assert.NotEqual(0, stalePlayRsp.Errcode);
+                var coldMatchStatus = coldCheckMsgs.OfType<SC_MATCH_QUERY_STATUS_RSP>().Single();
+                Assert.Equal(0, coldMatchStatus.MemberNum);
+            }
 
             await app.StopAsync();
         }
