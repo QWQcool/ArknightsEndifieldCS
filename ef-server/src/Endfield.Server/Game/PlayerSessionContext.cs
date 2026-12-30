@@ -93,6 +93,9 @@ public sealed class PlayerSessionContext
     public ValueTask SendAsync(IMessage message, CancellationToken ct) =>
         Session.SendAsync(message, ct);
 
+    public ValueTask SendCommittedBatchAsync(IReadOnlyList<IMessage> messages, CancellationToken ct) =>
+        Session.SendCommittedBatchAsync(messages, ct);
+
     public async Task SaveAsync(CancellationToken ct)
     {
         if (IsSuperseded)

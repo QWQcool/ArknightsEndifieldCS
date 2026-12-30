@@ -831,6 +831,48 @@ public sealed class SpaceshipHandlers
         await ctx.SaveAsync(ct);
     }
 
+    private static readonly System.Text.Json.JsonSerializerOptions GiftRollbackJsonOpts = new()
+    {
+        NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
+
+    private sealed class SpaceshipGiftRollbackSnapshot
+    {
+        public required PlayerBaseData Base { get; set; }
+        public required PlayerAdventureData Adventure { get; set; }
+        public required Dictionary<string, long> Wallet { get; set; }
+        public required PlayerItemBagData ItemBag { get; set; }
+        public required PlayerCharBagData CharBag { get; set; }
+        public required PlayerSpaceshipData Spaceship { get; set; }
+    }
+
+    private static byte[] CaptureGiftRollbackSnapshot(PlayerSaveData player) =>
+        System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new SpaceshipGiftRollbackSnapshot
+        {
+            Base = player.Base,
+            Adventure = player.Adventure,
+            Wallet = player.Wallet,
+            ItemBag = player.ItemBag,
+            CharBag = player.CharBag,
+            Spaceship = player.Spaceship
+        }, GiftRollbackJsonOpts);
+
+    private static void RestoreGiftRollbackSnapshot(PlayerSaveData player, byte[] snapshotBytes)
+    {
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<SpaceshipGiftRollbackSnapshot>(
+            snapshotBytes,
+            GiftRollbackJsonOpts);
+        if (snapshot is null)
+            return;
+
+        player.Base = snapshot.Base;
+        player.Adventure = snapshot.Adventure;
+        player.Wallet = snapshot.Wallet;
+        player.ItemBag = snapshot.ItemBag;
+        player.CharBag = snapshot.CharBag;
+        player.Spaceship = snapshot.Spaceship;
+    }
+
     public async Task OnRecvGiftFromCharAsync(
         PlayerSessionContext ctx,
         CS_SPACESHIP_RECV_GIFT_FROM_CHAR req,
@@ -839,12 +881,14 @@ public sealed class SpaceshipHandlers
         if (string.IsNullOrWhiteSpace(req.CharId))
             return;
 
+        var shipCheck = ctx.Player.Spaceship;
+        if (!shipCheck.Chars.ContainsKey(req.CharId) && !ctx.Assets.Characters.ContainsKey(req.CharId))
+            return;
+
+        var rollbackSnapshot = CaptureGiftRollbackSnapshot(ctx.Player);
         EnsureDailyGiftState(ctx.Player, ctx.Assets);
 
         var ship = ctx.Player.Spaceship;
-        if (!ship.Chars.ContainsKey(req.CharId) && !ctx.Assets.Characters.ContainsKey(req.CharId))
-            return;
-
         var spConst = ctx.Assets.Extracted.SpaceshipConst;
         var ch = GetOrAddChar(ship, req.CharId, spConst);
 
@@ -882,15 +926,31 @@ public sealed class SpaceshipHandlers
             dirty = true;
         }
 
-        foreach (var msg in outbox)
-            await ctx.SendAsync(msg, ct);
-
-        await ctx.SendAsync(new SC_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = ch.CharId }, ct);
-        await ctx.SendAsync(BuildPresentCharInfoMessage(ctx.Player, ctx.Assets), ct);
-        await SendModifyCharsAsync(ctx, [ch], ct);
+        outbox.Add(new SC_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = ch.CharId });
+        outbox.Add(BuildPresentCharInfoMessage(ctx.Player, ctx.Assets));
+        var modifyCharsMsg = new SC_SPACESHIP_MODIFY_CHAR();
+        modifyCharsMsg.Chars.Add(BuildCharProto(ch));
+        outbox.Add(modifyCharsMsg);
 
         if (dirty)
-            await ctx.SaveAsync(ct);
+        {
+            try
+            {
+                await ctx.SaveAsync(ct);
+            }
+            catch
+            {
+                RestoreGiftRollbackSnapshot(ctx.Player, rollbackSnapshot);
+                throw;
+            }
+
+            await ctx.SendCommittedBatchAsync(outbox, ct);
+        }
+        else
+        {
+            foreach (var msg in outbox)
+                await ctx.SendAsync(msg, ct);
+        }
     }
 
     private async Task GrantGiftItemInMemoryAsync(

@@ -2082,4 +2082,631 @@ public sealed class Batch6StabilityRegressionTests
             CleanupDir(storeDir);
         }
     }
+
+    [Fact]
+    public async Task ExpiredReconnectTicket_PrunedByAnotherPlayerDisconnect_EvictsRoomsAndActiveDungeon_GenerationAware()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_expired_ticket_cleanup");
+        const string uidA = "b6expA01";
+        const string uidB = "b6expB01";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var activeDungeons = app.Services.GetRequiredService<ActiveDungeonRegistry>();
+            var multiplayerRooms = app.Services.GetRequiredService<MultiplayerRoomHandlers>();
+            sessions.ReconnectTtl = TimeSpan.FromMilliseconds(150);
+
+            string roomCodeA;
+            long genA1;
+            ulong roleIdA;
+
+            // 1. Player A enters a Boss Rush dungeon AND creates a MatchRoom, then abruptly disconnects (Case 2 ticket saved).
+            await using (var clientA = new HeadlessClient())
+            {
+                await clientA.ConnectAsync("127.0.0.1", gamePort);
+                await clientA.LoginAndCollectInitialSyncAsync(uidA);
+
+                await clientA.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_01", TeamIndex = 0 });
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                int dungeonScene = 0;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var item = await clientA.ReadNextAsync(deadline - DateTime.UtcNow);
+                    Assert.NotNull(item);
+                    if (item!.Value.Message is SC_ENTER_SCENE_NOTIFY enter)
+                    {
+                        dungeonScene = enter.SceneNumId;
+                        break;
+                    }
+                }
+                await clientA.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = dungeonScene });
+                await DrainWithPingBarrierAsync(clientA);
+
+                await clientA.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                    OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.New
+                });
+                var createMsgs = await DrainWithPingBarrierAsync(clientA);
+                roomCodeA = createMsgs.OfType<SC_MULTIPLAYER_MATCH_ROOM_OP>().Single().RoomShareCode;
+
+                Assert.True(sessions.TryGet(uidA, out var ctxA) && ctxA is not null);
+                genA1 = ctxA!.SessionGeneration;
+                roleIdA = ctxA.Player.Base.RoleId;
+                Assert.True(activeDungeons.TryGet(uidA, out _));
+                Assert.True(multiplayerRooms.TryGetMatchRoomState(roomCodeA, out _));
+            }
+
+            var dropA = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uidA, out _) && DateTime.UtcNow < dropA)
+                await Task.Delay(20);
+
+            // Initially retained while ticket is unexpired.
+            Assert.True(activeDungeons.TryGet(uidA, out _));
+            Assert.True(multiplayerRooms.TryGetMatchRoomState(roomCodeA, out _));
+
+            // 2. Wait for Player A's ticket to expire, then have Player B disconnect to trigger pruning!
+            await Task.Delay(250);
+            await using (var clientB = new HeadlessClient())
+            {
+                await clientB.ConnectAsync("127.0.0.1", gamePort);
+                await clientB.LoginAndCollectInitialSyncAsync(uidB);
+            }
+
+            var dropB = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while ((sessions.TryGet(uidB, out _) ||
+                    activeDungeons.TryGet(uidA, out _) ||
+                    multiplayerRooms.TryGetMatchRoomState(roomCodeA, out _)) &&
+                   DateTime.UtcNow < dropB)
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.False(activeDungeons.TryGet(uidA, out _), "Expired ticket pruning must evict Player A's ActiveDungeonInstance.");
+            Assert.False(multiplayerRooms.TryGetMatchRoomState(roomCodeA, out _), "Expired ticket pruning must evict Player A's MatchRoom.");
+
+            // 3. Generation-aware safety: a late cleanup for old genA1 must NEVER evict a newer session's room or dungeon!
+            sessions.ReconnectTtl = TimeSpan.FromMinutes(5);
+            await using (var clientA2 = new HeadlessClient())
+            {
+                await clientA2.ConnectAsync("127.0.0.1", gamePort);
+                await clientA2.LoginAndCollectInitialSyncAsync(uidA);
+
+                await clientA2.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_01", TeamIndex = 0 });
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+                int dungeonScene = 0;
+                while (DateTime.UtcNow < deadline)
+                {
+                    var item = await clientA2.ReadNextAsync(deadline - DateTime.UtcNow);
+                    Assert.NotNull(item);
+                    if (item!.Value.Message is SC_ENTER_SCENE_NOTIFY enter)
+                    {
+                        dungeonScene = enter.SceneNumId;
+                        break;
+                    }
+                }
+                await clientA2.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = dungeonScene });
+                await DrainWithPingBarrierAsync(clientA2);
+
+                await clientA2.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                    OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.New
+                });
+                var createMsgs2 = await DrainWithPingBarrierAsync(clientA2);
+                var roomCodeA2 = createMsgs2.OfType<SC_MULTIPLAYER_MATCH_ROOM_OP>().Single().RoomShareCode;
+
+                // Seed an expired ticket for old genA1 and prune it via public API -> must NOT evict newer genA2 dungeon/room!
+                sessions.SaveReconnectRecord(new ReconnectSessionRecord
+                {
+                    Uid = uidA,
+                    ReconnectToken = "stale_gen_token_a1",
+                    LastRecvUpSeqid = 1,
+                    NextServerSeqId = 1,
+                    Level = new LevelState(),
+                    ReplayFrames = [],
+                    ExpiresAtUtc = DateTimeOffset.UtcNow.AddSeconds(-10),
+                    RoleId = roleIdA,
+                    SessionGeneration = genA1
+                });
+                await sessions.PruneAndCleanupExpiredReconnectRecordsAsync();
+
+                Assert.True(activeDungeons.TryGet(uidA, out var newInst) && newInst!.SessionGeneration != genA1);
+                Assert.True(multiplayerRooms.TryGetMatchRoomState(roomCodeA2, out _));
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task OfflineMatchRoomToPlayRoomTransition_Case2Reconnect_ReconcilesRoomCodeAndAllowsCodelessReady()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_match_to_play_reconnect");
+        const string hostUid = "b6host01";
+        const string guestUid = "b6guest01";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+
+            await using var host = new HeadlessClient();
+            await host.ConnectAsync("127.0.0.1", gamePort);
+            await host.LoginAndCollectInitialSyncAsync(hostUid);
+
+            await host.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+            {
+                GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.New
+            });
+            var hostCreate = await DrainWithPingBarrierAsync(host);
+            var matchRoomCode = hostCreate.OfType<SC_MULTIPLAYER_MATCH_ROOM_OP>().Single().RoomShareCode;
+
+            string guestToken;
+            ulong guestLastDown;
+            await using (var guest1 = new HeadlessClient())
+            {
+                await guest1.ConnectAsync("127.0.0.1", gamePort);
+                var gSync = await guest1.LoginAndCollectInitialSyncAsync(guestUid);
+                guestToken = gSync.OfType<SC_LOGIN>().Single().ReconnectToken;
+
+                await guest1.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+                {
+                    GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                    OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.Join,
+                    RoomShareCode = matchRoomCode
+                });
+                var joinMsgs = await DrainWithPingBarrierAsync(guest1);
+                Assert.Equal(0, joinMsgs.OfType<SC_MULTIPLAYER_MATCH_ROOM_OP>().Single().Errcode);
+                guestLastDown = guest1.LastReceivedDownSeqId;
+            } // Abrupt disconnect by guest -> Case 2 ticket saved with ActiveMatchRoomCode = matchRoomCode, ActivePlayRoomCode = ""
+
+            var dropGuest = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(guestUid, out _) && DateTime.UtcNow < dropGuest)
+                await Task.Delay(20);
+            Assert.False(sessions.TryGet(guestUid, out _));
+
+            // Host starts play while guest is offline, transitioning MatchRoom -> PlayRoom, and reports ready.
+            await host.SendAsync(new CS_MULTIPLAYER_MATCH_ROOM_OP
+            {
+                GameId = MultiplayerRoomHandlers.GameIdBlackjack,
+                OpType = MULTIPLAYER_MATCH_ROOM_OP_TYPE.StartPlay,
+                RoomShareCode = matchRoomCode
+            });
+            var startMsgs = await DrainWithPingBarrierAsync(host);
+            var enterPlayNotify = startMsgs.OfType<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>().Single();
+            var playRoomCode = enterPlayNotify.RoomShareCode;
+            Assert.False(string.IsNullOrWhiteSpace(playRoomCode));
+
+            await host.SendAsync(new CS_MULTIPLAYER_PLAY_ROOM_REPORT_READY
+            {
+                GameId = MultiplayerRoomHandlers.GameIdBlackjack
+            });
+            var hostReadyMsgs = await DrainWithPingBarrierAsync(host);
+            Assert.Equal(0, hostReadyMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_REPORT_READY>().Single().Errcode);
+
+            // Guest seamlessly reconnects via Case 2 ticket -> must reconcile ActivePlayRoomCode & emit PlayRoom sync!
+            await using var guest2 = new HeadlessClient();
+            await guest2.ConnectAsync("127.0.0.1", gamePort);
+            await guest2.SendAsync(new CS_LOGIN
+            {
+                Uid = guestUid,
+                ClientVersion = "1.7.2",
+                ReconnectToken = guestToken,
+                LastRecvDownSeqid = guestLastDown
+            });
+
+            var gLoginFrame = await guest2.ReadNextRawAsync();
+            Assert.NotNull(gLoginFrame);
+            Assert.True(Assert.IsType<SC_LOGIN>(gLoginFrame!.Value.Message).IsReconnect);
+
+            ulong lastDown = 0;
+            while (true)
+            {
+                var item = await guest2.ReadNextRawAsync();
+                Assert.NotNull(item);
+                lastDown = item!.Value.Head.DownSeqid;
+                if (item.Value.Message is SC_RECONNECT_INCR)
+                    break;
+            }
+            guest2.SetExpectedDownSeqId(lastDown + 1);
+
+            Assert.True(sessions.TryGet(guestUid, out var guestCtx) && guestCtx is not null);
+            Assert.Equal("", guestCtx!.ActiveMatchRoomCode);
+            Assert.Equal(playRoomCode, guestCtx.ActivePlayRoomCode);
+
+            var postIncrMsgs = await DrainWithPingBarrierAsync(guest2);
+            var guestEnterPlay = Assert.Single(postIncrMsgs.OfType<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>());
+            Assert.Equal(playRoomCode, guestEnterPlay.RoomShareCode);
+            var guestSyncPlay = Assert.Single(postIncrMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_INFO_SYNC>());
+            Assert.Equal(playRoomCode, guestSyncPlay.RoomShareCode);
+
+            // Code-less ready request from returning guest MUST succeed and transition the PlayRoom to Playing!
+            await guest2.SendAsync(new CS_MULTIPLAYER_PLAY_ROOM_REPORT_READY
+            {
+                GameId = MultiplayerRoomHandlers.GameIdBlackjack
+            });
+            var guestReadyMsgs = await DrainWithPingBarrierAsync(guest2);
+            var readyRsp = guestReadyMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_REPORT_READY>().Single();
+            Assert.Equal(0, readyRsp.Errcode);
+            Assert.Equal(playRoomCode, readyRsp.RoomShareCode);
+            Assert.Contains(
+                guestReadyMsgs.OfType<SC_MULTIPLAYER_PLAY_ROOM_STATUS_CHANGE_NOTIFY>(),
+                s => s.RoomShareCode == playRoomCode && s.State == MULTIPLAYER_PLAY_ROOM_STATUS.Playing);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task QuickMatch_ValidReconnectWindowPreservesQueue_AndColdLoginCleanupRunsBeforeRegister()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_quickmatch_reconnect_and_cold");
+        const string uidA = "b6qmA01";
+        const string uidB = "b6qmB01";
+        const string uidC = "b6qmC01";
+        const string uidD = "b6qmD01";
+        const string uidE = "b6qmE01";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+
+            // --- Part 1 (P2-8): Doudizhu 3-player queue preserves disconnected player with valid ticket ---
+            string tokenA;
+            ulong downA;
+            await using (var clientA = new HeadlessClient())
+            {
+                await clientA.ConnectAsync("127.0.0.1", gamePort);
+                tokenA = (await clientA.LoginAndCollectInitialSyncAsync(uidA)).OfType<SC_LOGIN>().Single().ReconnectToken;
+                await clientA.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MultiplayerRoomHandlers.MatchGameTypeDoudizhu });
+                await DrainWithPingBarrierAsync(clientA);
+                downA = clientA.LastReceivedDownSeqId;
+            }
+
+            var waitA = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uidA, out _) && DateTime.UtcNow < waitA)
+                await Task.Delay(20);
+            Assert.True(sessions.HasActiveReconnectTicket(uidA));
+
+            await using var clientB = new HeadlessClient();
+            await clientB.ConnectAsync("127.0.0.1", gamePort);
+            await clientB.LoginAndCollectInitialSyncAsync(uidB);
+            await clientB.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MultiplayerRoomHandlers.MatchGameTypeDoudizhu });
+            await DrainWithPingBarrierAsync(clientB);
+
+            await using (var clientA2 = new HeadlessClient())
+            {
+                await clientA2.ConnectAsync("127.0.0.1", gamePort);
+                await clientA2.SendAsync(new CS_LOGIN
+                {
+                    Uid = uidA,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = tokenA,
+                    LastRecvDownSeqid = downA
+                });
+                Assert.True(Assert.IsType<SC_LOGIN>((await clientA2.ReadNextRawAsync())!.Value.Message).IsReconnect);
+                ulong lastDownA2 = 0;
+                while (true)
+                {
+                    var item = await clientA2.ReadNextRawAsync();
+                    lastDownA2 = item!.Value.Head.DownSeqid;
+                    if (item.Value.Message is SC_RECONNECT_INCR)
+                        break;
+                }
+                clientA2.SetExpectedDownSeqId(lastDownA2 + 1);
+
+                await clientA2.SendAsync(new CS_MATCH_QUERY_STATUS());
+                var statusMsgs = await DrainWithPingBarrierAsync(clientA2);
+                var status = statusMsgs.OfType<SC_MATCH_QUERY_STATUS_RSP>().Single();
+                Assert.Equal(MultiplayerRoomHandlers.MatchGameTypeDoudizhu, status.MatchGameType);
+                Assert.Equal(2, status.MemberNum);
+
+                await clientA2.SendAsync(new CS_QUICK_MATCH_CANCEL());
+                await DrainWithPingBarrierAsync(clientA2);
+            }
+            await clientB.SendAsync(new CS_QUICK_MATCH_CANCEL());
+            await DrainWithPingBarrierAsync(clientB);
+
+            // --- Part 2 (P2-8 + P1-4): Blackjack 2-player queue matches offline player with valid ticket -> PlayRoom reconciled on reconnect ---
+            string tokenC;
+            ulong downC;
+            await using (var clientC = new HeadlessClient())
+            {
+                await clientC.ConnectAsync("127.0.0.1", gamePort);
+                tokenC = (await clientC.LoginAndCollectInitialSyncAsync(uidC)).OfType<SC_LOGIN>().Single().ReconnectToken;
+                await clientC.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MultiplayerRoomHandlers.MatchGameTypeBlackjack });
+                await DrainWithPingBarrierAsync(clientC);
+                downC = clientC.LastReceivedDownSeqId;
+            }
+
+            var waitC = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uidC, out _) && DateTime.UtcNow < waitC)
+                await Task.Delay(20);
+
+            await using var clientD = new HeadlessClient();
+            await clientD.ConnectAsync("127.0.0.1", gamePort);
+            await clientD.LoginAndCollectInitialSyncAsync(uidD);
+            await clientD.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MultiplayerRoomHandlers.MatchGameTypeBlackjack });
+            var matchMsgsD = await DrainWithPingBarrierAsync(clientD);
+            var matchedPlayCode = matchMsgsD.OfType<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>().Single().RoomShareCode;
+
+            await using (var clientC2 = new HeadlessClient())
+            {
+                await clientC2.ConnectAsync("127.0.0.1", gamePort);
+                await clientC2.SendAsync(new CS_LOGIN
+                {
+                    Uid = uidC,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = tokenC,
+                    LastRecvDownSeqid = downC
+                });
+                Assert.True(Assert.IsType<SC_LOGIN>((await clientC2.ReadNextRawAsync())!.Value.Message).IsReconnect);
+                ulong lastDownC2 = 0;
+                while (true)
+                {
+                    var item = await clientC2.ReadNextRawAsync();
+                    lastDownC2 = item!.Value.Head.DownSeqid;
+                    if (item.Value.Message is SC_RECONNECT_INCR)
+                        break;
+                }
+                clientC2.SetExpectedDownSeqId(lastDownC2 + 1);
+
+                Assert.True(sessions.TryGet(uidC, out var ctxC2) && ctxC2 is not null);
+                Assert.Equal(0, ctxC2!.ActiveQuickMatchGameType);
+                Assert.Equal(matchedPlayCode, ctxC2.ActivePlayRoomCode);
+
+                var postC2 = await DrainWithPingBarrierAsync(clientC2);
+                Assert.Contains(postC2.OfType<SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY>(), m => m.RoomShareCode == matchedPlayCode);
+                Assert.Contains(postC2.OfType<SC_MULTIPLAYER_PLAY_ROOM_INFO_SYNC>(), m => m.RoomShareCode == matchedPlayCode);
+            }
+
+            // --- Part 3 (P1-5): Cold-login abandoned cleanup MUST run BEFORE Register(ctx) ---
+            await using (var clientE1 = new HeadlessClient())
+            {
+                await clientE1.ConnectAsync("127.0.0.1", gamePort);
+                await clientE1.LoginAndCollectInitialSyncAsync(uidE);
+                await clientE1.SendAsync(new CS_QUICK_MATCH_START { MatchGameType = MultiplayerRoomHandlers.MatchGameTypeDoudizhu });
+                await DrainWithPingBarrierAsync(clientE1);
+            }
+
+            var waitE = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uidE, out _) && DateTime.UtcNow < waitE)
+                await Task.Delay(20);
+
+            bool? wasRegisteredDuringCleanup = null;
+            sessions.RegisterAbandonedReconnectCleanupHook((cleanupUid, _, _) =>
+            {
+                if (string.Equals(cleanupUid, uidE, StringComparison.OrdinalIgnoreCase))
+                    wasRegisteredDuringCleanup = sessions.TryGet(uidE, out _);
+                return Task.CompletedTask;
+            });
+
+            await using (var clientE2 = new HeadlessClient())
+            {
+                await clientE2.ConnectAsync("127.0.0.1", gamePort);
+                await clientE2.LoginAndCollectInitialSyncAsync(uidE);
+
+                Assert.Equal(false, wasRegisteredDuringCleanup);
+                await clientE2.SendAsync(new CS_MATCH_QUERY_STATUS());
+                var eStatus = (await DrainWithPingBarrierAsync(clientE2)).OfType<SC_MATCH_QUERY_STATUS_RSP>().Single();
+                Assert.Equal(0, eStatus.MatchGameType);
+                Assert.Equal(0, eStatus.MemberNum);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task SeamlessReconnect_StalledSlowReader_BoundedByOverallReplayDeadline_UnblocksReplacementLogin()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreePorts();
+        var storeDir = TestPaths.CreateTempDir("batch6_replay_deadline");
+        const string uid = "b6rdeadl1";
+
+        try
+        {
+            var opts = CreateOptions(confPort, gamePort, adminPort, storeDir);
+            opts.SendTimeoutSeconds = 5;
+            await using var app = ServerHostFactory.CreateApp(opts);
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            sessions.ReconnectReplayDeadline = TimeSpan.FromMilliseconds(400);
+
+            var player = await store.LoadOrCreateAsync(uid, assets);
+
+            // Seed a ticket containing 220 large replay frames (~32KB each = ~7MB total) to fill OS loopback TCP buffers.
+            const string seededToken = "stalled_reader_token_01";
+            var bigPayload = new byte[32 * 1024];
+            Array.Fill(bigPayload, (byte)0x5A);
+            var replayFrames = new List<(ulong DownSeqId, byte[] FrameBytes)>(220);
+            for (ulong seq = 10; seq < 230; seq++)
+                replayFrames.Add((seq, bigPayload));
+
+            sessions.SaveReconnectRecord(new ReconnectSessionRecord
+            {
+                Uid = uid,
+                ReconnectToken = seededToken,
+                LastRecvUpSeqid = 5,
+                NextServerSeqId = 230,
+                Level = new LevelState(),
+                ReplayFrames = replayFrames,
+                ReplayEvictedUpToDownSeqId = 0,
+                ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(5),
+                RoleId = player.Base.RoleId,
+                SessionGeneration = 9001
+            });
+
+            using var stalledTcp = new TcpClient { ReceiveBufferSize = 1024, NoDelay = true };
+            await stalledTcp.ConnectAsync("127.0.0.1", gamePort);
+            var loginBytes = PacketFrameCodec.Encode(
+                MessageRegistry.GetCsMessageId<CS_LOGIN>(),
+                upSeqId: 1,
+                downSeqId: 0,
+                new CS_LOGIN
+                {
+                    Uid = uid,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = seededToken,
+                    LastRecvDownSeqid = 9
+                });
+            await stalledTcp.GetStream().WriteAsync(loginBytes);
+            await stalledTcp.GetStream().FlushAsync();
+
+            // Give the server a moment to enter the replay loop, then issue a replacement cold login.
+            await Task.Delay(80);
+            var sw = Stopwatch.StartNew();
+            await using var replacement = new HeadlessClient();
+            await replacement.ConnectAsync("127.0.0.1", gamePort);
+            var sync = await replacement.LoginAndCollectInitialSyncAsync(uid);
+            sw.Stop();
+
+            Assert.Contains(sync, m => m is SC_LOGIN);
+            Assert.True(
+                sw.Elapsed < TimeSpan.FromSeconds(5),
+                $"Replacement login should unblock quickly via overall replay deadline (elapsed={sw.Elapsed.TotalMilliseconds:0}ms).");
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task JsonPlayerStore_Round2Hardening_QuotedRoleId_NullSchemaAndLists_KeyOverflow_AndNullDungeonRecords()
+    {
+        var storeDir = TestPaths.CreateTempDir("batch6_r2_json_hardening");
+        try
+        {
+            var opts = new ServerOptions
+            {
+                AssetsDir = TestPaths.AssetsDir,
+                StoreDir = storeDir,
+                EnableHotReload = false,
+                EnableAdminConsole = false
+            };
+            using var assets = new AssetManager(opts, NullLogger<AssetManager>.Instance);
+            await assets.LoadAllAsync(enableHotReload: false);
+            var store1 = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+
+            // --- 1. Quoted roleId ("2") must be indexed identically to numeric roleId across restarts (P1-7) ---
+            var p1 = await store1.LoadOrCreateAsync("r2role01", assets);
+            Assert.Equal(1UL, p1.Base.RoleId);
+            var p2 = await store1.LoadOrCreateAsync("r2role02", assets);
+            Assert.Equal(2UL, p2.Base.RoleId);
+
+            var p2Path = Path.Combine(storeDir, "players", "r2role02.json");
+            var p2Node = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(p2Path))!.AsObject();
+            p2Node["base"]!["roleId"] = "2";
+            await File.WriteAllTextAsync(p2Path, p2Node.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var restartedStore = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            var p3 = await restartedStore.LoadOrCreateAsync("r2role03", assets);
+            Assert.Equal(3UL, p3.Base.RoleId);
+            var p2Reloaded = await restartedStore.LoadOrCreateAsync("r2role02", assets);
+            Assert.Equal(2UL, p2Reloaded.Base.RoleId);
+
+            // --- 2. schemaVersion: null, cumulativeRewardList: [null], and nested null Dungeon.Records (P2-10 & P2-12) ---
+            var healUid = "r2heal01";
+            var seeded = await restartedStore.LoadOrCreateAsync(healUid, assets);
+            seeded.Adventure.Exp = 12345;
+            seeded.Gacha.GetOrAddPool("beginner").TotalPullCount = 40;
+            await restartedStore.SaveAsync(seeded);
+
+            var healPath = Path.Combine(storeDir, "players", $"{healUid}.json");
+            var healNode = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(healPath))!.AsObject();
+            healNode["schemaVersion"] = null;
+            healNode["gacha"]!["pools"]!["beginner"]!["cumulativeRewardList"] = new System.Text.Json.Nodes.JsonArray((System.Text.Json.Nodes.JsonNode?)null);
+            healNode["dungeon"]!["records"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["dung01_bossrush01_01"] = null
+            };
+            healNode["dungeon"]!["racingRecords"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["race_null_test"] = null
+            };
+            healNode["charBag"]!["teams"]!.AsArray().Add(null);
+            await File.WriteAllTextAsync(healPath, healNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var healed = await restartedStore.LoadOrCreateAsync(healUid, assets);
+            Assert.Equal(PlayerSaveData.CurrentSchemaVersion, healed.SchemaVersion);
+            Assert.Equal(12345, healed.Adventure.Exp);
+            Assert.Empty(healed.Gacha.Pools["beginner"].CumulativeRewardList);
+            Assert.False(healed.Dungeon.Records.ContainsKey("dung01_bossrush01_01"));
+            Assert.False(healed.Dungeon.RacingRecords.ContainsKey("race_null_test"));
+            Assert.All(healed.CharBag.Teams, t => Assert.NotNull(t));
+
+            var playersDir = Path.Combine(storeDir, "players");
+            Assert.NotEmpty(Directory.GetFiles(playersDir, $"{healUid}.json.healed.*.bak"));
+            Assert.Empty(Directory.GetFiles(playersDir, $"{healUid}.json.corrupt.*"));
+
+            // --- 3. Numeric dictionary key overflow (int32 & ulong) triggers JsonException corrupt backup recovery (P2-11) ---
+            var ovfUid = "r2ovf01";
+            var ovfSeed = await restartedStore.LoadOrCreateAsync(ovfUid, assets);
+            ovfSeed.Base.RoleName = "BeforeOverflow";
+            await restartedStore.SaveAsync(ovfSeed);
+
+            var ovfPath = Path.Combine(storeDir, "players", $"{ovfUid}.json");
+            var ovfNode = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(ovfPath))!.AsObject();
+            ovfNode["bitset"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["2147483648"] = new System.Text.Json.Nodes.JsonArray(1)
+            };
+            await File.WriteAllTextAsync(ovfPath, ovfNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var recovered = await restartedStore.LoadOrCreateAsync(ovfUid, assets);
+            Assert.NotNull(recovered);
+            Assert.NotEmpty(recovered.CharBag.Chars);
+            Assert.NotEmpty(Directory.GetFiles(playersDir, $"{ovfUid}.json.corrupt.*"));
+
+            var ulongOvfUid = "r2ovf02";
+            await restartedStore.LoadOrCreateAsync(ulongOvfUid, assets);
+            var ulongOvfPath = Path.Combine(storeDir, "players", $"{ulongOvfUid}.json");
+            var ulongNode = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(ulongOvfPath))!.AsObject();
+            ulongNode["social"]!["friends"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["99999999999999999999999"] = new System.Text.Json.Nodes.JsonObject()
+            };
+            await File.WriteAllTextAsync(ulongOvfPath, ulongNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            var recoveredUlong = await restartedStore.LoadOrCreateAsync(ulongOvfUid, assets);
+            Assert.NotNull(recoveredUlong);
+            Assert.NotEmpty(Directory.GetFiles(playersDir, $"{ulongOvfUid}.json.corrupt.*"));
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
 }

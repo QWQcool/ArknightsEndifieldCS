@@ -61,12 +61,14 @@ public sealed class MultiplayerRoomHandlers
         public required string Uid { get; init; }
         public required int MatchGameType { get; init; }
         public required long JoinTsSec { get; init; }
+        public long SessionGeneration { get; set; }
     }
 
     private sealed class MatchRoomMember
     {
         public required ulong RoleId { get; init; }
         public required string Uid { get; init; }
+        public long SessionGeneration { get; set; }
         public bool IsHost { get; set; }
         public MULTIPLAYER_MATCH_ROOM_PLAYER_READY_STATE ReadyState { get; set; }
         public required SROLE_INFO CachedRoleInfo { get; set; }
@@ -92,6 +94,7 @@ public sealed class MultiplayerRoomHandlers
         public required ulong MemberId { get; init; }
         public required ulong RoleId { get; init; }
         public required string Uid { get; init; }
+        public long SessionGeneration { get; set; }
         public required bool IsNpc { get; init; }
         public required int SeatId { get; init; }
         public string NpcTemplateId { get; init; } = "";
@@ -155,7 +158,12 @@ public sealed class MultiplayerRoomHandlers
         _assets = assets;
         _inventory = inventory;
         _logger = logger;
-        _sessions.RegisterAbandonedReconnectCleanupHook((_, roleId) => EvictPlayerRoomsAndQueuesAsync(roleId));
+        _sessions.RegisterAbandonedReconnectCleanupHook((uid, roleId, abandonedGeneration) =>
+            EvictPlayerRoomsAndQueuesAsync(
+                roleId,
+                uid: uid,
+                expectedGeneration: abandonedGeneration));
+        _sessions.RegisterReconnectReconcileHook(ReconcileSessionOnReconnect);
     }
 
     // -------------------------------------------------------------------------
@@ -198,70 +206,253 @@ public sealed class MultiplayerRoomHandlers
         await EvictPlayerRoomsAndQueuesAsync(
             roleId,
             ctx.ActiveMatchRoomCode,
-            ctx.ActivePlayRoomCode);
+            ctx.ActivePlayRoomCode,
+            uid: ctx.Uid,
+            expectedGeneration: ctx.SessionGeneration);
 
         ctx.ActiveQuickMatchGameType = 0;
         ctx.ActiveMatchRoomCode = "";
         ctx.ActivePlayRoomCode = "";
     }
 
+    private IReadOnlyList<Google.Protobuf.IMessage> ReconcileSessionOnReconnect(PlayerSessionContext ctx)
+    {
+        var roleId = ctx.Player.Base.RoleId;
+        if (roleId == 0)
+            return [];
+
+        var prevMatchCode = ctx.ActiveMatchRoomCode ?? "";
+        var prevPlayCode = ctx.ActivePlayRoomCode ?? "";
+
+        // 1. Reconcile QuickMatch queue membership against live queue registry.
+        int liveQuickMatchGameType = 0;
+        lock (_quickMatchLock)
+        {
+            if (_quickMatchByRole.TryGetValue(roleId, out var qEntry))
+            {
+                liveQuickMatchGameType = qEntry.MatchGameType;
+                if (ctx.SessionGeneration > 0)
+                    qEntry.SessionGeneration = ctx.SessionGeneration;
+            }
+        }
+        ctx.ActiveQuickMatchGameType = liveQuickMatchGameType;
+
+        // 2. Reconcile PlayRoom membership, detecting offline MatchRoom->PlayRoom or QuickMatch->PlayRoom transitions.
+        PlayRoomState? livePlayRoom = null;
+        PlayRoomState? prevPlayRoom = null;
+        PlayRoomState? fallbackPlayRoom = null;
+
+        foreach (var room in _playRooms.Values)
+        {
+            lock (room.SyncRoot)
+            {
+                if (room.Status == MULTIPLAYER_PLAY_ROOM_STATUS.Closing)
+                    continue;
+
+                var member = room.Members.FirstOrDefault(m => !m.IsNpc && m.RoleId == roleId);
+                if (member is null)
+                    continue;
+
+                if (ctx.SessionGeneration > 0)
+                    member.SessionGeneration = ctx.SessionGeneration;
+
+                if (!string.IsNullOrEmpty(prevMatchCode) &&
+                    string.Equals(room.SourceMatchRoomCode, prevMatchCode, StringComparison.Ordinal))
+                {
+                    livePlayRoom = room;
+                    break;
+                }
+
+                if (!string.IsNullOrEmpty(prevPlayCode) &&
+                    string.Equals(room.RoomShareCode, prevPlayCode, StringComparison.Ordinal))
+                {
+                    prevPlayRoom = room;
+                }
+
+                fallbackPlayRoom ??= room;
+            }
+        }
+
+        livePlayRoom ??= prevPlayRoom ?? fallbackPlayRoom;
+        var newPlayCode = livePlayRoom?.RoomShareCode ?? "";
+        ctx.ActivePlayRoomCode = newPlayCode;
+
+        // 3. Reconcile MatchRoom membership (clear obsolete code if room transitioned to InGame, closed, or evicted player).
+        string newMatchCode = "";
+        SCD_MULTIPLAYER_MATCH_ROOM_STATE? transitionedMatchState = null;
+        int transitionedMatchGameId = 0;
+
+        if (!string.IsNullOrEmpty(prevMatchCode) && _matchRooms.TryGetValue(prevMatchCode, out var prevMatchRoom))
+        {
+            lock (prevMatchRoom.SyncRoot)
+            {
+                var member = prevMatchRoom.Members.FirstOrDefault(m => m.RoleId == roleId);
+                if (member is not null)
+                {
+                    if (ctx.SessionGeneration > 0)
+                        member.SessionGeneration = ctx.SessionGeneration;
+
+                    if (prevMatchRoom.Status is MULTIPLAYER_MATCH_ROOM_STATE.Joinable or MULTIPLAYER_MATCH_ROOM_STATE.Full)
+                    {
+                        newMatchCode = prevMatchRoom.RoomShareCode;
+                    }
+                    else if (prevMatchRoom.Status == MULTIPLAYER_MATCH_ROOM_STATE.InGame)
+                    {
+                        transitionedMatchState = BuildMatchRoomStateProtoUnlocked(prevMatchRoom);
+                        transitionedMatchGameId = prevMatchRoom.GameId;
+                    }
+                }
+            }
+        }
+
+        if (string.IsNullOrEmpty(newMatchCode))
+        {
+            foreach (var room in _matchRooms.Values)
+            {
+                lock (room.SyncRoot)
+                {
+                    if (room.Status is not (MULTIPLAYER_MATCH_ROOM_STATE.Joinable or MULTIPLAYER_MATCH_ROOM_STATE.Full))
+                        continue;
+
+                    var member = room.Members.FirstOrDefault(m => m.RoleId == roleId);
+                    if (member is null)
+                        continue;
+
+                    if (ctx.SessionGeneration > 0)
+                        member.SessionGeneration = ctx.SessionGeneration;
+                    newMatchCode = room.RoomShareCode;
+                    break;
+                }
+            }
+        }
+        ctx.ActiveMatchRoomCode = newMatchCode;
+
+        // 4. Emit missed PlayRoom entry & full sync notifications if transitioned to a PlayRoom while offline.
+        var transitionedToPlayRoom = livePlayRoom is not null &&
+                                     !string.Equals(prevPlayCode, newPlayCode, StringComparison.Ordinal);
+        if (!transitionedToPlayRoom)
+            return [];
+
+        var messages = new List<Google.Protobuf.IMessage>(3);
+        if (transitionedMatchState is not null && !string.IsNullOrEmpty(prevMatchCode))
+        {
+            messages.Add(new SC_MULTIPLAYER_MATCH_ROOM_NOTIFY
+            {
+                GameId = transitionedMatchGameId,
+                RoomShareCode = prevMatchCode,
+                RoomStrId = prevMatchCode,
+                RoomStatusChange = transitionedMatchState
+            });
+        }
+
+        List<SCD_MULTIPLAYER_ROOM_MEMBER_BRIEF_INFO> briefs;
+        lock (livePlayRoom!.SyncRoot)
+        {
+            briefs = livePlayRoom.Members
+                .OrderBy(m => m.SeatId)
+                .Select(m => BuildMemberBriefInfo(m, ctx))
+                .ToList();
+        }
+
+        var enterNotify = new SC_ENTER_MULTIPLAYER_PLAY_ROOM_NOTIFY
+        {
+            RoomShareCode = livePlayRoom.RoomShareCode,
+            RoomStrId = livePlayRoom.RoomShareCode,
+            GameId = livePlayRoom.GameId,
+            InitBizData = BuildFullSyncBizData(livePlayRoom, roleId, seqId: 0),
+            IsNewbieGuide = livePlayRoom.IsNewbieGuide
+        };
+        enterNotify.RoomPlayerBriefInfos.AddRange(briefs);
+        messages.Add(enterNotify);
+        messages.Add(BuildPlayRoomInfoSync(livePlayRoom, viewerRoleId: roleId, seqId: 0, callerCtx: ctx));
+        return messages;
+    }
+
     internal async Task EvictPlayerRoomsAndQueuesAsync(
         ulong roleId,
         string? hintedMatchRoomCode = null,
-        string? hintedPlayRoomCode = null)
+        string? hintedPlayRoomCode = null,
+        string? uid = null,
+        long expectedGeneration = 0)
     {
-        if (roleId == 0)
+        if (roleId == 0 && string.IsNullOrWhiteSpace(uid))
             return;
 
-        RemoveFromQuickMatchQueue(roleId, out _);
+        if (expectedGeneration > 0 && !string.IsNullOrWhiteSpace(uid) &&
+            _sessions.TryGet(uid, out var liveForUid) &&
+            liveForUid is not null &&
+            !liveForUid.IsSuperseded &&
+            liveForUid.SessionGeneration != expectedGeneration)
+        {
+            // A newer session generation is already active; only evict entries explicitly tagged with expectedGeneration.
+        }
 
-        var matchCodes = new HashSet<string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(hintedMatchRoomCode))
-            matchCodes.Add(hintedMatchRoomCode);
+        RemoveFromQuickMatchQueueMatching(roleId, uid, expectedGeneration, out var removedQueueEntry);
+        if (roleId == 0 && removedQueueEntry is not null)
+            roleId = removedQueueEntry.RoleId;
+
+        var matchTargets = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(hintedMatchRoomCode) && roleId != 0)
+            matchTargets[hintedMatchRoomCode] = roleId;
 
         foreach (var (code, room) in _matchRooms)
         {
             lock (room.SyncRoot)
             {
-                if (room.Members.Any(m => m.RoleId == roleId))
-                    matchCodes.Add(code);
+                var member = room.Members.FirstOrDefault(m =>
+                    (roleId != 0 && m.RoleId == roleId) ||
+                    (!string.IsNullOrWhiteSpace(uid) && string.Equals(m.Uid, uid, StringComparison.OrdinalIgnoreCase)));
+                if (member is null)
+                    continue;
+                if (expectedGeneration > 0 && member.SessionGeneration != 0 && member.SessionGeneration != expectedGeneration)
+                    continue;
+                matchTargets[code] = member.RoleId;
             }
         }
 
-        foreach (var code in matchCodes)
+        foreach (var (code, targetRoleId) in matchTargets)
         {
             await RemovePlayerFromMatchRoomAsync(
                 code,
-                roleId,
+                targetRoleId,
                 MULTIPLAYER_MATCH_ROOM_LEAVE_REASON.HeartbeatTimeout,
                 SCD_MULTIPLAYER_MATCH_ROOM_STATE_UPDATE_REASON.Offline,
-                excludeRoleId: roleId,
+                excludeRoleId: targetRoleId,
                 callerCtx: null,
-                CancellationToken.None);
+                CancellationToken.None,
+                expectedGeneration: expectedGeneration);
         }
 
-        var playCodes = new HashSet<string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(hintedPlayRoomCode))
-            playCodes.Add(hintedPlayRoomCode);
+        var playTargets = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(hintedPlayRoomCode) && roleId != 0)
+            playTargets[hintedPlayRoomCode] = roleId;
 
         foreach (var (code, room) in _playRooms)
         {
             lock (room.SyncRoot)
             {
-                if (room.Members.Any(m => !m.IsNpc && m.RoleId == roleId))
-                    playCodes.Add(code);
+                var member = room.Members.FirstOrDefault(m =>
+                    !m.IsNpc &&
+                    ((roleId != 0 && m.RoleId == roleId) ||
+                     (!string.IsNullOrWhiteSpace(uid) && string.Equals(m.Uid, uid, StringComparison.OrdinalIgnoreCase))));
+                if (member is null)
+                    continue;
+                if (expectedGeneration > 0 && member.SessionGeneration != 0 && member.SessionGeneration != expectedGeneration)
+                    continue;
+                playTargets[code] = member.RoleId;
             }
         }
 
-        foreach (var code in playCodes)
+        foreach (var (code, targetRoleId) in playTargets)
         {
             await RemovePlayerFromPlayRoomAsync(
                 code,
-                roleId,
+                targetRoleId,
                 MULTIPLAYER_PLAY_ROOM_LEAVE_REASON.Normal,
-                excludeRoleId: roleId,
+                excludeRoleId: targetRoleId,
                 callerCtx: null,
-                CancellationToken.None);
+                CancellationToken.None,
+                expectedGeneration: expectedGeneration);
         }
     }
 
@@ -289,17 +480,19 @@ public sealed class MultiplayerRoomHandlers
                 _quickMatchQueues[gameType] = queue;
             }
 
-            // Drop offline/superseded entries (keep the caller who may not be registered in unit tests).
+            // Drop offline/superseded entries unless they still hold a valid unexpired reconnect ticket
+            // (keep the caller who may not be registered in unit tests).
             queue.RemoveAll(e =>
             {
                 if (e.RoleId == roleId)
                     return true;
-                if (!_sessions.TryGetByRoleId(e.RoleId, out var live) || live is null || live.IsSuperseded)
-                {
-                    _quickMatchByRole.Remove(e.RoleId);
-                    return true;
-                }
-                return false;
+                if (_sessions.TryGetByRoleId(e.RoleId, out var live) && live is not null && !live.IsSuperseded)
+                    return false;
+                if (_sessions.HasActiveReconnectTicket(e.Uid) || _sessions.HasActiveReconnectTicketForRole(e.RoleId))
+                    return false;
+
+                _quickMatchByRole.Remove(e.RoleId);
+                return true;
             });
 
             var entry = new QuickMatchEntry
@@ -307,7 +500,8 @@ public sealed class MultiplayerRoomHandlers
                 RoleId = roleId,
                 Uid = ctx.Uid,
                 MatchGameType = gameType,
-                JoinTsSec = PlayerSessionContext.ServerTimeSec()
+                JoinTsSec = PlayerSessionContext.ServerTimeSec(),
+                SessionGeneration = ctx.SessionGeneration
             };
             queue.Add(entry);
             _quickMatchByRole[roleId] = entry;
@@ -332,7 +526,7 @@ public sealed class MultiplayerRoomHandlers
         if (matched is null)
             return;
 
-        var participants = new List<(ulong RoleId, string Uid, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)>(matched.Count);
+        var participants = new List<(ulong RoleId, string Uid, long SessionGeneration, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)>(matched.Count);
         foreach (var m in matched)
         {
             var memberCtx = ResolveSession(m.RoleId, ctx);
@@ -342,6 +536,7 @@ public sealed class MultiplayerRoomHandlers
                 participants.Add((
                     m.RoleId,
                     m.Uid,
+                    memberCtx.SessionGeneration,
                     ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(memberCtx.Player, _assets, isOnline: true),
                     BuildGlobalPersonalInfo(memberCtx.Player)));
             }
@@ -351,6 +546,7 @@ public sealed class MultiplayerRoomHandlers
                 participants.Add((
                     m.RoleId,
                     m.Uid,
+                    m.SessionGeneration,
                     saved is not null
                         ? ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(saved, _assets, isOnline: false)
                         : new SROLE_INFO { Name = $"Player {m.RoleId}" },
@@ -422,7 +618,7 @@ public sealed class MultiplayerRoomHandlers
     {
         _ = req;
         var roleId = ctx.Player.Base.RoleId;
-        int gameType = ctx.ActiveQuickMatchGameType;
+        int gameType = 0;
         int waitSec = 0;
         int memberNum = 0;
 
@@ -433,6 +629,10 @@ public sealed class MultiplayerRoomHandlers
                 gameType = entry.MatchGameType;
                 waitSec = (int)Math.Max(0, PlayerSessionContext.ServerTimeSec() - entry.JoinTsSec);
                 memberNum = _quickMatchQueues.TryGetValue(gameType, out var q) ? q.Count : 0;
+            }
+            else
+            {
+                ctx.ActiveQuickMatchGameType = 0;
             }
         }
 
@@ -654,6 +854,7 @@ public sealed class MultiplayerRoomHandlers
                 (
                     ctx.Player.Base.RoleId,
                     ctx.Uid,
+                    ctx.SessionGeneration,
                     ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true),
                     BuildGlobalPersonalInfo(ctx.Player)
                 )
@@ -696,6 +897,7 @@ public sealed class MultiplayerRoomHandlers
                 (
                     ctx.Player.Base.RoleId,
                     ctx.Uid,
+                    ctx.SessionGeneration,
                     ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true),
                     BuildGlobalPersonalInfo(ctx.Player)
                 )
@@ -755,6 +957,7 @@ public sealed class MultiplayerRoomHandlers
                         MemberId = roleId,
                         RoleId = roleId,
                         Uid = ctx.Uid,
+                        SessionGeneration = ctx.SessionGeneration,
                         IsNpc = false,
                         SeatId = room.Members.Count,
                         Status = MULTIPLAYER_PLAY_ROOM_MEMBER_STATUS.WaitingJoin,
@@ -768,6 +971,7 @@ public sealed class MultiplayerRoomHandlers
             }
             else
             {
+                existing.SessionGeneration = ctx.SessionGeneration;
                 existing.CachedRoleInfo = ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true);
                 existing.GlobalPersonalInfo = BuildGlobalPersonalInfo(ctx.Player);
                 if (existing.Status == MULTIPLAYER_PLAY_ROOM_MEMBER_STATUS.Offline)
@@ -838,9 +1042,7 @@ public sealed class MultiplayerRoomHandlers
         CS_MULTIPLAYER_PLAY_ROOM_REPORT_READY req,
         CancellationToken ct)
     {
-        var roomCode = ResolveRoomCode(req.RoomShareCode, req.RoomStrId);
-        if (string.IsNullOrEmpty(roomCode))
-            roomCode = ctx.ActivePlayRoomCode;
+        var roomCode = ResolvePlayRoomCodeForSession(ctx, req.RoomShareCode, req.RoomStrId);
 
         if (string.IsNullOrEmpty(roomCode) || !_playRooms.TryGetValue(roomCode, out var room))
         {
@@ -965,9 +1167,7 @@ public sealed class MultiplayerRoomHandlers
         CS_MULTIPLAY_ROOM_GAME_SET_NEWBIE_INFINITE_TIMEOUT req,
         CancellationToken ct)
     {
-        var roomCode = ResolveRoomCode(req.RoomShareCode, req.RoomStrId);
-        if (string.IsNullOrEmpty(roomCode))
-            roomCode = ctx.ActivePlayRoomCode;
+        var roomCode = ResolvePlayRoomCodeForSession(ctx, req.RoomShareCode, req.RoomStrId);
 
         int errcode = ErrorNotFound;
         int gameId = req.GameId;
@@ -996,9 +1196,7 @@ public sealed class MultiplayerRoomHandlers
         CS_LEAVE_MULTIPLAYER_PLAY_ROOM req,
         CancellationToken ct)
     {
-        var roomCode = ResolveRoomCode(req.RoomShareCode, req.RoomStrId);
-        if (string.IsNullOrEmpty(roomCode))
-            roomCode = ctx.ActivePlayRoomCode;
+        var roomCode = ResolvePlayRoomCodeForSession(ctx, req.RoomShareCode, req.RoomStrId);
 
         var wasActive = !string.IsNullOrEmpty(roomCode) &&
                         string.Equals(ctx.ActivePlayRoomCode, roomCode, StringComparison.Ordinal);
@@ -1039,9 +1237,7 @@ public sealed class MultiplayerRoomHandlers
         CS_FULL_SYNC_MULTIPLAYER_PLAY_ROOM_INFO req,
         CancellationToken ct)
     {
-        var roomCode = ResolveRoomCode(req.RoomShareCode, req.RoomStrId);
-        if (string.IsNullOrEmpty(roomCode))
-            roomCode = ctx.ActivePlayRoomCode;
+        var roomCode = ResolvePlayRoomCodeForSession(ctx, req.RoomShareCode, req.RoomStrId);
 
         if (string.IsNullOrEmpty(roomCode) || !_playRooms.TryGetValue(roomCode, out var room))
         {
@@ -1063,9 +1259,7 @@ public sealed class MultiplayerRoomHandlers
         CS_MULTIPLAYER_PLAY_ROOM_OP req,
         CancellationToken ct)
     {
-        var roomCode = ResolveRoomCode(req.RoomShareCode, req.RoomStrId);
-        if (string.IsNullOrEmpty(roomCode))
-            roomCode = ctx.ActivePlayRoomCode;
+        var roomCode = ResolvePlayRoomCodeForSession(ctx, req.RoomShareCode, req.RoomStrId);
 
         if (string.IsNullOrEmpty(roomCode) || !_playRooms.TryGetValue(roomCode, out var room))
         {
@@ -1299,6 +1493,7 @@ public sealed class MultiplayerRoomHandlers
         {
             RoleId = roleId,
             Uid = ctx.Uid,
+            SessionGeneration = ctx.SessionGeneration,
             IsHost = true,
             ReadyState = MULTIPLAYER_MATCH_ROOM_PLAYER_READY_STATE.Ready,
             CachedRoleInfo = ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true),
@@ -1356,6 +1551,7 @@ public sealed class MultiplayerRoomHandlers
                 var existing = room.Members.FirstOrDefault(m => m.RoleId == roleId);
                 if (existing is not null)
                 {
+                    existing.SessionGeneration = ctx.SessionGeneration;
                     existing.CachedRoleInfo = ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true);
                     existing.GlobalPersonalInfo = BuildGlobalPersonalInfo(ctx.Player);
                 }
@@ -1369,6 +1565,7 @@ public sealed class MultiplayerRoomHandlers
                     {
                         RoleId = roleId,
                         Uid = ctx.Uid,
+                        SessionGeneration = ctx.SessionGeneration,
                         IsHost = false,
                         ReadyState = MULTIPLAYER_MATCH_ROOM_PLAYER_READY_STATE.Unready,
                         CachedRoleInfo = ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(ctx.Player, _assets, isOnline: true),
@@ -1702,7 +1899,7 @@ public sealed class MultiplayerRoomHandlers
         }
 
         var roleId = ctx.Player.Base.RoleId;
-        List<(ulong RoleId, string Uid, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)> humans;
+        List<(ulong RoleId, string Uid, long SessionGeneration, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)> humans;
         SCD_MULTIPLAYER_MATCH_ROOM_STATE stateProto;
         int errcode = 0;
 
@@ -1729,13 +1926,14 @@ public sealed class MultiplayerRoomHandlers
                     var live = ResolveSession(m.RoleId, ctx);
                     if (live is not null)
                     {
+                        m.SessionGeneration = live.SessionGeneration;
                         m.CachedRoleInfo = ProfileSnsWikiAndSystemHandlers.BuildRoleInfo(live.Player, _assets, isOnline: true);
                         m.GlobalPersonalInfo = BuildGlobalPersonalInfo(live.Player);
                     }
                 }
 
                 humans = room.Members
-                    .Select(m => (m.RoleId, m.Uid, m.CachedRoleInfo.Clone(), m.GlobalPersonalInfo.Clone()))
+                    .Select(m => (m.RoleId, m.Uid, m.SessionGeneration, m.CachedRoleInfo.Clone(), m.GlobalPersonalInfo.Clone()))
                     .ToList();
                 stateProto = BuildMatchRoomStateProtoUnlocked(room);
             }
@@ -1802,7 +2000,7 @@ public sealed class MultiplayerRoomHandlers
         int gameId,
         bool isNewbieGuide,
         string sourceMatchRoomCode,
-        IReadOnlyList<(ulong RoleId, string Uid, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)> humans)
+        IReadOnlyList<(ulong RoleId, string Uid, long SessionGeneration, SROLE_INFO RoleInfo, SCD_MULTIPLAYER_ROOM_GAME_INFO_GLOBAL_PERSONAL_INFO PersonalInfo)> humans)
     {
         var numericId = Interlocked.Increment(ref _nextRoomNumericId);
         var shareCode = $"P{numericId}";
@@ -1829,6 +2027,7 @@ public sealed class MultiplayerRoomHandlers
                 MemberId = h.RoleId,
                 RoleId = h.RoleId,
                 Uid = h.Uid,
+                SessionGeneration = h.SessionGeneration,
                 IsNpc = false,
                 SeatId = room.Members.Count,
                 Status = MULTIPLAYER_PLAY_ROOM_MEMBER_STATUS.WaitingJoin,
@@ -1923,7 +2122,8 @@ public sealed class MultiplayerRoomHandlers
         SCD_MULTIPLAYER_MATCH_ROOM_STATE_UPDATE_REASON updateReason,
         ulong excludeRoleId,
         PlayerSessionContext? callerCtx,
-        CancellationToken ct)
+        CancellationToken ct,
+        long expectedGeneration = 0)
     {
         if (!_matchRooms.TryGetValue(roomCode, out var room))
             return;
@@ -1941,6 +2141,8 @@ public sealed class MultiplayerRoomHandlers
                 return;
 
             var departing = room.Members[idx];
+            if (expectedGeneration > 0 && departing.SessionGeneration != 0 && departing.SessionGeneration != expectedGeneration)
+                return;
             room.Members.RemoveAt(idx);
             removed = true;
 
@@ -2032,7 +2234,8 @@ public sealed class MultiplayerRoomHandlers
         MULTIPLAYER_PLAY_ROOM_LEAVE_REASON reason,
         ulong excludeRoleId,
         PlayerSessionContext? callerCtx,
-        CancellationToken ct)
+        CancellationToken ct,
+        long expectedGeneration = 0)
     {
         if (!_playRooms.TryGetValue(roomCode, out var room))
             return;
@@ -2049,6 +2252,10 @@ public sealed class MultiplayerRoomHandlers
         {
             var idx = room.Members.FindIndex(m => !m.IsNpc && m.RoleId == roleId);
             if (idx < 0)
+                return;
+
+            var departing = room.Members[idx];
+            if (expectedGeneration > 0 && departing.SessionGeneration != 0 && departing.SessionGeneration != expectedGeneration)
                 return;
 
             room.Members.RemoveAt(idx);
@@ -2879,6 +3086,70 @@ public sealed class MultiplayerRoomHandlers
     {
         lock (_quickMatchLock)
             return RemoveFromQuickMatchQueueUnlocked(roleId, out removed);
+    }
+
+    private bool RemoveFromQuickMatchQueueMatching(
+        ulong roleId,
+        string? uid,
+        long expectedGeneration,
+        out QuickMatchEntry? removed)
+    {
+        lock (_quickMatchLock)
+        {
+            QuickMatchEntry? target = null;
+            if (roleId != 0 && _quickMatchByRole.TryGetValue(roleId, out var byRole))
+            {
+                target = byRole;
+            }
+            else if (!string.IsNullOrWhiteSpace(uid))
+            {
+                target = _quickMatchByRole.Values.FirstOrDefault(e =>
+                    string.Equals(e.Uid, uid, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (target is null)
+            {
+                removed = null;
+                return false;
+            }
+
+            if (expectedGeneration > 0 && target.SessionGeneration != 0 && target.SessionGeneration != expectedGeneration)
+            {
+                removed = null;
+                return false;
+            }
+
+            return RemoveFromQuickMatchQueueUnlocked(target.RoleId, out removed);
+        }
+    }
+
+    private string ResolvePlayRoomCodeForSession(PlayerSessionContext ctx, string? shareCode, string? strId)
+    {
+        var roomCode = ResolveRoomCode(shareCode, strId);
+        if (!string.IsNullOrEmpty(roomCode))
+            return roomCode;
+
+        if (!string.IsNullOrEmpty(ctx.ActivePlayRoomCode) && _playRooms.ContainsKey(ctx.ActivePlayRoomCode))
+            return ctx.ActivePlayRoomCode;
+
+        var roleId = ctx.Player.Base.RoleId;
+        if (roleId != 0)
+        {
+            foreach (var (code, room) in _playRooms)
+            {
+                lock (room.SyncRoot)
+                {
+                    if (room.Status != MULTIPLAYER_PLAY_ROOM_STATUS.Closing &&
+                        room.Members.Any(m => !m.IsNpc && m.RoleId == roleId))
+                    {
+                        ctx.ActivePlayRoomCode = code;
+                        return code;
+                    }
+                }
+            }
+        }
+
+        return ctx.ActivePlayRoomCode;
     }
 
     private bool RemoveFromQuickMatchQueueUnlocked(ulong roleId, out QuickMatchEntry? removed)

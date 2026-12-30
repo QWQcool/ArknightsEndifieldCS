@@ -52,6 +52,46 @@ public sealed class GachaHandlers
     public Task OnTenPullAsync(PlayerSessionContext ctx, CS_GACHA_TEN_PULL_REQ req, CancellationToken ct) =>
         ExecutePullsAsync(ctx, 10, req.GachaPoolId, req.GachaType, req.IsFree, ct);
 
+    private static readonly JsonSerializerOptions RollbackJsonOpts = new()
+    {
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
+    };
+
+    private sealed class GachaRollbackSnapshot
+    {
+        public required PlayerBaseData Base { get; set; }
+        public required PlayerAdventureData Adventure { get; set; }
+        public required Dictionary<string, long> Wallet { get; set; }
+        public required PlayerItemBagData ItemBag { get; set; }
+        public required PlayerCharBagData CharBag { get; set; }
+        public required PlayerGachaData Gacha { get; set; }
+    }
+
+    private static byte[] CaptureRollbackSnapshot(PlayerSaveData player) =>
+        JsonSerializer.SerializeToUtf8Bytes(new GachaRollbackSnapshot
+        {
+            Base = player.Base,
+            Adventure = player.Adventure,
+            Wallet = player.Wallet,
+            ItemBag = player.ItemBag,
+            CharBag = player.CharBag,
+            Gacha = player.Gacha
+        }, RollbackJsonOpts);
+
+    private static void RestoreRollbackSnapshot(PlayerSaveData player, byte[] snapshotBytes)
+    {
+        var snapshot = JsonSerializer.Deserialize<GachaRollbackSnapshot>(snapshotBytes, RollbackJsonOpts);
+        if (snapshot is null)
+            return;
+
+        player.Base = snapshot.Base;
+        player.Adventure = snapshot.Adventure;
+        player.Wallet = snapshot.Wallet;
+        player.ItemBag = snapshot.ItemBag;
+        player.CharBag = snapshot.CharBag;
+        player.Gacha = snapshot.Gacha;
+    }
+
     public async Task OnConfirmPoolVersionAsync(
         PlayerSessionContext ctx,
         CS_GACHA_CONFIRM_GACHA_POOL_VERSION_REQ req,
@@ -61,13 +101,14 @@ public sealed class GachaHandlers
         if (pool is null)
             return;
 
+        var rollbackSnapshot = CaptureRollbackSnapshot(ctx.Player);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         rec.Version = pool.Version;
         rec.VersionConfirmed = true;
 
-        await SendPoolRoleDataUpdateAsync(ctx, pool, rec, cat, ct);
-        await ctx.SaveAsync(ct);
+        var outbox = new List<IMessage> { BuildPoolRoleDataUpdateMessage(pool, rec, cat) };
+        await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
     }
 
     public async Task OnConfirmRewardAsync(
@@ -88,6 +129,7 @@ public sealed class GachaHandlers
             return;
         }
 
+        var rollbackSnapshot = CaptureRollbackSnapshot(ctx.Player);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
@@ -165,7 +207,7 @@ public sealed class GachaHandlers
                 rec.OnceAutoRewardCheckMap[idx] = true;
 
             outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
-            await FlushOutboxAndSaveAsync(ctx, outbox, ct);
+            await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
             return;
         }
 
@@ -229,7 +271,7 @@ public sealed class GachaHandlers
                 rec.IntervalAutoRewardCheckMap[round] = true;
 
             outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
-            await FlushOutboxAndSaveAsync(ctx, outbox, ct);
+            await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
             return;
         }
 
@@ -265,6 +307,7 @@ public sealed class GachaHandlers
             return;
         }
 
+        var rollbackSnapshot = CaptureRollbackSnapshot(ctx.Player);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
@@ -335,7 +378,7 @@ public sealed class GachaHandlers
         }
 
         outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
-        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
+        await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
 
         _logger.LogInformation(
             "UID {Uid}: claimed cumulative reward(s) [{Indexes}] on pool '{PoolId}' (pulls={Pulls}).",
@@ -360,6 +403,7 @@ public sealed class GachaHandlers
             return;
         }
 
+        var rollbackSnapshot = CaptureRollbackSnapshot(ctx.Player);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
@@ -436,7 +480,7 @@ public sealed class GachaHandlers
 
         outbox.Add(toastEnd);
         outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
-        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
+        await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
 
         _logger.LogInformation(
             "UID {Uid}: selected choice pack item '{ItemId}' on pool '{PoolId}' (remaining={Remaining}).",
@@ -460,6 +504,7 @@ public sealed class GachaHandlers
         }
 
         var rates = gachaCfg.RatesFor(pool.GachaType);
+        var rollbackSnapshot = CaptureRollbackSnapshot(ctx.Player);
         var rec = ctx.Player.Gacha.GetOrAddPool(pool.Id);
         var cat = ctx.Player.Gacha.GetOrAddCategory(pool.GachaType, pool.PoolType);
         EnsureRecordCollections(rec);
@@ -602,7 +647,7 @@ public sealed class GachaHandlers
 
         outbox.Add(pullResult);
         outbox.Add(BuildPoolRoleDataUpdateMessage(pool, rec, cat));
-        await FlushOutboxAndSaveAsync(ctx, outbox, ct);
+        await FlushOutboxAndSaveAsync(ctx, outbox, rollbackSnapshot, ct);
     }
 
     private async Task ProcessPullMilestoneAutoRewardsAsync(
@@ -990,11 +1035,20 @@ public sealed class GachaHandlers
     private static async Task FlushOutboxAndSaveAsync(
         PlayerSessionContext ctx,
         List<IMessage> outbox,
+        byte[] rollbackSnapshot,
         CancellationToken ct)
     {
-        foreach (var msg in outbox)
-            await ctx.SendAsync(msg, ct);
-        await ctx.SaveAsync(ct);
+        try
+        {
+            await ctx.SaveAsync(ct);
+        }
+        catch
+        {
+            RestoreRollbackSnapshot(ctx.Player, rollbackSnapshot);
+            throw;
+        }
+
+        await ctx.SendCommittedBatchAsync(outbox, ct);
     }
 
     private static void BackfillHistoricalMilestones(GachaPoolConfig pool, GachaPoolRecord rec)
@@ -1002,24 +1056,46 @@ public sealed class GachaHandlers
         EnsureRecordCollections(rec);
         var typeRule = GetPoolTypeRule(pool.GachaType, pool.PoolType);
 
+        if (rec.FreeTenPullCount < 0)
+            rec.FreeTenPullCount = 0;
+
+        var eligibleFreeTenCount = 0;
+        var eligibleFreeTenMask = 0;
+        var ungrantedFreeTenMask = 0;
+
         for (var slot = 0; slot < typeRule.FreeTenPullRewardPullCount.Length; slot++)
         {
             var threshold = typeRule.FreeTenPullRewardPullCount[slot];
             if (threshold <= 0 || rec.TotalPullCount < threshold)
                 continue;
 
+            eligibleFreeTenCount++;
             var bit = 1 << slot;
-            if ((rec.FreeTenPullGrantedMask & bit) != 0)
-                continue;
-
-            rec.FreeTenPullGrantedMask |= bit;
-            var onceIdx = slot < FreeTenPullOnceIndexes.Length ? FreeTenPullOnceIndexes[slot] : -1;
-            var alreadyUsed = onceIdx >= 0 &&
-                              rec.OnceAutoRewardCheckMap.TryGetValue(onceIdx, out var checkedFlag) &&
-                              checkedFlag;
-            if (!alreadyUsed)
-                rec.FreeTenPullCount++;
+            eligibleFreeTenMask |= bit;
+            if ((rec.FreeTenPullGrantedMask & bit) == 0)
+                ungrantedFreeTenMask |= bit;
         }
+
+        if (ungrantedFreeTenMask != 0)
+        {
+            rec.FreeTenPullGrantedMask |= eligibleFreeTenMask;
+            var usedFreeTenPulls = 0;
+            var slotLimit = Math.Min(typeRule.FreeTenPullRewardPullCount.Length, FreeTenPullOnceIndexes.Length);
+            for (var slot = 0; slot < slotLimit; slot++)
+            {
+                if (rec.OnceAutoRewardCheckMap.TryGetValue(FreeTenPullOnceIndexes[slot], out var checkedFlag) && checkedFlag)
+                    usedFreeTenPulls++;
+            }
+
+            // Account for both consumed slots and any existing unspent FreeTenPullCount so missing/null
+            // FreeTenPullGrantedMask never duplicates historical entitlements.
+            var expectedRemaining = Math.Max(0, eligibleFreeTenCount - usedFreeTenPulls);
+            if (rec.FreeTenPullCount < expectedRemaining)
+                rec.FreeTenPullCount = expectedRemaining;
+        }
+
+        if (rec.ChoicePackCount < 0)
+            rec.ChoicePackCount = 0;
 
         if (typeRule.ChoicePackPullCount > 0 &&
             !rec.ChoicePackGranted &&
@@ -1029,8 +1105,8 @@ public sealed class GachaHandlers
             var choiceIdx = (int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexChoicePack;
             var alreadySelected = rec.SelectedChoicePackItems.Count > 0 ||
                                   (rec.OnceAutoRewardCheckMap.TryGetValue(choiceIdx, out var cpChecked) && cpChecked);
-            if (!alreadySelected)
-                rec.ChoicePackCount++;
+            if (!alreadySelected && rec.ChoicePackCount <= 0)
+                rec.ChoicePackCount = 1;
         }
     }
 
@@ -1095,14 +1171,6 @@ public sealed class GachaHandlers
                 Star6GotCount = cat.Star6GotCount
             }
         };
-
-    private static ValueTask SendPoolRoleDataUpdateAsync(
-        PlayerSessionContext ctx,
-        GachaPoolConfig pool,
-        GachaPoolRecord rec,
-        GachaCategoryRecord cat,
-        CancellationToken ct) =>
-        ctx.SendAsync(BuildPoolRoleDataUpdateMessage(pool, rec, cat), ct);
 
     private static ValueTask SendErrorAsync(PlayerSessionContext ctx, CODE code, string details, CancellationToken ct) =>
         ctx.SendAsync(new SC_NTF_ERROR_CODE

@@ -1,10 +1,18 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
+using Endfield.Server.Game;
+using Endfield.Server.Game.Systems;
+using Endfield.Server.Network;
 using Endfield.Server.Options;
 using Endfield.Server.Storage;
 using Google.Protobuf;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Endfield.Tests;
@@ -1041,6 +1049,428 @@ public sealed class GachaRewardsAndChoicePackTests
                 var specialRole2 = gachaSync2.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "special_1_7_1");
                 Assert.Equal(45, specialRole2.TotalPullCount);
                 Assert.Equal(0, specialRole2.FreeTenPullCount);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    private sealed class ToggleFailSavePlayerStore(IPlayerStore inner) : IPlayerStore
+    {
+        public bool FailNextSave { get; set; }
+
+        public Task<PlayerSaveData> LoadOrCreateAsync(string uid, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadOrCreateAsync(uid, assets, ct);
+
+        public Task<PlayerSaveData?> LoadIfExistsAsync(string uid, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadIfExistsAsync(uid, assets, ct);
+
+        public Task<string?> FindUidByRoleIdAsync(ulong roleId, CancellationToken ct = default) =>
+            inner.FindUidByRoleIdAsync(roleId, ct);
+
+        public Task<PlayerSaveData?> LoadByRoleIdAsync(ulong roleId, AssetManager assets, CancellationToken ct = default) =>
+            inner.LoadByRoleIdAsync(roleId, assets, ct);
+
+        public Task<IReadOnlyList<PlayerSaveData>> ListAllPlayersAsync(AssetManager assets, CancellationToken ct = default) =>
+            inner.ListAllPlayersAsync(assets, ct);
+
+        public Task SaveAsync(PlayerSaveData player, CancellationToken ct = default)
+        {
+            if (FailNextSave)
+                throw new IOException("Simulated disk full during SaveAsync.");
+            return inner.SaveAsync(player, ct);
+        }
+
+        public Task<bool> MutatePlayerAsync(
+            string uid,
+            AssetManager assets,
+            PlayerSaveData? livePlayer,
+            Func<PlayerSaveData, Task<bool>> mutator,
+            CancellationToken ct = default) =>
+            inner.MutatePlayerAsync(uid, assets, livePlayer, mutator, ct);
+
+        public Task<bool> MutateTwoPlayersAsync(
+            string uidA,
+            string uidB,
+            AssetManager assets,
+            PlayerSaveData? liveA,
+            PlayerSaveData? liveB,
+            Func<PlayerSaveData, PlayerSaveData, Task<bool>> mutator,
+            CancellationToken ct = default) =>
+            inner.MutateTwoPlayersAsync(uidA, uidB, assets, liveA, liveB, mutator, ct);
+
+        public Task<bool> ExistsAsync(string uid, CancellationToken ct = default) =>
+            inner.ExistsAsync(uid, ct);
+
+        public Task<IReadOnlyList<string>> ListUidsAsync(CancellationToken ct = default) =>
+            inner.ListUidsAsync(ct);
+
+        public Task RegisterShareCodeAsync(string shareCode, SharedBlueprintIndexEntry entry, CancellationToken ct = default) =>
+            inner.RegisterShareCodeAsync(shareCode, entry, ct);
+
+        public Task<SharedBlueprintIndexEntry?> ResolveShareCodeAsync(string shareCode, CancellationToken ct = default) =>
+            inner.ResolveShareCodeAsync(shareCode, ct);
+    }
+
+    [Fact]
+    public async Task GachaAndSpaceship_SaveFailure_PersistsBeforeFlush_RollsBackAndEmitsNoSuccessPackets()
+    {
+        var storeDir = TestPaths.CreateTempDir("gacha_ship_save_fail");
+        try
+        {
+            var opts = new ServerOptions
+            {
+                AssetsDir = TestPaths.AssetsDir,
+                StoreDir = storeDir,
+                EnableHotReload = false,
+                EnableAdminConsole = false
+            };
+            using var assets = new AssetManager(opts, NullLogger<AssetManager>.Instance);
+            await assets.LoadAllAsync(enableHotReload: false);
+            var jsonStore = new JsonPlayerStore(opts, NullLogger<JsonPlayerStore>.Instance);
+            var failingStore = new ToggleFailSavePlayerStore(jsonStore);
+            var sessions = new SessionRegistry();
+            var trainers = new TrainerStateStore();
+            var inventory = new InventoryService(trainers);
+            var gachaHandlers = new GachaHandlers(inventory, NullLogger<GachaHandlers>.Instance);
+            var spaceshipHandlers = new SpaceshipHandlers(inventory, trainers, failingStore, sessions, NullLogger<SpaceshipHandlers>.Instance);
+
+            const string uid = "savefail01";
+            var player = await jsonStore.LoadOrCreateAsync(uid, assets);
+            var giftCharId = player.Spaceship.Chars.Values
+                .Select(c => c.CharId)
+                .FirstOrDefault(id => SpaceshipHandlers.TryResolveCharPresentRewardId(id, assets, out _))
+                ?? assets.Characters.Keys.First(id => SpaceshipHandlers.TryResolveCharPresentRewardId(id, assets, out _));
+            if (player.Spaceship.Chars.TryGetValue(giftCharId, out var existingGiftChar))
+                existingGiftChar.IsPresented = false;
+            await jsonStore.SaveAsync(player);
+
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            using var clientTcp = new TcpClient();
+            var acceptTask = listener.AcceptTcpClientAsync();
+            await clientTcp.ConnectAsync(IPAddress.Loopback, port);
+            using var serverTcp = await acceptTask;
+
+            await using var gameSession = new GameSession(
+                serverTcp,
+                opts,
+                assets,
+                failingStore,
+                loginSync: null!,
+                dispatcher: null!,
+                sessions,
+                NullLogger.Instance);
+            var ctx = new PlayerSessionContext(gameSession, player, assets, failingStore, sessions.GetPlayerLock(uid));
+
+            var initialCharCount = player.CharBag.Chars.Count;
+            var initialWeaponCount = player.ItemBag.Weapons.Count;
+            var initialWalletSnapshot = new Dictionary<string, long>(player.Wallet);
+
+            // 1. Arm SaveAsync failure and attempt a gacha 10-pull -> must throw, roll back memory, and emit ZERO frames.
+            failingStore.FailNextSave = true;
+            await Assert.ThrowsAsync<IOException>(() =>
+                gachaHandlers.OnTenPullAsync(
+                    ctx,
+                    new CS_GACHA_TEN_PULL_REQ { GachaType = 0, GachaPoolId = "standard" },
+                    CancellationToken.None));
+
+            Assert.Equal(0, ctx.Player.Gacha.Pools.GetValueOrDefault("standard")?.TotalPullCount ?? 0);
+            Assert.Equal(initialCharCount, ctx.Player.CharBag.Chars.Count);
+            Assert.Equal(initialWeaponCount, ctx.Player.ItemBag.Weapons.Count);
+            Assert.Equal(initialWalletSnapshot, ctx.Player.Wallet);
+            Assert.Equal(0, clientTcp.Available);
+
+            // 2. Arm SaveAsync failure and attempt Spaceship OnRecvGiftFromCharAsync -> must throw, roll back memory, and emit ZERO frames.
+            await Assert.ThrowsAsync<IOException>(() =>
+                spaceshipHandlers.OnRecvGiftFromCharAsync(
+                    ctx,
+                    new CS_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = giftCharId },
+                    CancellationToken.None));
+
+            Assert.False(ctx.Player.Spaceship.Chars.TryGetValue(giftCharId, out var rolledBackGiftChar) && rolledBackGiftChar.IsPresented);
+            Assert.Equal(initialWalletSnapshot, ctx.Player.Wallet);
+            Assert.Equal(0, clientTcp.Available);
+
+            // 3. Disarm SaveAsync failure -> both operations now persist cleanly and flush their success packets!
+            failingStore.FailNextSave = false;
+            await gachaHandlers.OnTenPullAsync(
+                ctx,
+                new CS_GACHA_TEN_PULL_REQ { GachaType = 0, GachaPoolId = "standard" },
+                CancellationToken.None);
+            await spaceshipHandlers.OnRecvGiftFromCharAsync(
+                ctx,
+                new CS_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = giftCharId },
+                CancellationToken.None);
+
+            var clientStream = clientTcp.GetStream();
+            var receivedTypes = new List<Type>();
+            using var readCts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (receivedTypes.Count == 0 || clientTcp.Available > 0 || !receivedTypes.Contains(typeof(SC_SPACESHIP_MODIFY_CHAR)))
+            {
+                var (frame, err) = await PacketFrameCodec.ReadAsync(clientStream, validateCsMessageId: false, readCts.Token);
+                Assert.Equal(FrameReadError.None, err);
+                Assert.True(MessageRegistry.TryGetScEntry(frame.Head.Msgid, out var entry));
+                receivedTypes.Add(entry.Parser.ParseFrom(frame.Body).GetType());
+            }
+
+            Assert.Contains(typeof(SC_GACHA_SYNC_PULL_RESULT), receivedTypes);
+            Assert.Contains(typeof(SC_GACHA_MODIFY_POOL_ROLE_DATA), receivedTypes);
+            Assert.Contains(typeof(SC_SPACESHIP_RECV_GIFT_FROM_CHAR), receivedTypes);
+            Assert.True(ctx.Player.Spaceship.Chars[giftCharId].IsPresented);
+            var diskSaved = await jsonStore.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(diskSaved);
+            Assert.Equal(10, diskSaved!.Gacha.Pools["standard"].TotalPullCount);
+            Assert.True(diskSaved.Spaceship.Chars[giftCharId].IsPresented);
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task GachaTenPull_MidOutboxDisconnect_ReplaysCompleteBatchAndPreventsDuplicatePullOnReconnect()
+    {
+        var confPort = TestPaths.ReserveFreePort();
+        var gamePort = TestPaths.ReserveFreePort();
+        var storeDir = TestPaths.CreateTempDir("gacha_mid_outbox_drop");
+        const string uid = "gachadrop01";
+
+        try
+        {
+            await using var app = CreateTestApp(confPort, gamePort, TestPaths.AssetsDir, storeDir);
+            await app.StartAsync();
+
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+
+            string token1;
+            ulong pullUpSeq;
+            ulong firstFrameDownSeq;
+
+            // 1. Login and drop the socket deterministically right after frame 0 of the 10-pull outbox is written.
+            await using (var client1 = new HeadlessClient())
+            {
+                await client1.ConnectAsync("127.0.0.1", gamePort);
+                var sync1 = await client1.LoginAndCollectInitialSyncAsync(uid);
+                token1 = sync1.OfType<SC_LOGIN>().Single().ReconnectToken;
+
+                Assert.True(sessions.TryGet(uid, out var ctx1) && ctx1 is not null);
+                var hookProp = typeof(GameSession).GetProperty(
+                    "OnBeforeBatchFrameWriteForTest",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.NotNull(hookProp);
+                hookProp!.SetValue(ctx1!.Session, new Action<int>(frameIndex =>
+                {
+                    if (frameIndex == 1)
+                        throw new IOException("Simulated mid-outbox socket drop.", new SocketException((int)SocketError.ConnectionReset));
+                }));
+
+                await client1.SendAsync(new CS_GACHA_TEN_PULL_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "standard"
+                });
+                pullUpSeq = client1.LastSentUpSeqId;
+
+                var firstFrame = await client1.ReadNextRawAsync(TimeSpan.FromSeconds(5));
+                Assert.NotNull(firstFrame);
+                firstFrameDownSeq = firstFrame!.Value.Head.DownSeqid;
+                Assert.IsNotType<SC_GACHA_SYNC_PULL_RESULT>(firstFrame.Value.Message);
+
+                // Connection closes immediately after frame 0.
+                var eofOrErr = false;
+                try
+                {
+                    eofOrErr = await client1.ReadNextRawAsync(TimeSpan.FromSeconds(3)) is null;
+                }
+                catch (IOException)
+                {
+                    eofOrErr = true;
+                }
+                Assert.True(eofOrErr);
+            }
+
+            var waitDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(3);
+            while (sessions.TryGet(uid, out _) && DateTime.UtcNow < waitDeadline)
+                await Task.Delay(20);
+            Assert.False(sessions.TryGet(uid, out _));
+
+            // 2. Seamlessly reconnect with LastRecvDownSeqid = firstFrameDownSeq:
+            // Must report LastRecvUpSeqid == pullUpSeq AND replay the full pull result + pool update!
+            await using (var client2 = new HeadlessClient())
+            {
+                await client2.ConnectAsync("127.0.0.1", gamePort);
+                await client2.SendAsync(new CS_LOGIN
+                {
+                    Uid = uid,
+                    ClientVersion = "1.7.2",
+                    ReconnectToken = token1,
+                    LastRecvDownSeqid = firstFrameDownSeq
+                });
+
+                var loginFrame = await client2.ReadNextRawAsync();
+                Assert.NotNull(loginFrame);
+                var scLogin2 = Assert.IsType<SC_LOGIN>(loginFrame!.Value.Message);
+                Assert.True(scLogin2.IsReconnect);
+                Assert.Equal(pullUpSeq, scLogin2.LastRecvUpSeqid);
+
+                var replayed = new List<IMessage>();
+                ulong lastDown = 0;
+                while (true)
+                {
+                    var item = await client2.ReadNextRawAsync();
+                    Assert.NotNull(item);
+                    lastDown = item!.Value.Head.DownSeqid;
+                    replayed.Add(item.Value.Message);
+                    if (item.Value.Message is SC_RECONNECT_INCR)
+                        break;
+                }
+                client2.SetExpectedDownSeqId(lastDown + 1);
+
+                var pullRes = Assert.Single(replayed.OfType<SC_GACHA_SYNC_PULL_RESULT>());
+                Assert.Equal(10, pullRes.FinalResults.Count);
+                var roleUpdate = Assert.Single(replayed.OfType<SC_GACHA_MODIFY_POOL_ROLE_DATA>());
+                Assert.Equal(10, roleUpdate.GachaPoolRoleData.TotalPullCount);
+
+                // 3. Even if a buggy client retries the exact same UpSeqid == pullUpSeq, server MUST NOT execute a second 10-pull!
+                var dupFrame = PacketFrameCodec.Encode(
+                    MessageRegistry.GetCsMessageId<CS_GACHA_TEN_PULL_REQ>(),
+                    pullUpSeq,
+                    downSeqId: 0,
+                    new CS_GACHA_TEN_PULL_REQ { GachaType = 0, GachaPoolId = "standard" });
+                await client2.SendRawAsync(dupFrame);
+
+                // Send a ping barrier to verify no duplicate pull packets were emitted.
+                var pingFrame = PacketFrameCodec.Encode(
+                    MessageRegistry.GetCsMessageId<CS_PING>(),
+                    pullUpSeq + 1,
+                    downSeqId: 0,
+                    new CS_PING { ClientTs = 991122 });
+                await client2.SendRawAsync(pingFrame);
+
+                var afterDup = new List<IMessage>();
+                while (true)
+                {
+                    var item = await client2.ReadNextAsync();
+                    Assert.NotNull(item);
+                    afterDup.Add(item!.Value.Message);
+                    if (item.Value.Message is SC_PING p && p.ClientTs == 991122)
+                        break;
+                }
+                Assert.Empty(afterDup.OfType<SC_GACHA_SYNC_PULL_RESULT>());
+                Assert.Empty(afterDup.OfType<SC_GACHA_MODIFY_POOL_ROLE_DATA>());
+
+                // 4. Subsequent new pull with a fresh UpSeqid executes normally (10 -> 11).
+                var nextPullFrame = PacketFrameCodec.Encode(
+                    MessageRegistry.GetCsMessageId<CS_GACHA_SINGLE_PULL_REQ>(),
+                    pullUpSeq + 2,
+                    downSeqId: 0,
+                    new CS_GACHA_SINGLE_PULL_REQ { GachaType = 0, GachaPoolId = "standard" });
+                await client2.SendRawAsync(nextPullFrame);
+                var singleRes = await client2.ExpectAsync<SC_GACHA_SYNC_PULL_RESULT>();
+                Assert.Single(singleRes.FinalResults);
+                var roleAfterSingle = await client2.ExpectAsync<SC_GACHA_MODIFY_POOL_ROLE_DATA>();
+                Assert.Equal(11, roleAfterSingle.GachaPoolRoleData.TotalPullCount);
+            }
+
+            var saved = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(saved);
+            Assert.Equal(11, saved!.Gacha.Pools["standard"].TotalPullCount);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDir(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task BackfillHistoricalMilestones_ReconcilesExistingUnspentBalances_WithoutDuplicatingEntitlements()
+    {
+        var confPort = TestPaths.ReserveFreePort();
+        var gamePort = TestPaths.ReserveFreePort();
+        var storeDir = TestPaths.CreateTempDir("gacha_backfill_existing_balance");
+        const string uid = "gachabackbal1";
+
+        try
+        {
+            await using var app = CreateTestApp(confPort, gamePort, TestPaths.AssetsDir, storeDir);
+            await app.StartAsync();
+
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var assets = app.Services.GetRequiredService<AssetManager>();
+
+            // Seed existing unspent balances on standard, special, and rerun pools, then null out grant flags on disk.
+            var seeded = await store.LoadOrCreateAsync(uid, assets);
+            var stdRec = seeded.Gacha.GetOrAddPool("standard");
+            stdRec.TotalPullCount = 300;
+            stdRec.ChoicePackCount = 1;
+            stdRec.ChoicePackGranted = true;
+
+            var specialRec = seeded.Gacha.GetOrAddPool("special_1_7_1");
+            specialRec.TotalPullCount = 35;
+            specialRec.FreeTenPullCount = 1;
+            specialRec.FreeTenPullGrantedMask = 1;
+
+            var rerunRec = seeded.Gacha.GetOrAddPool("rerun_chr_aglina");
+            rerunRec.TotalPullCount = 65;
+            rerunRec.FreeTenPullCount = 1;
+            rerunRec.FreeTenPullGrantedMask = 3;
+            rerunRec.OnceAutoRewardCheckMap[(int)CHAR_GACHA_ONCE_AUTO_REWARD_INDEX.CgoarIndexFreeTenPull] = true;
+
+            await store.SaveAsync(seeded);
+
+            var savePath = Path.Combine(storeDir, "players", $"{uid}.json");
+            var rootNode = JsonNode.Parse(await File.ReadAllTextAsync(savePath))!.AsObject();
+            var poolsNode = rootNode["gacha"]!["pools"]!.AsObject();
+            poolsNode["standard"]!["choicePackGranted"] = null;
+            poolsNode["special_1_7_1"]!["freeTenPullGrantedMask"] = null;
+            poolsNode["rerun_chr_aglina"]!["freeTenPullGrantedMask"] = null;
+            await File.WriteAllTextAsync(savePath, rootNode.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await client.LoginAndCollectInitialSyncAsync(uid);
+                var gachaSync = sync.OfType<SC_GACHA_SYNC>().Single();
+
+                var stdRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "standard");
+                Assert.Equal(1, stdRole.ChoicePackCount);
+
+                var specialRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "special_1_7_1");
+                Assert.Equal(1, specialRole.FreeTenPullCount);
+
+                var rerunRole = gachaSync.CharGachaPool.GachaPoolRoleDatas.Single(r => r.GachaPoolId == "rerun_chr_aglina");
+                Assert.Equal(1, rerunRole.FreeTenPullCount);
+
+                // Redeem the single choice pack and verify a second redemption is rejected (was never duplicated to 2).
+                var candidateCharId = assets.GachaConfig.FindPool("standard")!.Star6Candidates.First();
+                await client.SendAsync(new CS_GACHA_SELECT_CHOICE_PACK_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "standard",
+                    SelectItemId = candidateCharId
+                });
+                var choiceMsgs = await CollectUntilAsync<SC_GACHA_MODIFY_POOL_ROLE_DATA>(client);
+                Assert.Equal(0, choiceMsgs.OfType<SC_GACHA_MODIFY_POOL_ROLE_DATA>().Single().GachaPoolRoleData.ChoicePackCount);
+
+                await client.SendAsync(new CS_GACHA_SELECT_CHOICE_PACK_REQ
+                {
+                    GachaType = 0,
+                    GachaPoolId = "standard",
+                    SelectItemId = candidateCharId
+                });
+                Assert.Equal((int)CODE.ErrCommonParamInvalid, (await client.ExpectAsync<SC_NTF_ERROR_CODE>()).ErrorCode);
             }
 
             await app.StopAsync();

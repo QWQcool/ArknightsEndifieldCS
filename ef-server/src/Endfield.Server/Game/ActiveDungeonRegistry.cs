@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Endfield.Server.Assets;
+using Endfield.Server.Network;
 
 namespace Endfield.Server.Game;
 
@@ -198,6 +199,23 @@ public sealed class ActiveDungeonRegistry
         new(StringComparer.OrdinalIgnoreCase);
 
     private long _nextGameUniqueId = 1_000L;
+
+    public ActiveDungeonRegistry(SessionRegistry? sessions = null)
+    {
+        sessions?.RegisterAbandonedReconnectCleanupHook((uid, roleId, abandonedGeneration) =>
+        {
+            _ = roleId;
+            if (abandonedGeneration > 0)
+            {
+                TryRemoveForGeneration(uid, abandonedGeneration, out _);
+            }
+            else if (!sessions.TryGet(uid, out _))
+            {
+                TryRemove(uid, out _);
+            }
+            return Task.CompletedTask;
+        });
+    }
 
     public long NextGameUniqueId() => Interlocked.Increment(ref _nextGameUniqueId);
 
