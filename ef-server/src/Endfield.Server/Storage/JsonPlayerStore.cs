@@ -725,6 +725,7 @@ public sealed class JsonPlayerStore : IPlayerStore
             }
 
             changed |= SanitizeFloatArray(player.WorldPois.LastSafeZonePos);
+            changed |= SanitizeFloatArray(player.WorldPois.LastSafeZoneRot);
         }
 
         if (player.Social?.ChatThreads is not null)
@@ -1570,6 +1571,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         if (loaded.WorldPois.LevelScriptStates is null) { loaded.WorldPois.LevelScriptStates = []; changed = true; }
         if (loaded.WorldPois.InteractiveMetas is null) { loaded.WorldPois.InteractiveMetas = []; changed = true; }
         if (loaded.WorldPois.LastSafeZonePos is null) { loaded.WorldPois.LastSafeZonePos = []; changed = true; }
+        if (loaded.WorldPois.LastSafeZoneRot is null) { loaded.WorldPois.LastSafeZoneRot = []; changed = true; }
         if (loaded.WorldPois.TriggerVolumeCounts is null) { loaded.WorldPois.TriggerVolumeCounts = []; changed = true; }
         if (loaded.WorldPois.SubmittedItems is null) { loaded.WorldPois.SubmittedItems = []; changed = true; }
         if (loaded.WorldPois.NpcMetas is null) { loaded.WorldPois.NpcMetas = []; changed = true; }

@@ -414,10 +414,26 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         CS_SCENE_SET_LAST_SAFE_ZONE req,
         CancellationToken ct)
     {
-        ctx.Player.WorldPois.LastSafeZoneSceneId = ResolveSceneNumId(ctx, req.SceneNumId);
-        ctx.Player.WorldPois.LastSafeZonePos = req.Position is not null
-            ? [req.Position.X, req.Position.Y, req.Position.Z]
-            : [];
+        if (req.Position is not null &&
+            float.IsFinite(req.Position.X) &&
+            float.IsFinite(req.Position.Y) &&
+            float.IsFinite(req.Position.Z))
+        {
+            ctx.Player.WorldPois.LastSafeZoneSceneId = ResolveSceneNumId(ctx, req.SceneNumId);
+            ctx.Player.WorldPois.LastSafeZonePos = [req.Position.X, req.Position.Y, req.Position.Z];
+            ctx.Player.WorldPois.LastSafeZoneRot = req.Rotation is not null &&
+                float.IsFinite(req.Rotation.X) &&
+                float.IsFinite(req.Rotation.Y) &&
+                float.IsFinite(req.Rotation.Z)
+                ? [req.Rotation.X, req.Rotation.Y, req.Rotation.Z]
+                : [];
+        }
+        else
+        {
+            ctx.Player.WorldPois.LastSafeZoneSceneId = ResolveSceneNumId(ctx, req.SceneNumId);
+            ctx.Player.WorldPois.LastSafeZonePos = [];
+            ctx.Player.WorldPois.LastSafeZoneRot = [];
+        }
 
         await ctx.SaveAsync(ct);
     }
@@ -429,6 +445,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
     {
         ctx.Player.WorldPois.LastSafeZoneSceneId = 0;
         ctx.Player.WorldPois.LastSafeZonePos = [];
+        ctx.Player.WorldPois.LastSafeZoneRot = [];
 
         await ctx.SaveAsync(ct);
     }

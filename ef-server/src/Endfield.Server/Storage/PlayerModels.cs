@@ -1113,6 +1113,7 @@ public sealed class PlayerWorldPoisData
     [JsonPropertyName("interactiveMetas")] public Dictionary<string, string> InteractiveMetas { get; set; } = [];
     [JsonPropertyName("lastSafeZoneSceneId")] public int LastSafeZoneSceneId { get; set; }
     [JsonPropertyName("lastSafeZonePos")] public float[] LastSafeZonePos { get; set; } = [];
+    [JsonPropertyName("lastSafeZoneRot")] public float[] LastSafeZoneRot { get; set; } = [];
     [JsonPropertyName("triggerVolumeCounts")] public Dictionary<string, int> TriggerVolumeCounts { get; set; } = [];
     [JsonPropertyName("submittedItems")] public List<string> SubmittedItems { get; set; } = [];
     [JsonPropertyName("npcMetas")] public Dictionary<string, Dictionary<string, string>> NpcMetas { get; set; } = [];

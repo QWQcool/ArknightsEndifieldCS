@@ -363,9 +363,15 @@ public sealed class WorldPoiAndExplorationHandlers
 
         if (sceneNumId == ctx.Player.Scene.LevelId && ctx.Assets.LevelsByNumId.ContainsKey(sceneNumId))
         {
-            await _sceneService.OnSceneRepatriateAsync(
+            await _sceneService.RepatriateInSceneAsync(
                 ctx,
-                new CS_SCENE_REPATRIATE { SceneNumId = sceneNumId },
+                new CS_SCENE_REPATRIATE
+                {
+                    SceneNumId = sceneNumId,
+                    RepatriateSource = 8 // RepatriateSource.Default
+                },
+                SceneService.TeleportReasonServerGetUnstuck,
+                allowLastSafeZone: false,
                 ct);
         }
     }

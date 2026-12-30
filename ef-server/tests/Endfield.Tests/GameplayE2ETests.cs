@@ -3,6 +3,7 @@ using System.Text.Json;
 using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
+using Endfield.Server.Game.Systems;
 using Endfield.Server.Network;
 using Endfield.Server.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -175,27 +176,45 @@ public sealed class GameplayE2ETests
                 }
             });
 
-            // 5. Teleport using a real TeleportValidation entry
+            // 5. Teleport using a real TeleportValidation entry (verifies PassThroughData forwarding)
             var tpEntry = assets.TeleportValidations.Values.First(t => !string.IsNullOrEmpty(t.SceneId) && assets.LevelsByStrId.ContainsKey(t.SceneId!));
             var targetLevelNumId = assets.LevelsByStrId[tpEntry.SceneId!].IdNum;
+            var tpPassThrough = new PASS_THROUGH_DATA { IntArgs = { 1, 2, 3, 99 }, StrArgs = { "tp" } };
             await client.SendAsync(new CS_SCENE_TELEPORT
             {
                 SceneNumId = targetLevelNumId,
-                TpPosId = tpEntry.Id
+                TpPosId = tpEntry.Id,
+                PassThroughData = tpPassThrough
             });
             var tpBegin = await client.ExpectAsync<SC_CHANGE_SCENE_BEGIN_NOTIFY>();
             var tpEnter = await client.ExpectAsync<SC_ENTER_SCENE_NOTIFY>();
             Assert.Equal(targetLevelNumId, tpBegin.SceneNumId);
             Assert.Equal(tpEntry.Position.X, tpEnter.Position.X, 3);
             Assert.Equal(tpEntry.Position.Z, tpEnter.Position.Z, 3);
+            Assert.Equal(new long[] { 1, 2, 3, 99 }, tpBegin.PassThroughData.IntArgs);
+            Assert.Equal(new long[] { 1, 2, 3, 99 }, tpEnter.PassThroughData.IntArgs);
 
-            // 5b. Repatriate resets to level PlayerInitPos
+            // 5b. Repatriate sends SC_SCENE_REPATRIATE + in-scene SC_SCENE_TELEPORT with PassThroughData intact
             var tpLevelCfg = assets.LevelsByNumId[targetLevelNumId];
-            await client.SendAsync(new CS_SCENE_REPATRIATE { SceneNumId = targetLevelNumId });
-            await client.ExpectAsync<SC_CHANGE_SCENE_BEGIN_NOTIFY>();
-            var repEnter = await client.ExpectAsync<SC_ENTER_SCENE_NOTIFY>();
-            Assert.Equal(tpLevelCfg.PlayerInitPos.X, repEnter.Position.X, 3);
-            Assert.Equal(tpLevelCfg.PlayerInitPos.Z, repEnter.Position.Z, 3);
+            var repPassThrough = new PASS_THROUGH_DATA { IntArgs = { 3, 0, 77, 1 } };
+            await client.SendAsync(new CS_SCENE_REPATRIATE
+            {
+                SceneNumId = targetLevelNumId,
+                RepatriateSource = 3,
+                PassThroughData = repPassThrough
+            });
+            var repNotify = await client.ExpectAsync<SC_SCENE_REPATRIATE>();
+            var repTp = await client.ExpectAsync<SC_SCENE_TELEPORT>();
+            Assert.Equal(targetLevelNumId, repNotify.SceneNumId);
+            Assert.Equal(3, repNotify.RepatriateSource);
+            Assert.Equal(SCENE_CHECKPOINT_TYPE.LevelStartPoint, repNotify.UsingPointType);
+            Assert.Equal(targetLevelNumId, repTp.SceneNumId);
+            Assert.Equal(SceneService.TeleportReasonServerRepatriate, repTp.TeleportReason);
+            Assert.True(repTp.TpUuid > 0);
+            Assert.Equal(tpLevelCfg.PlayerInitPos.X, repTp.Position.X, 3);
+            Assert.Equal(tpLevelCfg.PlayerInitPos.Z, repTp.Position.Z, 3);
+            Assert.Equal(new long[] { 3, 0, 77, 1 }, repTp.PassThroughData.IntArgs);
+            await client.SendAsync(new CS_SCENE_TELEPORT_FINISH { TpUuid = repTp.TpUuid });
 
             // 6. 7-Team management (configure Team 2, UTF-8 rename, switch active team, switch leader)
             var fourChars = charBagSync.CharInfo.Take(4).Select(c => c.Objid).ToList();

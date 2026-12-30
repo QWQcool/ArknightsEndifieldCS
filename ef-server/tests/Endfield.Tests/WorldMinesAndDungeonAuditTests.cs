@@ -1710,6 +1710,158 @@ public sealed class WorldMinesAndDungeonAuditTests
         }
     }
 
+    [Fact]
+    public async Task RiverDrowningRepatriate_ForwardsPassThroughDataAndUsesSafeZonePriorityAsync()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreeDistinctPorts();
+        var storeDir = TestPaths.CreateTempDir("river_repatriate");
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var sceneService = app.Services.GetRequiredService<SceneService>();
+            const string uid = "repat01";
+
+            Assert.True(assets.LevelsByStrId.TryGetValue("map01_lv002", out var lv002Cfg));
+            var lv002Id = lv002Cfg.IdNum;
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var initSync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var initSceneNum = initSync.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = initSceneNum });
+            await DrainWithPingBarrierAsync(client);
+
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx!,
+                    lv002Id,
+                    lv002Cfg.PlayerInitPos.X,
+                    lv002Cfg.PlayerInitPos.Y,
+                    lv002Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = lv002Id });
+            await DrainWithPingBarrierAsync(client);
+
+            // 1. River fall without a safe zone: must send SC_SCENE_REPATRIATE then SC_SCENE_TELEPORT
+            //    with PassThroughData echoed verbatim so client LoadFinishStep invokes _OnRepatriateTpCallback
+            //    and fades out the black screen (instead of leaving it stuck black forever).
+            var waterPt1 = new PASS_THROUGH_DATA
+            {
+                IntArgs = { 3, 0, 42, 7 },
+                StrArgs = { "water" },
+                CtxCurrentType = 2,
+                CtxCurrentVal = "cb1"
+            };
+            await client.SendAsync(new CS_SCENE_REPATRIATE
+            {
+                SceneNumId = lv002Id,
+                RepatriateSource = 3, // RepatriateSource.Water
+                PassThroughData = waterPt1
+            });
+
+            var repMsgs1 = await CollectUntilAsync<SC_SCENE_TELEPORT>(client);
+            Assert.DoesNotContain(repMsgs1, m => m is SC_CHANGE_SCENE_BEGIN_NOTIFY or SC_ENTER_SCENE_NOTIFY);
+            var repNotify1 = Assert.Single(repMsgs1.OfType<SC_SCENE_REPATRIATE>());
+            var repTp1 = Assert.Single(repMsgs1.OfType<SC_SCENE_TELEPORT>());
+            Assert.True(repMsgs1.IndexOf(repNotify1) < repMsgs1.IndexOf(repTp1));
+
+            Assert.Equal(lv002Id, repNotify1.SceneNumId);
+            Assert.Equal(3, repNotify1.RepatriateSource);
+            Assert.Equal(SCENE_CHECKPOINT_TYPE.LevelStartPoint, repNotify1.UsingPointType);
+
+            Assert.Equal(lv002Id, repTp1.SceneNumId);
+            Assert.Equal(SceneService.TeleportReasonServerRepatriate, repTp1.TeleportReason);
+            Assert.True(repTp1.TpUuid > 0);
+            Assert.NotEmpty(repTp1.ObjIdList);
+            Assert.NotNull(repTp1.Position);
+            Assert.NotNull(repTp1.Rotation);
+            Assert.Equal(lv002Cfg.PlayerInitPos.X, repTp1.Position.X, 3);
+            Assert.Equal(lv002Cfg.PlayerInitPos.Y, repTp1.Position.Y, 3);
+            Assert.Equal(lv002Cfg.PlayerInitPos.Z, repTp1.Position.Z, 3);
+            Assert.Equal(new long[] { 3, 0, 42, 7 }, repTp1.PassThroughData.IntArgs);
+            Assert.Equal(new[] { "water" }, repTp1.PassThroughData.StrArgs);
+            Assert.Equal(2, repTp1.PassThroughData.CtxCurrentType);
+            Assert.Equal("cb1", repTp1.PassThroughData.CtxCurrentVal);
+
+            await client.SendAsync(new CS_SCENE_TELEPORT_FINISH { TpUuid = repTp1.TpUuid });
+            await DrainWithPingBarrierAsync(client);
+
+            // 2. Record riverbank safe zone -> river fall must rescue back to the riverbank (LastSafeZonePoint)
+            await client.SendAsync(new CS_SCENE_SET_LAST_SAFE_ZONE
+            {
+                SceneNumId = lv002Id,
+                Position = new VECTOR { X = -650f, Y = 119.5f, Z = -120f },
+                Rotation = new VECTOR { X = 0f, Y = 135f, Z = 0f }
+            });
+            await DrainWithPingBarrierAsync(client);
+
+            var waterPt2 = new PASS_THROUGH_DATA { IntArgs = { 3, 0, 99, 2 } };
+            await client.SendAsync(new CS_SCENE_REPATRIATE
+            {
+                SceneNumId = lv002Id,
+                RepatriateSource = 3,
+                PassThroughData = waterPt2
+            });
+
+            var repMsgs2 = await CollectUntilAsync<SC_SCENE_TELEPORT>(client);
+            var repNotify2 = Assert.Single(repMsgs2.OfType<SC_SCENE_REPATRIATE>());
+            var repTp2 = Assert.Single(repMsgs2.OfType<SC_SCENE_TELEPORT>());
+            Assert.Equal(SCENE_CHECKPOINT_TYPE.LastSafeZonePoint, repNotify2.UsingPointType);
+            Assert.True(repTp2.TpUuid > repTp1.TpUuid);
+            Assert.Equal(-650f, repTp2.Position.X, 3);
+            Assert.Equal(119.5f, repTp2.Position.Y, 3);
+            Assert.Equal(-120f, repTp2.Position.Z, 3);
+            Assert.Equal(135f, repTp2.Rotation.Y, 3);
+            Assert.Equal(new long[] { 3, 0, 99, 2 }, repTp2.PassThroughData.IntArgs);
+
+            var liveLeaderPos = SceneService.GetLiveLeaderPosition(liveCtx);
+            Assert.Equal(-650f, liveLeaderPos.X, 3);
+            Assert.Equal(119.5f, liveLeaderPos.Y, 3);
+            Assert.Equal(-120f, liveLeaderPos.Z, 3);
+
+            await client.SendAsync(new CS_SCENE_TELEPORT_FINISH { TpUuid = repTp2.TpUuid });
+            await DrainWithPingBarrierAsync(client);
+
+            // 3. GetUnstuck must skip LastSafeZonePos so stuck players actually escape to checkpoint/start
+            await client.SendAsync(new CS_SCENE_GET_UNSTUCK_REQ { SceneNumId = lv002Id });
+            var unstuckMsgs = await CollectUntilAsync<SC_SCENE_TELEPORT>(client);
+            Assert.Single(unstuckMsgs.OfType<SC_SCENE_GET_UNSTUCK_RSP>());
+            var unstuckNotify = Assert.Single(unstuckMsgs.OfType<SC_SCENE_REPATRIATE>());
+            var unstuckTp = Assert.Single(unstuckMsgs.OfType<SC_SCENE_TELEPORT>());
+            Assert.Equal(SCENE_CHECKPOINT_TYPE.LevelStartPoint, unstuckNotify.UsingPointType);
+            Assert.Equal(SceneService.TeleportReasonServerGetUnstuck, unstuckTp.TeleportReason);
+            Assert.Equal(lv002Cfg.PlayerInitPos.X, unstuckTp.Position.X, 3);
+            Assert.Equal(lv002Cfg.PlayerInitPos.Z, unstuckTp.Position.Z, 3);
+
+            // 4. Clearing LastSafeZone falls back cleanly to LevelStartPoint on next river fall
+            await client.SendAsync(new CS_SCENE_CLEAR_LAST_SAFE_ZONE { SceneNumId = lv002Id });
+            await DrainWithPingBarrierAsync(client);
+
+            await client.SendAsync(new CS_SCENE_REPATRIATE
+            {
+                SceneNumId = lv002Id,
+                RepatriateSource = 3,
+                PassThroughData = new PASS_THROUGH_DATA { IntArgs = { 3, 0, 105, 3 } }
+            });
+            var repMsgs3 = await CollectUntilAsync<SC_SCENE_TELEPORT>(client);
+            Assert.Equal(SCENE_CHECKPOINT_TYPE.LevelStartPoint, Assert.Single(repMsgs3.OfType<SC_SCENE_REPATRIATE>()).UsingPointType);
+            Assert.Equal(new long[] { 3, 0, 105, 3 }, Assert.Single(repMsgs3.OfType<SC_SCENE_TELEPORT>()).PassThroughData.IntArgs);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
+    }
+
     private static ServerOptions CreateOptions(int confPort, int gamePort, int adminPort, string storeDir) => new()
     {
         ConfAddr = $"127.0.0.1:{confPort}",

@@ -22,6 +22,8 @@ public sealed class SceneService
     private const int ObjectsPerEnterViewMessage = 128;
     public const int InteractiveObjType = (int)MOVE_OBJECT_TYPE.Interactive; // 5
     public const uint WorldEntityTypeInteractive = 32u;
+    public const int TeleportReasonServerGetUnstuck = 3; // Beyond.GEnums.C2STeleportReason.ServerGetUnstuck
+    public const int TeleportReasonServerRepatriate = 6; // Beyond.GEnums.C2STeleportReason.ServerRepatriate
     public const long MoveSaveThrottleMs = 3000;
     public const long DefaultSettledDungeonTtlSec = 600;
     private const int MaxSettledDungeonsPerUid = 32;
@@ -72,6 +74,7 @@ public sealed class SceneService
     private readonly ConcurrentDictionary<string, (long SessionGeneration, int LevelId, HashSet<ulong> SpawnedIds)> _visitSpawnedInteractives =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly object _visitBrokenLock = new();
+    private long _nextTeleportUuid;
 
     public long SettledDungeonTtlSec { get; set; } = DefaultSettledDungeonTtlSec;
 
@@ -129,7 +132,10 @@ public sealed class SceneService
             sr.Length > 2 ? sr[2] : 0f);
     }
 
-    public async Task BeginChangeSceneAsync(PlayerSessionContext ctx, CancellationToken ct)
+    public async Task BeginChangeSceneAsync(
+        PlayerSessionContext ctx,
+        CancellationToken ct,
+        PASS_THROUGH_DATA? passThroughData = null)
     {
         ctx.Level.Reset();
         ClearVisitInteractives(ctx.Uid);
@@ -142,12 +148,13 @@ public sealed class SceneService
             Y = scene.Position.Length > 1 ? scene.Position[1] : 0f,
             Z = scene.Position.Length > 2 ? scene.Position[2] : 0f
         };
+        var ptData = passThroughData?.Clone() ?? new PASS_THROUGH_DATA();
 
         await ctx.SendAsync(new SC_CHANGE_SCENE_BEGIN_NOTIFY
         {
             SceneNumId = scene.LevelId,
             Position = pos,
-            PassThroughData = new PASS_THROUGH_DATA()
+            PassThroughData = ptData
         }, ct);
 
         await ctx.SendAsync(new SC_SCENE_CLIENT_ID_INFO
@@ -207,7 +214,7 @@ public sealed class SceneService
             RoleId = ctx.Player.Base.RoleId,
             SceneNumId = scene.LevelId,
             Position = pos,
-            PassThroughData = new PASS_THROUGH_DATA()
+            PassThroughData = ptData.Clone()
         }, ct);
     }
 
@@ -1544,18 +1551,151 @@ public sealed class SceneService
         }
     }
 
-    public async Task OnSceneRepatriateAsync(PlayerSessionContext ctx, CS_SCENE_REPATRIATE req, CancellationToken ct)
+    public Task OnSceneRepatriateAsync(PlayerSessionContext ctx, CS_SCENE_REPATRIATE req, CancellationToken ct) =>
+        RepatriateInSceneAsync(
+            ctx,
+            req,
+            TeleportReasonServerRepatriate,
+            allowLastSafeZone: true,
+            ct);
+
+    public async Task RepatriateInSceneAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_REPATRIATE req,
+        int teleportReason,
+        bool allowLastSafeZone,
+        CancellationToken ct)
     {
-        if (ctx.Player.Scene.LevelId != req.SceneNumId)
+        var sceneNumId = req.SceneNumId != 0 ? req.SceneNumId : ctx.Player.Scene.LevelId;
+        if (ctx.Player.Scene.LevelId != sceneNumId)
             return;
-        if (!ctx.Assets.LevelsByNumId.TryGetValue(ctx.Player.Scene.LevelId, out var levelConfig))
+        if (!ctx.Assets.LevelsByNumId.TryGetValue(sceneNumId, out var levelConfig))
             return;
 
-        ctx.Player.Scene.Position = [levelConfig.PlayerInitPos.X, levelConfig.PlayerInitPos.Y, levelConfig.PlayerInitPos.Z];
-        ctx.Player.Scene.Rotation = [levelConfig.PlayerInitRot.X, levelConfig.PlayerInitRot.Y, levelConfig.PlayerInitRot.Z];
+        var (targetPos, targetRot, pointType) = ResolveRepatriateTarget(ctx.Player, levelConfig, sceneNumId, allowLastSafeZone);
+
+        ctx.Player.Scene.Position = [targetPos.X, targetPos.Y, targetPos.Z];
+        ctx.Player.Scene.Rotation = [targetRot.X, targetRot.Y, targetRot.Z];
+
+        var activeTeamObjIds = new List<ulong>(4);
+        var charBag = ctx.Player.CharBag;
+        var teamIdx = charBag.CurrTeamIndex;
+        if (teamIdx >= 0 && teamIdx < charBag.Teams.Count)
+        {
+            foreach (var charObjId in charBag.Teams[teamIdx].CharObjIds)
+            {
+                activeTeamObjIds.Add(charObjId);
+                ctx.Level.TryMoveObject(charObjId, targetPos, targetRot);
+            }
+        }
 
         await ctx.SaveAsync(ct);
-        await BeginChangeSceneAsync(ctx, ct);
+
+        // 1. Send SC_SCENE_REPATRIATE first so client GameplayNetwork._Handle_Repatriate clears
+        //    repatriate/water buffs (FinishBuffOnRepatriate) and records the pre-teleport dead point.
+        await ctx.SendAsync(new SC_SCENE_REPATRIATE
+        {
+            SceneNumId = sceneNumId,
+            RepatriateSource = req.RepatriateSource,
+            UsingPointType = pointType
+        }, ct);
+
+        // 2. Send in-scene SC_SCENE_TELEPORT echoing PassThroughData intact so client
+        //    LoadFinishStep.DoExecute -> TeleportProcessor.InvokeTeleportCallback invokes
+        //    RepatriateManager._OnRepatriateTpCallback() to fade out the black screen!
+        var tpUuid = (ulong)Interlocked.Increment(ref _nextTeleportUuid);
+        var tpMsg = new SC_SCENE_TELEPORT
+        {
+            SceneNumId = sceneNumId,
+            Position = new VECTOR { X = targetPos.X, Y = targetPos.Y, Z = targetPos.Z },
+            Rotation = new VECTOR { X = targetRot.X, Y = targetRot.Y, Z = targetRot.Z },
+            ServerTime = (uint)Math.Max(0L, PlayerSessionContext.ServerTimeSec()),
+            TeleportReason = teleportReason,
+            TpUuid = tpUuid,
+            PassThroughData = req.PassThroughData?.Clone() ?? new PASS_THROUGH_DATA()
+        };
+        tpMsg.ObjIdList.AddRange(activeTeamObjIds);
+
+        _logger.LogInformation(
+            "UID {Uid}: repatriating in scene {SceneNumId} (source={Source}, reason={Reason}, pointType={PointType}, tpUuid={TpUuid}) to ({X:F2}, {Y:F2}, {Z:F2}).",
+            ctx.Uid,
+            sceneNumId,
+            req.RepatriateSource,
+            teleportReason,
+            pointType,
+            tpUuid,
+            targetPos.X,
+            targetPos.Y,
+            targetPos.Z);
+
+        await ctx.SendAsync(tpMsg, ct);
+    }
+
+    private static (Vec3 Pos, Vec3 Rot, SCENE_CHECKPOINT_TYPE PointType) ResolveRepatriateTarget(
+        PlayerSaveData player,
+        LevelConfigData levelConfig,
+        int sceneNumId,
+        bool allowLastSafeZone)
+    {
+        var fallbackRot = LevelState.IsFinite(levelConfig.PlayerInitRot)
+            ? levelConfig.PlayerInitRot
+            : new Vec3(0f, 0f, 0f);
+        var pois = player.WorldPois;
+        if (allowLastSafeZone &&
+            pois is not null &&
+            pois.LastSafeZoneSceneId == sceneNumId &&
+            pois.LastSafeZonePos is { Length: >= 3 } szPos &&
+            float.IsFinite(szPos[0]) &&
+            float.IsFinite(szPos[1]) &&
+            float.IsFinite(szPos[2]))
+        {
+            var szRot = pois.LastSafeZoneRot is { Length: >= 3 } r &&
+                float.IsFinite(r[0]) &&
+                float.IsFinite(r[1]) &&
+                float.IsFinite(r[2])
+                ? new Vec3(r[0], r[1], r[2])
+                : fallbackRot;
+            return (new Vec3(szPos[0], szPos[1], szPos[2]), szRot, SCENE_CHECKPOINT_TYPE.LastSafeZonePoint);
+        }
+
+        SpCheckpointRecord? latestCheckpoint = null;
+        if (pois?.SpCheckpoints is { Count: > 0 } checkpoints)
+        {
+            foreach (var cp in checkpoints.Values)
+            {
+                if (cp is null ||
+                    cp.SceneNumId != sceneNumId ||
+                    cp.Pos is not { Length: >= 3 } ||
+                    !float.IsFinite(cp.Pos[0]) ||
+                    !float.IsFinite(cp.Pos[1]) ||
+                    !float.IsFinite(cp.Pos[2]))
+                {
+                    continue;
+                }
+
+                if (latestCheckpoint is null || cp.ModifyTime >= latestCheckpoint.ModifyTime)
+                    latestCheckpoint = cp;
+            }
+        }
+
+        if (latestCheckpoint is not null)
+        {
+            var cpRot = latestCheckpoint.Rot is { Length: >= 3 } r &&
+                float.IsFinite(r[0]) &&
+                float.IsFinite(r[1]) &&
+                float.IsFinite(r[2])
+                ? new Vec3(r[0], r[1], r[2])
+                : fallbackRot;
+            return (
+                new Vec3(latestCheckpoint.Pos[0], latestCheckpoint.Pos[1], latestCheckpoint.Pos[2]),
+                cpRot,
+                SCENE_CHECKPOINT_TYPE.SavePoint);
+        }
+
+        var fallbackPos = LevelState.IsFinite(levelConfig.PlayerInitPos)
+            ? levelConfig.PlayerInitPos
+            : new Vec3(0f, 0f, 0f);
+        return (fallbackPos, fallbackRot, SCENE_CHECKPOINT_TYPE.LevelStartPoint);
     }
 
     public async Task TeleportToPositionAsync(
@@ -1564,7 +1704,8 @@ public sealed class SceneService
         float x,
         float y,
         float z,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        PASS_THROUGH_DATA? passThroughData = null)
     {
         if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
         {
@@ -1658,7 +1799,7 @@ public sealed class SceneService
             }, ct);
         }
 
-        await BeginChangeSceneAsync(ctx, ct);
+        await BeginChangeSceneAsync(ctx, ct, passThroughData);
     }
 
     public async Task OnSceneTeleportAsync(PlayerSessionContext ctx, CS_SCENE_TELEPORT req, CancellationToken ct)
@@ -1709,7 +1850,7 @@ public sealed class SceneService
             pos.Y,
             pos.Z);
 
-        await TeleportToPositionAsync(ctx, targetSceneNumId, pos.X, pos.Y, pos.Z, ct);
+        await TeleportToPositionAsync(ctx, targetSceneNumId, pos.X, pos.Y, pos.Z, ct, req.PassThroughData);
     }
 
     private static void PackCharacterSkills(

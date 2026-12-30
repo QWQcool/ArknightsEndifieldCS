@@ -760,9 +760,14 @@ public sealed class NewSystemsE2ETests
                 var unstuckResp = await client.ExpectAsync<SC_SCENE_GET_UNSTUCK_RSP>();
                 Assert.Equal(sceneNumId, unstuckResp.SceneNumId);
                 Assert.True(unstuckResp.LastGetUnstuckExecTs > 0);
+                var unstuckRepat = await client.ExpectAsync<SC_SCENE_REPATRIATE>();
+                var unstuckTp = await client.ExpectAsync<SC_SCENE_TELEPORT>();
+                Assert.Equal(sceneNumId, unstuckRepat.SceneNumId);
+                Assert.Equal(SceneService.TeleportReasonServerGetUnstuck, unstuckTp.TeleportReason);
+                Assert.True(unstuckTp.TpUuid > 0);
                 await DrainWithPingBarrierAsync(client);
 
-                await client.SendAsync(new CS_SCENE_TELEPORT_FINISH { TpUuid = 1 });
+                await client.SendAsync(new CS_SCENE_TELEPORT_FINISH { TpUuid = unstuckTp.TpUuid });
                 await DrainWithPingBarrierAsync(client);
 
                 // KiteStation: accept task -> collect rewards -> level up.

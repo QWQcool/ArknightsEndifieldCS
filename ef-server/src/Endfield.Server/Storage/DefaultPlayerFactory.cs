@@ -1481,6 +1481,7 @@ public static class DefaultPlayerFactory
         player.WorldPois.LevelScriptStates ??= [];
         player.WorldPois.InteractiveMetas ??= [];
         player.WorldPois.LastSafeZonePos ??= [];
+        player.WorldPois.LastSafeZoneRot ??= [];
         player.WorldPois.TriggerVolumeCounts ??= [];
         player.WorldPois.SubmittedItems ??= [];
         player.WorldPois.NpcMetas ??= [];

@@ -454,6 +454,22 @@ public sealed class BattleAndDungeonHandlers
                 ctx.Player.Scene.Rotation = [latestCheckpoint.Rot[0], latestCheckpoint.Rot[1], latestCheckpoint.Rot[2]];
             }
         }
+        else if (ctx.Player.WorldPois is { } revivePois &&
+                 revivePois.LastSafeZoneSceneId == levelId &&
+                 revivePois.LastSafeZonePos is { Length: >= 3 } reviveSzPos &&
+                 float.IsFinite(reviveSzPos[0]) &&
+                 float.IsFinite(reviveSzPos[1]) &&
+                 float.IsFinite(reviveSzPos[2]))
+        {
+            ctx.Player.Scene.Position = [reviveSzPos[0], reviveSzPos[1], reviveSzPos[2]];
+            if (revivePois.LastSafeZoneRot is { Length: >= 3 } reviveSzRot &&
+                float.IsFinite(reviveSzRot[0]) &&
+                float.IsFinite(reviveSzRot[1]) &&
+                float.IsFinite(reviveSzRot[2]))
+            {
+                ctx.Player.Scene.Rotation = [reviveSzRot[0], reviveSzRot[1], reviveSzRot[2]];
+            }
+        }
         else if (ctx.Assets.LevelsByNumId.TryGetValue(levelId, out var levelCfg) &&
                  LevelState.IsFinite(levelCfg.PlayerInitPos))
         {
