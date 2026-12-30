@@ -213,6 +213,10 @@ public sealed record WorldEntityRegistryRoot(
     [property: JsonPropertyName("m_scriptEntityIdList")] List<ScriptEntityIdEntry>? ScriptEntityIdList = null,
     [property: JsonPropertyName("m_scriptEntityBriefInfo")] List<WorldEntityBriefInfo>? ScriptEntityBriefInfo = null);
 
+public sealed record NpcProxyExConditionEntry(
+    [property: JsonPropertyName("missionId")] string? MissionId,
+    [property: JsonPropertyName("dialogId")] string? DialogId);
+
 public sealed record NpcProxyInfoEntry(
     [property: JsonPropertyName("npcProxyType")] int NpcProxyType,
     [property: JsonPropertyName("npcId")] string? NpcId,
@@ -221,7 +225,14 @@ public sealed record NpcProxyInfoEntry(
 
 public sealed record NpcProxyExDataRoot(
     [property: JsonPropertyName("proxyInfoData")] Dictionary<string, NpcProxyInfoEntry>? ProxyInfoData,
-    [property: JsonPropertyName("proxyNumId2Str")] Dictionary<string, string>? ProxyNumId2Str);
+    [property: JsonPropertyName("proxyNumId2Str")] Dictionary<string, string>? ProxyNumId2Str,
+    [property: JsonPropertyName("data")] Dictionary<string, List<NpcProxyExConditionEntry>>? Data = null);
+
+public sealed record NpcProxyActiveEntry(
+    int ProxyNumId,
+    int ActiveCondIndex,
+    string ProxyId,
+    string NpcId);
 
 public sealed record ActivityConstRoot(
     [property: JsonPropertyName("ActivityBenefitsMainlineNormalMissionIds")] List<string> ActivityBenefitsMainlineNormalMissionIds);

@@ -61,6 +61,8 @@ public sealed class AssetManager : IDisposable
     public IReadOnlyDictionary<string, ShortEntityIdEntry> ShortEntityIds { get; private set; } = FrozenDictionary<string, ShortEntityIdEntry>.Empty;
     public IReadOnlyDictionary<string, IReadOnlyList<int>> SpaceshipNpcProxiesByMap { get; private set; } =
         FrozenDictionary<string, IReadOnlyList<int>>.Empty;
+    public IReadOnlyDictionary<string, IReadOnlyList<NpcProxyActiveEntry>> WorldDefaultNpcProxiesByMap { get; private set; } =
+        FrozenDictionary<string, IReadOnlyList<NpcProxyActiveEntry>>.Empty;
     public SC_SYNC_ALL_MISSION SyncAllMissionMessage { get; private set; } = new();
 
     public GachaConfigData GachaConfig => _gachaConfig;
@@ -157,6 +159,7 @@ public sealed class AssetManager : IDisposable
         InteractivesByLevelId = BuildInteractivesByLevelIndex(WorldEntities);
         ShortEntityIds = tShortIds.Result.ToFrozenDictionary();
         SpaceshipNpcProxiesByMap = BuildSpaceshipNpcProxiesByMap(tNpcProxyEx.Result);
+        WorldDefaultNpcProxiesByMap = BuildWorldDefaultNpcProxiesByMap(tNpcProxyEx.Result);
         SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
 
         await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
@@ -1236,6 +1239,97 @@ public sealed class AssetManager : IDisposable
         return grouped.ToFrozenDictionary(
             kv => kv.Key,
             kv => (IReadOnlyList<int>)kv.Value.OrderBy(id => id).ToArray(),
+            StringComparer.Ordinal);
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<NpcProxyActiveEntry>> BuildWorldDefaultNpcProxiesByMap(
+        NpcProxyExDataRoot? root)
+    {
+        if (root?.ProxyInfoData is null || root.ProxyNumId2Str is null || root.Data is null ||
+            root.ProxyInfoData.Count == 0 || root.ProxyNumId2Str.Count == 0 || root.Data.Count == 0)
+        {
+            return FrozenDictionary<string, IReadOnlyList<NpcProxyActiveEntry>>.Empty;
+        }
+
+        var strToNum = new Dictionary<string, int>(root.ProxyNumId2Str.Count, StringComparer.Ordinal);
+        foreach (var (numStr, proxyId) in root.ProxyNumId2Str)
+        {
+            if (int.TryParse(numStr, out var numId) && !string.IsNullOrWhiteSpace(proxyId))
+                strToNum[proxyId] = numId;
+        }
+
+        // Never collide with SpaceShipProxy (npcProxyType == 1) npcIds on base01_lv001 / base01_lv003.
+        var spaceshipNpcKeys = new HashSet<(string MapId, string NpcId)>();
+        foreach (var info in root.ProxyInfoData.Values)
+        {
+            if (info.NpcProxyType == 1 &&
+                !string.IsNullOrWhiteSpace(info.MapId) &&
+                !string.IsNullOrWhiteSpace(info.NpcId))
+            {
+                spaceshipNpcKeys.Add((info.MapId, info.NpcId));
+            }
+        }
+
+        // Group by (mapId, npcId) and select at most ONE safe non-mission *_default proxy per npcId
+        // with an in-bounds condition entry whose missionId is empty (avoids SC_NPC_CONFLICT_NTF and
+        // out-of-range activeCondIndex errors in Beyond.Gameplay.Core.NpcProxy).
+        var chosenByMapNpc = new Dictionary<(string MapId, string NpcId), NpcProxyActiveEntry>();
+        foreach (var (proxyId, info) in root.ProxyInfoData)
+        {
+            if (info.NpcProxyType != 0 ||
+                string.IsNullOrWhiteSpace(info.MapId) ||
+                string.IsNullOrWhiteSpace(info.NpcId))
+            {
+                continue;
+            }
+
+            if (spaceshipNpcKeys.Contains((info.MapId, info.NpcId)))
+                continue;
+
+            if (!proxyId.EndsWith("_default", StringComparison.Ordinal))
+                continue;
+
+            if (!strToNum.TryGetValue(proxyId, out var proxyNumId))
+                continue;
+
+            if (!root.Data.TryGetValue(proxyId, out var conds) || conds is not { Count: > 0 })
+                continue;
+
+            var activeCondIndex = -1;
+            for (var i = 0; i < conds.Count; i++)
+            {
+                if (conds[i] is not null && string.IsNullOrWhiteSpace(conds[i].MissionId))
+                {
+                    activeCondIndex = i;
+                    break;
+                }
+            }
+
+            if (activeCondIndex < 0)
+                continue;
+
+            var mapNpcKey = (info.MapId, info.NpcId);
+            var candidate = new NpcProxyActiveEntry(proxyNumId, activeCondIndex, proxyId, info.NpcId);
+            if (!chosenByMapNpc.TryGetValue(mapNpcKey, out var existing) || candidate.ProxyNumId < existing.ProxyNumId)
+            {
+                chosenByMapNpc[mapNpcKey] = candidate;
+            }
+        }
+
+        var grouped = new Dictionary<string, List<NpcProxyActiveEntry>>(StringComparer.Ordinal);
+        foreach (var ((mapId, _), entry) in chosenByMapNpc)
+        {
+            if (!grouped.TryGetValue(mapId, out var list))
+            {
+                list = [];
+                grouped[mapId] = list;
+            }
+            list.Add(entry);
+        }
+
+        return grouped.ToFrozenDictionary(
+            kv => kv.Key,
+            kv => (IReadOnlyList<NpcProxyActiveEntry>)kv.Value.OrderBy(e => e.ProxyNumId).ToArray(),
             StringComparer.Ordinal);
     }
 

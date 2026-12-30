@@ -84,20 +84,50 @@ public sealed class SceneService
             LastMaxIdx = 1
         }, ct);
 
-        if (ctx.Assets.LevelsByNumId.TryGetValue(scene.LevelId, out var levelCfg) &&
-            ctx.Assets.SpaceshipNpcProxiesByMap.TryGetValue(levelCfg.Id, out var spaceshipProxies) &&
-            spaceshipProxies.Count > 0)
+        if (ctx.Assets.LevelsByNumId.TryGetValue(scene.LevelId, out var levelCfg))
         {
-            var npcResync = new SC_NPC_ENTER_MAP_RESYNC { MapName = levelCfg.Id };
-            foreach (var proxyNumId in spaceshipProxies)
+            var mapName = !string.IsNullOrWhiteSpace(levelCfg.MapIdStr)
+                ? levelCfg.MapIdStr
+                : levelCfg.Id;
+
+            if (ctx.Assets.SpaceshipNpcProxiesByMap.TryGetValue(levelCfg.Id, out var spaceshipProxies) &&
+                spaceshipProxies.Count > 0)
             {
-                npcResync.MapActiveNpcInfos.Add(new SCD_NPC_PROXY_INFO
+                var npcResync = new SC_NPC_ENTER_MAP_RESYNC { MapName = levelCfg.Id };
+                foreach (var proxyNumId in spaceshipProxies)
                 {
-                    ProxyNumId = proxyNumId,
-                    ActiveCondIndex = 0
-                });
+                    npcResync.MapActiveNpcInfos.Add(new SCD_NPC_PROXY_INFO
+                    {
+                        ProxyNumId = proxyNumId,
+                        ActiveCondIndex = 0
+                    });
+                }
+                await ctx.SendAsync(npcResync, ct);
             }
-            await ctx.SendAsync(npcResync, ct);
+            else if (ctx.Assets.WorldDefaultNpcProxiesByMap.TryGetValue(mapName, out var worldProxies) &&
+                     worldProxies.Count > 0)
+            {
+                var npcResync = new SC_NPC_ENTER_MAP_RESYNC { MapName = mapName };
+                foreach (var entry in worldProxies)
+                {
+                    npcResync.MapActiveNpcInfos.Add(new SCD_NPC_PROXY_INFO
+                    {
+                        ProxyNumId = entry.ProxyNumId,
+                        ActiveCondIndex = entry.ActiveCondIndex
+                    });
+                }
+                await ctx.SendAsync(npcResync, ct);
+            }
+
+            if (ctx.Player.WorldPois.MapVars is { Count: > 0 } allMapVars &&
+                allMapVars.TryGetValue(mapName, out var curMapVars) &&
+                curMapVars.Count > 0)
+            {
+                var mapVarSync = new SC_SCENE_SYNC_CUR_MAP_VAR { MapName = mapName };
+                foreach (var (varIndex, varValue) in curMapVars)
+                    mapVarSync.MapVars[varIndex] = varValue;
+                await ctx.SendAsync(mapVarSync, ct);
+            }
         }
 
         await ctx.SendAsync(new SC_ENTER_SCENE_NOTIFY

@@ -19,6 +19,9 @@ public sealed class BattleAndDungeonHandlers
     private const long BaseEnemyKillAdventureExp = 20;
     private const long BaseEnemyKillGold = 50;
     private const long BaseDropGold = 100;
+    private const ulong MaxSpInteractiveHpRatio = 10_000UL;
+    private const int MaxSpInteractiveListCount = 256;
+    private const int MaxSpInteractiveBitmapBitIndex = 4096;
 
     private readonly SceneService _sceneService;
     private readonly InventoryService _inventory;
@@ -432,7 +435,31 @@ public sealed class BattleAndDungeonHandlers
         CS_SCENE_INTERACT_SP_INTERACTIVE req,
         CancellationToken ct)
     {
+        _ = await InteractSpInteractiveCoreAsync(ctx, req, saveImmediately: true, ct);
+    }
+
+    internal async Task<bool> InteractSpInteractiveCoreAsync(
+        PlayerSessionContext ctx,
+        CS_SCENE_INTERACT_SP_INTERACTIVE req,
+        bool saveImmediately,
+        CancellationToken ct)
+    {
         var dirty = false;
+        var sceneNumId = ctx.Player.Scene.LevelId;
+        var objKey = $"{sceneNumId}:{req.ObjId}";
+        var pois = ctx.Player.WorldPois ??= new PlayerWorldPoisData();
+
+        SpInteractiveStateRecord GetOrAddSpState()
+        {
+            pois.SpInteractives ??= new Dictionary<string, SpInteractiveStateRecord>(StringComparer.Ordinal);
+            if (!pois.SpInteractives.TryGetValue(objKey, out var rec))
+            {
+                rec = new SpInteractiveStateRecord();
+                pois.SpInteractives[objKey] = rec;
+            }
+            rec.LastOpType = (int)req.OpType;
+            return rec;
+        }
 
         if (req.OpType == SP_INTERACTIVE_OP_TYPE.PickDropPackItem)
         {
@@ -462,13 +489,244 @@ public sealed class BattleAndDungeonHandlers
             dirty = true;
         }
 
+        switch (req.DataCase)
+        {
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.NewHpRatio when req.ObjId != 0:
+            {
+                var clampedHpRatio = Math.Min(req.NewHpRatio, MaxSpInteractiveHpRatio);
+                var rec = GetOrAddSpState();
+                rec.HpRatio = clampedHpRatio;
+                if (req.OpType == SP_INTERACTIVE_OP_TYPE.DoodadCommonBreak && clampedHpRatio == 0)
+                    rec.State = 1;
+                dirty = true;
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.State when req.ObjId != 0:
+            {
+                var rec = GetOrAddSpState();
+                rec.State = req.State;
+                dirty = true;
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.AvailableList when req.ObjId != 0:
+            {
+                if (req.AvailableList is not null)
+                {
+                    var rec = GetOrAddSpState();
+                    var count = Math.Min(req.AvailableList.AvailableList.Count, MaxSpInteractiveListCount);
+                    var list = new List<bool>(count);
+                    for (var i = 0; i < count; i++)
+                        list.Add(req.AvailableList.AvailableList[i]);
+                    rec.AvailableList = list;
+                    dirty = true;
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.StateMulti when req.ObjId != 0:
+            {
+                if (req.StateMulti is not null)
+                {
+                    var rec = GetOrAddSpState();
+                    var count = Math.Min(req.StateMulti.StateMulti.Count, MaxSpInteractiveListCount);
+                    var list = new List<int>(count);
+                    for (var i = 0; i < count; i++)
+                        list.Add(req.StateMulti.StateMulti[i]);
+                    rec.StateMulti = list;
+                    dirty = true;
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.HornFinishId when req.ObjId != 0:
+            {
+                if (req.HornFinishId is not null)
+                {
+                    var rec = GetOrAddSpState();
+                    rec.HornFinishId = req.HornFinishId.FinishId;
+                    dirty = true;
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.LsEnable when req.ObjId != 0:
+            {
+                if (req.LsEnable is not null)
+                {
+                    var rec = GetOrAddSpState();
+                    rec.LsEnabled = req.LsEnable.IsEnable;
+                    dirty = true;
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.MovingPlatform when req.ObjId != 0:
+            {
+                if (req.MovingPlatform is not null)
+                {
+                    var rec = GetOrAddSpState();
+                    rec.MovingPlatformState = req.MovingPlatform.State;
+                    rec.MovingPlatformPosIndex = Math.Max(0, req.MovingPlatform.CurPosIndex);
+                    dirty = true;
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.SetCheckpoint when req.ObjId != 0:
+            {
+                if (req.SetCheckpoint is not null)
+                {
+                    pois.SpCheckpoints ??= new Dictionary<string, SpCheckpointRecord>(StringComparer.Ordinal);
+                    if (req.SetCheckpoint.IsClear)
+                    {
+                        dirty |= pois.SpCheckpoints.Remove(objKey);
+                    }
+                    else
+                    {
+                        var pos = SceneService.GetLiveLeaderPosition(ctx);
+                        var rot = SceneService.GetLiveLeaderRotation(ctx);
+                        pois.SpCheckpoints[objKey] = new SpCheckpointRecord
+                        {
+                            SceneNumId = sceneNumId,
+                            ObjId = req.ObjId,
+                            Pos = [pos.X, pos.Y, pos.Z],
+                            Rot = [rot.X, rot.Y, rot.Z],
+                            ModifyTime = (ulong)Math.Max(0L, PlayerSessionContext.ServerTimeSec())
+                        };
+                        dirty = true;
+                    }
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.ModifyMapVarByIndex:
+            {
+                var arg = req.ModifyMapVarByIndex;
+                if (arg is not null)
+                {
+                    var count = Math.Min(Math.Min(arg.Index.Count, arg.Value.Count), MaxSpInteractiveListCount);
+                    if (count > 0)
+                    {
+                        var mapName = ctx.Assets.LevelsByNumId.TryGetValue(sceneNumId, out var lvlCfg)
+                            ? (!string.IsNullOrWhiteSpace(lvlCfg.MapIdStr) ? lvlCfg.MapIdStr : lvlCfg.Id)
+                            : sceneNumId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+                        pois.MapVars ??= new Dictionary<string, Dictionary<int, long>>(StringComparer.Ordinal);
+                        if (!pois.MapVars.TryGetValue(mapName, out var mapVars))
+                        {
+                            mapVars = [];
+                            pois.MapVars[mapName] = mapVars;
+                        }
+
+                        var updateMsg = new SC_SCENE_UPDATE_MAP_VAR
+                        {
+                            MapName = mapName,
+                            ResetTag = false
+                        };
+                        for (var i = 0; i < count; i++)
+                        {
+                            var idx = arg.Index[i];
+                            var val = arg.Value[i];
+                            mapVars[idx] = val;
+                            updateMsg.MapVars[idx] = val;
+                        }
+
+                        await ctx.SendAsync(updateMsg, ct);
+                        dirty = true;
+                    }
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.PushRelatedTargetStateByIndex when req.ObjId != 0:
+            {
+                var arg = req.PushRelatedTargetStateByIndex;
+                if (arg is not null)
+                {
+                    var count = Math.Min(Math.Min(arg.Index.Count, arg.Value.Count), MaxSpInteractiveListCount);
+                    if (count > 0)
+                    {
+                        var rec = GetOrAddSpState();
+                        rec.RelatedTargetStates ??= [];
+                        var updated = false;
+                        for (var i = 0; i < count; i++)
+                        {
+                            var idx = arg.Index[i];
+                            if (idx < 0)
+                                continue;
+                            rec.RelatedTargetStates[idx] = arg.Value[i];
+                            updated = true;
+                        }
+                        dirty |= updated;
+                    }
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.SetBitmapBit when req.ObjId != 0:
+            {
+                var arg = req.SetBitmapBit;
+                if (arg is not null && arg.BitIndex.Count > 0)
+                {
+                    var rec = GetOrAddSpState();
+                    var bits = new SortedSet<int>(rec.BitmapBits ?? []);
+                    var count = Math.Min(arg.BitIndex.Count, MaxSpInteractiveListCount);
+                    var added = false;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var bitIdx = arg.BitIndex[i];
+                        if (bitIdx < 0 || bitIdx >= MaxSpInteractiveBitmapBitIndex)
+                            continue;
+                        added |= bits.Add(bitIdx);
+                    }
+                    if (added || rec.BitmapBits is null)
+                    {
+                        rec.BitmapBits = [.. bits];
+                        dirty = true;
+                    }
+                }
+                break;
+            }
+
+            case CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.None:
+            {
+                if (req.ObjId != 0)
+                {
+                    switch (req.OpType)
+                    {
+                        case SP_INTERACTIVE_OP_TYPE.ResetSwitch:
+                            GetOrAddSpState().State = 0;
+                            dirty = true;
+                            break;
+                        case SP_INTERACTIVE_OP_TYPE.IronActive:
+                            GetOrAddSpState().State = 1;
+                            dirty = true;
+                            break;
+                        case SP_INTERACTIVE_OP_TYPE.IronComplete:
+                            GetOrAddSpState().State = 2;
+                            dirty = true;
+                            break;
+                        case SP_INTERACTIVE_OP_TYPE.ErosionScan:
+                            GetOrAddSpState().State = 1;
+                            dirty = true;
+                            break;
+                    }
+                }
+                break;
+            }
+        }
+
         await ctx.SendAsync(new SC_SCENE_INTERACT_SP_INTERACTIVE
         {
             ObjId = req.ObjId
         }, ct);
 
-        if (dirty)
+        if (dirty && saveImmediately)
             await ctx.SaveAsync(ct);
+
+        return dirty;
     }
 
     // -------------------------------------------------------------------------

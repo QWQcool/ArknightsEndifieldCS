@@ -1351,8 +1351,12 @@ public sealed class LoginSyncService
         await ctx.SendAsync(guideMsg, ct);
     }
 
-    private static ValueTask SyncSpaceshipAsync(PlayerSessionContext ctx, CancellationToken ct) =>
-        ctx.SendAsync(SpaceshipHandlers.BuildSyncMessage(ctx.Player, ctx.Assets), ct);
+    private static async ValueTask SyncSpaceshipAsync(PlayerSessionContext ctx, CancellationToken ct)
+    {
+        SpaceshipHandlers.EnsureDailyGiftState(ctx.Player, ctx.Assets);
+        await ctx.SendAsync(SpaceshipHandlers.BuildSyncMessage(ctx.Player, ctx.Assets), ct);
+        await ctx.SendAsync(SpaceshipHandlers.BuildPresentCharInfoMessage(ctx.Player, ctx.Assets), ct);
+    }
 
     public static ValueTask SyncBirthdayAsync(PlayerSessionContext ctx, CancellationToken ct) =>
         ctx.SendAsync(WorldEnergySettlementAndProfileHandlers.BuildBirthdaySyncMessage(ctx.Player), ct);

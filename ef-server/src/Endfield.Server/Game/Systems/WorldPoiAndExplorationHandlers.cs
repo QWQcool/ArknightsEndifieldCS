@@ -410,13 +410,17 @@ public sealed class WorldPoiAndExplorationHandlers
         CancellationToken ct)
     {
         var resp = new SC_SCENE_INTERACT_SP_INTERACTIVE_LIST();
+        var anyDirty = false;
         foreach (var interact in req.InteractList)
         {
-            await _battle.OnInteractSpInteractiveAsync(ctx, interact, ct);
+            anyDirty |= await _battle.InteractSpInteractiveCoreAsync(ctx, interact, saveImmediately: false, ct);
             resp.InteractResult.Add(true);
         }
 
         await ctx.SendAsync(resp, ct);
+
+        if (anyDirty)
+            await ctx.SaveAsync(ct);
     }
 
     public async Task OnSubmitEtherAsync(

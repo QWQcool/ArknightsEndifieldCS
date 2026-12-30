@@ -91,7 +91,8 @@ public sealed class SpaceshipHandlers
                 {
                     CharId = charIdStr,
                     PhysicalStrength = spConst.MaxPhysicalStrength,
-                    Favorability = spConst.MaxFavorability
+                    Favorability = spConst.MaxFavorability,
+                    TempRewardId = TryResolveCharPresentRewardId(charIdStr, assets, out var rewardId) ? rewardId : ""
                 });
             }
         }
@@ -101,6 +102,156 @@ public sealed class SpaceshipHandlers
 
         foreach (var (k, v) in ship.ShowcaseInfo)
             msg.ShowcaseInfo[k] = v;
+
+        return msg;
+    }
+
+    public static void EnsureDailyGiftState(PlayerSaveData player, AssetManager assets)
+    {
+        var ship = player.Spaceship ??= new PlayerSpaceshipData();
+        var nowUtc = DateTimeOffset.UtcNow;
+        var todayUtcDay = nowUtc.Year * 10000 + nowUtc.Month * 100 + nowUtc.Day;
+
+        if (ship.LastGiftResetDayUtc > 0 && ship.LastGiftResetDayUtc < todayUtcDay)
+        {
+            foreach (var ch in ship.Chars.Values)
+            {
+                ch.IsPresented = false;
+                ch.TempRewardId = "";
+            }
+            ship.LastGiftResetDayUtc = todayUtcDay;
+        }
+        else if (ship.LastGiftResetDayUtc == 0)
+        {
+            ship.LastGiftResetDayUtc = todayUtcDay;
+        }
+
+        foreach (var ch in ship.Chars.Values)
+        {
+            if (ch.IsPresented)
+            {
+                ch.TempRewardId = "";
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(ch.TempRewardId) ||
+                !assets.Extracted.Rewards.ContainsKey(ch.TempRewardId))
+            {
+                ch.TempRewardId = TryResolveCharPresentRewardId(ch.CharId, assets, out var rewardId)
+                    ? rewardId
+                    : "";
+            }
+        }
+    }
+
+    public static bool TryResolveCharPresentRewardId(
+        string? charId,
+        AssetManager assets,
+        out string rewardId)
+    {
+        rewardId = "";
+        if (string.IsNullOrWhiteSpace(charId))
+            return false;
+
+        // Endministrator is the player avatar and does not present operator gifts.
+        if (charId is "chr_0002_endminm" or "chr_0003_endminf" or "chr_9000_endmin")
+            return false;
+
+        var sepIdx = charId.LastIndexOf('_');
+        var suffix = sepIdx >= 0 && sepIdx + 1 < charId.Length
+            ? charId[(sepIdx + 1)..]
+            : charId;
+        if (string.IsNullOrWhiteSpace(suffix))
+            return false;
+
+        string? fallbackRewardId = null;
+        for (var tier = 1; tier <= 3; tier++)
+        {
+            var candidate = $"reward_gift_{suffix}_{tier}";
+            if (!assets.Extracted.Rewards.TryGetValue(candidate, out var rewardEntry))
+                continue;
+
+            fallbackRewardId ??= candidate;
+            if (rewardEntry.ItemBundles is { Count: > 0 } &&
+                rewardEntry.ItemBundles.Any(b => !string.IsNullOrWhiteSpace(b.Id)))
+            {
+                rewardId = candidate;
+                return true;
+            }
+        }
+
+        if (fallbackRewardId is not null)
+        {
+            rewardId = fallbackRewardId;
+            return true;
+        }
+
+        return false;
+    }
+
+    public static SC_SPACESHIP_PRESENT_CHAR_INFO BuildPresentCharInfoMessage(
+        PlayerSaveData player,
+        AssetManager assets)
+    {
+        var ship = player.Spaceship ?? new PlayerSpaceshipData();
+        var msg = new SC_SPACESHIP_PRESENT_CHAR_INFO();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        if (ship.Chars.Count > 0)
+        {
+            foreach (var ch in ship.Chars.Values.OrderBy(c => c.CharId, StringComparer.Ordinal))
+            {
+                if (ch.IsPresented || string.IsNullOrWhiteSpace(ch.CharId) || !seen.Add(ch.CharId))
+                    continue;
+
+                string rewardId;
+                if (!string.IsNullOrWhiteSpace(ch.TempRewardId) &&
+                    assets.Extracted.Rewards.ContainsKey(ch.TempRewardId))
+                {
+                    rewardId = ch.TempRewardId;
+                }
+                else if (TryResolveCharPresentRewardId(ch.CharId, assets, out var resolved))
+                {
+                    rewardId = resolved;
+                    ch.TempRewardId = resolved;
+                }
+                else
+                {
+                    continue;
+                }
+
+                msg.GiftInfos.Add(new CHAR_PRESENT_GIFT_INFO
+                {
+                    CharId = ch.CharId,
+                    RewardId = rewardId
+                });
+            }
+        }
+        else
+        {
+            var candidates = new List<(string CharId, string RewardId)>();
+            foreach (var ch in player.CharBag.Chars)
+            {
+                if (!assets.CharNumToStr.TryGetValue(ch.TemplateId, out var charIdStr) ||
+                    string.IsNullOrWhiteSpace(charIdStr) ||
+                    !seen.Add(charIdStr))
+                {
+                    continue;
+                }
+
+                if (TryResolveCharPresentRewardId(charIdStr, assets, out var rewardId))
+                    candidates.Add((charIdStr, rewardId));
+            }
+
+            foreach (var (charIdStr, rewardId) in candidates.OrderBy(c => c.CharId, StringComparer.Ordinal))
+            {
+                msg.GiftInfos.Add(new CHAR_PRESENT_GIFT_INFO
+                {
+                    CharId = charIdStr,
+                    RewardId = rewardId
+                });
+            }
+        }
 
         return msg;
     }
@@ -688,13 +839,46 @@ public sealed class SpaceshipHandlers
         if (string.IsNullOrWhiteSpace(req.CharId))
             return;
 
+        EnsureDailyGiftState(ctx.Player, ctx.Assets);
+
         var ship = ctx.Player.Spaceship;
+        if (!ship.Chars.ContainsKey(req.CharId) && !ctx.Assets.Characters.ContainsKey(req.CharId))
+            return;
+
         var spConst = ctx.Assets.Extracted.SpaceshipConst;
         var ch = GetOrAddChar(ship, req.CharId, spConst);
 
+        var dirty = false;
         if (!ch.IsPresented)
         {
+            var rewardId = !string.IsNullOrWhiteSpace(ch.TempRewardId) &&
+                           ctx.Assets.Extracted.Rewards.ContainsKey(ch.TempRewardId)
+                ? ch.TempRewardId
+                : (TryResolveCharPresentRewardId(ch.CharId, ctx.Assets, out var resolved) ? resolved : "");
+
             ch.IsPresented = true;
+            ch.TempRewardId = "";
+            dirty = true;
+
+            if (!string.IsNullOrWhiteSpace(rewardId) &&
+                ctx.Assets.Extracted.Rewards.TryGetValue(rewardId, out var rewardEntry) &&
+                rewardEntry.ItemBundles is { Count: > 0 })
+            {
+                foreach (var bundle in rewardEntry.ItemBundles)
+                {
+                    if (string.IsNullOrWhiteSpace(bundle.Id))
+                        continue;
+                    var count = Math.Max(1, bundle.Count);
+                    await _inventory.GrantItemOrCurrencyAsync(
+                        ctx.Player,
+                        ctx,
+                        ctx.Assets,
+                        bundle.Id,
+                        count,
+                        ct);
+                }
+            }
+
             await _inventory.GrantItemOrCurrencyAsync(
                 ctx.Player,
                 ctx,
@@ -705,8 +889,11 @@ public sealed class SpaceshipHandlers
         }
 
         await ctx.SendAsync(new SC_SPACESHIP_RECV_GIFT_FROM_CHAR { CharId = ch.CharId }, ct);
+        await ctx.SendAsync(BuildPresentCharInfoMessage(ctx.Player, ctx.Assets), ct);
         await SendModifyCharsAsync(ctx, [ch], ct);
-        await ctx.SaveAsync(ct);
+
+        if (dirty)
+            await ctx.SaveAsync(ct);
     }
 
     // -------------------------------------------------------------------------

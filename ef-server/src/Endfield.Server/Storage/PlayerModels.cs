@@ -856,6 +856,7 @@ public sealed class PlayerSpaceshipData
     [JsonPropertyName("guestRoom")] public SpaceshipGuestRoomRecord GuestRoom { get; set; } = new();
     [JsonPropertyName("expedition")] public SpaceshipExpeditionRecord Expedition { get; set; } = new();
     [JsonPropertyName("demolishedRoomIds")] public HashSet<string> DemolishedRoomIds { get; set; } = new(StringComparer.Ordinal);
+    [JsonPropertyName("lastGiftResetDayUtc")] public int LastGiftResetDayUtc { get; set; }
 }
 
 // --- World POIs (Map Marks, KiteStation, DomainDepot, RecycleBin) ---
@@ -956,6 +957,30 @@ public sealed class SettlementRecord
     [JsonPropertyName("remainMoney")] public long RemainMoney { get; set; } = 999_999;
 }
 
+public sealed class SpInteractiveStateRecord
+{
+    [JsonPropertyName("hpRatio")] public ulong? HpRatio { get; set; }
+    [JsonPropertyName("state")] public int? State { get; set; }
+    [JsonPropertyName("availableList")] public List<bool>? AvailableList { get; set; }
+    [JsonPropertyName("stateMulti")] public List<int>? StateMulti { get; set; }
+    [JsonPropertyName("hornFinishId")] public int? HornFinishId { get; set; }
+    [JsonPropertyName("lsEnabled")] public bool? LsEnabled { get; set; }
+    [JsonPropertyName("movingPlatformState")] public int? MovingPlatformState { get; set; }
+    [JsonPropertyName("movingPlatformPosIndex")] public int? MovingPlatformPosIndex { get; set; }
+    [JsonPropertyName("relatedTargetStates")] public Dictionary<int, int>? RelatedTargetStates { get; set; }
+    [JsonPropertyName("bitmapBits")] public List<int>? BitmapBits { get; set; }
+    [JsonPropertyName("lastOpType")] public int LastOpType { get; set; }
+}
+
+public sealed class SpCheckpointRecord
+{
+    [JsonPropertyName("sceneNumId")] public int SceneNumId { get; set; }
+    [JsonPropertyName("objId")] public ulong ObjId { get; set; }
+    [JsonPropertyName("pos")] public float[] Pos { get; set; } = [];
+    [JsonPropertyName("rot")] public float[] Rot { get; set; } = [];
+    [JsonPropertyName("modifyTime")] public ulong ModifyTime { get; set; }
+}
+
 public sealed class PlayerWorldPoisData
 {
     [JsonPropertyName("nextDynamicMarkId")] public uint NextDynamicMarkId { get; set; } = 1;
@@ -987,6 +1012,9 @@ public sealed class PlayerWorldPoisData
     [JsonPropertyName("submittedItems")] public List<string> SubmittedItems { get; set; } = [];
     [JsonPropertyName("npcMetas")] public Dictionary<string, Dictionary<string, string>> NpcMetas { get; set; } = [];
     [JsonPropertyName("touchedDungeonEntrances")] public List<string> TouchedDungeonEntrances { get; set; } = [];
+    [JsonPropertyName("spInteractives")] public Dictionary<string, SpInteractiveStateRecord> SpInteractives { get; set; } = [];
+    [JsonPropertyName("mapVars")] public Dictionary<string, Dictionary<int, long>> MapVars { get; set; } = [];
+    [JsonPropertyName("spCheckpoints")] public Dictionary<string, SpCheckpointRecord> SpCheckpoints { get; set; } = [];
 }
 
 // --- Mail ---
