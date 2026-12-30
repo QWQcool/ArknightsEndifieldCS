@@ -969,6 +969,64 @@ public sealed class BattleAndDungeonHandlers
                 {
                     switch (req.OpType)
                     {
+                        case SP_INTERACTIVE_OP_TYPE.DefaultInteract:
+                        {
+                            if (ctx.Assets.WorldEntities.TryGetValue(req.ObjId, out var colEnt) &&
+                                colEnt.EntityType == SceneService.WorldEntityTypeInteractive &&
+                                !string.IsNullOrEmpty(colEnt.DetailId) &&
+                                colEnt.DetailId.StartsWith("int_collection_", StringComparison.Ordinal) &&
+                                (int)(req.ObjId / 100_000_000UL) == sceneNumId)
+                            {
+                                var alreadyConsumed = SceneService.IsPermanentlyConsumedInteractive(
+                                    pois, sceneNumId, req.ObjId, colEnt.DetailId);
+                                if (!alreadyConsumed &&
+                                    _sceneService.TryMarkInteractiveBrokenInCurrentVisit(
+                                        ctx.Uid, sceneNumId, req.ObjId, ctx.SessionGeneration))
+                                {
+                                    if (colEnt.DetailId.StartsWith("int_collection_coin", StringComparison.Ordinal))
+                                    {
+                                        var isWuling =
+                                            colEnt.DetailId.Contains("hongshan", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(
+                                                ctx.Assets.ResolveDomainForLevel(sceneNumId),
+                                                "domain_2",
+                                                StringComparison.OrdinalIgnoreCase);
+                                        var etherItemId = isWuling
+                                            ? "item_collection_ether_wuling"
+                                            : "item_collection_ether";
+                                        await _inventory.GrantItemOrCurrencyAsync(
+                                            ctx.Player, ctx, ctx.Assets, etherItemId, 1, ct);
+                                    }
+                                    else
+                                    {
+                                        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", 500, ct);
+                                    }
+
+                                    var rec = TryGetOrAddSpState();
+                                    if (rec is not null)
+                                    {
+                                        rec.HpRatio = 0UL;
+                                        rec.State = 1;
+                                    }
+
+                                    var sceneName = ctx.Assets.LevelsByNumId.TryGetValue(sceneNumId, out var lvlCfg)
+                                        ? lvlCfg.Id
+                                        : sceneNumId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                    await ctx.SendAsync(new SC_SCENE_COLLECTION_MODIFY
+                                    {
+                                        SceneName = sceneName,
+                                        PrefabId = colEnt.DetailId,
+                                        Count = 1,
+                                        NewDetailObjId = req.ObjId
+                                    }, ct);
+
+                                    sendBrokenInteractiveLeaveView = true;
+                                    dirty = true;
+                                }
+                                valid = true;
+                            }
+                            break;
+                        }
                         case SP_INTERACTIVE_OP_TYPE.ResetSwitch:
                         {
                             var rec = TryGetOrAddSpState();
@@ -2506,8 +2564,10 @@ public sealed class BattleAndDungeonHandlers
         if (activeDungeon is not null && activeDungeon.ContainsSpawnedEnemy(entityId))
             return !activeDungeon.IsSpawnedEnemyKilled(entityId);
 
-        // Synthetic server entity IDs (700B+ dungeon bosses, 800B+ player summons, 900B+ drop packs) are never dynamic wave enemies.
-        if (entityId >= ActiveDungeonRegistry.DungeonEnemyEntityIdBase)
+        // Synthetic server entity IDs (legacy 700B+/900B+ drops & 0x4000_0000_0000_0000UL+ dynamic bosses/summons)
+        // are never unknown dynamic wave enemies.
+        const ulong syntheticServerEntityIdFloor = 700_000_000_000UL;
+        if (entityId >= syntheticServerEntityIdFloor || entityId >= ActiveDungeonRegistry.DungeonEnemyEntityIdBase)
             return false;
 
         if (ctx.Assets.WorldEntities.TryGetValue(entityId, out var worldEntity))

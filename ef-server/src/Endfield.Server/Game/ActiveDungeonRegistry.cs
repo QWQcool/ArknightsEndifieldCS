@@ -189,7 +189,13 @@ public sealed class ActiveDungeonInstance
 /// </summary>
 public sealed class ActiveDungeonRegistry
 {
-    public const ulong DungeonEnemyEntityIdBase = 700_000_000_000UL;
+    // Bit 62 set (0x4000_0000_0000_0000UL) marks a server-dynamic entity in Endfield's Unity client:
+    //   IsDynamicEntityId(id): (id & 0xC000_0000_0000_0000UL) != 0  -> true
+    //   IsStaticLevelLogicId(id): id <= 10_000_000_000_000UL        -> false
+    // With BelongLevelScriptId == 0 and BelongScriptSlotId == 0, BaseEntityData.InitFromCommonInfo
+    // clears the LevelData requirement bit (0x2) so _MonstersEnterView spawns the boss directly
+    // from template + server stats without failing RetrieveInLevelData(logicId).
+    public const ulong DungeonEnemyEntityIdBase = 0x4000_0000_0000_0000UL;
     private const float DedupDistanceSq = 0.5f * 0.5f;
     private const float GeometricFallbackDistance = 22f;
     private const float GeometricLateralSpacing = 3.5f;

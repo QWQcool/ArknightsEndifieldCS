@@ -107,6 +107,13 @@ public sealed class DungeonBossCombatTests
                 .SelectMany(v => v.Detail.MonsterList)
                 .ToList();
             var rodin40 = Assert.Single(monsters40);
+            // Must carry Endfield's dynamic entity ID flag (bit 62/63, > 10^13) with 0 script/slot IDs so
+            // Unity's BaseEntityData.SetupInLevelDataIfNeeded skips static LevelData lookup cleanly.
+            Assert.True((rodin40.CommonInfo.Id & 0xC000_0000_0000_0000UL) != 0,
+                $"Expected dynamic entity ID mask on Rodin, got 0x{rodin40.CommonInfo.Id:X16}");
+            Assert.True(rodin40.CommonInfo.Id > 10_000_000_000_000UL);
+            Assert.Equal(0UL, rodin40.CommonInfo.BelongLevelScriptId);
+            Assert.Equal(0u, rodin40.CommonInfo.BelongScriptSlotId);
             Assert.Equal("eny_0051_rodin", rodin40.CommonInfo.Templateid);
             Assert.Equal(40, rodin40.Level);
             Assert.Equal(210, rodin40.CommonInfo.SceneNumId);

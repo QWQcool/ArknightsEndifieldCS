@@ -34,7 +34,9 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
     private readonly ActiveDungeonRegistry _activeDungeons;
     private readonly ILogger<SceneScriptsAndDungeonExtrasHandlers> _logger;
 
-    private long _nextSummonEntityId = 800_000_000_000L;
+    // Bit 62 set (0x4100_0000_0000_0000L) marks dynamic summons so Unity skips static LevelData lookup
+    // while remaining disjoint from dungeon enemies (0x4000_...) and positive signed 64-bit.
+    private long _nextSummonEntityId = 0x4100_0000_0000_0000L;
 
     public SceneScriptsAndDungeonExtrasHandlers(
         SceneService sceneService,
