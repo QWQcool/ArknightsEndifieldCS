@@ -256,22 +256,22 @@ public sealed class FactoryAdvancedHandlers
 
     public static void AttachSoilComponentIfNeeded(SCD_FAC_NODE nodeProto, FactoryNodeRecord node)
     {
-        if (node.SoilState is null && node.NodeType != SoilNodeType)
-            return;
-
-        if (nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil))
-            return;
-
-        var comId = AllocateSoilComponentId(nodeProto, node);
-        if (!nodeProto.ComponentPos.ContainsKey(SoilComponentPos))
-            nodeProto.ComponentPos[SoilComponentPos] = comId;
-
-        nodeProto.Components.Add(new SCD_FAC_COM
+        if ((node.SoilState is not null || node.NodeType == SoilNodeType) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil))
         {
-            ComponentId = comId,
-            ComponentType = SoilComponentType,
-            Soil = BuildSoilComponent(node.SoilState ?? new FactorySoilNodeState())
-        });
+            var comId = AllocateSoilComponentId(nodeProto, node);
+            if (!nodeProto.ComponentPos.ContainsKey(SoilComponentPos))
+                nodeProto.ComponentPos[SoilComponentPos] = comId;
+
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = comId,
+                ComponentType = SoilComponentType,
+                Soil = BuildSoilComponent(node.SoilState ?? new FactorySoilNodeState())
+            });
+        }
+
+        FactoryHandlers.AttachExtraNodeComponents(nodeProto, node);
     }
 
     // -------------------------------------------------------------------------

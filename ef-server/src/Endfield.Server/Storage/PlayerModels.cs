@@ -606,6 +606,67 @@ public sealed class FactoryBlueprintRecord
     [JsonPropertyName("rawProtoBase64")] public string RawProtoBase64 { get; set; } = "";
 }
 
+public sealed class FactoryGridSlotRecord
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("count")] public int Count { get; set; }
+}
+
+public sealed class FactoryCacheTransportState
+{
+    [JsonPropertyName("autoTransport")] public bool AutoTransport { get; set; }
+    [JsonPropertyName("inUse")] public bool InUse { get; set; }
+    [JsonPropertyName("currentProgress")] public long CurrentProgress { get; set; }
+    [JsonPropertyName("totalProgress")] public long TotalProgress { get; set; } = 10_000;
+    [JsonPropertyName("lastTransferTs")] public long LastTransferTs { get; set; }
+}
+
+public sealed class FactoryValveState
+{
+    [JsonPropertyName("isFluid")] public bool IsFluid { get; set; }
+    [JsonPropertyName("selectedItemId")] public string SelectedItemId { get; set; } = "";
+    [JsonPropertyName("valveEnable")] public bool ValveEnable { get; set; }
+    [JsonPropertyName("valveLimit")] public int ValveLimit { get; set; }
+    [JsonPropertyName("currentPassed")] public int CurrentPassed { get; set; }
+    [JsonPropertyName("speedLimitEnable")] public bool SpeedLimitEnable { get; set; }
+    [JsonPropertyName("speedLimitValue")] public int SpeedLimitValue { get; set; } = 1;
+}
+
+public sealed class FactoryBattleState
+{
+    [JsonPropertyName("energyCurrent")] public int EnergyCurrent { get; set; } = 100;
+    [JsonPropertyName("energyMax")] public int EnergyMax { get; set; } = 100;
+    [JsonPropertyName("inOverloading")] public bool InOverloading { get; set; }
+    [JsonPropertyName("healPointsCurrent")] public uint HealPointsCurrent { get; set; } = 100;
+    [JsonPropertyName("healPointsMax")] public uint HealPointsMax { get; set; } = 100;
+    [JsonPropertyName("lastRepairTs")] public long LastRepairTs { get; set; }
+}
+
+public sealed class FactoryBatteryBurnState
+{
+    [JsonPropertyName("burnItemId")] public string BurnItemId { get; set; } = "";
+    [JsonPropertyName("energyLoaded")] public int EnergyLoaded { get; set; }
+    [JsonPropertyName("energyCurrent")] public int EnergyCurrent { get; set; }
+}
+
+public sealed class FactorySocialState
+{
+    [JsonPropertyName("ownerId")] public ulong OwnerId { get; set; }
+    [JsonPropertyName("socialNodeId")] public uint SocialNodeId { get; set; }
+    [JsonPropertyName("like")] public ulong Like { get; set; }
+    [JsonPropertyName("lastSetLikeTs")] public long LastSetLikeTs { get; set; }
+    [JsonPropertyName("expirationTs")] public long ExpirationTs { get; set; }
+    [JsonPropertyName("preset")] public bool Preset { get; set; }
+}
+
+public sealed class FactoryPendingBatchRecord
+{
+    [JsonPropertyName("slotId")] public int SlotId { get; set; }
+    [JsonPropertyName("preCostItems")] public Dictionary<string, int> PreCostItems { get; set; } = [];
+    [JsonPropertyName("submittedItems")] public Dictionary<string, int> SubmittedItems { get; set; } = [];
+    [JsonPropertyName("nodes")] public List<FactoryNodeRecord> Nodes { get; set; } = [];
+}
+
 public sealed class FactoryNodeRecord
 {
     [JsonPropertyName("nodeId")] public uint NodeId { get; set; }
@@ -628,6 +689,34 @@ public sealed class FactoryNodeRecord
     [JsonPropertyName("primaryComponentId")] public uint PrimaryComponentId { get; set; }
     [JsonPropertyName("cacheItems")] public Dictionary<string, int> CacheItems { get; set; } = [];
     [JsonPropertyName("soilState")] public FactorySoilNodeState? SoilState { get; set; }
+    [JsonPropertyName("gridBoxSlots"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, FactoryGridSlotRecord>? GridBoxSlots { get; set; }
+    [JsonPropertyName("conveyorItems"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, FactoryGridSlotRecord>? ConveyorItems { get; set; }
+    [JsonPropertyName("conveyorPoints"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int[]>? ConveyorPoints { get; set; }
+    [JsonPropertyName("fluidConveyorReversed"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FluidConveyorReversed { get; set; }
+    [JsonPropertyName("cacheTransport"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactoryCacheTransportState? CacheTransport { get; set; }
+    [JsonPropertyName("valveState"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactoryValveState? ValveState { get; set; }
+    [JsonPropertyName("fluidReactionAutoClear"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? FluidReactionAutoClear { get; set; }
+    [JsonPropertyName("travelPoleDefaultNext"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public uint? TravelPoleDefaultNext { get; set; }
+    [JsonPropertyName("battleState"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactoryBattleState? BattleState { get; set; }
+    [JsonPropertyName("batteryBurn"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactoryBatteryBurnState? BatteryBurn { get; set; }
+    [JsonPropertyName("udPipeConnComId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong UdPipeConnComId { get; set; }
+    [JsonPropertyName("socialState"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactorySocialState? SocialState { get; set; }
+    [JsonPropertyName("signParams"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int>? SignParams { get; set; }
+    [JsonPropertyName("formationIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? FormationIds { get; set; }
 }
 
 public sealed class FactoryWireRecord
@@ -659,6 +748,7 @@ public sealed class FactoryChapterState
     [JsonPropertyName("powerSaveCurrent")] public long PowerSaveCurrent { get; set; } = 100_000;
     [JsonPropertyName("backupLastStartTs")] public long BackupLastStartTs { get; set; }
     [JsonPropertyName("scenePanelLevels")] public Dictionary<int, int> ScenePanelLevels { get; set; } = [];
+    [JsonPropertyName("pendingBatches")] public Dictionary<int, FactoryPendingBatchRecord> PendingBatches { get; set; } = [];
 }
 
 public sealed class PlayerFactoryData
@@ -688,6 +778,7 @@ public sealed class PlayerFactoryData
     [JsonPropertyName("shareCodeToBpUid")] public Dictionary<string, ulong> ShareCodeToBpUid { get; set; } = [];
     [JsonPropertyName("forbidShare")] public bool ForbidShare { get; set; }
     [JsonPropertyName("forbidFetch")] public bool ForbidFetch { get; set; }
+    [JsonPropertyName("reportedSignNodeIds")] public List<ulong> ReportedSignNodeIds { get; set; } = [];
 
     public FactoryChapterState GetOrAddChapter(string chapterId)
     {

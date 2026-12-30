@@ -18,11 +18,100 @@ public sealed class FactoryHandlers
     private const int DefaultBagGridLimit = 100;
     private const int DefaultCacheStackLimit = 50;
     private const int DefaultBottleStackLimit = 50;
+    private const int DefaultStoragerGridBoxCapacity = 6;
+    private const int DefaultGridBoxCapacity = 24;
     private const int MaxQuickbarSlotIndex = 63;
     private const int MaxCraftMultiplier = 100_000;
+    private const int MaxValveCountLimit = 1_000_000;
+    private const int MaxValveSpeedLimit = 1_000;
+    private const uint MaxHealTowerUseCount = 100_000u;
+    private const int MaxPendingSlotId = 1_000;
+    private const int MaxPendingItemCount = 1_000_000;
+    private const int MaxFormationSlots = 16;
+    private const int MaxCoordinateAbs = 10_000_000;
+    private const int MaxReportReasonCount = 20;
+    private const int MaxReportContentLength = 2_000;
+    private const int MaxGasJarBundleCount = 100_000;
     private const uint ComponentIdStride = 10;
 
     private const string DefaultLiquidWaterId = "item_liquid_water";
+    private const string EmptyCopperJarId = "item_copper_jar";
+    private const string DefaultGasItemId = "item_gas_copper";
+
+    // Authentic 1.7.2 FCNodeType / FCComponentType / FCComponentPos constants from global-metadata.dat
+    private const int NodeTypeBoxConveyor = 6;
+    private const int NodeTypeBurnPower = 10;
+    private const int NodeTypeDepositBox = 13;
+    private const int NodeTypeHealTower = 14;
+    private const int NodeTypeTravelPole = 15;
+    private const int NodeTypeBattle = 21;
+    private const int NodeTypeFluidConveyor = 24;
+    private const int NodeTypeFluidReaction = 32;
+    private const int NodeTypeBoxValve = 37;
+    private const int NodeTypeFluidValve = 38;
+    private const int NodeTypeSign = 42;
+    private const int NodeTypeUdPipeLoader = 43;
+    private const int NodeTypeUdPipeUnloader = 44;
+    private const int NodeTypeFormationStake = 54;
+
+    private const int ComTypeBoxConveyor = 10;
+    private const int ComTypeGridBox = 19;
+    private const int ComTypeCacheTransport = 21;
+    private const int ComTypeTravelPole = 23;
+    private const int ComTypeBattle = 26;
+    private const int ComTypeFluidConveyor = 29;
+    private const int ComTypeFluidReaction = 35;
+    private const int ComTypeBatteryBurn = 38;
+    private const int ComTypeBoxValve = 41;
+    private const int ComTypeFluidValve = 42;
+    private const int ComTypeSocial = 43;
+    private const int ComTypeSign = 46;
+    private const int ComTypeFluidUdPipe = 47;
+    private const int ComTypeFormationStake = 56;
+
+    private const int ComPosBoxConveyor = 19;
+    private const int ComPosCacheTransport = 26;
+    private const int ComPosTravelPole = 28;
+    private const int ComPosFluidReaction = 37;
+    private const int ComPosBatteryBurn = 40;
+    private const int ComPosGridBox1 = 81;
+    private const int ComPosFluidConveyor = 96;
+    private const int ComPosFluidUdPipe = 98;
+    private const int ComPosBattle1 = 101;
+    private const int ComPosBoxValve1 = 131;
+    private const int ComPosFluidValve1 = 141;
+    private const int ComPosSocial = 150;
+    private const int ComPosSign = 151;
+    private const int ComPosFormationStake = 153;
+
+    // Verified against FactoryItemTable.json (highest tier first).
+    private static readonly (string ItemId, int EnergyValue)[] KnownBatterySpecs =
+    [
+        ("item_proc_battery_6", 500),
+        ("item_proc_battery_5", 100),
+        ("item_proc_battery_4", 50),
+        ("item_proc_battery_3", 50),
+        ("item_proc_battery_2", 20),
+        ("item_proc_battery_1", 20)
+    ];
+
+    // Verified against ItemTable.json (all 12 gas jar items).
+    private static readonly Dictionary<string, string> GasIdToFilledJarId =
+        new(StringComparer.Ordinal)
+        {
+            ["item_gas_acid"] = "item_gasjar_copper_gas_acid",
+            ["item_gas_copper"] = "item_gasjar_copper_gas_copper",
+            ["item_gas_copper_bright_clear"] = "item_gasjar_copper_gas_copper_bright_clear",
+            ["item_gas_copper_bright_turbid"] = "item_gasjar_copper_gas_copper_bright_turbid",
+            ["item_gas_copper_enr"] = "item_gasjar_copper_gas_copper_enr",
+            ["item_gas_copper_enr2"] = "item_gasjar_copper_gas_copper_enr2",
+            ["item_gas_copper_enr_heng"] = "item_gasjar_copper_gas_copper_enr_heng",
+            ["item_gas_inert"] = "item_gasjar_copper_gas_inert",
+            ["item_gas_water"] = "item_gasjar_copper_gas_water",
+            ["item_gas_xiranite"] = "item_gasjar_copper_gas_xiranite",
+            ["item_gas_xiranite_enr"] = "item_gasjar_copper_gas_xiranite_enr",
+            ["item_gas_xiranite_enr_heng"] = "item_gasjar_copper_gas_xiranite_enr_heng"
+        };
 
     // Verified against EmptyBottleTable.bytes / FullBottleTable.bytes / LiquidTable.bytes (67 entries total).
     private static readonly Dictionary<string, (string FullPrefix, int Capacity, string? OnlyLiquidId)> EmptyBottleSpecs =
@@ -95,11 +184,16 @@ public sealed class FactoryHandlers
         };
 
     private readonly InventoryService _inventory;
+    private readonly TrainerStateStore _trainers;
     private readonly ILogger<FactoryHandlers> _logger;
 
-    public FactoryHandlers(InventoryService inventory, ILogger<FactoryHandlers> logger)
+    public FactoryHandlers(
+        InventoryService inventory,
+        TrainerStateStore trainers,
+        ILogger<FactoryHandlers> logger)
     {
         _inventory = inventory;
+        _trainers = trainers;
         _logger = logger;
     }
 
@@ -122,6 +216,7 @@ public sealed class FactoryHandlers
         var modifiedNodes = new List<FactoryNodeRecord>();
         var removedNodeIds = new List<uint>();
         var wireChangesByMap = new Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)>();
+        var pendingChanges = new List<(int SlotId, FactoryPendingBatchRecord? Batch)>();
         var powerChanged = false;
         var stateMutated = false;
 
@@ -130,10 +225,13 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.Place:
             {
                 var p = req.Place;
-                if (string.IsNullOrWhiteSpace(p.TemplateId))
+                if (string.IsNullOrWhiteSpace(p.TemplateId) ||
+                    HasInvalidVec3(p.Position) ||
+                    HasInvalidVec3(p.Direction) ||
+                    HasInvalidInteractiveParam(p.InteractiveParam))
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
-                    ret.ErrMessage = "TemplateId is required.";
+                    ret.ErrMessage = "Valid TemplateId and transform are required.";
                     ret.Place = new SCD_FACTORY_OP_RET_PLACE();
                     break;
                 }
@@ -158,10 +256,13 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.PlaceConveyor:
             {
                 var p = req.PlaceConveyor;
-                if (string.IsNullOrWhiteSpace(p.TemplateId))
+                if (string.IsNullOrWhiteSpace(p.TemplateId) ||
+                    HasInvalidVec3(p.DirectionIn) ||
+                    HasInvalidVec3(p.DirectionOut) ||
+                    p.Points.Any(HasInvalidVec3))
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
-                    ret.ErrMessage = "TemplateId is required for conveyor.";
+                    ret.ErrMessage = "Valid TemplateId and conveyor geometry are required.";
                     ret.PlaceConveyor = new SCD_FACTORY_OP_RET_PLACE_CONVEYOR();
                     break;
                 }
@@ -176,6 +277,8 @@ public sealed class FactoryHandlers
                     startPos,
                     dir,
                     producerMode: null);
+                if (p.Points.Count > 0)
+                    node.ConveyorPoints = p.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }).ToList();
 
                 chapter.Nodes.Add(node);
                 modifiedNodes.Add(node);
@@ -191,7 +294,11 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.PlaceSign:
             {
                 var p = req.PlaceSign.Place;
-                if (p is null || string.IsNullOrWhiteSpace(p.TemplateId))
+                if (p is null ||
+                    string.IsNullOrWhiteSpace(p.TemplateId) ||
+                    HasInvalidVec3(p.Position) ||
+                    HasInvalidVec3(p.Direction) ||
+                    HasInvalidInteractiveParam(p.InteractiveParam))
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = "Invalid PlaceSign payload.";
@@ -207,6 +314,8 @@ public sealed class FactoryHandlers
                     p.Position,
                     p.Direction,
                     p.ToProducerMode);
+                if (req.PlaceSign.SignParam.Count > 0)
+                    node.SignParams = [.. req.PlaceSign.SignParam];
 
                 chapter.Nodes.Add(node);
                 modifiedNodes.Add(node);
@@ -219,6 +328,15 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.BatchPlace:
             {
                 var bp = req.BatchPlace;
+                if (bp.Nodes.Any(n => HasInvalidVec3(n.Position) || HasInvalidVec3(n.Direction) || HasInvalidInteractiveParam(n.InteractiveParam)) ||
+                    bp.ConveyorNodes.Any(c => HasInvalidVec3(c.DirectionIn) || HasInvalidVec3(c.DirectionOut) || c.Points.Any(HasInvalidVec3)))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid transform in BatchPlace payload.";
+                    ret.BatchPlace = new SCD_FACTORY_OP_RET_BATCH_PLACE();
+                    break;
+                }
+
                 foreach (var item in bp.Nodes)
                 {
                     if (string.IsNullOrWhiteSpace(item.TemplateId)) continue;
@@ -243,6 +361,8 @@ public sealed class FactoryHandlers
                     if (!string.IsNullOrEmpty(selectedItem))
                         node.SelectedItemId = selectedItem;
 
+                    ApplyBatchPlaceComs(node, item.Coms);
+
                     chapter.Nodes.Add(node);
                     modifiedNodes.Add(node);
                 }
@@ -260,6 +380,8 @@ public sealed class FactoryHandlers
                         startPos,
                         dir,
                         producerMode: null);
+                    if (conv.Points.Count > 0)
+                        node.ConveyorPoints = conv.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }).ToList();
                     chapter.Nodes.Add(node);
                     modifiedNodes.Add(node);
                 }
@@ -277,7 +399,7 @@ public sealed class FactoryHandlers
             {
                 var d = req.Dismantle;
                 var removed = await DismantleSingleNodeAsync(
-                    ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, wireChangesByMap, ct);
+                    ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
                 if (!removed)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
@@ -301,7 +423,7 @@ public sealed class FactoryHandlers
                 {
                     if (await DismantleSingleNodeAsync(
                         ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot || b.ItemBackToDepot,
-                        removedNodeIds, wireChangesByMap, ct))
+                        removedNodeIds, modifiedNodes, wireChangesByMap, ct))
                     {
                         anyRemoved = true;
                     }
@@ -311,8 +433,19 @@ public sealed class FactoryHandlers
                 {
                     if (await DismantleSingleNodeAsync(
                         ctx, chapter, chapterId, conv.NodeId, conv.ItemBackToDepot || b.ItemBackToDepot,
-                        removedNodeIds, wireChangesByMap, ct))
+                        removedNodeIds, modifiedNodes, wireChangesByMap, ct))
                     {
+                        anyRemoved = true;
+                    }
+                }
+
+                foreach (var slotId in b.SlotId)
+                {
+                    if (chapter.PendingBatches.Remove(slotId, out var batch))
+                    {
+                        if (b.ItemBackToDepot)
+                            await RefundPendingBatchItemsAsync(ctx, chapterId, batch, ct);
+                        pendingChanges.Add((slotId, null));
                         anyRemoved = true;
                     }
                 }
@@ -330,7 +463,7 @@ public sealed class FactoryHandlers
             {
                 var d = req.DismantleBoxConveyor;
                 var removed = await DismantleSingleNodeAsync(
-                    ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, wireChangesByMap, ct);
+                    ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
                 if (!removed)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
@@ -348,6 +481,14 @@ public sealed class FactoryHandlers
             case CS_FACTORY_OP.OpPayloadOneofCase.MoveNode:
             {
                 var m = req.MoveNode;
+                if (HasInvalidVec3(m.Position) || HasInvalidVec3(m.Direction) || HasInvalidInteractiveParam(m.InteractiveParam))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid transform in MoveNode.";
+                    ret.MoveNode = new SCD_FACTORY_OP_RET_MOVE_NODE();
+                    break;
+                }
+
                 var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == m.NodeId);
                 if (node is null)
                 {
@@ -1187,6 +1328,1678 @@ public sealed class FactoryHandlers
                 break;
             }
 
+            // -----------------------------------------------------------------
+            // Grid Box / Storage Ops (6)
+            // -----------------------------------------------------------------
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.GridBoxInnerMove:
+            {
+                var m = req.GridBoxInnerMove;
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox component {m.ComponentId} not found.";
+                    ret.GridBoxInnerMove = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_MOVE();
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                if (m.FromIndex < 0 || m.FromIndex >= capacity ||
+                    m.ToIndex < 0 || m.ToIndex >= capacity ||
+                    m.FromIndex == m.ToIndex)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid GridBox slot indices ({m.FromIndex} -> {m.ToIndex}).";
+                    ret.GridBoxInnerMove = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_MOVE();
+                    break;
+                }
+
+                var slots = EnsureGridBoxSlots(node);
+                if (!slots.TryGetValue(m.FromIndex, out var src) || string.IsNullOrWhiteSpace(src.Id) || src.Count <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Source GridBox slot {m.FromIndex} is empty.";
+                    ret.GridBoxInnerMove = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_MOVE();
+                    break;
+                }
+
+                if (!slots.TryGetValue(m.ToIndex, out var dst) || string.IsNullOrWhiteSpace(dst.Id) || dst.Count <= 0)
+                {
+                    slots[m.ToIndex] = new FactoryGridSlotRecord { Id = src.Id, Count = src.Count };
+                    slots.Remove(m.FromIndex);
+                }
+                else if (string.Equals(dst.Id, src.Id, StringComparison.Ordinal))
+                {
+                    var stackCap = GetMaxBackpackStack(src.Id, ctx.Assets);
+                    var space = Math.Max(0, stackCap - dst.Count);
+                    if (space > 0)
+                    {
+                        var add = Math.Min(space, src.Count);
+                        dst.Count += add;
+                        src.Count -= add;
+                        if (src.Count <= 0)
+                            slots.Remove(m.FromIndex);
+                    }
+                    else
+                    {
+                        (slots[m.FromIndex], slots[m.ToIndex]) = (dst, src);
+                    }
+                }
+                else
+                {
+                    (slots[m.FromIndex], slots[m.ToIndex]) = (dst, src);
+                }
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.GridBoxInnerMove = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_MOVE();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.GridBoxInnerSplit:
+            {
+                var s = req.GridBoxInnerSplit;
+                var node = FindNodeByComponentOrNodeId(chapter, s.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox component {s.ComponentId} not found.";
+                    ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                if (s.FromIndex < 0 || s.FromIndex >= capacity ||
+                    s.ToIndex < 0 || s.ToIndex >= capacity ||
+                    s.FromIndex == s.ToIndex ||
+                    s.Count <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid GridBox split parameters ({s.FromIndex} -> {s.ToIndex}, count={s.Count}).";
+                    ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                    break;
+                }
+
+                var slots = EnsureGridBoxSlots(node);
+                if (!slots.TryGetValue(s.FromIndex, out var src) ||
+                    string.IsNullOrWhiteSpace(src.Id) ||
+                    src.Count < s.Count)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Source GridBox slot has insufficient items to split.";
+                    ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                    break;
+                }
+
+                var stackCap = GetMaxBackpackStack(src.Id, ctx.Assets);
+                if (slots.TryGetValue(s.ToIndex, out var dst) && !string.IsNullOrWhiteSpace(dst.Id) && dst.Count > 0)
+                {
+                    if (!string.Equals(dst.Id, src.Id, StringComparison.Ordinal) ||
+                        (long)dst.Count + s.Count > stackCap)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "Destination GridBox slot cannot accept split items.";
+                        ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                        break;
+                    }
+
+                    dst.Count += s.Count;
+                }
+                else
+                {
+                    if (s.Count > stackCap)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"Split count {s.Count} exceeds stack limit {stackCap}.";
+                        ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                        break;
+                    }
+
+                    slots[s.ToIndex] = new FactoryGridSlotRecord { Id = src.Id, Count = s.Count };
+                }
+
+                src.Count -= s.Count;
+                if (src.Count <= 0)
+                    slots.Remove(s.FromIndex);
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.GridBoxInnerSplit = new SCD_FACTORY_OP_RET_GRID_BOX_INNER_SPLIT();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveItemBagToGridBox:
+            {
+                var m = req.MoveItemBagToGridBox;
+                var opRet = new SCD_FACTORY_OP_RET_MOVE_ITEM_BAG_TO_GRID_BOX();
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox component {m.ComponentId} not found.";
+                    ret.MoveItemBagToGridBox = opRet;
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                if (m.BagGridIndex < 0 || m.BagGridIndex >= DefaultBagGridLimit ||
+                    m.GridBoxIndex < -1 || m.GridBoxIndex >= capacity ||
+                    !ctx.Player.ItemBag.BagGrids.TryGetValue(m.BagGridIndex, out var bagGrid) ||
+                    string.IsNullOrWhiteSpace(bagGrid.Id) ||
+                    bagGrid.Count <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid bag grid or target GridBox index.";
+                    ret.MoveItemBagToGridBox = opRet;
+                    break;
+                }
+
+                var slots = EnsureGridBoxSlots(node);
+                var itemId = bagGrid.Id;
+                var stackCap = GetMaxBackpackStack(itemId, ctx.Assets);
+                var touchedBag = new HashSet<int>();
+                var deletedBag = new HashSet<int>();
+                var touchedBox = new HashSet<int>();
+
+                if (m.Mode is ITEM_MOVE_MODE.Normal or ITEM_MOVE_MODE.Grid &&
+                    m.GridBoxIndex >= 0 &&
+                    slots.TryGetValue(m.GridBoxIndex, out var occupiedBox) &&
+                    !string.IsNullOrWhiteSpace(occupiedBox.Id) &&
+                    occupiedBox.Count > 0 &&
+                    !string.Equals(occupiedBox.Id, itemId, StringComparison.Ordinal))
+                {
+                    // Direct 1:1 slot swap between bag grid and occupied GridBox slot
+                    var prevBoxId = occupiedBox.Id;
+                    var prevBoxCount = occupiedBox.Count;
+                    slots[m.GridBoxIndex] = new FactoryGridSlotRecord { Id = itemId, Count = bagGrid.Count };
+                    bagGrid.Id = prevBoxId;
+                    bagGrid.Count = prevBoxCount;
+                    touchedBag.Add(bagGrid.GridIndex);
+                    touchedBox.Add(m.GridBoxIndex);
+                }
+                else if (m.Mode is ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch)
+                {
+                    var sourceBagIndices = ctx.Player.ItemBag.BagGrids.Values
+                        .Where(g => g.Count > 0 && string.Equals(g.Id, itemId, StringComparison.Ordinal))
+                        .OrderBy(g => g.GridIndex == m.BagGridIndex ? -1 : g.GridIndex)
+                        .Select(g => g.GridIndex)
+                        .ToList();
+
+                    var totalAvail = sourceBagIndices.Sum(idx => (long)ctx.Player.ItemBag.BagGrids[idx].Count);
+                    var desired = (int)Math.Min(totalAvail, int.MaxValue);
+                    var added = AddItemToGridBox(slots, capacity, itemId, desired, stackCap, m.GridBoxIndex, touchedBox);
+                    if (added <= 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "GridBox has no available space.";
+                        ret.MoveItemBagToGridBox = opRet;
+                        break;
+                    }
+
+                    var remaining = added;
+                    foreach (var idx in sourceBagIndices)
+                    {
+                        if (remaining <= 0) break;
+                        var g = ctx.Player.ItemBag.BagGrids[idx];
+                        var take = Math.Min(g.Count, remaining);
+                        g.Count -= take;
+                        remaining -= take;
+                        if (g.Count <= 0)
+                        {
+                            ctx.Player.ItemBag.BagGrids.Remove(idx);
+                            deletedBag.Add(idx);
+                        }
+                        else
+                        {
+                            touchedBag.Add(idx);
+                        }
+                    }
+                }
+                else
+                {
+                    if (m.Mode == ITEM_MOVE_MODE.HalfGrid &&
+                        m.GridBoxIndex >= 0 &&
+                        slots.TryGetValue(m.GridBoxIndex, out var occ) &&
+                        !string.IsNullOrWhiteSpace(occ.Id) &&
+                        occ.Count > 0 &&
+                        !string.Equals(occ.Id, itemId, StringComparison.Ordinal))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "Target GridBox slot is occupied by a different item.";
+                        ret.MoveItemBagToGridBox = opRet;
+                        break;
+                    }
+
+                    var desired = m.Mode == ITEM_MOVE_MODE.HalfGrid
+                        ? Math.Max(1, bagGrid.Count / 2)
+                        : bagGrid.Count;
+                    var added = AddItemToGridBox(slots, capacity, itemId, desired, stackCap, m.GridBoxIndex, touchedBox);
+                    if (added <= 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "GridBox has no available space.";
+                        ret.MoveItemBagToGridBox = opRet;
+                        break;
+                    }
+
+                    bagGrid.Count -= added;
+                    if (bagGrid.Count <= 0)
+                    {
+                        ctx.Player.ItemBag.BagGrids.Remove(m.BagGridIndex);
+                        deletedBag.Add(m.BagGridIndex);
+                    }
+                    else
+                    {
+                        touchedBag.Add(m.BagGridIndex);
+                    }
+                }
+
+                await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                modifiedNodes.Add(node);
+                stateMutated = true;
+
+                opRet.ToComponentId = ResolveGridBoxComponentId(node);
+                opRet.ToGridIndex.AddRange(touchedBox.OrderBy(i => i));
+                ret.MoveItemBagToGridBox = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveItemGridBoxToBag:
+            {
+                var m = req.MoveItemGridBoxToBag;
+                var opRet = new SCD_FACTORY_OP_RET_MOVE_ITEM_GRID_BOX_TO_BAG();
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox component {m.ComponentId} not found.";
+                    ret.MoveItemGridBoxToBag = opRet;
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                var slots = EnsureGridBoxSlots(node);
+                if (m.GridBoxIndex < 0 || m.GridBoxIndex >= capacity ||
+                    m.BagGridIndex < -1 || m.BagGridIndex >= DefaultBagGridLimit ||
+                    !slots.TryGetValue(m.GridBoxIndex, out var boxSlot) ||
+                    string.IsNullOrWhiteSpace(boxSlot.Id) ||
+                    boxSlot.Count <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid GridBox slot or target bag index.";
+                    ret.MoveItemGridBoxToBag = opRet;
+                    break;
+                }
+
+                var itemId = boxSlot.Id;
+                var stackCap = GetMaxBackpackStack(itemId, ctx.Assets);
+                var touchedBag = new HashSet<int>();
+                var deletedBag = new HashSet<int>();
+
+                if (m.Mode is ITEM_MOVE_MODE.Normal or ITEM_MOVE_MODE.Grid &&
+                    m.BagGridIndex >= 0 &&
+                    ctx.Player.ItemBag.BagGrids.TryGetValue(m.BagGridIndex, out var occupiedBag) &&
+                    !string.IsNullOrWhiteSpace(occupiedBag.Id) &&
+                    occupiedBag.Count > 0 &&
+                    !string.Equals(occupiedBag.Id, itemId, StringComparison.Ordinal))
+                {
+                    var prevBagId = occupiedBag.Id;
+                    var prevBagCount = occupiedBag.Count;
+                    occupiedBag.Id = itemId;
+                    occupiedBag.Count = boxSlot.Count;
+                    slots[m.GridBoxIndex] = new FactoryGridSlotRecord { Id = prevBagId, Count = prevBagCount };
+                    touchedBag.Add(occupiedBag.GridIndex);
+                }
+                else
+                {
+                    var sourceBoxIndices = m.Mode is ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch
+                        ? slots.Where(kv => kv.Value.Count > 0 && string.Equals(kv.Value.Id, itemId, StringComparison.Ordinal))
+                            .OrderBy(kv => kv.Key == m.GridBoxIndex ? -1 : kv.Key)
+                            .Select(kv => kv.Key)
+                            .ToList()
+                        : [m.GridBoxIndex];
+
+                    var desired = m.Mode == ITEM_MOVE_MODE.HalfGrid
+                        ? Math.Max(1, boxSlot.Count / 2)
+                        : (int)Math.Min(sourceBoxIndices.Sum(idx => (long)slots[idx].Count), int.MaxValue);
+
+                    var added = AddItemToBagPreferred(
+                        ctx.Player.ItemBag,
+                        itemId,
+                        desired,
+                        stackCap,
+                        m.BagGridIndex,
+                        touchedBag,
+                        deletedBag);
+
+                    if (added <= 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = "Bag has no available space.";
+                        ret.MoveItemGridBoxToBag = opRet;
+                        break;
+                    }
+
+                    var remaining = added;
+                    foreach (var idx in sourceBoxIndices)
+                    {
+                        if (remaining <= 0) break;
+                        var s = slots[idx];
+                        var take = Math.Min(s.Count, remaining);
+                        s.Count -= take;
+                        remaining -= take;
+                        if (s.Count <= 0)
+                            slots.Remove(idx);
+                    }
+                }
+
+                await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                modifiedNodes.Add(node);
+                stateMutated = true;
+
+                opRet.ToGridIndex.AddRange(touchedBag.OrderBy(i => i));
+                ret.MoveItemGridBoxToBag = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveItemDepotToGridBox:
+            {
+                var m = req.MoveItemDepotToGridBox;
+                var opRet = new SCD_FACTORY_OP_RET_MOVE_ITEM_DEPOT_TO_GRID_BOX();
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null || string.IsNullOrWhiteSpace(m.ItemId))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Target GridBox component or item_id not found.";
+                    ret.MoveItemDepotToGridBox = opRet;
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                if (m.GridBoxIndex < -1 || m.GridBoxIndex >= capacity)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox index {m.GridBoxIndex} out of range.";
+                    ret.MoveItemDepotToGridBox = opRet;
+                    break;
+                }
+
+                var facAvail = _inventory.GetFactoryDepotCount(ctx.Player, chapterId, m.ItemId);
+                var useFactoryDepot = facAvail > 0;
+                var available = useFactoryDepot
+                    ? facAvail
+                    : _inventory.GetItemCount(ctx.Player, m.ItemId);
+
+                if (available <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Item '{m.ItemId}' not available in depot.";
+                    ret.MoveItemDepotToGridBox = opRet;
+                    break;
+                }
+
+                var slots = EnsureGridBoxSlots(node);
+                if (m.GridBoxIndex >= 0 &&
+                    m.Mode is not (ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch) &&
+                    slots.TryGetValue(m.GridBoxIndex, out var occ) &&
+                    !string.IsNullOrWhiteSpace(occ.Id) &&
+                    occ.Count > 0 &&
+                    !string.Equals(occ.Id, m.ItemId, StringComparison.Ordinal))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Target GridBox slot is occupied by a different item.";
+                    ret.MoveItemDepotToGridBox = opRet;
+                    break;
+                }
+
+                var stackCap = GetMaxBackpackStack(m.ItemId, ctx.Assets);
+                var desired = m.Mode switch
+                {
+                    ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch => available,
+                    ITEM_MOVE_MODE.HalfGrid => Math.Max(1, Math.Min(available, stackCap) / 2),
+                    _ => Math.Min(available, stackCap)
+                };
+
+                var touchedBox = new HashSet<int>();
+                var added = AddItemToGridBox(slots, capacity, m.ItemId, desired, stackCap, m.GridBoxIndex, touchedBox);
+                if (added <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "GridBox has no available space.";
+                    ret.MoveItemDepotToGridBox = opRet;
+                    break;
+                }
+
+                if (useFactoryDepot)
+                    await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, m.ItemId, -added, ct);
+                else
+                    await _inventory.AddStackableItemAsync(ctx.Player, ctx, m.ItemId, -added, ct: ct);
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+
+                opRet.ToComponentId = ResolveGridBoxComponentId(node);
+                opRet.ToGridIndex.AddRange(touchedBox.OrderBy(i => i));
+                ret.MoveItemDepotToGridBox = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveItemGridBoxToDepot:
+            {
+                var m = req.MoveItemGridBoxToDepot;
+                var opRet = new SCD_FACTORY_OP_RET_MOVE_ITEM_GRID_BOX_TO_DEPOT();
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"GridBox component {m.ComponentId} not found.";
+                    ret.MoveItemGridBoxToDepot = opRet;
+                    break;
+                }
+
+                var capacity = GetGridBoxCapacity(node);
+                var slots = EnsureGridBoxSlots(node);
+                var toTransfer = new List<(int SlotIndex, string ItemId, int Count)>();
+
+                if (m.GridBoxIndex == -1 && m.Mode is ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch)
+                {
+                    foreach (var (idx, slot) in slots.OrderBy(kv => kv.Key))
+                    {
+                        if (!string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                            toTransfer.Add((idx, slot.Id, slot.Count));
+                    }
+                }
+                else
+                {
+                    if (m.GridBoxIndex < 0 || m.GridBoxIndex >= capacity ||
+                        !slots.TryGetValue(m.GridBoxIndex, out var slot) ||
+                        string.IsNullOrWhiteSpace(slot.Id) ||
+                        slot.Count <= 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"GridBox slot {m.GridBoxIndex} is invalid or empty.";
+                        ret.MoveItemGridBoxToDepot = opRet;
+                        break;
+                    }
+
+                    if (m.Mode is ITEM_MOVE_MODE.BatchItemId or ITEM_MOVE_MODE.AutoBatch)
+                    {
+                        var targetId = slot.Id;
+                        foreach (var (idx, s) in slots.OrderBy(kv => kv.Key))
+                        {
+                            if (s.Count > 0 && string.Equals(s.Id, targetId, StringComparison.Ordinal))
+                                toTransfer.Add((idx, s.Id, s.Count));
+                        }
+                    }
+                    else
+                    {
+                        var count = m.Mode == ITEM_MOVE_MODE.HalfGrid
+                            ? Math.Max(1, slot.Count / 2)
+                            : slot.Count;
+                        toTransfer.Add((m.GridBoxIndex, slot.Id, count));
+                    }
+                }
+
+                if (toTransfer.Count == 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "GridBox has no items to transfer.";
+                    ret.MoveItemGridBoxToDepot = opRet;
+                    break;
+                }
+
+                var totalsByItem = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var (idx, itemId, count) in toTransfer)
+                {
+                    var s = slots[idx];
+                    s.Count -= count;
+                    if (s.Count <= 0)
+                        slots.Remove(idx);
+                    totalsByItem[itemId] = (int)Math.Min(int.MaxValue, (long)totalsByItem.GetValueOrDefault(itemId) + count);
+                }
+
+                foreach (var (itemId, count) in totalsByItem)
+                    await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.MoveItemGridBoxToDepot = opRet;
+                break;
+            }
+
+            // -----------------------------------------------------------------
+            // Logistics / Cache / Battery Ops (5)
+            // -----------------------------------------------------------------
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveItemConveyorToBag:
+            {
+                var m = req.MoveItemConveyorToBag;
+                var node = FindNodeByComponentOrNodeId(chapter, m.ComponentId);
+                if (node is null || (!m.All && m.Index < 0))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid conveyor component or index.";
+                    ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                    break;
+                }
+
+                var touchedBag = new HashSet<int>();
+                var deletedBag = new HashSet<int>();
+                var movedAny = false;
+
+                if (node.ConveyorItems is { Count: > 0 })
+                {
+                    var targetIndices = m.All
+                        ? node.ConveyorItems.Keys.OrderBy(k => k).ToList()
+                        : (node.ConveyorItems.ContainsKey(m.Index) ? [m.Index] : new List<int>());
+
+                    if (targetIndices.Count == 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"No item at conveyor index {m.Index}.";
+                        ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                        break;
+                    }
+
+                    foreach (var idx in targetIndices)
+                    {
+                        var slot = node.ConveyorItems[idx];
+                        if (string.IsNullOrWhiteSpace(slot.Id) || slot.Count <= 0) continue;
+                        var added = AddItemToBagRespectingStack(
+                            ctx.Player.ItemBag,
+                            slot.Id,
+                            slot.Count,
+                            GetMaxBackpackStack(slot.Id, ctx.Assets),
+                            touchedBag,
+                            deletedBag);
+                        if (added <= 0) continue;
+
+                        slot.Count -= added;
+                        if (slot.Count <= 0)
+                            node.ConveyorItems.Remove(idx);
+                        movedAny = true;
+                    }
+                }
+                else if (node.CacheItems.Count > 0)
+                {
+                    var snapshot = node.CacheItems.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key, StringComparer.Ordinal).ToList();
+                    var entries = m.All
+                        ? snapshot
+                        : (m.Index < snapshot.Count ? [snapshot[m.Index]] : new List<KeyValuePair<string, int>>());
+
+                    if (entries.Count == 0)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"No conveyor item at index {m.Index}.";
+                        ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                        break;
+                    }
+
+                    foreach (var (itemId, count) in entries)
+                    {
+                        var added = AddItemToBagRespectingStack(
+                            ctx.Player.ItemBag,
+                            itemId,
+                            count,
+                            GetMaxBackpackStack(itemId, ctx.Assets),
+                            touchedBag,
+                            deletedBag);
+                        if (added <= 0) continue;
+                        RemoveFromNodeCache(node, itemId, added);
+                        movedAny = true;
+                    }
+                }
+                else
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Conveyor has no items to collect.";
+                    ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                    break;
+                }
+
+                if (!movedAny)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Bag has no space for conveyor items.";
+                    ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                    break;
+                }
+
+                await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.MoveItemConveyorToBag = new SCD_FACTORY_OP_RET_MOVE_ITEM_CONVEYOR_TO_BAG();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.MoveAllCacheOutItemToBag:
+            {
+                var m = req.MoveAllCacheOutItemToBag;
+                var opRet = new SCD_FACTORY_OP_RET_MOVE_ALL_CACHE_OUT_ITEM_TO_BAG();
+                var node = FindNodeByComponentOrNodeId(chapter, m.NodeId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Node {m.NodeId} not found.";
+                    ret.MoveAllCacheOutItemToBag = opRet;
+                    break;
+                }
+
+                var snapshot = node.CacheItems
+                    .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value > 0)
+                    .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .ToList();
+
+                var touchedBag = new HashSet<int>();
+                var deletedBag = new HashSet<int>();
+                var depotOverflowIds = new HashSet<string>(StringComparer.Ordinal);
+
+                foreach (var (itemId, count) in snapshot)
+                {
+                    var addedToBag = AddItemToBagRespectingStack(
+                        ctx.Player.ItemBag,
+                        itemId,
+                        count,
+                        GetMaxBackpackStack(itemId, ctx.Assets),
+                        touchedBag,
+                        deletedBag);
+
+                    var overflow = count - addedToBag;
+                    if (overflow > 0)
+                    {
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, overflow, ct);
+                        depotOverflowIds.Add(itemId);
+                    }
+
+                    RemoveFromNodeCache(node, itemId, count);
+                }
+
+                if (touchedBag.Count > 0 || deletedBag.Count > 0)
+                {
+                    await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                    opRet.ToGridIndex.AddRange(touchedBag.OrderBy(i => i));
+                }
+
+                if (depotOverflowIds.Count > 0)
+                    opRet.ToItemInDepot.AddRange(depotOverflowIds.OrderBy(id => id, StringComparer.Ordinal));
+
+                if (snapshot.Count > 0)
+                {
+                    modifiedNodes.Add(node);
+                    stateMutated = true;
+                }
+
+                ret.MoveAllCacheOutItemToBag = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.QuickPutBattery:
+            {
+                var q = req.QuickPutBattery;
+                var opRet = new SCD_FACTORY_OP_RET_QUICK_PUT_BATTERY();
+                var node = FindNodeByComponentOrNodeId(chapter, q.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Battery component {q.ComId} not found.";
+                    ret.QuickPutBattery = opRet;
+                    break;
+                }
+
+                var noConsume = _trainers.GetOrDefault(ctx.Uid).NoItemConsume;
+                var found = FindBestBatteryInInventory(ctx.Player, chapterId);
+                string batteryId;
+                int energyPerBattery;
+                int available;
+                int sourceKind; // 0=bag, 1=factoryDepot, 2=stackableDepot, 3=noConsumeSynthetic
+
+                if (found.HasValue)
+                {
+                    (batteryId, energyPerBattery, available, sourceKind) = found.Value;
+                }
+                else if (noConsume)
+                {
+                    batteryId = "item_proc_battery_1";
+                    energyPerBattery = 20;
+                    available = 1;
+                    sourceKind = 3;
+                }
+                else
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "No battery item available in bag or depot.";
+                    ret.QuickPutBattery = opRet;
+                    break;
+                }
+
+                var existingInCache = node.CacheItems.GetValueOrDefault(batteryId);
+                var space = DefaultCacheStackLimit - existingInCache;
+                if (space <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Battery buffer is full.";
+                    ret.QuickPutBattery = opRet;
+                    break;
+                }
+
+                var putCount = Math.Min(available, space);
+                if (!noConsume)
+                {
+                    if (sourceKind == 0)
+                    {
+                        var touchedBag = new HashSet<int>();
+                        var deletedBag = new HashSet<int>();
+                        putCount = ConsumeItemFromBag(ctx.Player.ItemBag, batteryId, putCount, touchedBag, deletedBag);
+                        if (touchedBag.Count > 0 || deletedBag.Count > 0)
+                            await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                    }
+                    else if (sourceKind == 1)
+                    {
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, batteryId, -putCount, ct);
+                    }
+                    else if (sourceKind == 2)
+                    {
+                        await _inventory.AddStackableItemAsync(ctx.Player, ctx, batteryId, -putCount, ct: ct);
+                    }
+                }
+
+                if (putCount <= 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Failed to load battery.";
+                    ret.QuickPutBattery = opRet;
+                    break;
+                }
+
+                AddToNodeCache(node, batteryId, putCount);
+                node.BatteryBurn ??= new FactoryBatteryBurnState();
+                node.BatteryBurn.BurnItemId = batteryId;
+                var addedEnergy = (long)putCount * energyPerBattery;
+                node.BatteryBurn.EnergyLoaded = (int)Math.Min(int.MaxValue, (long)node.BatteryBurn.EnergyLoaded + addedEnergy);
+                node.BatteryBurn.EnergyCurrent = (int)Math.Min(int.MaxValue, (long)node.BatteryBurn.EnergyCurrent + addedEnergy);
+
+                opRet.CostItems.Add(new ITEM_BUNDLE { Id = batteryId, Count = putCount });
+                modifiedNodes.Add(node);
+                powerChanged = node.PowerGen > 0 || node.NodeType == NodeTypeBurnPower;
+                stateMutated = true;
+                ret.QuickPutBattery = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.CacheTransportTransfer:
+            {
+                var c = req.CacheTransportTransfer;
+                var opRet = new SCD_FACTORY_OP_RET_CACHE_TRANSPORT_TRANSFER();
+                var node = FindNodeByComponentOrNodeId(chapter, c.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"CacheTransport component {c.ComponentId} not found.";
+                    ret.CacheTransportTransfer = opRet;
+                    break;
+                }
+
+                var toDepot = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var (itemId, count) in node.CacheItems)
+                {
+                    if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                        toDepot[itemId] = (int)Math.Min(int.MaxValue, (long)toDepot.GetValueOrDefault(itemId) + count);
+                }
+
+                if (node.GridBoxSlots is { Count: > 0 })
+                {
+                    foreach (var slot in node.GridBoxSlots.Values)
+                    {
+                        if (!string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                            toDepot[slot.Id] = (int)Math.Min(int.MaxValue, (long)toDepot.GetValueOrDefault(slot.Id) + slot.Count);
+                    }
+                }
+
+                node.CacheTransport ??= new FactoryCacheTransportState();
+                if (toDepot.Count > 0)
+                {
+                    node.CacheItems.Clear();
+                    node.GridBoxSlots?.Clear();
+                    foreach (var (itemId, count) in toDepot)
+                        await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
+
+                    node.CacheTransport.CurrentProgress = 0;
+                    node.CacheTransport.InUse = false;
+                    node.CacheTransport.LastTransferTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                    opRet.Success = true;
+                    modifiedNodes.Add(node);
+                    stateMutated = true;
+                }
+                else
+                {
+                    opRet.Success = false;
+                }
+
+                ret.CacheTransportTransfer = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.CacheTransportEnable:
+            {
+                var c = req.CacheTransportEnable;
+                var node = FindNodeByComponentOrNodeId(chapter, c.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"CacheTransport component {c.ComponentId} not found.";
+                    ret.CacheTransportEnable = new SCD_FACTORY_OP_RET_CACHE_TRANSPORT_ENABLE();
+                    break;
+                }
+
+                node.CacheTransport ??= new FactoryCacheTransportState();
+                node.CacheTransport.AutoTransport = c.Enable;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.CacheTransportEnable = new SCD_FACTORY_OP_RET_CACHE_TRANSPORT_ENABLE();
+                break;
+            }
+
+            // -----------------------------------------------------------------
+            // Fluid Conveyor & Valve Ops (7)
+            // -----------------------------------------------------------------
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.ReverseFluidConveyorDirection:
+            {
+                var r = req.ReverseFluidConveyorDirection;
+                var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == r.NodeId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Fluid conveyor node {r.NodeId} not found.";
+                    ret.ReverseFluidConveyorDirection = new SCD_FACTORY_OP_RET_REVERSE_FLUID_CONVEYOR_DIRECTION();
+                    break;
+                }
+
+                node.FluidConveyorReversed = !node.FluidConveyorReversed;
+                node.DirX = -node.DirX;
+                node.DirY = -node.DirY;
+                node.DirZ = -node.DirZ;
+                if (node.ConveyorPoints is { Count: > 1 })
+                {
+                    node.ConveyorPoints.Reverse();
+                    var first = node.ConveyorPoints[0];
+                    if (first.Length >= 3)
+                    {
+                        node.PosX = first[0];
+                        node.PosY = first[1];
+                        node.PosZ = first[2];
+                    }
+                }
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.ReverseFluidConveyorDirection = new SCD_FACTORY_OP_RET_REVERSE_FLUID_CONVEYOR_DIRECTION();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetValveItem:
+            {
+                var v = req.SetValveItem;
+                var node = FindNodeByComponentOrNodeId(chapter, v.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Valve component {v.ComId} not found.";
+                    ret.SetValveItem = new SCD_FACTORY_OP_RET_SET_VALVE_ITEM();
+                    break;
+                }
+
+                var valve = EnsureValveState(node);
+                valve.SelectedItemId = v.ItemId ?? "";
+                node.SelectedItemId = valve.SelectedItemId;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetValveItem = new SCD_FACTORY_OP_RET_SET_VALVE_ITEM();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetValveLimit:
+            {
+                var v = req.SetValveLimit;
+                if (v.Limit < 0 || v.Limit > MaxValveCountLimit)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid valve limit: {v.Limit}.";
+                    ret.SetValveLimit = new SCD_FACTORY_OP_RET_SET_VALVE_LIMIT();
+                    break;
+                }
+
+                var node = FindNodeByComponentOrNodeId(chapter, v.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Valve component {v.ComId} not found.";
+                    ret.SetValveLimit = new SCD_FACTORY_OP_RET_SET_VALVE_LIMIT();
+                    break;
+                }
+
+                var valve = EnsureValveState(node);
+                valve.ValveEnable = v.Enable;
+                valve.ValveLimit = v.Limit;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetValveLimit = new SCD_FACTORY_OP_RET_SET_VALVE_LIMIT();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.ResetValveRecord:
+            {
+                var v = req.ResetValveRecord;
+                var node = FindNodeByComponentOrNodeId(chapter, v.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Valve component {v.ComId} not found.";
+                    ret.ResetValveRecord = new SCD_FACTORY_OP_RET_RESET_VALVE_RECORD();
+                    break;
+                }
+
+                var valve = EnsureValveState(node);
+                valve.CurrentPassed = 0;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.ResetValveRecord = new SCD_FACTORY_OP_RET_RESET_VALVE_RECORD();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetValveSpeedLimit:
+            {
+                var v = req.SetValveSpeedLimit;
+                if (v.SpeedLimit < 0 || v.SpeedLimit > MaxValveSpeedLimit)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid valve speed limit: {v.SpeedLimit}.";
+                    ret.SetValveSpeedLimit = new SCD_FACTORY_OP_RET_SET_VALVE_SPEED_LIMIT();
+                    break;
+                }
+
+                var node = FindNodeByComponentOrNodeId(chapter, v.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Valve component {v.ComId} not found.";
+                    ret.SetValveSpeedLimit = new SCD_FACTORY_OP_RET_SET_VALVE_SPEED_LIMIT();
+                    break;
+                }
+
+                var valve = EnsureValveState(node);
+                valve.SpeedLimitEnable = v.Enable;
+                valve.SpeedLimitValue = v.SpeedLimit;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetValveSpeedLimit = new SCD_FACTORY_OP_RET_SET_VALVE_SPEED_LIMIT();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.BatchCloseValveSpeedLimit:
+            {
+                var b = req.BatchCloseValveSpeedLimit;
+                var opRet = new SCD_FACTORY_OP_RET_BATCH_CLOSE_VALVE_SPEED_LIMIT();
+                if (b.NodeType < 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid node_type: {b.NodeType}.";
+                    ret.BatchCloseValveSpeedLimit = opRet;
+                    break;
+                }
+
+                var targetMapId = ResolveSceneNameToMapId(ctx.Assets, b.SceneName);
+                var modifiedCount = 0;
+
+                foreach (var node in chapter.Nodes)
+                {
+                    if (node.ValveState is not { SpeedLimitEnable: true })
+                        continue;
+                    if (b.NodeType > 0 && node.NodeType != b.NodeType)
+                        continue;
+                    if (targetMapId > 0 && node.MapId != targetMapId)
+                        continue;
+
+                    node.ValveState.SpeedLimitEnable = false;
+                    modifiedNodes.Add(node);
+                    modifiedCount++;
+                }
+
+                if (modifiedCount > 0)
+                    stateMutated = true;
+
+                opRet.ModifiedCount = modifiedCount;
+                ret.BatchCloseValveSpeedLimit = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetFluidReactionAutoClearCacheWhenAllBlock:
+            {
+                var f = req.SetFluidReactionAutoClearCacheWhenAllBlock;
+                var node = FindNodeByComponentOrNodeId(chapter, f.ComId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"FluidReaction component {f.ComId} not found.";
+                    ret.SetFluidReactionAutoClearCacheWhenAllBlock =
+                        new SCD_FACTORY_OP_RET_SET_FLUID_REACTION_AUTO_CLEAR_CACHE_WHEN_ALL_BLOCK();
+                    break;
+                }
+
+                node.FluidReactionAutoClear = f.AutoClearCacheWhenAllBlock;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetFluidReactionAutoClearCacheWhenAllBlock =
+                    new SCD_FACTORY_OP_RET_SET_FLUID_REACTION_AUTO_CLEAR_CACHE_WHEN_ALL_BLOCK();
+                break;
+            }
+
+            // -----------------------------------------------------------------
+            // Field Utility, Building, Social, Pipe, Gas & Formation Ops (12)
+            // -----------------------------------------------------------------
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetTravelPoleDefaultNext:
+            {
+                var t = req.SetTravelPoleDefaultNext;
+                var node = FindNodeByComponentOrNodeId(chapter, t.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"TravelPole component {t.ComponentId} not found.";
+                    ret.SetTravelPoleDefaultNext = new SCD_FACTORY_OP_RET_SET_TRAVEL_POLE_DEFAULT_NEXT();
+                    break;
+                }
+
+                if (t.DefaultNext != 0)
+                {
+                    var nextNode = FindNodeByComponentOrNodeId(chapter, t.DefaultNext);
+                    if (nextNode is null || ReferenceEquals(nextNode, node))
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.ErrMessage = $"Invalid TravelPole default_next target {t.DefaultNext}.";
+                        ret.SetTravelPoleDefaultNext = new SCD_FACTORY_OP_RET_SET_TRAVEL_POLE_DEFAULT_NEXT();
+                        break;
+                    }
+                }
+
+                node.TravelPoleDefaultNext = t.DefaultNext;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetTravelPoleDefaultNext = new SCD_FACTORY_OP_RET_SET_TRAVEL_POLE_DEFAULT_NEXT();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.UseHealTowerPoint:
+            {
+                var u = req.UseHealTowerPoint;
+                var opRet = new SCD_FACTORY_OP_RET_USE_HEAL_TOWER_POINT();
+                if (u.UseCount == 0 || u.UseCount > MaxHealTowerUseCount)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Invalid heal tower use_count: {u.UseCount}.";
+                    ret.UseHealTowerPoint = opRet;
+                    break;
+                }
+
+                var node = FindNodeByComponentOrNodeId(chapter, u.ComponentId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"HealTower component {u.ComponentId} not found.";
+                    ret.UseHealTowerPoint = opRet;
+                    break;
+                }
+
+                node.BattleState ??= new FactoryBattleState();
+                if (node.BattleState.HealPointsCurrent == 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Heal tower has no remaining heal points.";
+                    ret.UseHealTowerPoint = opRet;
+                    break;
+                }
+
+                var used = Math.Min(u.UseCount, node.BattleState.HealPointsCurrent);
+                if (!_trainers.GetOrDefault(ctx.Uid).NoItemConsume)
+                    node.BattleState.HealPointsCurrent -= used;
+
+                opRet.UsedCount = used;
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.UseHealTowerPoint = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.BattleRepair:
+            {
+                var b = req.BattleRepair;
+                var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == b.NodeId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Battle building node {b.NodeId} not found.";
+                    ret.BattleRepair = new SCD_FACTORY_OP_RET_BATTLE_REPAIR();
+                    break;
+                }
+
+                node.IsDeactive = false;
+                node.BattleState ??= new FactoryBattleState();
+                node.BattleState.InOverloading = false;
+                node.BattleState.EnergyCurrent = Math.Max(1, node.BattleState.EnergyMax);
+                node.BattleState.HealPointsCurrent = Math.Max(1u, node.BattleState.HealPointsMax);
+                node.BattleState.LastRepairTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+                modifiedNodes.Add(node);
+                powerChanged = true;
+                stateMutated = true;
+                ret.BattleRepair = new SCD_FACTORY_OP_RET_BATTLE_REPAIR();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.BatchMove:
+            {
+                var bm = req.BatchMove;
+                if ((bm.MoveNodes.Count == 0 && bm.MoveConveyors.Count == 0 && bm.SlotId.Count == 0) ||
+                    HasInvalidAreaRelatedPos(bm.RelatedPos) ||
+                    bm.MoveNodes.Any(n => HasInvalidInteractiveParam(n.InteractiveParam)))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid BatchMove payload or transform.";
+                    ret.BatchMove = new SCD_FACTORY_OP_RET_BATCH_MOVE();
+                    break;
+                }
+
+                var targets = new List<FactoryNodeRecord>();
+                var seenIds = new HashSet<uint>();
+                foreach (var mn in bm.MoveNodes)
+                {
+                    if (!seenIds.Add(mn.NodeId)) continue;
+                    var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == mn.NodeId);
+                    if (node is not null)
+                        targets.Add(node);
+                }
+
+                foreach (var mc in bm.MoveConveyors)
+                {
+                    if (!seenIds.Add(mc.NodeId)) continue;
+                    var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == mc.NodeId);
+                    if (node is not null)
+                        targets.Add(node);
+                }
+
+                var pendingSlotsToShift = new List<FactoryPendingBatchRecord>();
+                foreach (var slotId in bm.SlotId.Distinct())
+                {
+                    if (chapter.PendingBatches.TryGetValue(slotId, out var batch))
+                        pendingSlotsToShift.Add(batch);
+                }
+
+                if (targets.Count == 0 && pendingSlotsToShift.Count == 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "No target nodes found for BatchMove.";
+                    ret.BatchMove = new SCD_FACTORY_OP_RET_BATCH_MOVE();
+                    break;
+                }
+
+                // Atomic bounds validation before mutating any node
+                var allNodesToTransform = targets
+                    .Concat(pendingSlotsToShift.SelectMany(b => b.Nodes))
+                    .ToList();
+                var computed = new List<(FactoryNodeRecord Node, int NewX, int NewY, int NewZ, int NewDirX, int NewDirY, int NewDirZ, List<int[]>? NewPoints)>(allNodesToTransform.Count);
+                var overflow = false;
+
+                foreach (var node in allNodesToTransform)
+                {
+                    if (!TryTransformNodePosition(node, bm.RelatedPos, out var nx, out var ny, out var nz, out var ndx, out var ndy, out var ndz, out var newPoints))
+                    {
+                        overflow = true;
+                        break;
+                    }
+                    computed.Add((node, nx, ny, nz, ndx, ndy, ndz, newPoints));
+                }
+
+                if (overflow)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "BatchMove target coordinates out of bounds.";
+                    ret.BatchMove = new SCD_FACTORY_OP_RET_BATCH_MOVE();
+                    break;
+                }
+
+                foreach (var (node, nx, ny, nz, ndx, ndy, ndz, newPoints) in computed)
+                {
+                    node.PosX = nx;
+                    node.PosY = ny;
+                    node.PosZ = nz;
+                    node.DirX = ndx;
+                    node.DirY = ndy;
+                    node.DirZ = ndz;
+                    if (newPoints is not null)
+                        node.ConveyorPoints = newPoints;
+                }
+
+                modifiedNodes.AddRange(targets);
+                foreach (var batch in pendingSlotsToShift)
+                    pendingChanges.Add((batch.SlotId, batch));
+                stateMutated = true;
+                ret.BatchMove = new SCD_FACTORY_OP_RET_BATCH_MOVE();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SubmitItemToPendingData:
+            {
+                var sub = req.SubmitItemToPendingData;
+                if (sub.SlotId < 0 || sub.SlotId > MaxPendingSlotId || sub.SubmitItems.Count == 0)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid pending batch slot_id or empty submit_items.";
+                    ret.SubmitItemToPendingData = new SCD_FACTORY_OP_RET_SUBMIT_ITEM_TO_PENDING_DATA();
+                    break;
+                }
+
+                var invalidItem = false;
+                foreach (var (itemId, count) in sub.SubmitItems)
+                {
+                    if (string.IsNullOrWhiteSpace(itemId) || count <= 0 || count > MaxPendingItemCount)
+                    {
+                        invalidItem = true;
+                        break;
+                    }
+                }
+
+                if (invalidItem)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "SubmitItems contains invalid item_id or out-of-range count.";
+                    ret.SubmitItemToPendingData = new SCD_FACTORY_OP_RET_SUBMIT_ITEM_TO_PENDING_DATA();
+                    break;
+                }
+
+                var noConsume = _trainers.GetOrDefault(ctx.Uid).NoItemConsume;
+                if (!noConsume)
+                {
+                    var insufficient = false;
+                    foreach (var (itemId, needed) in sub.SubmitItems)
+                    {
+                        long avail = _inventory.GetFactoryDepotCount(ctx.Player, chapterId, itemId);
+                        avail += _inventory.GetItemCount(ctx.Player, itemId);
+                        avail += CountItemInBag(ctx.Player.ItemBag, itemId);
+                        if (avail < needed)
+                        {
+                            insufficient = true;
+                            ret.ErrMessage = $"Insufficient '{itemId}' (need {needed}, have {avail}).";
+                            break;
+                        }
+                    }
+
+                    if (insufficient)
+                    {
+                        ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                        ret.SubmitItemToPendingData = new SCD_FACTORY_OP_RET_SUBMIT_ITEM_TO_PENDING_DATA();
+                        break;
+                    }
+
+                    // Consume atomically: FactoryDepot -> StackableDepot -> Bag
+                    var touchedBag = new HashSet<int>();
+                    var deletedBag = new HashSet<int>();
+                    foreach (var (itemId, needed) in sub.SubmitItems)
+                    {
+                        var remaining = needed;
+                        var facAvail = _inventory.GetFactoryDepotCount(ctx.Player, chapterId, itemId);
+                        if (facAvail > 0 && remaining > 0)
+                        {
+                            var take = Math.Min(facAvail, remaining);
+                            await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, -take, ct);
+                            remaining -= take;
+                        }
+
+                        if (remaining > 0)
+                        {
+                            var stackAvail = _inventory.GetItemCount(ctx.Player, itemId);
+                            if (stackAvail > 0)
+                            {
+                                var take = Math.Min(stackAvail, remaining);
+                                await _inventory.AddStackableItemAsync(ctx.Player, ctx, itemId, -take, ct: ct);
+                                remaining -= take;
+                            }
+                        }
+
+                        if (remaining > 0)
+                        {
+                            ConsumeItemFromBag(ctx.Player.ItemBag, itemId, remaining, touchedBag, deletedBag);
+                        }
+                    }
+
+                    if (touchedBag.Count > 0 || deletedBag.Count > 0)
+                        await SendBagGridDeltaAsync(ctx, chapterId, touchedBag, deletedBag, ct);
+                }
+
+                if (!chapter.PendingBatches.TryGetValue(sub.SlotId, out var batch))
+                {
+                    batch = new FactoryPendingBatchRecord { SlotId = sub.SlotId };
+                    chapter.PendingBatches[sub.SlotId] = batch;
+                }
+
+                foreach (var (itemId, count) in sub.SubmitItems)
+                {
+                    if (!noConsume)
+                        batch.SubmittedItems[itemId] = (int)Math.Min(int.MaxValue, (long)batch.SubmittedItems.GetValueOrDefault(itemId) + count);
+                    if (batch.PreCostItems.TryGetValue(itemId, out var remainCost))
+                    {
+                        var nextCost = remainCost - count;
+                        if (nextCost <= 0)
+                            batch.PreCostItems.Remove(itemId);
+                        else
+                            batch.PreCostItems[itemId] = nextCost;
+                    }
+                }
+
+                // If pending batch had pre-defined nodes and all pre-cost items are now fulfilled, materialize them!
+                if (batch.Nodes.Count > 0 && batch.PreCostItems.Values.All(v => v <= 0))
+                {
+                    foreach (var pNode in batch.Nodes)
+                    {
+                        if (pNode.NodeId == 0 || chapter.Nodes.Any(n => n.NodeId == pNode.NodeId))
+                            pNode.NodeId = AllocateNodeId(chapter);
+                        if (pNode.PrimaryComponentId == 0)
+                            pNode.PrimaryComponentId = AllocateComponentId(chapter, pNode.NodeType);
+                        chapter.Nodes.Add(pNode);
+                        modifiedNodes.Add(pNode);
+                    }
+
+                    chapter.PendingBatches.Remove(sub.SlotId);
+                    pendingChanges.Add((sub.SlotId, null));
+                    powerChanged = true;
+                }
+                else
+                {
+                    pendingChanges.Add((sub.SlotId, batch));
+                }
+
+                stateMutated = true;
+                ret.SubmitItemToPendingData = new SCD_FACTORY_OP_RET_SUBMIT_ITEM_TO_PENDING_DATA();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.CancelOneBatchPending:
+            {
+                var c = req.CancelOneBatchPending;
+                if (c.SlotId < 0 || c.SlotId > MaxPendingSlotId ||
+                    !chapter.PendingBatches.Remove(c.SlotId, out var batch))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Pending batch slot {c.SlotId} not found.";
+                    ret.CancelOneBatchPending = new SCD_FACTORY_OP_RET_CANCEL_ONE_BATCH_PENDING();
+                    break;
+                }
+
+                await RefundPendingBatchItemsAsync(ctx, chapterId, batch, ct);
+                pendingChanges.Add((c.SlotId, null));
+                stateMutated = true;
+                ret.CancelOneBatchPending = new SCD_FACTORY_OP_RET_CANCEL_ONE_BATCH_PENDING();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetSocialLike:
+            {
+                var s = req.SetSocialLike;
+                var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == s.NodeId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Social node {s.NodeId} not found.";
+                    ret.SetSocialLike = new SCD_FACTORY_OP_RET_SET_SOCIAL_LIKE();
+                    break;
+                }
+
+                node.SocialState ??= new FactorySocialState
+                {
+                    OwnerId = ctx.Player.Base.RoleId,
+                    SocialNodeId = node.NodeId
+                };
+                if (node.SocialState.Like < ulong.MaxValue)
+                    node.SocialState.Like++;
+                node.SocialState.LastSetLikeTs = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetSocialLike = new SCD_FACTORY_OP_RET_SET_SOCIAL_LIKE();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.AddUdPipeConn:
+            {
+                var a = req.AddUdPipeConn;
+                if (a.FromComId == 0 || a.ToComId == 0 ||
+                    a.FromComId == a.ToComId ||
+                    a.FromComId > uint.MaxValue || a.ToComId > uint.MaxValue)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid UD pipe component IDs.";
+                    ret.AddUdPipeConn = new SCD_FACTORY_OP_RET_ADD_UD_PIPE_CONNECTION();
+                    break;
+                }
+
+                var fromNode = FindNodeByComponentOrNodeId(chapter, (uint)a.FromComId);
+                var toNode = FindNodeByComponentOrNodeId(chapter, (uint)a.ToComId);
+                if (fromNode is null || toNode is null || ReferenceEquals(fromNode, toNode))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Source or target UD pipe node not found or identical.";
+                    ret.AddUdPipeConn = new SCD_FACTORY_OP_RET_ADD_UD_PIPE_CONNECTION();
+                    break;
+                }
+
+                DetachUdPipePeer(chapter, fromNode, modifiedNodes);
+                DetachUdPipePeer(chapter, toNode, modifiedNodes);
+
+                fromNode.UdPipeConnComId = a.ToComId;
+                toNode.UdPipeConnComId = a.FromComId;
+                modifiedNodes.Add(fromNode);
+                modifiedNodes.Add(toNode);
+                stateMutated = true;
+                ret.AddUdPipeConn = new SCD_FACTORY_OP_RET_ADD_UD_PIPE_CONNECTION();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.DelUdPipeConn:
+            {
+                var d = req.DelUdPipeConn;
+                if ((d.FromComId == 0 && d.ToComId == 0) ||
+                    d.FromComId > uint.MaxValue || d.ToComId > uint.MaxValue)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid UD pipe component IDs.";
+                    ret.DelUdPipeConn = new SCD_FACTORY_OP_RET_DEL_UD_PIPE_CONNECTION();
+                    break;
+                }
+
+                var fromNode = d.FromComId != 0 ? FindNodeByComponentOrNodeId(chapter, (uint)d.FromComId) : null;
+                var toNode = d.ToComId != 0 ? FindNodeByComponentOrNodeId(chapter, (uint)d.ToComId) : null;
+                var detached = false;
+
+                if (fromNode is not null && fromNode.UdPipeConnComId != 0)
+                {
+                    DetachUdPipePeer(chapter, fromNode, modifiedNodes);
+                    modifiedNodes.Add(fromNode);
+                    detached = true;
+                }
+
+                if (toNode is not null && toNode.UdPipeConnComId != 0)
+                {
+                    DetachUdPipePeer(chapter, toNode, modifiedNodes);
+                    modifiedNodes.Add(toNode);
+                    detached = true;
+                }
+
+                if (!detached)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "UD pipe connection not found.";
+                }
+                else
+                {
+                    stateMutated = true;
+                }
+
+                ret.DelUdPipeConn = new SCD_FACTORY_OP_RET_DEL_UD_PIPE_CONNECTION();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SubmitReportSign:
+            {
+                var r = req.SubmitReportSign;
+                if (r.NodeId == 0 ||
+                    r.Reason.Count > MaxReportReasonCount ||
+                    (r.Content is not null && r.Content.Length > MaxReportContentLength))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid sign report payload.";
+                    ret.SubmitReportSign = new SCD_FACTORY_OP_SUBMIT_REPORT_SIGN();
+                    break;
+                }
+
+                if (!ctx.Player.Factory.ReportedSignNodeIds.Contains(r.NodeId))
+                {
+                    ctx.Player.Factory.ReportedSignNodeIds.Add(r.NodeId);
+                    stateMutated = true;
+                }
+
+                _logger.LogInformation(
+                    "UID {Uid}: reported factory sign node {NodeId} (reasons={ReasonCount}).",
+                    ctx.Uid,
+                    r.NodeId,
+                    r.Reason.Count);
+                ret.SubmitReportSign = new SCD_FACTORY_OP_SUBMIT_REPORT_SIGN();
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.TakeOutFluidFromGasMine:
+            {
+                var reqOp = req.TakeOutFluidFromGasMine;
+                var opRet = new SCD_FACTORY_OP_RET_TAKE_OUT_FLUID_FROM_GAS_MINE
+                {
+                    Ret = RET_FLUID_WITH_GAS_BODY.None
+                };
+
+                if (reqOp.GasPointShortId < 0 ||
+                    reqOp.BottleItems.Any(b => b.Count < 0 || b.Count > MaxGasJarBundleCount))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Invalid gas mine point id or jar bundle count.";
+                    ret.TakeOutFluidFromGasMine = opRet;
+                    break;
+                }
+
+                var gasId = ResolveGasMineItemId(chapter, reqOp.GasPointShortId);
+                if (!GasIdToFilledJarId.TryGetValue(gasId, out var filledJarId))
+                    filledJarId = GasIdToFilledJarId[DefaultGasItemId];
+
+                var noConsume = _trainers.GetOrDefault(ctx.Uid).NoItemConsume;
+                var touchedIndices = new HashSet<int>();
+                var deletedIndices = new HashSet<int>();
+                var costJars = new Dictionary<string, int>(StringComparer.Ordinal);
+                var gainJars = new Dictionary<string, int>(StringComparer.Ordinal);
+                var totalProcessed = 0;
+                var partialByBag = false;
+
+                foreach (var bundle in reqOp.BottleItems)
+                {
+                    if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0)
+                        continue;
+                    if (!string.Equals(bundle.Id, EmptyCopperJarId, StringComparison.Ordinal))
+                        continue;
+
+                    var available = noConsume ? bundle.Count : CountItemInBag(ctx.Player.ItemBag, bundle.Id);
+                    var desired = Math.Min(bundle.Count, available);
+                    if (desired <= 0)
+                        continue;
+
+                    var targetMaxStack = GetMaxBackpackStack(filledJarId, ctx.Assets);
+                    var fillable = noConsume
+                        ? ComputeMaxAddableToBag(ctx.Player.ItemBag, filledJarId, desired, targetMaxStack)
+                        : ComputeMaxConvertibleInBag(ctx.Player.ItemBag, bundle.Id, filledJarId, desired, targetMaxStack);
+
+                    if (fillable < desired)
+                        partialByBag = true;
+                    if (fillable <= 0)
+                        continue;
+
+                    var consumed = noConsume
+                        ? fillable
+                        : ConsumeItemFromBag(ctx.Player.ItemBag, bundle.Id, fillable, touchedIndices, deletedIndices);
+                    if (consumed <= 0)
+                        continue;
+
+                    var added = AddItemToBagRespectingStack(
+                        ctx.Player.ItemBag,
+                        filledJarId,
+                        consumed,
+                        targetMaxStack,
+                        touchedIndices,
+                        deletedIndices);
+                    if (added < consumed)
+                        partialByBag = true;
+
+                    costJars[bundle.Id] = costJars.GetValueOrDefault(bundle.Id) + consumed;
+                    gainJars[filledJarId] = gainJars.GetValueOrDefault(filledJarId) + added;
+                    totalProcessed += added;
+                }
+
+                if (touchedIndices.Count > 0 || deletedIndices.Count > 0)
+                {
+                    await SendBagGridDeltaAsync(ctx, chapterId, touchedIndices, deletedIndices, ct);
+                    stateMutated = true;
+                }
+
+                foreach (var (id, cnt) in costJars)
+                    opRet.CostJarItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                foreach (var (id, cnt) in gainJars)
+                    opRet.GainJarGasItems.Add(new ITEM_BUNDLE { Id = id, Count = cnt });
+                opRet.Ret = totalProcessed <= 0
+                    ? RET_FLUID_WITH_GAS_BODY.None
+                    : (partialByBag ? RET_FLUID_WITH_GAS_BODY.PartialByBag : RET_FLUID_WITH_GAS_BODY.Ok);
+
+                ret.TakeOutFluidFromGasMine = opRet;
+                break;
+            }
+
+            case CS_FACTORY_OP.OpPayloadOneofCase.SetFormation:
+            {
+                var f = req.SetFormation;
+                var node = chapter.Nodes.FirstOrDefault(n => n.NodeId == f.NodeId);
+                if (node is null)
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Formation stake node {f.NodeId} not found.";
+                    ret.SetFormation = new SCD_FACTORY_OP_RET_SET_FORMATION();
+                    break;
+                }
+
+                if (f.Slots.Any(s => s.SlotIndex < 0 || s.SlotIndex >= MaxFormationSlots))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Formation slot_index out of range.";
+                    ret.SetFormation = new SCD_FACTORY_OP_RET_SET_FORMATION();
+                    break;
+                }
+
+                node.FormationIds ??= [];
+                foreach (var slot in f.Slots)
+                {
+                    while (node.FormationIds.Count <= slot.SlotIndex)
+                        node.FormationIds.Add("");
+                    node.FormationIds[slot.SlotIndex] = slot.FormationId ?? "";
+                }
+
+                modifiedNodes.Add(node);
+                stateMutated = true;
+                ret.SetFormation = new SCD_FACTORY_OP_RET_SET_FORMATION();
+                break;
+            }
+
             default:
             {
                 _logger.LogWarning(
@@ -1213,8 +3026,12 @@ public sealed class FactoryHandlers
                 Tms = nowMs,
                 ChapterId = chapterId
             };
+            var emittedNodeIds = new HashSet<uint>();
             foreach (var n in modifiedNodes)
-                modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !isStopped));
+            {
+                if (emittedNodeIds.Add(n.NodeId))
+                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !isStopped));
+            }
             modNodes.RemoveNodes.AddRange(removedNodeIds);
             await ctx.SendAsync(modNodes, ct);
         }
@@ -1239,6 +3056,19 @@ public sealed class FactoryHandlers
             }
             modMap.RemoveWires.AddRange(removed);
             await ctx.SendAsync(modMap, ct);
+        }
+
+        foreach (var (slotId, batch) in pendingChanges)
+        {
+            var modPending = new SC_FACTORY_MODIFY_PENDING_DATA
+            {
+                Tms = nowMs,
+                ChapterId = chapterId,
+                SlotId = slotId
+            };
+            if (batch is not null)
+                modPending.PendingData = BuildPendingBatchProto(batch, !isStopped);
+            await ctx.SendAsync(modPending, ct);
         }
 
         if (powerChanged)
@@ -1981,6 +3811,30 @@ public sealed class FactoryHandlers
         }
 
         var nodeType = assets.ResolveFcNodeType(templateId, rawType);
+        if (nodeType == 0 && !string.IsNullOrWhiteSpace(templateId))
+        {
+            if (templateId.Contains("valve", StringComparison.OrdinalIgnoreCase))
+            {
+                nodeType = templateId.Contains("fluid", StringComparison.OrdinalIgnoreCase) ||
+                           templateId.Contains("pipe", StringComparison.OrdinalIgnoreCase)
+                    ? NodeTypeFluidValve
+                    : NodeTypeBoxValve;
+            }
+            else if (templateId.Contains("pipe", StringComparison.OrdinalIgnoreCase) ||
+                     templateId.Contains("fluid_conveyor", StringComparison.OrdinalIgnoreCase))
+            {
+                nodeType = NodeTypeFluidConveyor;
+            }
+            else if (templateId.Contains("belt", StringComparison.OrdinalIgnoreCase) ||
+                     templateId.Contains("conveyor", StringComparison.OrdinalIgnoreCase))
+            {
+                nodeType = NodeTypeBoxConveyor;
+            }
+            else if (templateId.Contains("heal", StringComparison.OrdinalIgnoreCase))
+            {
+                nodeType = NodeTypeHealTower;
+            }
+        }
 
         var powerGen = 0L;
         if (assets.Extracted.FactoryHubs.TryGetValue(templateId, out var hub) && hub.PowerGenerate > 0)
@@ -2070,6 +3924,7 @@ public sealed class FactoryHandlers
         CS_FACTORY_OP.OpPayloadOneofCase.PlaceConveyor => FACTORY_OP_TYPE.PlaceConveyor,
         CS_FACTORY_OP.OpPayloadOneofCase.PlaceSign => FACTORY_OP_TYPE.PlaceSign,
         CS_FACTORY_OP.OpPayloadOneofCase.BatchPlace => FACTORY_OP_TYPE.PlaceBatch,
+        CS_FACTORY_OP.OpPayloadOneofCase.BatchMove => FACTORY_OP_TYPE.MoveBatch,
         CS_FACTORY_OP.OpPayloadOneofCase.Dismantle => FACTORY_OP_TYPE.Dismantle,
         CS_FACTORY_OP.OpPayloadOneofCase.DismantleBatch => FACTORY_OP_TYPE.DismantleBatch,
         CS_FACTORY_OP.OpPayloadOneofCase.DismantleBoxConveyor => FACTORY_OP_TYPE.DismantleBoxConveyor,
@@ -2085,10 +3940,39 @@ public sealed class FactoryHandlers
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemBagToCache => FACTORY_OP_TYPE.MoveItemBagToCache,
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemCacheToBag => FACTORY_OP_TYPE.MoveItemCacheToBag,
         CS_FACTORY_OP.OpPayloadOneofCase.MoveItemCacheToCache => FACTORY_OP_TYPE.MoveItemCacheToCache,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveItemConveyorToBag => FACTORY_OP_TYPE.MoveItemConveyorToBag,
+        CS_FACTORY_OP.OpPayloadOneofCase.CacheTransportTransfer => FACTORY_OP_TYPE.CacheTransportTransfer,
+        CS_FACTORY_OP.OpPayloadOneofCase.CacheTransportEnable => FACTORY_OP_TYPE.CacheTransportEnable,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetTravelPoleDefaultNext => FACTORY_OP_TYPE.SetTravelPoleDefaultNext,
+        CS_FACTORY_OP.OpPayloadOneofCase.UseHealTowerPoint => FACTORY_OP_TYPE.UseHealTowerPoint,
+        CS_FACTORY_OP.OpPayloadOneofCase.BattleRepair => FACTORY_OP_TYPE.BattleRepair,
+        CS_FACTORY_OP.OpPayloadOneofCase.GridBoxInnerMove => FACTORY_OP_TYPE.GridBoxInnerMove,
+        CS_FACTORY_OP.OpPayloadOneofCase.GridBoxInnerSplit => FACTORY_OP_TYPE.GridBoxInnerSplit,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveItemBagToGridBox => FACTORY_OP_TYPE.MoveItemBagToGridBox,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveItemGridBoxToBag => FACTORY_OP_TYPE.MoveItemGridBoxToBag,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveItemDepotToGridBox => FACTORY_OP_TYPE.MoveItemDepotToGridBox,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveItemGridBoxToDepot => FACTORY_OP_TYPE.MoveItemGridBoxToDepot,
+        CS_FACTORY_OP.OpPayloadOneofCase.MoveAllCacheOutItemToBag => FACTORY_OP_TYPE.MoveAllCacheOutItemToBag,
+        CS_FACTORY_OP.OpPayloadOneofCase.QuickPutBattery => FACTORY_OP_TYPE.QuickPutBattery,
+        CS_FACTORY_OP.OpPayloadOneofCase.ReverseFluidConveyorDirection => FACTORY_OP_TYPE.ReverseFluidConveyorDirection,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetValveItem => FACTORY_OP_TYPE.SetValveItem,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetValveLimit => FACTORY_OP_TYPE.SetValveLimit,
+        CS_FACTORY_OP.OpPayloadOneofCase.ResetValveRecord => FACTORY_OP_TYPE.ResetValveRecord,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetValveSpeedLimit => FACTORY_OP_TYPE.SetValveSpeedLimit,
+        CS_FACTORY_OP.OpPayloadOneofCase.BatchCloseValveSpeedLimit => FACTORY_OP_TYPE.BatchCloseValveSpeedLimit,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetFluidReactionAutoClearCacheWhenAllBlock => FACTORY_OP_TYPE.SetFluidReactionAutoClearCacheWhenAllBlock,
         CS_FACTORY_OP.OpPayloadOneofCase.TakeOutFluidFromLiquidBody => FACTORY_OP_TYPE.TakeOutFluidFromLiquidBody,
         CS_FACTORY_OP.OpPayloadOneofCase.PutInFluidToLiquidBody => FACTORY_OP_TYPE.PutInFluidToLiquidBody,
         CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithBag => FACTORY_OP_TYPE.FillingFluidComWithBag,
         CS_FACTORY_OP.OpPayloadOneofCase.FillingFluidComWithDepot => FACTORY_OP_TYPE.FillingFluidComWithDepot,
+        CS_FACTORY_OP.OpPayloadOneofCase.SubmitItemToPendingData => FACTORY_OP_TYPE.SubmitPendingItems,
+        CS_FACTORY_OP.OpPayloadOneofCase.CancelOneBatchPending => FACTORY_OP_TYPE.CancelBatchPending,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetSocialLike => FACTORY_OP_TYPE.SetSocialLike,
+        CS_FACTORY_OP.OpPayloadOneofCase.AddUdPipeConn => FACTORY_OP_TYPE.AddUdPipeConnection,
+        CS_FACTORY_OP.OpPayloadOneofCase.DelUdPipeConn => FACTORY_OP_TYPE.DelUdPipeConnection,
+        CS_FACTORY_OP.OpPayloadOneofCase.SubmitReportSign => FACTORY_OP_TYPE.SubmitReportSign,
+        CS_FACTORY_OP.OpPayloadOneofCase.TakeOutFluidFromGasMine => FACTORY_OP_TYPE.TakeOutFluidFromGasMine,
+        CS_FACTORY_OP.OpPayloadOneofCase.SetFormation => FACTORY_OP_TYPE.SetFormation,
         _ => FACTORY_OP_TYPE.None
     };
 
@@ -2099,6 +3983,7 @@ public sealed class FactoryHandlers
         uint nodeId,
         bool returnCacheToDepot,
         List<uint> removedNodeIds,
+        List<FactoryNodeRecord> modifiedNodes,
         Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)> wireChangesByMap,
         CancellationToken ct)
     {
@@ -2106,15 +3991,41 @@ public sealed class FactoryHandlers
         if (node is null)
             return false;
 
-        if (returnCacheToDepot && node.CacheItems.Count > 0)
+        if (returnCacheToDepot)
         {
+            var toReturn = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var (itemId, count) in node.CacheItems)
             {
-                if (count > 0)
-                    await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                    toReturn[itemId] = (int)Math.Min(int.MaxValue, (long)toReturn.GetValueOrDefault(itemId) + count);
             }
             node.CacheItems.Clear();
+
+            if (node.GridBoxSlots is { Count: > 0 })
+            {
+                foreach (var slot in node.GridBoxSlots.Values)
+                {
+                    if (!string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                        toReturn[slot.Id] = (int)Math.Min(int.MaxValue, (long)toReturn.GetValueOrDefault(slot.Id) + slot.Count);
+                }
+                node.GridBoxSlots.Clear();
+            }
+
+            if (node.ConveyorItems is { Count: > 0 })
+            {
+                foreach (var slot in node.ConveyorItems.Values)
+                {
+                    if (!string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                        toReturn[slot.Id] = (int)Math.Min(int.MaxValue, (long)toReturn.GetValueOrDefault(slot.Id) + slot.Count);
+                }
+                node.ConveyorItems.Clear();
+            }
+
+            foreach (var (itemId, count) in toReturn)
+                await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
         }
+
+        DetachUdPipePeer(chapter, node, modifiedNodes);
 
         // Remove wires attached to this node's components
         var minCom = (ulong)node.PrimaryComponentId;
@@ -2218,7 +4129,729 @@ public sealed class FactoryHandlers
     private static void AddToNodeCache(FactoryNodeRecord node, string itemId, int count)
     {
         if (count <= 0) return;
-        node.CacheItems[itemId] = node.CacheItems.GetValueOrDefault(itemId) + count;
+        node.CacheItems[itemId] = (int)Math.Min(int.MaxValue, (long)node.CacheItems.GetValueOrDefault(itemId) + count);
+    }
+
+    /// <summary>
+    /// Attaches persisted non-core factory node components (GridBox, CacheTransport, Valve, TravelPole,
+    /// Battle/HealTower, BatteryBurn, BoxConveyor, FluidConveyor, FluidReaction, FluidUdPipe, Social, Sign,
+    /// FormationStake, and conveyor mesh points) onto <see cref="SCD_FAC_NODE"/> for both live node updates
+    /// and login chapter sync.
+    /// </summary>
+    public static void AttachExtraNodeComponents(SCD_FAC_NODE nodeProto, FactoryNodeRecord node)
+    {
+        if (node.ConveyorPoints is { Count: > 0 } && nodeProto.Transform is not null)
+        {
+            var mesh = new SCD_FAC_MESH { MeshType = 1 };
+            foreach (var pt in node.ConveyorPoints)
+            {
+                if (pt.Length >= 3)
+                    mesh.Points.Add(new SCD_VEC3_INT { X = pt[0], Y = pt[1], Z = pt[2] });
+            }
+            if (mesh.Points.Count > 0)
+                nodeProto.Transform.Mesh = mesh;
+        }
+
+        void AddComponent(int pos, int comType, uint preferredOffset, SCD_FAC_COM com)
+        {
+            var comId = AllocateExtraComponentId(nodeProto, node, preferredOffset);
+            com.ComponentId = comId;
+            com.ComponentType = comType;
+            if (!nodeProto.ComponentPos.ContainsKey(pos))
+                nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(com);
+        }
+
+        if ((node.GridBoxSlots is not null || node.NodeType == NodeTypeDepositBox) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.GridBox))
+        {
+            var capacity = GetGridBoxCapacity(node);
+            var slots = node.GridBoxSlots;
+            var maxIdx = slots is { Count: > 0 } ? Math.Max(capacity - 1, slots.Keys.Max()) : capacity - 1;
+            var gridBox = new SCD_FAC_COM_GRID_BOX();
+            for (var i = 0; i <= maxIdx; i++)
+            {
+                if (slots is not null && slots.TryGetValue(i, out var slot) && !string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                    gridBox.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = slot.Id, Count = slot.Count, Offset = i });
+                else
+                    gridBox.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0, Offset = i });
+            }
+            AddComponent(ComPosGridBox1, ComTypeGridBox, 2u, new SCD_FAC_COM { GridBox = gridBox });
+        }
+
+        if ((node.CacheTransport is not null || node.NodeType == NodeTypeDepositBox) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.CacheTransport))
+        {
+            var ctState = node.CacheTransport ?? new FactoryCacheTransportState();
+            AddComponent(ComPosCacheTransport, ComTypeCacheTransport, 3u, new SCD_FAC_COM
+            {
+                CacheTransport = new SCD_FAC_COM_CACHE_TRANSPORT
+                {
+                    CurrentProgress = ctState.CurrentProgress,
+                    TotalProgress = ctState.TotalProgress,
+                    AutoTransport = ctState.AutoTransport,
+                    InUse = ctState.InUse
+                }
+            });
+        }
+
+        if ((node.TravelPoleDefaultNext.HasValue || node.NodeType == NodeTypeTravelPole) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.TravelPole))
+        {
+            AddComponent(ComPosTravelPole, ComTypeTravelPole, 2u, new SCD_FAC_COM
+            {
+                TravelPole = new SCD_FAC_COM_TRAVEL_POLE
+                {
+                    DefaultNext = node.TravelPoleDefaultNext ?? 0u
+                }
+            });
+        }
+
+        if ((node.BattleState is not null || node.NodeType is NodeTypeBattle or NodeTypeHealTower) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Battle))
+        {
+            var b = node.BattleState ?? new FactoryBattleState();
+            AddComponent(ComPosBattle1, ComTypeBattle, 2u, new SCD_FAC_COM
+            {
+                Battle = new SCD_FAC_COM_BATTLE
+                {
+                    EnergyCurrent = b.EnergyCurrent,
+                    EnergyMax = b.EnergyMax,
+                    InOverloading = b.InOverloading
+                }
+            });
+        }
+
+        if (node.BatteryBurn is not null &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BatteryBurn))
+        {
+            AddComponent(ComPosBatteryBurn, ComTypeBatteryBurn, 3u, new SCD_FAC_COM
+            {
+                BatteryBurn = new SCD_FAC_COM_BATTERY_BURN
+                {
+                    EnergyLoaded = node.BatteryBurn.EnergyLoaded,
+                    EnergyCurrent = node.BatteryBurn.EnergyCurrent
+                }
+            });
+        }
+
+        if (node.ConveyorItems is not null &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BoxConveyor))
+        {
+            var bc = new SCD_FAC_COM_BOX_CONVEYOR();
+            foreach (var (idx, slot) in node.ConveyorItems.OrderBy(kv => kv.Key))
+            {
+                if (string.IsNullOrWhiteSpace(slot.Id) || slot.Count <= 0) continue;
+                bc.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = slot.Id, Count = slot.Count, Offset = idx });
+                bc.ItemsV2.Add(new SCD_FACTORY_SYNC_BC_ITEM { Id = slot.Id, Index = idx, Offset = idx });
+            }
+            AddComponent(ComPosBoxConveyor, ComTypeBoxConveyor, 2u, new SCD_FAC_COM { BoxConveyor = bc });
+        }
+
+        if ((node.FluidConveyorReversed || node.NodeType == NodeTypeFluidConveyor) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidConveyor))
+        {
+            var fc = new SCD_FAC_COM_FLUID_CONVEYOR
+            {
+                ItemId = FindNodeLiquidItemId(node) ?? "",
+                FluidHeight = node.FluidConveyorReversed ? 1 : 0
+            };
+            AddComponent(ComPosFluidConveyor, ComTypeFluidConveyor, 2u, new SCD_FAC_COM { FluidConveyor = fc });
+        }
+
+        if ((node.ValveState is not null || node.NodeType is NodeTypeBoxValve or NodeTypeFluidValve) &&
+            !nodeProto.Components.Any(c =>
+                c.ComponentPayloadCase is SCD_FAC_COM.ComponentPayloadOneofCase.BoxValve or SCD_FAC_COM.ComponentPayloadOneofCase.FluidValve))
+        {
+            var v = node.ValveState ?? new FactoryValveState { IsFluid = node.NodeType == NodeTypeFluidValve };
+            if (v.IsFluid)
+            {
+                AddComponent(ComPosFluidValve1, ComTypeFluidValve, 2u, new SCD_FAC_COM
+                {
+                    FluidValve = new SCD_FAC_COM_FLUID_VALVE
+                    {
+                        SelectedItemId = v.SelectedItemId,
+                        ValveEnable = v.ValveEnable,
+                        ValvePassed = v.ValveLimit,
+                        CurrentPassed = v.CurrentPassed,
+                        SpeedLimitEnable = v.SpeedLimitEnable,
+                        SpeedLimitValue = v.SpeedLimitValue
+                    }
+                });
+            }
+            else
+            {
+                AddComponent(ComPosBoxValve1, ComTypeBoxValve, 2u, new SCD_FAC_COM
+                {
+                    BoxValve = new SCD_FAC_COM_BOX_VALVE
+                    {
+                        SelectedItemId = v.SelectedItemId,
+                        ValveEnable = v.ValveEnable,
+                        ValvePassed = v.ValveLimit,
+                        CurrentPassed = v.CurrentPassed,
+                        SpeedLimitEnable = v.SpeedLimitEnable,
+                        SpeedLimitValue = v.SpeedLimitValue
+                    }
+                });
+            }
+        }
+
+        if ((node.FluidReactionAutoClear.HasValue || node.NodeType == NodeTypeFluidReaction) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidReaction))
+        {
+            AddComponent(ComPosFluidReaction, ComTypeFluidReaction, 3u, new SCD_FAC_COM
+            {
+                FluidReaction = new SCD_FAC_COM_FLUID_REACTION
+                {
+                    AutoClearCacheWhenAllBlock = node.FluidReactionAutoClear ?? false
+                }
+            });
+        }
+
+        if ((node.UdPipeConnComId != 0 || node.NodeType is NodeTypeUdPipeLoader or NodeTypeUdPipeUnloader) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.UdPipe))
+        {
+            AddComponent(ComPosFluidUdPipe, ComTypeFluidUdPipe, 2u, new SCD_FAC_COM
+            {
+                UdPipe = new SCD_FAC_COM_FLUID_UD_PIPE
+                {
+                    ConnComId = node.UdPipeConnComId
+                }
+            });
+        }
+
+        if (node.SocialState is not null &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.SocialValue))
+        {
+            AddComponent(ComPosSocial, ComTypeSocial, 4u, new SCD_FAC_COM
+            {
+                SocialValue = new SCD_FAC_COM_SOCIAL
+                {
+                    OwnerId = node.SocialState.OwnerId,
+                    SocialNodeId = node.SocialState.SocialNodeId,
+                    Like = node.SocialState.Like,
+                    LastSetLikeTs = node.SocialState.LastSetLikeTs,
+                    ExpirationTs = node.SocialState.ExpirationTs,
+                    Preset = node.SocialState.Preset
+                }
+            });
+        }
+
+        if ((node.SignParams is not null || node.NodeType == NodeTypeSign) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Sign))
+        {
+            var sign = new SCD_FAC_COM_SIGN();
+            if (node.SignParams is not null)
+                sign.SignId.AddRange(node.SignParams);
+            AddComponent(ComPosSign, ComTypeSign, 5u, new SCD_FAC_COM { Sign = sign });
+        }
+
+        if ((node.FormationIds is not null || node.NodeType == NodeTypeFormationStake) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FormationStake))
+        {
+            var stake = new SCD_FAC_COM_FORMATION_STAKE();
+            if (node.FormationIds is not null)
+                stake.SelectedFormationIds.AddRange(node.FormationIds);
+            AddComponent(ComPosFormationStake, ComTypeFormationStake, 2u, new SCD_FAC_COM { FormationStake = stake });
+        }
+    }
+
+    private static uint AllocateExtraComponentId(SCD_FAC_NODE nodeProto, FactoryNodeRecord node, uint preferredOffset)
+    {
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        var comId = baseId + preferredOffset;
+        while (nodeProto.Components.Any(c => c.ComponentId == comId))
+            comId++;
+        return comId;
+    }
+
+    private static int GetGridBoxCapacity(FactoryNodeRecord node) =>
+        node.TemplateId is "storager_1" or "storager_nop_1"
+            ? DefaultStoragerGridBoxCapacity
+            : DefaultGridBoxCapacity;
+
+    private static uint ResolveGridBoxComponentId(FactoryNodeRecord node) =>
+        (node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u) + 2u;
+
+    private static Dictionary<int, FactoryGridSlotRecord> EnsureGridBoxSlots(FactoryNodeRecord node) =>
+        node.GridBoxSlots ??= [];
+
+    private static FactoryValveState EnsureValveState(FactoryNodeRecord node)
+    {
+        if (node.ValveState is not null)
+            return node.ValveState;
+
+        var isFluid = node.NodeType == NodeTypeFluidValve ||
+                      node.TemplateId.Contains("fluid", StringComparison.OrdinalIgnoreCase) ||
+                      node.TemplateId.Contains("pipe", StringComparison.OrdinalIgnoreCase);
+        node.ValveState = new FactoryValveState
+        {
+            IsFluid = isFluid,
+            SelectedItemId = node.SelectedItemId ?? ""
+        };
+        return node.ValveState;
+    }
+
+    private static int AddItemToGridBox(
+        Dictionary<int, FactoryGridSlotRecord> slots,
+        int capacity,
+        string itemId,
+        int count,
+        int maxStack,
+        int preferredIndex,
+        HashSet<int> touchedBoxIndices)
+    {
+        if (count <= 0)
+            return 0;
+
+        var stackCap = Math.Max(1, maxStack);
+        var remaining = count;
+
+        if (preferredIndex >= 0 && preferredIndex < capacity)
+        {
+            if (!slots.TryGetValue(preferredIndex, out var pref) || string.IsNullOrWhiteSpace(pref.Id) || pref.Count <= 0)
+            {
+                var add = Math.Min(stackCap, remaining);
+                slots[preferredIndex] = new FactoryGridSlotRecord { Id = itemId, Count = add };
+                remaining -= add;
+                touchedBoxIndices.Add(preferredIndex);
+            }
+            else if (string.Equals(pref.Id, itemId, StringComparison.Ordinal))
+            {
+                var space = Math.Max(0, stackCap - pref.Count);
+                if (space > 0)
+                {
+                    var add = Math.Min(space, remaining);
+                    pref.Count += add;
+                    remaining -= add;
+                    touchedBoxIndices.Add(preferredIndex);
+                }
+            }
+        }
+
+        // Stack into existing matching slots
+        for (var idx = 0; idx < capacity && remaining > 0; idx++)
+        {
+            if (!slots.TryGetValue(idx, out var slot) || slot.Count <= 0 ||
+                !string.Equals(slot.Id, itemId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var space = Math.Max(0, stackCap - slot.Count);
+            if (space <= 0) continue;
+
+            var add = Math.Min(space, remaining);
+            slot.Count += add;
+            remaining -= add;
+            touchedBoxIndices.Add(idx);
+        }
+
+        // Allocate into empty slots
+        for (var idx = 0; idx < capacity && remaining > 0; idx++)
+        {
+            if (slots.TryGetValue(idx, out var slot) && !string.IsNullOrWhiteSpace(slot.Id) && slot.Count > 0)
+                continue;
+
+            var add = Math.Min(stackCap, remaining);
+            slots[idx] = new FactoryGridSlotRecord { Id = itemId, Count = add };
+            remaining -= add;
+            touchedBoxIndices.Add(idx);
+        }
+
+        return count - remaining;
+    }
+
+    private static int AddItemToBagPreferred(
+        PlayerItemBagData bag,
+        string itemId,
+        int count,
+        int maxStack,
+        int preferredIndex,
+        HashSet<int> touchedIndices,
+        HashSet<int> deletedIndices)
+    {
+        if (count <= 0)
+            return 0;
+
+        var stackCap = Math.Max(1, maxStack);
+        var remaining = count;
+
+        if (preferredIndex >= 0 && preferredIndex < DefaultBagGridLimit)
+        {
+            if (!bag.BagGrids.TryGetValue(preferredIndex, out var pref) || pref.Count <= 0)
+            {
+                var add = Math.Min(stackCap, remaining);
+                bag.BagGrids[preferredIndex] = new BagGridRecord
+                {
+                    GridIndex = preferredIndex,
+                    Id = itemId,
+                    Count = add
+                };
+                remaining -= add;
+                deletedIndices.Remove(preferredIndex);
+                touchedIndices.Add(preferredIndex);
+            }
+            else if (string.Equals(pref.Id, itemId, StringComparison.Ordinal))
+            {
+                var space = Math.Max(0, stackCap - pref.Count);
+                if (space > 0)
+                {
+                    var add = Math.Min(space, remaining);
+                    pref.Count += add;
+                    remaining -= add;
+                    deletedIndices.Remove(preferredIndex);
+                    touchedIndices.Add(preferredIndex);
+                }
+            }
+        }
+
+        if (remaining > 0)
+        {
+            var rest = AddItemToBagRespectingStack(bag, itemId, remaining, stackCap, touchedIndices, deletedIndices);
+            remaining -= rest;
+        }
+
+        return count - remaining;
+    }
+
+    private static int ComputeMaxAddableToBag(
+        PlayerItemBagData bag,
+        string targetItemId,
+        int desired,
+        int targetMaxStack)
+    {
+        if (desired <= 0)
+            return 0;
+
+        var stackCap = Math.Max(1, targetMaxStack);
+        var occupiedSlots = 0;
+        long existingSpace = 0;
+        foreach (var grid in bag.BagGrids.Values)
+        {
+            if (grid.Count <= 0) continue;
+            occupiedSlots++;
+            if (string.Equals(grid.Id, targetItemId, StringComparison.Ordinal))
+                existingSpace += Math.Max(0, stackCap - grid.Count);
+        }
+
+        var freeSlots = Math.Max(0, DefaultBagGridLimit - occupiedSlots);
+        var totalCap = existingSpace + (long)freeSlots * stackCap;
+        return (int)Math.Min(desired, totalCap);
+    }
+
+    private (string ItemId, int EnergyValue, int Available, int SourceKind)? FindBestBatteryInInventory(
+        PlayerSaveData player,
+        string chapterId)
+    {
+        // Priority 1: Bag (highest tier battery first)
+        foreach (var (id, energy) in KnownBatterySpecs)
+        {
+            var cnt = CountItemInBag(player.ItemBag, id);
+            if (cnt > 0)
+                return (id, energy, cnt, 0);
+        }
+
+        // Priority 2: Chapter FactoryDepot
+        foreach (var (id, energy) in KnownBatterySpecs)
+        {
+            var cnt = _inventory.GetFactoryDepotCount(player, chapterId, id);
+            if (cnt > 0)
+                return (id, energy, cnt, 1);
+        }
+
+        // Priority 3: StackableDepot
+        foreach (var (id, energy) in KnownBatterySpecs)
+        {
+            var cnt = _inventory.GetItemCount(player, id);
+            if (cnt > 0)
+                return (id, energy, cnt, 2);
+        }
+
+        return null;
+    }
+
+    private static int ResolveSceneNameToMapId(AssetManager assets, string? sceneName)
+    {
+        if (string.IsNullOrWhiteSpace(sceneName))
+            return 0;
+
+        var trimmed = sceneName.Trim();
+        if (assets.LevelsByStrId.TryGetValue(trimmed, out var lv))
+            return assets.ResolveMapIdForLevel(lv.IdNum);
+
+        if (assets.Extracted.MapIds.MapIdStrToNum.TryGetValue(trimmed, out var mapNum) && mapNum > 0)
+            return mapNum;
+
+        if (int.TryParse(trimmed, out var parsed) && parsed > 0)
+            return parsed;
+
+        return 0;
+    }
+
+    private static string ResolveGasMineItemId(FactoryChapterState chapter, int gasPointShortId)
+    {
+        if (gasPointShortId > 0)
+        {
+            var key = gasPointShortId.ToString();
+            var node = chapter.Nodes.FirstOrDefault(n =>
+                n.NodeId == (uint)gasPointShortId ||
+                (!string.IsNullOrEmpty(n.InstKey) && string.Equals(n.InstKey, key, StringComparison.Ordinal)));
+
+            if (node is not null)
+            {
+                if (!string.IsNullOrEmpty(node.SelectedItemId) && GasIdToFilledJarId.ContainsKey(node.SelectedItemId))
+                    return node.SelectedItemId;
+
+                foreach (var (itemId, count) in node.CacheItems)
+                {
+                    if (count > 0 && GasIdToFilledJarId.ContainsKey(itemId))
+                        return itemId;
+                }
+            }
+        }
+
+        return DefaultGasItemId;
+    }
+
+    private static void DetachUdPipePeer(
+        FactoryChapterState chapter,
+        FactoryNodeRecord node,
+        List<FactoryNodeRecord> modifiedNodes)
+    {
+        if (node.UdPipeConnComId == 0)
+            return;
+
+        var peerComId = node.UdPipeConnComId;
+        node.UdPipeConnComId = 0;
+
+        if (peerComId <= uint.MaxValue)
+        {
+            var peer = FindNodeByComponentOrNodeId(chapter, (uint)peerComId);
+            if (peer is not null && !ReferenceEquals(peer, node) && peer.UdPipeConnComId != 0)
+            {
+                peer.UdPipeConnComId = 0;
+                modifiedNodes.Add(peer);
+            }
+        }
+    }
+
+    private static void ApplyBatchPlaceComs(FactoryNodeRecord node, IEnumerable<CSD_BATCH_PLACE_COM> coms)
+    {
+        foreach (var com in coms)
+        {
+            switch (com.ComponentPayloadCase)
+            {
+                case CSD_BATCH_PLACE_COM.ComponentPayloadOneofCase.BoxValve when com.BoxValve is not null:
+                {
+                    node.ValveState = new FactoryValveState
+                    {
+                        IsFluid = false,
+                        SelectedItemId = com.BoxValve.SelectedItemId ?? "",
+                        ValveEnable = com.BoxValve.ValveEnable,
+                        ValveLimit = Math.Clamp(com.BoxValve.ValvePassed, 0, MaxValveCountLimit),
+                        SpeedLimitEnable = com.BoxValve.SpeedLimitEnable,
+                        SpeedLimitValue = Math.Clamp(com.BoxValve.SpeedLimit, 0, MaxValveSpeedLimit)
+                    };
+                    break;
+                }
+
+                case CSD_BATCH_PLACE_COM.ComponentPayloadOneofCase.FluidValve when com.FluidValve is not null:
+                {
+                    node.ValveState = new FactoryValveState
+                    {
+                        IsFluid = true,
+                        SelectedItemId = com.FluidValve.SelectedItemId ?? "",
+                        ValveEnable = com.FluidValve.ValveEnable,
+                        ValveLimit = Math.Clamp(com.FluidValve.ValvePassed, 0, MaxValveCountLimit),
+                        SpeedLimitEnable = com.FluidValve.SpeedLimitEnable,
+                        SpeedLimitValue = Math.Clamp(com.FluidValve.SpeedLimit, 0, MaxValveSpeedLimit)
+                    };
+                    break;
+                }
+
+                case CSD_BATCH_PLACE_COM.ComponentPayloadOneofCase.FluidReaction when com.FluidReaction is not null:
+                    node.FluidReactionAutoClear = com.FluidReaction.AutoClearCacheWhenAllBlock;
+                    break;
+
+                case CSD_BATCH_PLACE_COM.ComponentPayloadOneofCase.Sign when com.Sign is not null:
+                    node.SignParams = [.. com.Sign.SignIds];
+                    break;
+
+                case CSD_BATCH_PLACE_COM.ComponentPayloadOneofCase.FormationStake when com.FormationStake is not null:
+                    node.FormationIds = com.FormationStake.SelectedFormationIds.Take(MaxFormationSlots).ToList();
+                    break;
+            }
+        }
+    }
+
+    private async Task RefundPendingBatchItemsAsync(
+        PlayerSessionContext ctx,
+        string chapterId,
+        FactoryPendingBatchRecord batch,
+        CancellationToken ct)
+    {
+        foreach (var (itemId, count) in batch.SubmittedItems)
+        {
+            if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
+        }
+    }
+
+    private static SCD_BATCH_PENDING_BUILDING_DATA BuildPendingBatchProto(
+        FactoryPendingBatchRecord batch,
+        bool inPower)
+    {
+        var proto = new SCD_BATCH_PENDING_BUILDING_DATA
+        {
+            SlotId = batch.SlotId
+        };
+        foreach (var (itemId, count) in batch.PreCostItems)
+        {
+            if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                proto.PreCostItems[itemId] = count;
+        }
+        foreach (var node in batch.Nodes)
+            proto.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(node, inPower));
+        return proto;
+    }
+
+    private static bool HasInvalidVec3(SCD_VEC3_INT? vec) =>
+        vec is not null &&
+        (Math.Abs((long)vec.X) > MaxCoordinateAbs ||
+         Math.Abs((long)vec.Y) > MaxCoordinateAbs ||
+         Math.Abs((long)vec.Z) > MaxCoordinateAbs);
+
+    private static bool HasInvalidFloatVec(VECTOR? vec) =>
+        vec is not null &&
+        (!float.IsFinite(vec.X) || !float.IsFinite(vec.Y) || !float.IsFinite(vec.Z));
+
+    private static bool HasInvalidInteractiveParam(CSD_FACTORY_INTERACTIVE_PARAM? param) =>
+        param is not null &&
+        (HasInvalidFloatVec(param.Position) || HasInvalidFloatVec(param.Rotation));
+
+    private static bool HasInvalidAreaRelatedPos(CSD_FACTORY_AREA_RELATED_POS? rel) =>
+        rel is not null &&
+        (HasInvalidVec3(rel.AreaStartPos) ||
+         HasInvalidVec3(rel.AreaOffset) ||
+         HasInvalidVec3(rel.AreaRotate));
+
+    private static bool TryTransformPoint(
+        int x,
+        int y,
+        int z,
+        CSD_FACTORY_AREA_RELATED_POS? rel,
+        out int newX,
+        out int newY,
+        out int newZ)
+    {
+        if (rel is null)
+        {
+            newX = x;
+            newY = y;
+            newZ = z;
+            return true;
+        }
+
+        long px = rel.AreaStartPos?.X ?? 0;
+        long py = rel.AreaStartPos?.Y ?? 0;
+        long pz = rel.AreaStartPos?.Z ?? 0;
+        long dx = rel.AreaOffset?.X ?? 0;
+        long dy = rel.AreaOffset?.Y ?? 0;
+        long dz = rel.AreaOffset?.Z ?? 0;
+        var ry = rel.AreaRotate?.Y ?? 0;
+
+        var relX = (long)x - px;
+        var relY = (long)y - py;
+        var relZ = (long)z - pz;
+
+        long rotX;
+        long rotZ;
+        var normY = ((ry % 360) + 360) % 360;
+        switch (normY)
+        {
+            case 0:
+                rotX = relX;
+                rotZ = relZ;
+                break;
+            case 90:
+                rotX = relZ;
+                rotZ = -relX;
+                break;
+            case 180:
+                rotX = -relX;
+                rotZ = -relZ;
+                break;
+            case 270:
+                rotX = -relZ;
+                rotZ = relX;
+                break;
+            default:
+                var rad = normY * (Math.PI / 180.0);
+                var cos = Math.Cos(rad);
+                var sin = Math.Sin(rad);
+                rotX = (long)Math.Round(relX * cos + relZ * sin);
+                rotZ = (long)Math.Round(-relX * sin + relZ * cos);
+                break;
+        }
+
+        var outX = px + rotX + dx;
+        var outY = py + relY + dy;
+        var outZ = pz + rotZ + dz;
+
+        if (Math.Abs(outX) > MaxCoordinateAbs ||
+            Math.Abs(outY) > MaxCoordinateAbs ||
+            Math.Abs(outZ) > MaxCoordinateAbs)
+        {
+            newX = newY = newZ = 0;
+            return false;
+        }
+
+        newX = (int)outX;
+        newY = (int)outY;
+        newZ = (int)outZ;
+        return true;
+    }
+
+    private static bool TryTransformNodePosition(
+        FactoryNodeRecord node,
+        CSD_FACTORY_AREA_RELATED_POS? rel,
+        out int newX,
+        out int newY,
+        out int newZ,
+        out int newDirX,
+        out int newDirY,
+        out int newDirZ,
+        out List<int[]>? newPoints)
+    {
+        newPoints = null;
+        if (!TryTransformPoint(node.PosX, node.PosY, node.PosZ, rel, out newX, out newY, out newZ))
+        {
+            newDirX = newDirY = newDirZ = 0;
+            return false;
+        }
+
+        var rx = rel?.AreaRotate?.X ?? 0;
+        var ry = rel?.AreaRotate?.Y ?? 0;
+        var rz = rel?.AreaRotate?.Z ?? 0;
+        newDirX = rx != 0 ? ((node.DirX + rx) % 360 + 360) % 360 : node.DirX;
+        newDirY = ry != 0 ? ((node.DirY + ry) % 360 + 360) % 360 : node.DirY;
+        newDirZ = rz != 0 ? ((node.DirZ + rz) % 360 + 360) % 360 : node.DirZ;
+
+        if (node.ConveyorPoints is { Count: > 0 })
+        {
+            var transformedPts = new List<int[]>(node.ConveyorPoints.Count);
+            foreach (var pt in node.ConveyorPoints)
+            {
+                if (pt.Length < 3) continue;
+                if (!TryTransformPoint(pt[0], pt[1], pt[2], rel, out var ptx, out var pty, out var ptz))
+                    return false;
+                transformedPts.Add([ptx, pty, ptz]);
+            }
+            newPoints = transformedPts;
+        }
+
+        return true;
     }
 
     private static void RemoveFromNodeCache(FactoryNodeRecord node, string itemId, int count)
