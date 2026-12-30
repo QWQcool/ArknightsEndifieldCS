@@ -167,7 +167,7 @@ public sealed class LiveClientFixesRegressionTests
 
             var facScope = sync.OfType<SC_FACTORY_SYNC_SCOPE>().Single();
             Assert.Equal("domain_1", facScope.CurrentChapterId);
-            Assert.Equal(54, facScope.PanelStore.Goods.Count);
+            Assert.Empty(facScope.PanelStore.Goods);
 
             var domain2 = sync.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_2");
             var scene228 = Assert.Single(domain2.Scenes, s => s.SceneId == 228);
@@ -176,13 +176,13 @@ public sealed class LiveClientFixesRegressionTests
             Assert.Equal(15, scene228.Bandwidth.BattleMax);
 
             var panel0 = Assert.Single(scene228.Panels, p => p.Index == 0);
-            Assert.Equal(3, panel0.Level);
+            Assert.Equal(1, panel0.Level);
             var mainRect = Assert.Single(panel0.MainMesh);
-            Assert.Equal(-1240, mainRect.X);
+            Assert.Equal(-1220, mainRect.X);
             Assert.Equal(252, mainRect.Y);
-            Assert.Equal(-4, mainRect.Z);
-            Assert.Equal(80, mainRect.L);
-            Assert.Equal(80, mainRect.W);
+            Assert.Equal(36, mainRect.Z);
+            Assert.Equal(40, mainRect.L);
+            Assert.Equal(40, mainRect.W);
             Assert.Equal(40, mainRect.H);
 
             var scene231 = Assert.Single(domain2.Scenes, s => s.SceneId == 231);
@@ -332,7 +332,7 @@ public sealed class LiveClientFixesRegressionTests
             Assert.Contains(domain2.Nodes, n => n.InstKey == "map02_lv002_sp_hub_1");
             var scene228 = Assert.Single(domain2.Scenes, s => s.SceneId == 228);
             var panel0 = Assert.Single(scene228.Panels, p => p.Index == 0);
-            Assert.Equal(3, panel0.Level);
+            Assert.Equal(1, panel0.Level);
 
             // Persisted file on disk must now be upgraded to schemaVersion 3
             using (var doc = JsonDocument.Parse(await File.ReadAllTextAsync(savePath)))

@@ -72,6 +72,19 @@ public sealed class AssetManager : IDisposable
     public string AssetsDir => _assetsDir;
     public IReadOnlyList<string> SpecialTicketItemIds { get; private set; } = [];
     public IReadOnlyList<string> WalletTicketItemIds { get; private set; } = [];
+    public IReadOnlyDictionary<string, FactoryBuildingRangeData> FactoryBuildingRanges { get; private set; } =
+        FrozenDictionary<string, FactoryBuildingRangeData>.Empty;
+    public IReadOnlyDictionary<string, FactoryMinerTableEntry> FactoryMiners { get; private set; } =
+        FrozenDictionary<string, FactoryMinerTableEntry>.Empty;
+    public IReadOnlyDictionary<string, FactoryChapterPanelsWithMinesEntry> FactoryChapterPanelsWithMines { get; private set; } =
+        FrozenDictionary<string, FactoryChapterPanelsWithMinesEntry>.Empty;
+    public IReadOnlyDictionary<string, IReadOnlyList<FactoryMinePointEntry>> FactoryMinesByChapter { get; private set; } =
+        FrozenDictionary<string, IReadOnlyList<FactoryMinePointEntry>>.Empty;
+    public IReadOnlyDictionary<int, IReadOnlyList<FactoryMinePointEntry>> FactoryMinesByMapId { get; private set; } =
+        FrozenDictionary<int, IReadOnlyList<FactoryMinePointEntry>>.Empty;
+    public IReadOnlyDictionary<(int MapId, int VoxelX, int VoxelZ), FactoryMinePointEntry> FactoryMinesByMapVoxel { get; private set; } =
+        FrozenDictionary<(int, int, int), FactoryMinePointEntry>.Empty;
+    public IReadOnlyList<FactoryMinePointEntry> AllFactoryMines { get; private set; } = [];
 
     public AssetManager(ServerOptions options, ILogger<AssetManager> logger)
     {
@@ -162,7 +175,9 @@ public sealed class AssetManager : IDisposable
         WorldDefaultNpcProxiesByMap = BuildWorldDefaultNpcProxiesByMap(tNpcProxyEx.Result);
         SyncAllMissionMessage = BuildSyncAllMission(tActivity.Result);
 
-        await Extracted.LoadIfPresentAsync(Path.Combine(_assetsDir, "extracted"), _logger, ct);
+        var extractedDir = Path.Combine(_assetsDir, "extracted");
+        await Extracted.LoadIfPresentAsync(extractedDir, _logger, ct);
+        await LoadFactoryRangesAndMinesAsync(extractedDir, ct);
 
         SpecialTicketItemIds = ItemStrToNum.Keys
             .Where(id => id.Contains("ticketgacha", StringComparison.Ordinal) ||
@@ -454,10 +469,20 @@ public sealed class AssetManager : IDisposable
 
     public int ResolveFcNodeType(string templateId, int fallbackBuildingType = 0)
     {
+        if (!string.IsNullOrEmpty(templateId) &&
+            (templateId is "miner_1" or "miner_2" or "miner_3" or "miner_4" ||
+             FactoryMiners.ContainsKey(templateId)))
+        {
+            return 4; // FCNodeType.Collector (FacBuildingType.Miner == 8 collided with WaterCollector == 36 in reverse map)
+        }
+
         var bldType = !string.IsNullOrEmpty(templateId) &&
                       Extracted.FactoryBuildings.TryGetValue(templateId, out var bld)
             ? bld.Type
             : fallbackBuildingType;
+
+        if (bldType == 8)
+            return 4;
 
         if (Extracted.FactoryBuildingTypeToNodeType.TryGetValue(bldType, out var fcType))
             return fcType;
@@ -469,6 +494,214 @@ public sealed class AssetManager : IDisposable
             "sp_hub_2" => 55,
             _ => bldType
         };
+    }
+
+    public (int Width, int Height, int Depth) ResolveFactoryBuildingDimensions(string? templateId, int nodeType = 0)
+    {
+        if (!string.IsNullOrWhiteSpace(templateId) &&
+            FactoryBuildingRanges.TryGetValue(templateId, out var rng))
+        {
+            return (Math.Max(1, rng.Width), Math.Max(1, rng.Height), Math.Max(1, rng.Depth));
+        }
+
+        if (nodeType is 3 or 22 or 55 ||
+            templateId is "sp_hub_1" or "sp_sub_hub_1" or "sp_hub_2")
+        {
+            return (9, 9, 9);
+        }
+
+        if (nodeType is 4 or 36 or 50 ||
+            templateId is "miner_1" or "miner_2" or "miner_3" or "miner_4" or "gas_pump_1")
+        {
+            return (3, 3, 3);
+        }
+
+        return (1, 1, 1);
+    }
+
+    public bool TryResolveMineForPlacement(
+        string? chapterId,
+        int mapId,
+        int posX,
+        int posZ,
+        int dirX,
+        int dirZ,
+        string? templateId,
+        int nodeType,
+        out FactoryMinePointEntry? matchedMine)
+    {
+        matchedMine = null;
+        IReadOnlyList<FactoryMinePointEntry>? candidates = null;
+
+        if (mapId > 0 && FactoryMinesByMapId.TryGetValue(mapId, out var byMap) && byMap.Count > 0)
+        {
+            candidates = byMap;
+        }
+        else if (!string.IsNullOrWhiteSpace(chapterId) &&
+                 FactoryMinesByChapter.TryGetValue(chapterId, out var byCh) &&
+                 byCh.Count > 0)
+        {
+            candidates = byCh;
+        }
+        else if (AllFactoryMines.Count > 0)
+        {
+            candidates = AllFactoryMines;
+        }
+
+        if (candidates is not { Count: > 0 })
+            return false;
+
+        var isGasCollector = nodeType == 50 || string.Equals(templateId, "gas_pump_1", StringComparison.Ordinal);
+        FactoryMinerTableEntry? minerCfg = null;
+        if (!isGasCollector && !string.IsNullOrWhiteSpace(templateId))
+            FactoryMiners.TryGetValue(templateId, out minerCfg);
+
+        var (width, _, depth) = ResolveFactoryBuildingDimensions(templateId, nodeType);
+        var rotated90 = Math.Abs(dirX) == 1 && dirZ == 0;
+        var spanX = rotated90 ? depth : width;
+        var spanZ = rotated90 ? width : depth;
+        var minX = posX;
+        var maxX = posX + spanX - 1;
+        var minZ = posZ;
+        var maxZ = posZ + spanZ - 1;
+        var centerX2 = minX + maxX; // 2 * centerX
+        var centerZ2 = minZ + maxZ; // 2 * centerZ
+
+        var hasDroneMode = isGasCollector || (minerCfg?.HasDroneMode ?? false);
+        var maxChebyshevTolerance = hasDroneMode ? 16 : 6;
+
+        long bestAabbDistSq = long.MaxValue;
+        long bestCenterDistSq = long.MaxValue;
+        long bestLogicId = long.MaxValue;
+
+        foreach (var mine in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(mine.ItemId) || mine.Trans is null)
+                continue;
+
+            var isGasMine = mine.ItemId.StartsWith("item_gas_", StringComparison.Ordinal);
+            if (isGasCollector != isGasMine)
+                continue;
+
+            if (!isGasCollector &&
+                minerCfg?.Mineable is { Count: > 0 } mineables &&
+                !mineables.Any(m => string.Equals(m.MiningItemId, mine.ItemId, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            var vx = mine.Trans.VoxelX;
+            var vz = mine.Trans.VoxelZ;
+            long dxOut = vx < minX ? minX - vx : (vx > maxX ? vx - maxX : 0);
+            long dzOut = vz < minZ ? minZ - vz : (vz > maxZ ? vz - maxZ : 0);
+            if (Math.Max(dxOut, dzOut) > maxChebyshevTolerance)
+                continue;
+
+            var aabbDistSq = dxOut * dxOut + dzOut * dzOut;
+            var dcx2 = 2L * vx - centerX2;
+            var dcz2 = 2L * vz - centerZ2;
+            var centerDistSq = dcx2 * dcx2 + dcz2 * dcz2;
+
+            if (aabbDistSq < bestAabbDistSq ||
+                (aabbDistSq == bestAabbDistSq && centerDistSq < bestCenterDistSq) ||
+                (aabbDistSq == bestAabbDistSq && centerDistSq == bestCenterDistSq && mine.LogicId < bestLogicId))
+            {
+                bestAabbDistSq = aabbDistSq;
+                bestCenterDistSq = centerDistSq;
+                bestLogicId = mine.LogicId;
+                matchedMine = mine;
+            }
+        }
+
+        return matchedMine is not null;
+    }
+
+    private async Task LoadFactoryRangesAndMinesAsync(string extractedDir, CancellationToken ct)
+    {
+        if (!Directory.Exists(extractedDir))
+            return;
+
+        var tBldDims = LoadOptionalJsonAsync<Dictionary<string, FactoryBuildingDimensionEntry>>(
+            Path.Combine(extractedDir, "FactoryBuildingTable.json"), ct);
+        var tMiners = LoadOptionalJsonAsync<Dictionary<string, FactoryMinerTableEntry>>(
+            Path.Combine(extractedDir, "FactoryMinerTable.json"), ct);
+        var tPanels = LoadOptionalJsonAsync<Dictionary<string, FactoryChapterPanelsWithMinesEntry>>(
+            Path.Combine(extractedDir, "FactoryChapterPanels.json"), ct);
+
+        await Task.WhenAll(tBldDims, tMiners, tPanels);
+
+        if (tBldDims.Result is { Count: > 0 } bldDims)
+        {
+            var ranges = new Dictionary<string, FactoryBuildingRangeData>(bldDims.Count, StringComparer.Ordinal);
+            foreach (var (id, entry) in bldDims)
+            {
+                if (!string.IsNullOrWhiteSpace(id) && entry?.Range is not null)
+                    ranges[id] = entry.Range;
+            }
+            FactoryBuildingRanges = ranges.ToFrozenDictionary(StringComparer.Ordinal);
+        }
+
+        if (tMiners.Result is { Count: > 0 } miners)
+        {
+            FactoryMiners = miners
+                .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
+                .ToFrozenDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        }
+
+        if (tPanels.Result is { Count: > 0 } panels)
+        {
+            FactoryChapterPanelsWithMines = panels.ToFrozenDictionary(StringComparer.Ordinal);
+
+            var byChapter = new Dictionary<string, List<FactoryMinePointEntry>>(StringComparer.Ordinal);
+            var byMap = new Dictionary<int, List<FactoryMinePointEntry>>();
+            var byMapVoxel = new Dictionary<(int MapId, int VoxelX, int VoxelZ), FactoryMinePointEntry>();
+            var allMines = new List<FactoryMinePointEntry>(256);
+
+            foreach (var (chapterId, chapterEntry) in panels)
+            {
+                if (chapterEntry?.Levels is null)
+                    continue;
+
+                if (!byChapter.TryGetValue(chapterId, out var chList))
+                {
+                    chList = [];
+                    byChapter[chapterId] = chList;
+                }
+
+                foreach (var lvl in chapterEntry.Levels)
+                {
+                    if (lvl?.Mines is not { Count: > 0 })
+                        continue;
+
+                    var mapId = lvl.MapId > 0 ? lvl.MapId : chapterEntry.MapId;
+                    if (!byMap.TryGetValue(mapId, out var mapList))
+                    {
+                        mapList = [];
+                        byMap[mapId] = mapList;
+                    }
+
+                    foreach (var mine in lvl.Mines)
+                    {
+                        if (mine is null || mine.Trans is null)
+                            continue;
+                        chList.Add(mine);
+                        mapList.Add(mine);
+                        allMines.Add(mine);
+                        byMapVoxel.TryAdd((mapId, mine.Trans.VoxelX, mine.Trans.VoxelZ), mine);
+                    }
+                }
+            }
+
+            FactoryMinesByChapter = byChapter.ToFrozenDictionary(
+                kv => kv.Key,
+                kv => (IReadOnlyList<FactoryMinePointEntry>)kv.Value,
+                StringComparer.Ordinal);
+            FactoryMinesByMapId = byMap.ToFrozenDictionary(
+                kv => kv.Key,
+                kv => (IReadOnlyList<FactoryMinePointEntry>)kv.Value);
+            FactoryMinesByMapVoxel = byMapVoxel.ToFrozenDictionary();
+            AllFactoryMines = allMines;
+        }
     }
 
     public (int Bandwidth, int TravelPoleLimit, int BattleLimit) ResolveLevelBandwidth(

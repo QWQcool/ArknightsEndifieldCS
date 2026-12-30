@@ -1115,26 +1115,47 @@ def _parse_factory_chapter_simple_data(
             raise ValueError(f"Unexpected sub-scene entry memberCount={emc} at {r.pos - 1}")
         level_id = r.sp_str() or ""
         mine_cnt = r.i32()
+        mines: list[dict[str, Any]] = []
         if mine_cnt > 0:
             for _ in range(mine_cnt):
                 mmc = r.u8()
                 if mmc != 7:
                     raise ValueError(f"Unexpected mine entry memberCount={mmc} at {r.pos - 1}")
                 dcnt = r.i32()
-                if dcnt > 0:
-                    r.pos += 4 * dcnt
-                _item_id = r.sp_str()
-                _logic_id = r.i64()
-                _mine_height = r.f32()
-                _offset = r.f32()
-                _proto_id = r.sp_str()
+                density_level = [r.i32() for _ in range(max(0, dcnt))]
+                item_id = r.sp_str() or ""
+                logic_id = r.i64()
+                mine_height = r.f32()
+                offset = r.f32()
+                proto_id = r.sp_str() or ""
                 tmc = r.u8()
                 if tmc != 3:
                     raise ValueError(f"Unexpected mine transform memberCount={tmc} at {r.pos - 1}")
-                r.pos += 24  # face(i32) + pos(2*i32) + voxelPos(3*i32)
+                face = r.i32()
+                pos_x, pos_z = r.i32(), r.i32()
+                voxel_x, voxel_y, voxel_z = r.i32(), r.i32(), r.i32()
+                mines.append(
+                    {
+                        "densityLevel": density_level,
+                        "itemId": item_id,
+                        "logicId": logic_id,
+                        "mineHeight": mine_height,
+                        "offset": offset,
+                        "protoId": proto_id,
+                        "trans": {
+                            "face": face,
+                            "posX": pos_x,
+                            "posZ": pos_z,
+                            "voxelX": voxel_x,
+                            "voxelY": voxel_y,
+                            "voxelZ": voxel_z,
+                        },
+                    }
+                )
+            mines.sort(key=lambda m: int(m["logicId"]))
         reg_cnt = r.i32()
         if reg_cnt > 0:
-            for _ in range(reg_cnt):
+            for reg_idx in range(reg_cnt):
                 rmc = r.u8()
                 if rmc != 4:
                     raise ValueError(f"Unexpected region entry memberCount={rmc} at {r.pos - 1}")
@@ -1151,8 +1172,20 @@ def _parse_factory_chapter_simple_data(
                         "regionId": region_id,
                         "panels": panels,
                         "soilPanels": soil_panels,
+                        "mines": mines if reg_idx == 0 else [],
                     }
                 )
+        elif mines:
+            regions_out.append(
+                {
+                    "subDataParentId": sub_data_parent_id,
+                    "levelId": level_id,
+                    "regionId": "",
+                    "panels": [],
+                    "soilPanels": [],
+                    "mines": mines,
+                }
+            )
     if r.pos != len(raw):
         raise ValueError(
             f"FactoryChapterSimpleData trailing bytes: consumed {r.pos} of {len(raw)}"
@@ -1323,6 +1356,7 @@ def extract_factory_chapter_panels(
                     "panels": panels,
                     "soilPanels": soil_panels,
                     "defaultHub": default_hub,
+                    "mines": list(reg.get("mines") or []),
                 }
             )
 
@@ -2251,10 +2285,13 @@ def main() -> int:
             soil_cnt = sum(
                 1 for ch in chapter_panels.values() for lv in ch["levels"] if lv["soilPanels"]
             )
+            mine_total = sum(
+                len(lv.get("mines") or []) for ch in chapter_panels.values() for lv in ch["levels"]
+            )
             total_lv = sum(len(ch["levels"]) for ch in chapter_panels.values())
             print(
                 f"[extract] Decoded FactoryChapterPanels.json "
-                f"({len(chapter_panels)} chapters, {total_lv} levels, {core_cnt} core-zone maps, {soil_cnt} soil maps)"
+                f"({len(chapter_panels)} chapters, {total_lv} levels, {core_cnt} core-zone maps, {soil_cnt} soil maps, {mine_total} mines)"
             )
 
     if args.write_snapshot or args.diff_snapshot or args.diff_md:

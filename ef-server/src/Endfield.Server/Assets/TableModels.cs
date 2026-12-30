@@ -241,6 +241,63 @@ public sealed record ShortEntityIdEntry(
     [property: JsonPropertyName("sceneName")] string SceneName,
     [property: JsonPropertyName("ids")] Dictionary<string, ulong> Ids);
 
+// Factory 3D Building Ranges, Chapter Mine Points & Miner Specs
+public sealed record FactoryBuildingRangeData(
+    [property: JsonPropertyName("width")] int Width,
+    [property: JsonPropertyName("height")] int Height,
+    [property: JsonPropertyName("depth")] int Depth,
+    [property: JsonPropertyName("x")] int X = 0,
+    [property: JsonPropertyName("y")] int Y = 0,
+    [property: JsonPropertyName("z")] int Z = 0);
+
+public sealed record FactoryBuildingDimensionEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("type")] int Type,
+    [property: JsonPropertyName("liquidEnabled")] bool LiquidEnabled = false,
+    [property: JsonPropertyName("range")] FactoryBuildingRangeData? Range = null);
+
+public sealed record FactoryMineTransformEntry(
+    [property: JsonPropertyName("face")] int Face,
+    [property: JsonPropertyName("posX")] int PosX,
+    [property: JsonPropertyName("posZ")] int PosZ,
+    [property: JsonPropertyName("voxelX")] int VoxelX,
+    [property: JsonPropertyName("voxelY")] int VoxelY,
+    [property: JsonPropertyName("voxelZ")] int VoxelZ);
+
+public sealed record FactoryMinePointEntry(
+    [property: JsonPropertyName("logicId")] long LogicId,
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("protoId")] string ProtoId,
+    [property: JsonPropertyName("mineHeight")] float MineHeight,
+    [property: JsonPropertyName("offset")] float Offset,
+    [property: JsonPropertyName("densityLevel")] List<int>? DensityLevel,
+    [property: JsonPropertyName("trans")] FactoryMineTransformEntry Trans);
+
+public sealed record FactoryChapterLevelPanelEntry(
+    [property: JsonPropertyName("chapterId")] string ChapterId,
+    [property: JsonPropertyName("mapId")] int MapId,
+    [property: JsonPropertyName("levelId")] string LevelId,
+    [property: JsonPropertyName("sceneId")] int SceneId,
+    [property: JsonPropertyName("regionId")] string? RegionId,
+    [property: JsonPropertyName("mines")] List<FactoryMinePointEntry>? Mines);
+
+public sealed record FactoryChapterPanelsWithMinesEntry(
+    [property: JsonPropertyName("chapterId")] string ChapterId,
+    [property: JsonPropertyName("mapId")] int MapId,
+    [property: JsonPropertyName("levels")] List<FactoryChapterLevelPanelEntry>? Levels);
+
+public sealed record FactoryMinerMineableEntry(
+    [property: JsonPropertyName("miningItemId")] string MiningItemId,
+    [property: JsonPropertyName("produceRate")] int ProduceRate = 1,
+    [property: JsonPropertyName("consumeItem")] ItemCountEntry? ConsumeItem = null);
+
+public sealed record FactoryMinerTableEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("hasDroneMode")] bool HasDroneMode = false,
+    [property: JsonPropertyName("msPerRound")] int MsPerRound = 3000,
+    [property: JsonPropertyName("msTransferCD")] int MsTransferCd = 0,
+    [property: JsonPropertyName("mineable")] List<FactoryMinerMineableEntry>? Mineable = null);
+
 // GachaConfig.json
 public sealed class GachaRatesConfig
 {

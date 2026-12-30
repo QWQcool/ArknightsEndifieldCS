@@ -33,9 +33,13 @@ public static class DefaultPlayerFactory
         ("item_gachabyproducts_weaponticket", 99_999),
         ("item_gachabyproducts_charticket", 99_999),
         ("item_gachabyproducts_potentialticket", 99_999),
-        ("item_domain_tundra_coupon", 999_999),
-        ("item_domain_jinlong_coupon", 999_999)
+        ("item_domain_tundra_coupon", DefaultEndgameRegionalCouponAmount),
+        ("item_domain_jinlong_coupon", DefaultEndgameRegionalCouponAmount)
     ];
+
+    public const long DefaultEndgameRegionalCouponAmount = 50_000_000L;
+    private const long MinEndgameRegionalCouponFloor = 20_000_000L;
+    private const int ActionUnlockPanelLevel = 3000;
 
     /// <summary>
     /// Exploration bottles (EmptyBottleTable + clear water bottle for WaterGun) and industrial explosives
@@ -198,7 +202,7 @@ public static class DefaultPlayerFactory
         return quest;
     }
 
-    public static void EnsureDefaultFactoryHubs(PlayerSaveData player, AssetManager assets, int defaultPanelLevel = 3)
+    public static void EnsureDefaultFactoryHubs(PlayerSaveData player, AssetManager assets, int defaultPanelLevel = 1)
     {
         foreach (var domainId in assets.Domains.Keys)
         {
@@ -230,6 +234,8 @@ public static class DefaultPlayerFactory
                     {
                         if (string.IsNullOrEmpty(existing.InstKey) && !string.IsNullOrEmpty(hub.InstKey))
                             existing.InstKey = hub.InstKey;
+                        if (existing.DirX == 0 && existing.DirY == 0 && existing.DirZ == 0)
+                            existing.DirZ = 1;
                         continue;
                     }
 
@@ -266,6 +272,9 @@ public static class DefaultPlayerFactory
                         PosX = hub.X,
                         PosY = hub.Y,
                         PosZ = hub.Z,
+                        DirX = 0,
+                        DirY = 0,
+                        DirZ = 1,
                         PowerGen = powerGen,
                         PowerCost = 0,
                         PrimaryComponentId = compId
@@ -280,6 +289,8 @@ public static class DefaultPlayerFactory
             {
                 if (!string.IsNullOrEmpty(node.TemplateId))
                     node.NodeType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+                if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
+                    node.DirZ = 1;
             }
         }
     }
@@ -447,7 +458,7 @@ public static class DefaultPlayerFactory
         else if (completedIds.Contains(player.Mission.TrackMissionId))
             player.Mission.TrackMissionId = "";
 
-        // Factory: sync chapter to scene, unlock all tech/layers/formulas, seed default Lv 3 panels & hubs
+        // Factory: sync chapter to scene, unlock all tech/layers/formulas, seed Option A Lv 1 panels, hubs & regional coupons
         player.Factory.CurrentChapterId = assets.ResolveDomainForLevel(player.Scene.LevelId);
         UnionStrings(player.Factory.UnlockedTechNodes, assets.Extracted.FacSttNodes.Keys);
         UnionStrings(player.Factory.UnlockedTechLayers, assets.Extracted.FacSttLayers.Keys);
@@ -459,10 +470,15 @@ public static class DefaultPlayerFactory
         UnionStrings(player.Factory.UnlockedFormulas, allFormulas);
         UnionStrings(player.Factory.VisibleFormulas, allFormulas);
 
-        EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 3);
+        if (!preserveCustomData)
+            player.Factory.PurchasedPanelStoreGoods?.Clear();
+
+        EnsureDefaultFactoryHubs(player, assets, defaultPanelLevel: 1);
         EnsureWalletAndDepotsInitialized(player, assets);
+        EnsureEndgameRegionalCouponsSeeded(player, assets, forceTopUp: true);
         EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
+        ReconcileScenePanelLevelsWithPurchasedGoods(player, assets);
     }
 
     public static void ApplyStoryPreset(PlayerSaveData player, AssetManager assets, bool preserveCustomData = true)
@@ -668,6 +684,9 @@ public static class DefaultPlayerFactory
         var unlockedMerged = EnsureEndgameUnlockedSystems(player);
         var toolsSeeded = EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
+        var couponsSeeded = EnsureEndgameRegionalCouponsSeeded(player, assets, forceTopUp: false);
+        var panelsReconciled = ReconcileScenePanelLevelsWithPurchasedGoods(player, assets);
+        var nodesNormalized = NormalizeFactoryNodesOnLoad(player, assets);
         EnsureCanonicalEndmin(player, assets);
         ReconcileDuplicateDepots(player, assets);
         MigrateLegacyShopGroups(player, assets);
@@ -689,7 +708,208 @@ public static class DefaultPlayerFactory
             }
         }
 
-        return wasOldSchema || unlockedMerged || toolsSeeded;
+        return wasOldSchema || unlockedMerged || toolsSeeded || couponsSeeded || panelsReconciled || nodesNormalized;
+    }
+
+    public static bool EnsureEndgameRegionalCouponsSeeded(
+        PlayerSaveData player,
+        AssetManager assets,
+        bool forceTopUp = false)
+    {
+        if (string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var changed = false;
+        var hasNoPanelPurchases = player.Factory.PurchasedPanelStoreGoods is not { Count: > 0 };
+        foreach (var couponId in new[] { "item_domain_tundra_coupon", "item_domain_jinlong_coupon" })
+        {
+            var depot = assets.ResolveCanonicalItemDepot(couponId);
+            if (depot == 0)
+            {
+                var cur = player.Wallet.GetValueOrDefault(couponId);
+                if (forceTopUp ||
+                    (hasNoPanelPurchases && cur < MinEndgameRegionalCouponFloor) ||
+                    cur == 999_999L)
+                {
+                    if (cur < DefaultEndgameRegionalCouponAmount)
+                    {
+                        player.Wallet[couponId] = DefaultEndgameRegionalCouponAmount;
+                        changed = true;
+                    }
+                }
+            }
+            else
+            {
+                var stackDepot = player.ItemBag.GetOrAddDepot(depot);
+                var cur = stackDepot.GetValueOrDefault(couponId);
+                var target = (int)Math.Min(DefaultEndgameRegionalCouponAmount, int.MaxValue);
+                if (forceTopUp ||
+                    (hasNoPanelPurchases && cur < MinEndgameRegionalCouponFloor) ||
+                    cur == 999_999)
+                {
+                    if (cur < target)
+                    {
+                        stackDepot[couponId] = target;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    public static bool ReconcileScenePanelLevelsWithPurchasedGoods(PlayerSaveData player, AssetManager assets)
+    {
+        var unlockedByLevelId = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (player.Factory.PurchasedPanelStoreGoods is { Count: > 0 })
+        {
+            foreach (var goodId in player.Factory.PurchasedPanelStoreGoods)
+            {
+                if (string.IsNullOrWhiteSpace(goodId) ||
+                    !assets.Extracted.FactoryPanelStores.TryGetValue(goodId, out var good) ||
+                    good.Actions is null ||
+                    good.ActionParamsList is null)
+                {
+                    continue;
+                }
+
+                var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+                for (var i = 0; i < actionCount; i++)
+                {
+                    if (good.Actions[i] != ActionUnlockPanelLevel)
+                        continue;
+                    var ap = good.ActionParamsList[i]?.ActionParams;
+                    if (ap is not { Count: >= 2 } ||
+                        string.IsNullOrWhiteSpace(ap[0]) ||
+                        !int.TryParse(ap[1], out var targetLv))
+                    {
+                        continue;
+                    }
+
+                    unlockedByLevelId[ap[0]] = Math.Max(unlockedByLevelId.GetValueOrDefault(ap[0], 1), Math.Max(1, targetLv));
+                }
+            }
+        }
+
+        var sceneIdToLevelId = new Dictionary<int, string>();
+        foreach (var cp in assets.Extracted.FactoryChapterPanels.Values)
+        {
+            if (cp.Levels is null)
+                continue;
+            foreach (var lvl in cp.Levels)
+            {
+                if (lvl.SceneId > 0 && !string.IsNullOrWhiteSpace(lvl.LevelId))
+                    sceneIdToLevelId.TryAdd(lvl.SceneId, lvl.LevelId);
+            }
+        }
+
+        var changed = false;
+        foreach (var (chapterId, cp) in assets.Extracted.FactoryChapterPanels)
+        {
+            if (cp.Levels is null)
+                continue;
+            var ch = player.Factory.GetOrAddChapter(chapterId);
+            foreach (var lvl in cp.Levels)
+            {
+                if (lvl.Panels is not { Count: > 0 })
+                    continue;
+
+                var unlockedLv = unlockedByLevelId.GetValueOrDefault(lvl.LevelId, 1);
+                if (!ch.ScenePanelLevels.TryGetValue(lvl.SceneId, out var curLv) || curLv != unlockedLv)
+                {
+                    ch.ScenePanelLevels[lvl.SceneId] = unlockedLv;
+                    changed = true;
+                }
+            }
+        }
+
+        foreach (var ch in player.Factory.Chapters.Values)
+        {
+            foreach (var (sceneId, curLv) in ch.ScenePanelLevels.ToList())
+            {
+                string? levelId = null;
+                if (!sceneIdToLevelId.TryGetValue(sceneId, out levelId) &&
+                    assets.LevelsByNumId.TryGetValue(sceneId, out var lvCfg))
+                {
+                    levelId = lvCfg.Id;
+                }
+
+                var unlockedLv = !string.IsNullOrWhiteSpace(levelId)
+                    ? unlockedByLevelId.GetValueOrDefault(levelId, 1)
+                    : 1;
+                if (curLv > unlockedLv || curLv < 1)
+                {
+                    ch.ScenePanelLevels[sceneId] = unlockedLv;
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private static bool NormalizeFactoryNodesOnLoad(PlayerSaveData player, AssetManager assets)
+    {
+        var changed = false;
+        foreach (var (chapterId, ch) in player.Factory.Chapters)
+        {
+            foreach (var node in ch.Nodes)
+            {
+                if (!string.IsNullOrWhiteSpace(node.TemplateId))
+                {
+                    var resolvedType = assets.ResolveFcNodeType(node.TemplateId, node.NodeType);
+                    if (resolvedType > 0 && node.NodeType != resolvedType)
+                    {
+                        node.NodeType = resolvedType;
+                        changed = true;
+                    }
+                }
+
+                if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
+                {
+                    node.DirZ = 1;
+                    changed = true;
+                }
+
+                if (node.NodeType is 4 or 36 or 50 &&
+                    string.IsNullOrWhiteSpace(node.MiningItemId) &&
+                    assets.TryResolveMineForPlacement(
+                        chapterId,
+                        node.MapId,
+                        node.PosX,
+                        node.PosZ,
+                        node.DirX,
+                        node.DirZ,
+                        node.TemplateId,
+                        node.NodeType,
+                        out var mine) &&
+                    mine is not null)
+                {
+                    node.MiningItemId = mine.ItemId;
+                    changed = true;
+                }
+            }
+
+            if (ch.PendingBatches is { Count: > 0 })
+            {
+                foreach (var batch in ch.PendingBatches.Values)
+                {
+                    if (batch?.Nodes is null)
+                        continue;
+                    foreach (var pNode in batch.Nodes)
+                    {
+                        if (pNode is not null && pNode.DirX == 0 && pNode.DirY == 0 && pNode.DirZ == 0)
+                        {
+                            pNode.DirZ = 1;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return changed;
     }
 
     /// <summary>
@@ -1397,11 +1617,6 @@ public static class DefaultPlayerFactory
         if (!isStory && player.Factory.Wonder.Stage == 0 && player.Factory.Wonder.ClaimedRewards == 0)
         {
             player.Factory.Wonder.Stage = 4;
-        }
-
-        if (player.Factory.PurchasedPanelStoreGoods.Count == 0 && !isStory)
-        {
-            player.Factory.PurchasedPanelStoreGoods.AddRange(assets.Extracted.FactoryPanelStores.Keys);
         }
 
         // Domain shop channels

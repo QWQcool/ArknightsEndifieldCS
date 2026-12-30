@@ -583,6 +583,7 @@ public sealed class LoginSyncService
                 ChapterId = chapterId,
                 Blackboard = new SCD_FACTORY_SYNC_BLACKBOARD
                 {
+                    InventoryNodeId = ResolveChapterInventoryNodeId(ch),
                     Power = new SCD_FACTORY_SYNC_BLACKBOARD_POWER
                     {
                         PowerGen = powerGen,
@@ -625,7 +626,7 @@ public sealed class LoginSyncService
                     {
                         var targetLv = ch.ScenePanelLevels.TryGetValue(lvl.SceneId, out var savedLv) && savedLv > 0
                             ? savedLv
-                            : (isStory ? 1 : 3);
+                            : 1;
                         foreach (var panelGroup in lvl.Panels.GroupBy(p => p.Index))
                         {
                             var rect = panelGroup.FirstOrDefault(p => p.Level == targetLv)
@@ -715,7 +716,7 @@ public sealed class LoginSyncService
 
             foreach (var node in ch.Nodes)
             {
-                syncChapter.Nodes.Add(BuildFactoryNodeProto(node, !isStopped));
+                syncChapter.Nodes.Add(BuildFactoryNodeProto(node, !isStopped, ctx.Assets, ch));
             }
 
             if (ch.Wires.Count == 0)
@@ -767,7 +768,7 @@ public sealed class LoginSyncService
                     if (pendingBatch is null)
                         continue;
                     syncChapter.PendingPlace.PendingPlaceInfo.Add(
-                        FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped));
+                        FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped, ctx.Assets, ch));
                 }
             }
 
@@ -835,7 +836,19 @@ public sealed class LoginSyncService
         foreach (var node in chapter.Nodes)
         {
             if (node.IsDeactive) continue;
-            gen += node.PowerGen;
+
+            if (node.NodeType == 10)
+            {
+                if (node.BatteryBurn is { EnergyCurrent: > 0 })
+                    gen += node.PowerGen > 0 ? node.PowerGen : 150L;
+            }
+            else
+            {
+                gen += node.PowerGen;
+                if (node.PowerGen == 0 && node.BatteryBurn is { EnergyCurrent: > 0 })
+                    gen += Math.Min(150L, node.BatteryBurn.EnergyCurrent);
+            }
+
             cost += node.PowerCost;
         }
 
@@ -846,9 +859,147 @@ public sealed class LoginSyncService
         return (gen, cost, isStopped);
     }
 
-    public static SCD_FAC_NODE BuildFactoryNodeProto(FactoryNodeRecord node, bool inPower)
+    public static uint ResolveChapterInventoryNodeId(FactoryChapterState chapter)
+    {
+        var mainHub = chapter.Nodes.FirstOrDefault(n =>
+            n.NodeType == 3 || string.Equals(n.TemplateId, "sp_hub_1", StringComparison.Ordinal));
+        if (mainHub is not null && mainHub.NodeId > 0)
+            return mainHub.NodeId;
+
+        var subHub = chapter.Nodes.FirstOrDefault(n =>
+            n.NodeType is 22 or 55 ||
+            string.Equals(n.TemplateId, "sp_sub_hub_1", StringComparison.Ordinal) ||
+            string.Equals(n.TemplateId, "sp_hub_2", StringComparison.Ordinal));
+        return subHub?.NodeId ?? 0u;
+    }
+
+    public static int ResolveHubSceneId(FactoryNodeRecord node, AssetManager? assets, string? chapterId = null)
+    {
+        if (assets is null)
+            return 0;
+
+        IEnumerable<FactoryChapterPanelsEntry> chapters =
+            !string.IsNullOrWhiteSpace(chapterId) &&
+            assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var singleChapter)
+                ? [singleChapter]
+                : assets.Extracted.FactoryChapterPanels.Values;
+
+        foreach (var cp in chapters)
+        {
+            if (cp.Levels is null)
+                continue;
+
+            foreach (var lvl in cp.Levels)
+            {
+                if (!string.IsNullOrEmpty(node.InstKey))
+                {
+                    if (lvl.DefaultHub is { } defHub &&
+                        string.Equals(defHub.InstKey, node.InstKey, StringComparison.Ordinal))
+                    {
+                        return lvl.SceneId;
+                    }
+
+                    if (!string.IsNullOrEmpty(lvl.LevelId) &&
+                        node.InstKey.StartsWith(lvl.LevelId + "_", StringComparison.Ordinal))
+                    {
+                        return lvl.SceneId;
+                    }
+                }
+            }
+
+            foreach (var lvl in cp.Levels)
+            {
+                if (node.MapId != 0 && lvl.MapId != 0 && node.MapId != lvl.MapId)
+                    continue;
+
+                if (lvl.DefaultHub is { } defHub &&
+                    defHub.X == node.PosX &&
+                    defHub.Z == node.PosZ)
+                {
+                    return lvl.SceneId;
+                }
+
+                if (lvl.Panels is { Count: > 0 } &&
+                    lvl.Panels.Any(p =>
+                        node.PosX >= p.X && node.PosX < p.X + p.L &&
+                        node.PosZ >= p.Z && node.PosZ < p.Z + p.W))
+                {
+                    return lvl.SceneId;
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    private static int ResolveHubPanelLevel(
+        FactoryNodeRecord node,
+        AssetManager? assets,
+        FactoryChapterState? chapter)
+    {
+        if (chapter is null)
+            return 1;
+
+        var sceneId = ResolveHubSceneId(node, assets, chapter.ChapterId);
+        if (sceneId > 0 &&
+            chapter.ScenePanelLevels.TryGetValue(sceneId, out var savedLv) &&
+            savedLv > 0)
+        {
+            return Math.Clamp(savedLv, 1, 3);
+        }
+
+        return 1;
+    }
+
+    public static SCD_FAC_NODE BuildFactoryNodeProto(
+        FactoryNodeRecord node,
+        bool inPower,
+        AssetManager? assets = null,
+        FactoryChapterState? chapter = null)
     {
         var isHub = node.NodeType is 3 or 22 or 55;
+        var dirX = node.DirX;
+        var dirY = node.DirY;
+        var dirZ = node.DirZ;
+        if (dirX == 0 && dirY == 0 && dirZ == 0)
+            dirZ = 1;
+
+        var transform = new SCD_FAC_TRANSFORM
+        {
+            MapId = node.MapId,
+            Position = new SCD_VEC3_INT { X = node.PosX, Y = node.PosY, Z = node.PosZ },
+            Direction = new SCD_VEC3_INT { X = dirX, Y = dirY, Z = dirZ }
+        };
+
+        if (node.ConveyorPoints is not { Count: > 0 })
+        {
+            var (width, height, depth) = assets is not null
+                ? assets.ResolveFactoryBuildingDimensions(node.TemplateId, node.NodeType)
+                : (isHub || node.TemplateId is "sp_hub_1" or "sp_sub_hub_1" or "sp_hub_2"
+                    ? (9, 9, 9)
+                    : (node.NodeType is 4 or 36 or 50 ? (3, 3, 3) : (1, 1, 1)));
+
+            var rotated90 = Math.Abs(dirX) == 1 && dirZ == 0;
+            var spanX = Math.Max(1, rotated90 ? depth : width);
+            var spanY = Math.Max(1, height);
+            var spanZ = Math.Max(1, rotated90 ? width : depth);
+
+            transform.Mesh = new SCD_FAC_MESH
+            {
+                MeshType = 0,
+                Points =
+                {
+                    new SCD_VEC3_INT { X = node.PosX, Y = node.PosY, Z = node.PosZ },
+                    new SCD_VEC3_INT
+                    {
+                        X = node.PosX + spanX - 1,
+                        Y = node.PosY + spanY - 1,
+                        Z = node.PosZ + spanZ - 1
+                    }
+                }
+            };
+        }
+
         var proto = new SCD_FAC_NODE
         {
             NodeId = node.NodeId,
@@ -856,12 +1007,7 @@ public sealed class LoginSyncService
             TemplateId = node.TemplateId,
             InstKey = node.InstKey ?? "",
             IsDeactive = node.IsDeactive,
-            Transform = new SCD_FAC_TRANSFORM
-            {
-                MapId = node.MapId,
-                Position = new SCD_VEC3_INT { X = node.PosX, Y = node.PosY, Z = node.PosZ },
-                Direction = new SCD_VEC3_INT { X = node.DirX, Y = node.DirY, Z = node.DirZ }
-            },
+            Transform = transform,
             Power = isHub
                 ? new SCD_FAC_NODE_POWER
                 {
@@ -903,7 +1049,8 @@ public sealed class LoginSyncService
             }
             else if (node.NodeType == 22)
             {
-                AddCom(33, 27, new SCD_FAC_COM { SubHub = new SCD_FAC_COM_SUB_HUB { Level = 1 } });
+                var hubLevel = ResolveHubPanelLevel(node, assets, chapter);
+                AddCom(33, 27, new SCD_FAC_COM { SubHub = new SCD_FAC_COM_SUB_HUB { Level = hubLevel } });
             }
 
             for (var s = 0; s < 6; s++)
@@ -923,10 +1070,41 @@ public sealed class LoginSyncService
             }
 
             FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
+            FactoryHandlers.AttachExtraNodeComponents(proto, node);
             return proto;
         }
 
-        if (!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode))
+        if (node.NodeType is 4 or 36)
+        {
+            var collector = new SCD_FAC_COM_COLLECTOR();
+            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            if (!string.IsNullOrWhiteSpace(miningId))
+                collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+
+            proto.ComponentPos[16] = node.PrimaryComponentId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = node.PrimaryComponentId,
+                ComponentType = 7,
+                Collector = collector
+            });
+        }
+        else if (node.NodeType == 50)
+        {
+            var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR();
+            var miningId = !string.IsNullOrWhiteSpace(node.MiningItemId) ? node.MiningItemId : node.SelectedItemId;
+            if (!string.IsNullOrWhiteSpace(miningId))
+                gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+
+            proto.ComponentPos[107] = node.PrimaryComponentId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = node.PrimaryComponentId,
+                ComponentType = 54,
+                GasCollector = gasCollector
+            });
+        }
+        else if (!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode))
         {
             proto.ComponentPos[17] = node.PrimaryComponentId;
             proto.Components.Add(new SCD_FAC_COM
@@ -951,6 +1129,23 @@ public sealed class LoginSyncService
                 Selector = new SCD_FAC_COM_SELECTOR
                 {
                     SelectedItemId = node.SelectedItemId
+                }
+            });
+        }
+        else if (node.NodeType == 10)
+        {
+            var burnGen = node.BatteryBurn is { EnergyCurrent: > 0 }
+                ? (node.PowerGen > 0 ? node.PowerGen : 150L)
+                : 0L;
+            proto.ComponentPos[21] = node.PrimaryComponentId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = node.PrimaryComponentId,
+                ComponentType = 16,
+                BurnPower = new SCD_FAC_COM_BURN_POWER
+                {
+                    CurrentBurnItemId = node.BatteryBurn?.BurnItemId ?? "",
+                    PowerGenPerSec = burnGen
                 }
             });
         }
@@ -987,6 +1182,7 @@ public sealed class LoginSyncService
         }
 
         FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
+        FactoryHandlers.AttachExtraNodeComponents(proto, node);
         return proto;
     }
 

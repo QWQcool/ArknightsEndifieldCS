@@ -915,8 +915,29 @@ public sealed class FactoryOpsExpansionTests
                 // rel=(10,0,0) rotated 90 deg -> (0,-10) + start(10,0,0) + offset(5,2,3) = (15,2,-7)
                 Assert.Equal((15, 2, -7), (pole2.PosX, pole2.PosY, pole2.PosZ));
 
-                // 4. SubmitItemToPendingData & CancelOneBatchPending (cancel refund + full materialization + NoItemConsume)
+                // 4. SubmitItemToPendingData & CancelOneBatchPending (reject unknown slot, clamp excess, cancel refund, full materialization + NoItemConsume)
                 liveCtx.Player.ItemBag.GetOrAddFactoryDepot(chapterId)["item_iron_bottle"] = 30;
+                var unknownSlotRet = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "pend_unknown", ChapterId = chapterId,
+                    SubmitItemToPendingData = new CSD_FACTORY_OP_SUBMIT_ITEM_TO_PENDING_DATA
+                    {
+                        SlotId = 99,
+                        SubmitItems = { ["item_iron_bottle"] = 5 }
+                    }
+                })).OfType<SC_FACTORY_OP_RET>().Single();
+                Assert.Equal(FACTORY_OP_RET_CODE.Fail, unknownSlotRet.RetCode);
+                Assert.Equal(30, liveCtx.Player.ItemBag.GetOrAddFactoryDepot(chapterId)["item_iron_bottle"]); // Zero consumption on unknown SlotId!
+
+                chapter.PendingBatches[1] = new FactoryPendingBatchRecord
+                {
+                    SlotId = 1,
+                    PreCostItems = new Dictionary<string, int>(StringComparer.Ordinal) { ["item_iron_bottle"] = 20 },
+                    Nodes =
+                    [
+                        new FactoryNodeRecord { TemplateId = "travel_pole_1", NodeType = 15, MapId = 1, PosX = 77, PosY = 0, PosZ = 77 }
+                    ]
+                };
                 var subCancelMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
                 {
                     Index = "pend_sub1", ChapterId = chapterId,
@@ -1011,8 +1032,8 @@ public sealed class FactoryOpsExpansionTests
                     AddUdPipeConn = new CSD_FACTORY_OP_ADD_UD_PIPE_CONNECTION { FromComId = pipeLoader.PrimaryComponentId, ToComId = pipeUnloader.PrimaryComponentId }
                 });
                 Assert.Equal(FACTORY_OP_RET_CODE.Ok, addUdMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
-                Assert.Equal((ulong)pipeUnloader.PrimaryComponentId, pipeLoader.UdPipeConnComId);
-                Assert.Equal((ulong)pipeLoader.PrimaryComponentId, pipeUnloader.UdPipeConnComId);
+                Assert.Equal((ulong)FactoryHandlers.ResolveUdPipeComponentId(pipeUnloader), pipeLoader.UdPipeConnComId);
+                Assert.Equal((ulong)FactoryHandlers.ResolveUdPipeComponentId(pipeLoader), pipeUnloader.UdPipeConnComId);
 
                 var delUdMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
                 {

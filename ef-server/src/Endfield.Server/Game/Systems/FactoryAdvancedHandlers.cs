@@ -1159,6 +1159,7 @@ public sealed class FactoryAdvancedHandlers
         fac.PurchasedPanelStoreGoods.Add(good.Id);
 
         var sceneUpdates = new List<SC_FACTORY_MODIFY_CHAPTER_SCENE>();
+        var nodeUpdates = new List<SC_FACTORY_MODIFY_CHAPTER_NODES>();
         var dirtyBusLevels = new HashSet<string>(StringComparer.Ordinal);
         var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -1190,11 +1191,27 @@ public sealed class FactoryAdvancedHandlers
                     if (targetPanelLevel > chapter.ScenePanelLevels.GetValueOrDefault(sceneId))
                         chapter.ScenePanelLevels[sceneId] = targetPanelLevel;
 
+                    var domainDevLv = ctx.Player.DomainDevLevels.TryGetValue(chapterId, out var devLv) && devLv > 0
+                        ? devLv
+                        : 1u;
+                    var (bwMax, tpMax, btlMax) = ctx.Assets.ResolveLevelBandwidth(chapterId, levelId, domainDevLv);
+
                     var sceneModify = new SC_FACTORY_MODIFY_CHAPTER_SCENE
                     {
                         Tms = nowMs,
                         ChapterId = chapterId,
-                        SceneId = sceneId
+                        SceneId = sceneId,
+                        Bandwidth = new SCD_FACTORY_SYNC_SCENE_BANDWIDTH
+                        {
+                            Current = 0,
+                            Max = bwMax,
+                            TravelPoleCurrent = 0,
+                            TravelPoleMax = tpMax,
+                            BattleCurrent = 0,
+                            BattleMax = btlMax,
+                            SpCurrent = 0,
+                            SpMax = 0
+                        }
                     };
                     var panelProto = BuildScenePanelProto(
                         ctx.Assets,
@@ -1204,6 +1221,24 @@ public sealed class FactoryAdvancedHandlers
                         chapter.ScenePanelLevels[sceneId]);
                     sceneModify.Panels.Add(panelProto);
                     sceneUpdates.Add(sceneModify);
+
+                    var matchingHubs = chapter.Nodes
+                        .Where(n =>
+                            n.NodeType is 3 or 22 or 55 &&
+                            LoginSyncService.ResolveHubSceneId(n, ctx.Assets, chapterId) == sceneId)
+                        .ToList();
+                    if (matchingHubs.Count > 0)
+                    {
+                        var (_, _, isStopped) = LoginSyncService.ComputeChapterPower(chapter);
+                        var modNodes = new SC_FACTORY_MODIFY_CHAPTER_NODES
+                        {
+                            Tms = nowMs,
+                            ChapterId = chapterId
+                        };
+                        foreach (var hubNode in matchingHubs)
+                            modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(hubNode, !isStopped, ctx.Assets, chapter));
+                        nodeUpdates.Add(modNodes);
+                    }
                 }
                 else if (action == ActionUnlockBusLine && actionParams.Count >= 2)
                 {
@@ -1259,6 +1294,9 @@ public sealed class FactoryAdvancedHandlers
 
         foreach (var sceneModify in sceneUpdates)
             await ctx.SendAsync(sceneModify, ct);
+
+        foreach (var modNodes in nodeUpdates)
+            await ctx.SendAsync(modNodes, ct);
 
         if (dirtyBusLevels.Count > 0)
         {

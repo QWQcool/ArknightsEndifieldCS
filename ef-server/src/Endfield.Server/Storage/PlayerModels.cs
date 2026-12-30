@@ -694,6 +694,8 @@ public sealed class FactoryNodeRecord
     [JsonPropertyName("producerMode")] public string ProducerMode { get; set; } = "";
     [JsonPropertyName("formulaId")] public string FormulaId { get; set; } = "";
     [JsonPropertyName("selectedItemId")] public string SelectedItemId { get; set; } = "";
+    [JsonPropertyName("miningItemId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MiningItemId { get; set; }
     [JsonPropertyName("powerCost")] public long PowerCost { get; set; }
     [JsonPropertyName("powerGen")] public long PowerGen { get; set; }
     [JsonPropertyName("primaryComponentId")] public uint PrimaryComponentId { get; set; }

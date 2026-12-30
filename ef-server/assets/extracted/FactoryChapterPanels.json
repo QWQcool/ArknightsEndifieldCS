@@ -14,6 +14,633 @@
         },
         "levelId": "map01_lv001",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030701,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -166,
+              "voxelY": 107,
+              "voxelZ": -570
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030715,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -155,
+              "voxelY": 107,
+              "voxelZ": -572
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030722,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -155,
+              "voxelY": 107,
+              "voxelZ": -561
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030729,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -148,
+              "voxelY": 108,
+              "voxelZ": -555
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030736,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -146,
+              "voxelY": 108,
+              "voxelZ": -564
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030743,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -207,
+              "voxelY": 105,
+              "voxelZ": -266
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030750,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -201,
+              "voxelY": 104,
+              "voxelZ": -276
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030757,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -207,
+              "voxelY": 106,
+              "voxelZ": -295
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030764,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -216,
+              "voxelY": 106,
+              "voxelZ": -274
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030771,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -201,
+              "voxelY": 104,
+              "voxelZ": -286
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100030827,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -482,
+              "voxelY": 128,
+              "voxelZ": -126
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100030834,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -484,
+              "voxelY": 128,
+              "voxelZ": -135
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030883,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -370,
+              "voxelY": 121,
+              "voxelZ": -223
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100030890,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -357,
+              "voxelY": 122,
+              "voxelZ": -223
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2100030897,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -297,
+              "voxelY": 141,
+              "voxelZ": -130
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2100030904,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -294,
+              "voxelY": 142,
+              "voxelZ": -106
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100031001,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -567,
+              "voxelY": 116,
+              "voxelZ": -241
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100031014,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -546,
+              "voxelY": 115,
+              "voxelZ": -238
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100031020,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -556,
+              "voxelY": 115,
+              "voxelZ": -229
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100031034,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -558,
+              "voxelY": 115,
+              "voxelZ": -239
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 2100031047,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -560,
+              "voxelY": 115,
+              "voxelZ": -247
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100031063,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -474,
+              "voxelY": 126,
+              "voxelZ": -151
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100031069,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -482,
+              "voxelY": 126,
+              "voxelZ": -158
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100031075,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -483,
+              "voxelY": 128,
+              "voxelZ": -149
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 2100031081,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -474,
+              "voxelY": 128,
+              "voxelZ": -132
+            }
+          }
+        ],
         "panels": [
           {
             "h": 30,
@@ -62,6 +689,183 @@
         },
         "levelId": "map01_lv002",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 200060523,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -621,
+              "voxelY": 129,
+              "voxelZ": 49
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 200060530,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -615,
+              "voxelY": 129,
+              "voxelZ": 46
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 200060537,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -615,
+              "voxelY": 129,
+              "voxelZ": 55
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 200060544,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -620,
+              "voxelY": 129,
+              "voxelZ": 43
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 200060551,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -610,
+              "voxelY": 129,
+              "voxelZ": 52
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              5,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 200060558,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -679,
+              "voxelY": 139,
+              "voxelZ": 30
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 200060565,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -681,
+              "voxelY": 139,
+              "voxelZ": 38
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -104,6 +908,108 @@
         "defaultHub": null,
         "levelId": "map01_lv003",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 300020358,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 178,
+              "voxelY": 57,
+              "voxelZ": -656
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 300020359,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 170,
+              "voxelY": 57,
+              "voxelZ": -652
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              6,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 300020387,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 314,
+              "voxelY": 11,
+              "voxelZ": -674
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_quartz_sand",
+            "logicId": 300020400,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "quartz_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 328,
+              "voxelY": 11,
+              "voxelZ": -692
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_401",
         "sceneId": 3,
@@ -121,6 +1027,433 @@
         },
         "levelId": "map01_lv005",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080405,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 857,
+              "voxelY": 76,
+              "voxelZ": -56
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080412,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 851,
+              "voxelY": 76,
+              "voxelZ": -61
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080419,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 864,
+              "voxelY": 76,
+              "voxelZ": -64
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080426,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 858,
+              "voxelY": 76,
+              "voxelZ": -47
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080433,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 867,
+              "voxelY": 76,
+              "voxelZ": -50
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080447,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 660,
+              "voxelY": 102,
+              "voxelZ": -290
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080454,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 657,
+              "voxelY": 102,
+              "voxelZ": -299
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080461,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 652,
+              "voxelY": 102,
+              "voxelZ": -286
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080468,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 649,
+              "voxelY": 102,
+              "voxelZ": -303
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080475,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 650,
+              "voxelY": 102,
+              "voxelZ": -294
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              9,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080482,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 641,
+              "voxelY": 102,
+              "voxelZ": -297
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080489,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 339,
+              "voxelY": 95,
+              "voxelZ": -165
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3400080496,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 345,
+              "voxelY": 95,
+              "voxelZ": -159
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3400080510,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 750,
+              "voxelY": 83,
+              "voxelZ": -295
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3400080517,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 746,
+              "voxelY": 83,
+              "voxelZ": -301
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3400080524,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 579,
+              "voxelY": 101,
+              "voxelZ": -426
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              5,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3400080531,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 578,
+              "voxelY": 101,
+              "voxelZ": -431
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -174,6 +1507,508 @@
         "defaultHub": null,
         "levelId": "map01_lv006",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071072,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 514,
+              "voxelY": 24,
+              "voxelZ": 199
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071079,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 508,
+              "voxelY": 24,
+              "voxelZ": 204
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3500071086,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 366,
+              "voxelY": 15,
+              "voxelZ": 151
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 3500071093,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 376,
+              "voxelY": 15,
+              "voxelZ": 155
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071128,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 438,
+              "voxelY": 45,
+              "voxelZ": 488
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071135,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 429,
+              "voxelY": 45,
+              "voxelZ": 485
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071163,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 625,
+              "voxelY": 33,
+              "voxelZ": 556
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071170,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 619,
+              "voxelY": 33,
+              "voxelZ": 558
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071177,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 298,
+              "voxelY": 44,
+              "voxelZ": 379
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071184,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 309,
+              "voxelY": 44,
+              "voxelZ": 392
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071191,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 293,
+              "voxelY": 44,
+              "voxelZ": 382
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071198,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 304,
+              "voxelY": 44,
+              "voxelZ": 380
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071205,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 297,
+              "voxelY": 44,
+              "voxelZ": 396
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071219,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 674,
+              "voxelY": 11,
+              "voxelZ": 409
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071226,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 679,
+              "voxelY": 11,
+              "voxelZ": 412
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071233,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 671,
+              "voxelY": 11,
+              "voxelZ": 415
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071240,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 675,
+              "voxelY": 11,
+              "voxelZ": 421
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              6,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071247,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 682,
+              "voxelY": 11,
+              "voxelZ": 421
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              2,
+              0,
+              3,
+              50,
+              4,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071287,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 682,
+              "voxelY": 37,
+              "voxelZ": 248
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              2,
+              0,
+              3,
+              50,
+              4,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 3500071300,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 685,
+              "voxelY": 37,
+              "voxelZ": 256
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_601",
         "sceneId": 35,
@@ -191,6 +2026,533 @@
         },
         "levelId": "map01_lv007",
         "mapId": 2,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060437,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -43,
+              "voxelY": 157,
+              "voxelZ": 384
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060444,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -29,
+              "voxelY": 157,
+              "voxelZ": 389
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060451,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -31,
+              "voxelY": 157,
+              "voxelZ": 398
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060458,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -38,
+              "voxelY": 156,
+              "voxelZ": 390
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              9,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060465,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -43,
+              "voxelY": 156,
+              "voxelZ": 396
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060479,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -324,
+              "voxelY": 172,
+              "voxelZ": 649
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060486,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -332,
+              "voxelY": 172,
+              "voxelZ": 646
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060493,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -340,
+              "voxelY": 171,
+              "voxelZ": 639
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060500,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -331,
+              "voxelY": 171,
+              "voxelZ": 636
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              9,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060507,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -317,
+              "voxelY": 171,
+              "voxelZ": 641
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060521,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -157,
+              "voxelY": 173,
+              "voxelZ": 344
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060528,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -154,
+              "voxelY": 172,
+              "voxelZ": 358
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060535,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -144,
+              "voxelY": 172,
+              "voxelZ": 356
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060542,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -139,
+              "voxelY": 172,
+              "voxelZ": 344
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              9,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060549,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -150,
+              "voxelY": 172,
+              "voxelZ": 340
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060579,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 25,
+              "voxelY": 160,
+              "voxelZ": 613
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060587,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 25,
+              "voxelY": 161,
+              "voxelZ": 620
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060591,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -43,
+              "voxelY": 171,
+              "voxelZ": 572
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060597,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -37,
+              "voxelY": 174,
+              "voxelZ": 565
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060603,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -171,
+              "voxelY": 168,
+              "voxelZ": 540
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              7,
+              50,
+              11,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 2800060609,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -163,
+              "voxelY": 168,
+              "voxelZ": 543
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -245,6 +2607,458 @@
         },
         "levelId": "map02_lv001",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010034,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1053,
+              "voxelY": 231,
+              "voxelZ": -1215
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              4,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010041,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1063,
+              "voxelY": 231,
+              "voxelZ": -1216
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              4,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010048,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1044,
+              "voxelY": 231,
+              "voxelZ": -1216
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010055,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1062,
+              "voxelY": 231,
+              "voxelZ": -1225
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010062,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1047,
+              "voxelY": 231,
+              "voxelZ": -1225
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010069,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -884,
+              "voxelY": 225,
+              "voxelZ": -1270
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010076,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -895,
+              "voxelY": 225,
+              "voxelZ": -1280
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010083,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -918,
+              "voxelY": 227,
+              "voxelZ": -1428
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010097,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -912,
+              "voxelY": 227,
+              "voxelZ": -1431
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010110,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -906,
+              "voxelY": 227,
+              "voxelZ": -1433
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              2,
+              50,
+              4,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010111,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -906,
+              "voxelY": 227,
+              "voxelZ": -1440
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010124,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -908,
+              "voxelY": 227,
+              "voxelZ": -1446
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010258,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -797,
+              "voxelY": 227,
+              "voxelZ": -1449
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 10100010265,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -792,
+              "voxelY": 227,
+              "voxelZ": -1454
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10100014001,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -796,
+              "voxelY": 232,
+              "voxelZ": -1420
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10100014004,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -807,
+              "voxelY": 232,
+              "voxelZ": -1421
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10100014007,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -803,
+              "voxelY": 232,
+              "voxelZ": -1418
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10100014032,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -800,
+              "voxelY": 232,
+              "voxelZ": -1422
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -293,6 +3107,658 @@
         },
         "levelId": "map02_lv002",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173001,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -747,
+              "voxelY": 266,
+              "voxelZ": -314
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173025,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -740,
+              "voxelY": 266,
+              "voxelZ": -318
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173160,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1098,
+              "voxelY": 259,
+              "voxelZ": 47
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173161,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1098,
+              "voxelY": 259,
+              "voxelZ": 55
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173174,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -943,
+              "voxelY": 251,
+              "voxelZ": -164
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173175,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -957,
+              "voxelY": 251,
+              "voxelZ": -171
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173188,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -761,
+              "voxelY": 267,
+              "voxelZ": -304
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173189,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -750,
+              "voxelY": 267,
+              "voxelZ": -304
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173202,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -758,
+              "voxelY": 267,
+              "voxelZ": -311
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173238,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -775,
+              "voxelY": 266,
+              "voxelZ": -456
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173251,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -780,
+              "voxelY": 266,
+              "voxelZ": -451
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173755,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1167,
+              "voxelY": 280,
+              "voxelZ": 169
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173768,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1165,
+              "voxelY": 280,
+              "voxelZ": 151
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              16,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173769,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1181,
+              "voxelY": 279,
+              "voxelZ": 160
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              16,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173782,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1170,
+              "voxelY": 280,
+              "voxelZ": 141
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              16,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173783,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1171,
+              "voxelY": 280,
+              "voxelZ": 150
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              3,
+              100
+            ],
+            "itemId": "item_iron_ore",
+            "logicId": 22800173796,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "iron_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1167,
+              "voxelY": 280,
+              "voxelZ": 146
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173797,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1096,
+              "voxelY": 280,
+              "voxelZ": -807
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173810,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1096,
+              "voxelY": 278,
+              "voxelZ": -799
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173811,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1102,
+              "voxelY": 278,
+              "voxelZ": -792
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              8,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173824,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1107,
+              "voxelY": 278,
+              "voxelZ": -795
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              3,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 22800173825,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1102,
+              "voxelY": 280,
+              "voxelZ": -811
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 22800177004,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1260,
+              "voxelY": 268,
+              "voxelZ": 15
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 22800177007,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1254,
+              "voxelY": 268,
+              "voxelZ": 12
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 22800177010,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1252,
+              "voxelY": 268,
+              "voxelZ": 6
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 22800177013,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1259,
+              "voxelY": 268,
+              "voxelZ": 9
+            }
+          }
+        ],
         "panels": [
           {
             "h": 40,
@@ -346,6 +3812,208 @@
         "defaultHub": null,
         "levelId": "map02_lv003",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120006,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -366,
+              "voxelY": 252,
+              "voxelZ": -1203
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120019,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -368,
+              "voxelY": 252,
+              "voxelZ": -1196
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120020,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -373,
+              "voxelY": 252,
+              "voxelZ": -1189
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120033,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -379,
+              "voxelY": 252,
+              "voxelZ": -1189
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120034,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -379,
+              "voxelY": 252,
+              "voxelZ": -1181
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120047,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -373,
+              "voxelY": 252,
+              "voxelZ": -1199
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              13,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120048,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -506,
+              "voxelY": 254,
+              "voxelZ": -1418
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              4,
+              50,
+              7,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23300120061,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -505,
+              "voxelY": 254,
+              "voxelZ": -1426
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv003",
         "sceneId": 233,
@@ -363,6 +4031,208 @@
         },
         "levelId": "map02_lv004",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23400070215,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1229,
+              "voxelY": 281,
+              "voxelZ": -1179
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              16,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23400070222,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1219,
+              "voxelY": 281,
+              "voxelZ": -1174
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              10,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23400070229,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1466,
+              "voxelY": 279,
+              "voxelZ": -1350
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              16,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23400070236,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1455,
+              "voxelY": 279,
+              "voxelZ": -1348
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23400072003,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1209,
+              "voxelY": 269,
+              "voxelZ": -1256
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23400072004,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1209,
+              "voxelY": 269,
+              "voxelZ": -1250
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23400072009,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1214,
+              "voxelY": 269,
+              "voxelZ": -1246
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23400072010,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1215,
+              "voxelY": 269,
+              "voxelZ": -1253
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -405,6 +4275,108 @@
         "defaultHub": null,
         "levelId": "map02_lv005",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              17,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23200030002,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -589,
+              "voxelY": 247,
+              "voxelZ": -338
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              17,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23200030015,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -583,
+              "voxelY": 247,
+              "voxelZ": -351
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              14,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 23200030219,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -182,
+              "voxelY": 244,
+              "voxelZ": -427
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              14,
+              100
+            ],
+            "itemId": "item_originium_ore",
+            "logicId": 23200030232,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "originium_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -179,
+              "voxelY": 244,
+              "voxelZ": -421
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv005",
         "sceneId": 232,
@@ -416,6 +4388,108 @@
         "defaultHub": null,
         "levelId": "map02_lv006",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              15,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 25000110111,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 382,
+              "voxelY": 227,
+              "voxelZ": -1787
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              15,
+              50,
+              17,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 25000110112,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 380,
+              "voxelY": 227,
+              "voxelZ": -1799
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              15,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 25000110125,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 278,
+              "voxelY": 226,
+              "voxelZ": -1867
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              15,
+              50,
+              17,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 25000110126,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 279,
+              "voxelY": 226,
+              "voxelZ": -1855
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv006",
         "sceneId": 250,
@@ -433,6 +4507,233 @@
         },
         "levelId": "map02_lv007",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080037,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -525,
+              "voxelY": 230,
+              "voxelZ": 681
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080040,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -529,
+              "voxelY": 230,
+              "voxelZ": 691
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080043,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -535,
+              "voxelY": 230,
+              "voxelZ": 687
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080046,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -535,
+              "voxelY": 230,
+              "voxelZ": 701
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080049,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -519,
+              "voxelY": 230,
+              "voxelZ": 679
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080052,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -526,
+              "voxelY": 230,
+              "voxelZ": 698
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080055,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -740,
+              "voxelY": 228,
+              "voxelZ": 704
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080058,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -740,
+              "voxelY": 228,
+              "voxelZ": 698
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 10200080061,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -745,
+              "voxelY": 228,
+              "voxelZ": 709
+            }
+          }
+        ],
         "panels": [
           {
             "h": 50,
@@ -475,6 +4776,308 @@
         "defaultHub": null,
         "levelId": "map02_lv008",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23100150016,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -457,
+              "voxelY": 206,
+              "voxelZ": 974
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 23100150048,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -453,
+              "voxelY": 206,
+              "voxelZ": 970
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 23100150103,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -434,
+              "voxelY": 213,
+              "voxelZ": 1390
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              21,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 23100150106,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -440,
+              "voxelY": 213,
+              "voxelZ": 1389
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 23100150121,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -634,
+              "voxelY": 235,
+              "voxelZ": 945
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              21,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 23100150127,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -631,
+              "voxelY": 235,
+              "voxelZ": 951
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 23100150144,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 27,
+              "voxelY": 153,
+              "voxelZ": 1390
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23100150245,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -470,
+              "voxelY": 210,
+              "voxelZ": 1177
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23100150258,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -476,
+              "voxelY": 210,
+              "voxelZ": 1170
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23100150259,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -484,
+              "voxelY": 210,
+              "voxelZ": 1178
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              31,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23100150272,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -478,
+              "voxelY": 210,
+              "voxelZ": 1182
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 23100150273,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -491,
+              "voxelY": 210,
+              "voxelZ": 1182
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv008",
         "sceneId": 231,
@@ -486,6 +5089,208 @@
         "defaultHub": null,
         "levelId": "map02_lv009",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 36100100059,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -70,
+              "voxelY": 190,
+              "voxelZ": 471
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 36100100062,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -75,
+              "voxelY": 190,
+              "voxelZ": 462
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 36100100065,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -68,
+              "voxelY": 190,
+              "voxelZ": 454
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              24,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 36100100074,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 57,
+              "voxelY": 163,
+              "voxelZ": 394
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              24,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 36100100087,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 54,
+              "voxelY": 163,
+              "voxelZ": 386
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              24,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 36100100252,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 8,
+              "voxelY": 149,
+              "voxelZ": 325
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              24,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 36100100253,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 9,
+              "voxelY": 149,
+              "voxelZ": 335
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 36100100266,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 1,
+              "voxelY": 149,
+              "voxelZ": 332
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv009",
         "sceneId": 361,
@@ -497,6 +5302,58 @@
         "defaultHub": null,
         "levelId": "map02_lv010",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 37900080002,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 747,
+              "voxelY": 270,
+              "voxelZ": 1331
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 37900080027,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": 751,
+              "voxelY": 270,
+              "voxelZ": 1336
+            }
+          }
+        ],
         "panels": [],
         "regionId": "region_map02_lv010",
         "sceneId": 379,
@@ -525,6 +5382,458 @@
         },
         "levelId": "map02_lv011",
         "mapId": 85,
+        "mines": [
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 42200071000,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1481,
+              "voxelY": 269,
+              "voxelZ": -1685
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071003,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1610,
+              "voxelY": 307,
+              "voxelZ": -1644
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071006,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1607,
+              "voxelY": 307,
+              "voxelZ": -1654
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071007,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1596,
+              "voxelY": 307,
+              "voxelZ": -1652
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071012,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1602,
+              "voxelY": 307,
+              "voxelZ": -1649
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071015,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1598,
+              "voxelY": 307,
+              "voxelZ": -1644
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071021,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1617,
+              "voxelY": 307,
+              "voxelZ": -1645
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071035,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1819,
+              "voxelY": 258,
+              "voxelZ": -1590
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071099,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1819,
+              "voxelY": 258,
+              "voxelZ": -1597
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071315,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1826,
+              "voxelY": 258,
+              "voxelZ": -1594
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_xiranite",
+            "logicId": 42200071316,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_xiranite_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1824,
+              "voxelY": 258,
+              "voxelZ": -1603
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 42200071339,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1478,
+              "voxelY": 269,
+              "voxelZ": -1690
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 42200071343,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1484,
+              "voxelY": 269,
+              "voxelZ": -1690
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_gas_inert",
+            "logicId": 42200071350,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "gas_inert_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1487,
+              "voxelY": 269,
+              "voxelZ": -1683
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              1,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 42200071361,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1490,
+              "voxelY": 173,
+              "voxelZ": -1913
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 42200071400,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1482,
+              "voxelY": 173,
+              "voxelZ": -1909
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 42200071410,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1484,
+              "voxelY": 173,
+              "voxelZ": -1903
+            }
+          },
+          {
+            "densityLevel": [
+              1,
+              0,
+              1,
+              0,
+              1,
+              50,
+              999,
+              100
+            ],
+            "itemId": "item_copper_ore",
+            "logicId": 42200071432,
+            "mineHeight": 0.0,
+            "offset": 0.0,
+            "protoId": "copper_mine_01",
+            "trans": {
+              "face": 0,
+              "posX": 0,
+              "posZ": 0,
+              "voxelX": -1491,
+              "voxelY": 173,
+              "voxelZ": -1907
+            }
+          }
+        ],
         "panels": [
           {
             "h": 65,
