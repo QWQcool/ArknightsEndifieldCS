@@ -21,6 +21,7 @@ public sealed class ActiveDungeonInstance
     private readonly HashSet<ulong> _spawnedEnemyIds = [];
 
     private long _challengeStartTs;
+    private long _challengeStartTsMs;
     private long _challengeExpireTs;
     private bool _isCompleted;
     private bool _isPass;
@@ -34,6 +35,7 @@ public sealed class ActiveDungeonInstance
     public int SceneNumId { get; set; }
     public bool IsTrain { get; set; }
     public long EnterTs { get; set; }
+    public long EnterTsMs { get; set; }
 
     public IReadOnlyList<DungeonSpawnedEnemy> SpawnedEnemies
     {
@@ -51,6 +53,12 @@ public sealed class ActiveDungeonInstance
     {
         get { lock (_stateLock) return _challengeStartTs; }
         set { lock (_stateLock) _challengeStartTs = value; }
+    }
+
+    public long ChallengeStartTsMs
+    {
+        get { lock (_stateLock) return _challengeStartTsMs; }
+        set { lock (_stateLock) _challengeStartTsMs = value; }
     }
 
     public long ChallengeExpireTs
@@ -153,18 +161,45 @@ public sealed class ActiveDungeonInstance
         }
     }
 
-    public void StartChallenge(long startTs, long expireTs)
+    public void StartChallenge(long startTs, long expireTs, long startTsMs = 0L)
     {
         lock (_stateLock)
         {
             _challengeStartTs = startTs;
+            _challengeStartTsMs = startTsMs > 0L ? startTsMs : (startTs > 0L ? startTs * 1000L : 0L);
             _challengeExpireTs = expireTs;
         }
     }
 
+    /// <summary>
+    /// Computes elapsed pass time in milliseconds (clamped to [1_000, 3_600_000]), matching
+    /// Endfield's Unity client <c>BaseSubGame.m_passTimeMs</c>.
+    /// </summary>
+    public int ComputeElapsedPassTimeMs(long nowMs)
+    {
+        long startMs;
+        lock (_stateLock)
+        {
+            startMs = _challengeStartTsMs > 0L
+                ? _challengeStartTsMs
+                : (EnterTsMs > 0L
+                    ? EnterTsMs
+                    : (_challengeStartTs > 0L
+                        ? _challengeStartTs * 1000L
+                        : (EnterTs > 0L ? EnterTs * 1000L : 0L)));
+        }
+
+        if (startMs > 0L)
+            return (int)Math.Clamp(nowMs - startMs, 1_000L, 3_600_000L);
+
+        return 1_000;
+    }
+
     public ActiveDungeonInstance CloneForRestart(
         long sessionGeneration,
-        IReadOnlyList<DungeonSpawnedEnemy>? freshEnemies = null) =>
+        IReadOnlyList<DungeonSpawnedEnemy>? freshEnemies = null,
+        long? restartTsSec = null,
+        long? restartTsMs = null) =>
         new()
         {
             GameId = GameId,
@@ -173,8 +208,10 @@ public sealed class ActiveDungeonInstance
             SessionGeneration = sessionGeneration,
             SceneNumId = SceneNumId,
             IsTrain = IsTrain,
-            EnterTs = EnterTs,
+            EnterTs = restartTsSec ?? EnterTs,
+            EnterTsMs = restartTsMs ?? EnterTsMs,
             ChallengeStartTs = 0,
+            ChallengeStartTsMs = 0,
             ChallengeExpireTs = 0,
             IsCompleted = false,
             IsPass = false,

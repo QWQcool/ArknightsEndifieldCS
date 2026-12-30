@@ -504,10 +504,12 @@ public sealed class DungeonClearRecord
     [JsonPropertyName("onceRewardGot")] public bool OnceRewardGot { get; set; }
     [JsonPropertyName("clearCount")] public int ClearCount { get; set; }
     [JsonPropertyName("bestPassTime")] public int BestPassTime { get; set; }
+    [JsonPropertyName("bestPassTs")] public long BestPassTs { get; set; }
     [JsonPropertyName("lastEnterTs")] public long LastEnterTs { get; set; }
     [JsonPropertyName("customRewardIndex")] public int CustomRewardIndex { get; set; }
     [JsonPropertyName("onlyDirectPass")] public bool OnlyDirectPass { get; set; }
     [JsonPropertyName("bestScore")] public long BestScore { get; set; }
+    [JsonPropertyName("rewardedIds")] public List<int> RewardedIds { get; set; } = [];
     [JsonPropertyName("parkourCollected")] public Dictionary<string, List<uint>> ParkourCollected { get; set; } = [];
 }
 

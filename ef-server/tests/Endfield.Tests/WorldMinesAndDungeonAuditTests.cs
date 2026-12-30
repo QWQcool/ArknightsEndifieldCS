@@ -366,9 +366,11 @@ public sealed class WorldMinesAndDungeonAuditTests
             {
                 GameId = "dung01_bossrush01_02"
             });
-            var preAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var preAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             var preComplete = preAckMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single();
             Assert.True(preComplete.IsPass);
+            Assert.True(preComplete.PassTime >= 1_000);
+            Assert.Single(preAckMsgs.OfType<SC_GAME_MECHANICS_MODIFY_RECORDS>());
             Assert.Empty(preAckMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>());
             Assert.Equal(1, liveCtx.Player.Dungeon.Records["dung01_bossrush01_02"].ClearCount);
             Assert.Equal(diamondBefore2, liveCtx.Player.Wallet.GetValueOrDefault("item_diamond"));
@@ -419,14 +421,14 @@ public sealed class WorldMinesAndDungeonAuditTests
                 GameId = "dung01_bossrush01_02",
                 IsPass = true
             });
-            var lateDoCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var lateDoCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             Assert.Empty(lateDoCompMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
 
             await client.SendAsync(new CS_GAME_MECHANICS_NTF_INST_PRE_COMPLETION_ACK
             {
                 GameId = "dung01_bossrush01_02"
             });
-            var latePreAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var latePreAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             Assert.Empty(latePreAckMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
 
             await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
@@ -434,7 +436,7 @@ public sealed class WorldMinesAndDungeonAuditTests
                 GameId = "dung01_bossrush01_02",
                 RewardMultiplier = 1
             });
-            var lateReqRewardMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var lateReqRewardMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>(client);
             Assert.Empty(lateReqRewardMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
 
             Assert.Equal(1, liveCtx.Player.Dungeon.Records["dung01_bossrush01_02"].ClearCount);
@@ -451,14 +453,14 @@ public sealed class WorldMinesAndDungeonAuditTests
                 GameId = "dung01_bossrush01_03",
                 IsPass = false
             });
-            var failCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var failCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             Assert.False(failCompMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single().IsPass);
 
             await client.SendAsync(new CS_GAME_MECHANICS_NTF_INST_PRE_COMPLETION_ACK
             {
                 GameId = "dung01_bossrush01_03"
             });
-            var postFailAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var postFailAckMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             Assert.False(postFailAckMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single().IsPass);
             Assert.Equal(0, liveCtx.Player.Dungeon.Records["dung01_bossrush01_03"].ClearCount);
             Assert.False(liveCtx.Player.Dungeon.Records["dung01_bossrush01_03"].IsPass);
@@ -1545,6 +1547,167 @@ public sealed class WorldMinesAndDungeonAuditTests
         await client.SendAsync(new CS_SCENE_REVIVAL());
         var revivalMsgs = await CollectUntilAsync<SC_SELF_SCENE_INFO>(client);
         Assert.Single(revivalMsgs.OfType<SC_SCENE_REVIVAL>());
+    }
+
+    [Fact]
+    public async Task DefaultInteract_EtherCoinAndWildPlantGathering_WorkEndToEndAsync()
+    {
+        var (confPort, gamePort, adminPort) = ReserveThreeDistinctPorts();
+        var storeDir = TestPaths.CreateTempDir("default_interact_pick");
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, adminPort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+            var sceneService = app.Services.GetRequiredService<SceneService>();
+            var inventory = app.Services.GetRequiredService<InventoryService>();
+            const string uid = "pickgather01";
+
+            // 1. Verify EVERY non-core int_doodad_* template in 1.7.2 WorldEntityRegistry resolves to >= 1 valid item!
+            var allNonCoreDoodads = assets.WorldEntities.Values
+                .Where(e => e.EntityType == SceneService.WorldEntityTypeInteractive &&
+                            !string.IsNullOrEmpty(e.DetailId) &&
+                            e.DetailId.StartsWith("int_doodad_", StringComparison.Ordinal) &&
+                            !e.DetailId.StartsWith("int_doodad_core_", StringComparison.Ordinal))
+                .Select(e => e.DetailId!)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(x => x, StringComparer.Ordinal)
+                .ToList();
+            Assert.NotEmpty(allNonCoreDoodads);
+            foreach (var tmpl in allNonCoreDoodads)
+            {
+                var drops = BattleAndDungeonHandlers.ResolveBrokenDoodadDrops(assets, tmpl);
+                Assert.True(
+                    drops.Count > 0 && drops.All(d => !string.IsNullOrWhiteSpace(d.ItemId) && d.Count >= 1),
+                    $"Expected non-empty positive drops for '{tmpl}', got {drops.Count}.");
+            }
+
+            // 2. Enter map01_lv002 and collect both an int_collection_coin (ether) and an int_doodad_flower_1 (荞花)
+            //    via CS_SCENE_INTERACT_SP_INTERACTIVE { OpType = DefaultInteract, Data = None }.
+            var lv002Cfg = assets.LevelsByStrId["map01_lv002"];
+            var lv002Id = lv002Cfg.IdNum;
+
+            await using var client = new HeadlessClient();
+            await client.ConnectAsync("127.0.0.1", gamePort);
+            var initSync = await client.LoginAndCollectInitialSyncAsync(uid);
+            var initSceneNum = initSync.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId;
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = initSceneNum });
+            await DrainWithPingBarrierAsync(client);
+
+            Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+
+            // Teleport to map01_lv002
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx!,
+                    lv002Id,
+                    lv002Cfg.PlayerInitPos.X,
+                    lv002Cfg.PlayerInitPos.Y,
+                    lv002Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            var enterLv2 = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            Assert.Equal(lv002Id, enterLv2.OfType<SC_ENTER_SCENE_NOTIFY>().Single().SceneNumId);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = lv002Id });
+            var lv2LoadMsgs = await DrainWithPingBarrierAsync(client);
+            var lv2Interactives = lv2LoadMsgs
+                .OfType<SC_OBJECT_ENTER_VIEW>()
+                .SelectMany(v => v.Detail.InteractiveList)
+                .ToList();
+
+            var etherCoin = lv2Interactives.First(i => i.CommonInfo.Templateid == "int_collection_coin");
+            var flower = lv2Interactives.First(i => i.CommonInfo.Templateid == "int_doodad_flower_1");
+
+            // 2a. Collect ether coin via DefaultInteract -> +1 item_collection_ether + toast(1) + SC_SCENE_COLLECTION_MODIFY + LEAVE_VIEW
+            var etherBefore = inventory.GetItemCount(liveCtx!.Player, "item_collection_ether");
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = etherCoin.CommonInfo.Id,
+                OpType = SP_INTERACTIVE_OP_TYPE.DefaultInteract
+            });
+            var etherMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            var etherToastBegin = Assert.Single(etherMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
+            Assert.Equal(1, etherToastBegin.RewardSourceType);
+            var etherToastEnd = Assert.Single(etherMsgs.OfType<SC_REWARD_TOAST_END>());
+            Assert.Contains(etherToastEnd.RewardVirtualList, r => r.Id == "item_collection_ether" && r.Count == 1);
+            var colMod = Assert.Single(etherMsgs.OfType<SC_SCENE_COLLECTION_MODIFY>());
+            Assert.Equal(etherCoin.CommonInfo.Id, colMod.NewDetailObjId);
+            var etherLeave = Assert.Single(etherMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Contains(etherLeave.ObjList, o => o.ObjType == (int)MOVE_OBJECT_TYPE.Interactive && o.ObjId == etherCoin.CommonInfo.Id);
+            Assert.Equal(etherBefore + 1, inventory.GetItemCount(liveCtx.Player, "item_collection_ether"));
+
+            // Duplicate ether coin touch must be idempotent (no double grant, no second leave-view).
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = etherCoin.CommonInfo.Id,
+                OpType = SP_INTERACTIVE_OP_TYPE.DefaultInteract
+            });
+            var dupEtherMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(dupEtherMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(etherBefore + 1, inventory.GetItemCount(liveCtx.Player, "item_collection_ether"));
+
+            // 2b. Gather 荞花 (int_doodad_flower_1) via DefaultInteract -> +1 item_plant_moss_1 + toast(1) + LEAVE_VIEW
+            var mossBefore = inventory.GetItemCount(liveCtx.Player, "item_plant_moss_1");
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = flower.CommonInfo.Id,
+                OpType = SP_INTERACTIVE_OP_TYPE.DefaultInteract
+            });
+            var flowerMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            var flowerToastBegin = Assert.Single(flowerMsgs.OfType<SC_REWARD_TOAST_BEGIN>());
+            Assert.Equal(1, flowerToastBegin.RewardSourceType);
+            var flowerToastEnd = Assert.Single(flowerMsgs.OfType<SC_REWARD_TOAST_END>());
+            Assert.Contains(flowerToastEnd.RewardVirtualList, r => r.Id == "item_plant_moss_1" && r.Count == 1);
+            var flowerLeave = Assert.Single(flowerMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Contains(flowerLeave.ObjList, o => o.ObjType == (int)MOVE_OBJECT_TYPE.Interactive && o.ObjId == flower.CommonInfo.Id);
+            Assert.Equal(mossBefore + 1, inventory.GetItemCount(liveCtx.Player, "item_plant_moss_1"));
+
+            // Duplicate gather in same visit must be idempotent.
+            await client.SendAsync(new CS_SCENE_INTERACT_SP_INTERACTIVE
+            {
+                ObjId = flower.CommonInfo.Id,
+                OpType = SP_INTERACTIVE_OP_TYPE.DefaultInteract
+            });
+            var dupFlowerMsgs = await CollectUntilAsync<SC_SCENE_INTERACT_SP_INTERACTIVE>(client);
+            Assert.Empty(dupFlowerMsgs.OfType<SC_OBJECT_LEAVE_VIEW>());
+            Assert.Equal(mossBefore + 1, inventory.GetItemCount(liveCtx.Player, "item_plant_moss_1"));
+
+            // 3. Teleport away and back to map01_lv002 -> ether coin stays permanently collected, while 荞花 respawns!
+            var baseLevelId = assets.LevelsByStrId["base01_lv001"].IdNum;
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(liveCtx!, baseLevelId, 0f, 2.4f, -45.5f, CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = baseLevelId });
+            await DrainWithPingBarrierAsync(client);
+
+            await sessions.RunWithPlayerLockAsync(uid, () =>
+                sceneService.TeleportToPositionAsync(
+                    liveCtx!,
+                    lv002Id,
+                    lv002Cfg.PlayerInitPos.X,
+                    lv002Cfg.PlayerInitPos.Y,
+                    lv002Cfg.PlayerInitPos.Z,
+                    CancellationToken.None));
+            await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
+            await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = lv002Id });
+            var revisitMsgs = await DrainWithPingBarrierAsync(client);
+            var revisitIds = revisitMsgs
+                .OfType<SC_OBJECT_ENTER_VIEW>()
+                .SelectMany(v => v.Detail.InteractiveList)
+                .Select(i => i.CommonInfo.Id)
+                .ToHashSet();
+
+            Assert.DoesNotContain(etherCoin.CommonInfo.Id, revisitIds);
+            Assert.Contains(flower.CommonInfo.Id, revisitIds);
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
     }
 
     private static ServerOptions CreateOptions(int confPort, int gamePort, int adminPort, string storeDir) => new()

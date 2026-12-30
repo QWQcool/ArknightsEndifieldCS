@@ -434,7 +434,8 @@ public sealed class InventoryService
         string? rewardId,
         int multiplier = 1,
         bool sendToast = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int rewardSourceType = 1)
     {
         var granted = new List<(string Id, long Count)>();
         if (string.IsNullOrWhiteSpace(rewardId) || multiplier <= 0)
@@ -448,7 +449,7 @@ public sealed class InventoryService
         {
             await liveCtx.SendAsync(new SC_REWARD_TOAST_BEGIN
             {
-                RewardSourceType = 1,
+                RewardSourceType = rewardSourceType,
                 RewardToastInstId = toastId
             }, ct);
         }

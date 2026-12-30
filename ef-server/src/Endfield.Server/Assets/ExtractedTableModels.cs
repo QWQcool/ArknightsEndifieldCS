@@ -111,7 +111,8 @@ public sealed record ShopGoodsEntry(
 
 public sealed record RewardTableEntry(
     [property: JsonPropertyName("rewardId")] string RewardId,
-    [property: JsonPropertyName("itemBundles")] List<ItemCountEntry>? ItemBundles);
+    [property: JsonPropertyName("itemBundles")] List<ItemCountEntry>? ItemBundles,
+    [property: JsonPropertyName("probItemBundles")] List<ItemCountEntry>? ProbItemBundles = null);
 
 public sealed record RewardDropEntry(
     [property: JsonPropertyName("rewardId")] string RewardId,

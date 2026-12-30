@@ -463,27 +463,29 @@ public sealed class M2BattleAndMissionTests
                 Assert.True(challengeStart.ChallengeStartTs > 0L);
                 Assert.True(challengeStart.ChallengeExpireTs > challengeStart.ChallengeStartTs);
 
-                // 3. CS_GAME_MECHANICS_REQ_DO_COMPLETION(IsPass=true) -> SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE + SC_GAME_MECHANICS_MODIFY_RECORDS(IsPass=true)
+                // 3. CS_GAME_MECHANICS_REQ_DO_COMPLETION(IsPass=true) -> SC_GAME_MECHANICS_MODIFY_RECORDS(IsPass=true) + SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
                 await client.SendAsync(new CS_GAME_MECHANICS_REQ_DO_COMPLETION
                 {
                     GameId = dungeon.DungeonId,
                     IsPass = true
                 });
-                var completionMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
-
-                var challengeComplete = completionMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single();
-                Assert.Equal(dungeon.DungeonId, challengeComplete.GameId);
-                Assert.True(challengeComplete.IsPass);
-                Assert.True(challengeComplete.PassTime >= 1);
-                Assert.Equal(1, challengeComplete.PassedExtraChallengeCount);
+                var completionMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
 
                 var modRecAfterComplete = completionMsgs.OfType<SC_GAME_MECHANICS_MODIFY_RECORDS>().Single();
+                var challengeComplete = completionMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single();
+                Assert.True(completionMsgs.IndexOf(modRecAfterComplete) < completionMsgs.IndexOf(challengeComplete));
+                Assert.Equal(dungeon.DungeonId, challengeComplete.GameId);
+                Assert.True(challengeComplete.IsPass);
+                Assert.True(challengeComplete.PassTime >= 1_000);
+                Assert.Equal(1, challengeComplete.PassedExtraChallengeCount);
+
                 var completeRecord = Assert.Single(modRecAfterComplete.GameRecords, r => r.GameId == dungeon.DungeonId);
                 Assert.True(completeRecord.IsPass);
                 Assert.True(completeRecord.IsChallenged);
-                Assert.True(completeRecord.BestPassTime >= 1);
+                Assert.True(completeRecord.BestPassTime >= 1_000);
+                Assert.True(completeRecord.BestPassTs >= completeRecord.LastEnterGameTs);
 
-                // 4. CS_GAME_MECHANICS_REQ_REWARD(RewardMultiplier=2) -> SC_SYNC_STAMINA + SC_REWARD_TOAST_BEGIN/END + SC_ADVENTURE_LEVEL_MODIFY + SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
+                // 4. CS_GAME_MECHANICS_REQ_REWARD(RewardMultiplier=2) -> SC_SYNC_STAMINA + SC_REWARD_TOAST_BEGIN/END(66/67/68) + SC_ADVENTURE_LEVEL_MODIFY + SC_GAME_MECHANICS_MODIFY_RECORDS + SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
                 const int multiplier = 2;
                 await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
                 {
@@ -492,7 +494,7 @@ public sealed class M2BattleAndMissionTests
                     WithoutStaminaReward = false,
                     UseStaminaReduce = false
                 });
-                var rewardMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+                var rewardMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>(client);
 
                 var expectedStaminaCost = dungeon.CostStamina * (uint)multiplier;
                 var staminaAfterReward = rewardMsgs.OfType<SC_SYNC_STAMINA>().Single();
@@ -503,9 +505,17 @@ public sealed class M2BattleAndMissionTests
                 var toastEnds = rewardMsgs.OfType<SC_REWARD_TOAST_END>().ToList();
                 Assert.NotEmpty(toastBegins);
                 Assert.Equal(toastBegins.Count, toastEnds.Count);
+                Assert.All(toastBegins, b => Assert.Contains(b.RewardSourceType, new[]
+                {
+                    SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonFirstPass,
+                    SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonMainReward,
+                    SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonExtraReward
+                }));
 
-                var mainToastEnd = toastEnds.Last();
-                Assert.Contains(toastBegins, b => b.RewardToastInstId == mainToastEnd.RewardToastInstId);
+                var mainToastBegin = Assert.Single(
+                    toastBegins,
+                    b => b.RewardSourceType == SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonMainReward);
+                var mainToastEnd = Assert.Single(toastEnds, t => t.RewardToastInstId == mainToastBegin.RewardToastInstId);
                 foreach (var bundle in rewardCfg.ItemBundles!)
                 {
                     if (string.IsNullOrWhiteSpace(bundle.Id) || bundle.Count <= 0) continue;

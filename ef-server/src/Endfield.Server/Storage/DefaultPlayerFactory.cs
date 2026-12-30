@@ -66,7 +66,9 @@ public static class DefaultPlayerFactory
     private const int BitsetEquipTechFormula = 21;
     private const int BitsetUnlockServerDungeonSeries = 24;
     private const int BitsetChapterFirstView = 25;
+    private const int BitsetDungeonEntranceTouched = 27;
     private const int BitsetEquipTechTier = 28;
+    private const int DungeonRewardTypeFirstPass = 3;
     private const int BitsetInteractiveActive = 39;
     private const int BitsetReadLevel = 50;
     private const int BitsetUnlockSpaceshipRoomType = 54;
@@ -698,6 +700,7 @@ public static class DefaultPlayerFactory
         var unlockedMerged = EnsureEndgameUnlockedSystems(player);
         var toolsSeeded = EnsureEndgameFactoryToolsSeeded(player, assets);
         EnsureNewSystemDefaults(player, assets);
+        var dungeonMigrated = EnsureDungeonBitsetsAndRecordsMigrated(player, assets);
         var syntheticGoodsCleared = ClearSyntheticLegacyPanelStoreGoods(player, assets);
         var couponsSeeded = EnsureEndgameRegionalCouponsSeeded(player, assets, forceTopUp: false);
         var panelsReconciled = ReconcileScenePanelLevelsWithPurchasedGoods(player, assets);
@@ -723,7 +726,7 @@ public static class DefaultPlayerFactory
             }
         }
 
-        return wasOldSchema || unlockedMerged || toolsSeeded || syntheticGoodsCleared || couponsSeeded || panelsReconciled || nodesNormalized;
+        return wasOldSchema || unlockedMerged || toolsSeeded || dungeonMigrated || syntheticGoodsCleared || couponsSeeded || panelsReconciled || nodesNormalized;
     }
 
     private const int ActionUnlockBusLine = 5114;
@@ -1455,7 +1458,10 @@ public static class DefaultPlayerFactory
         player.Dungeon ??= new PlayerDungeonData();
         player.Dungeon.Records ??= [];
         foreach (var rec in player.Dungeon.Records.Values)
+        {
+            rec.RewardedIds ??= [];
             rec.ParkourCollected ??= [];
+        }
         player.Dungeon.ContingencySelectTags ??= [];
         player.Dungeon.SeasonTowerAchieves ??= [];
         player.Dungeon.ActiveFocusModeId ??= "";
@@ -2113,6 +2119,91 @@ public static class DefaultPlayerFactory
 
         if (set.Count > 0)
             bitset[bitsetType] = set.OrderBy(x => x).ToList();
+    }
+
+    private static bool MergeBitsetChanged(Dictionary<int, List<int>> bitset, int bitsetType, IEnumerable<int> bits)
+    {
+        HashSet<int> set = bitset.TryGetValue(bitsetType, out var existing)
+            ? new HashSet<int>(existing.Where(b => b >= 0))
+            : [];
+
+        var added = false;
+        foreach (var bit in bits)
+        {
+            if (bit >= 0 && set.Add(bit))
+                added = true;
+        }
+
+        if (added)
+            bitset[bitsetType] = set.OrderBy(x => x).ToList();
+
+        return added;
+    }
+
+    /// <summary>
+    /// Synchronizes overworld touched dungeon entrances into <c>BitsetType.DungeonEntranceTouched (27)</c>,
+    /// ensures endgame saves unlock all <c>dungeon_series_id</c> entries in bitset 24, and migrates
+    /// legacy second-based <see cref="DungeonClearRecord.BestPassTime"/> records to milliseconds.
+    /// </summary>
+    public static bool EnsureDungeonBitsetsAndRecordsMigrated(PlayerSaveData player, AssetManager assets)
+    {
+        var changed = false;
+        player.Bitset ??= [];
+
+        if (!string.Equals(player.Preset, "story", StringComparison.OrdinalIgnoreCase))
+        {
+            var allSeriesIds = GetStrIdNumValues(assets, "dungeon_series_id");
+            if (MergeBitsetChanged(player.Bitset, BitsetUnlockServerDungeonSeries, allSeriesIds))
+                changed = true;
+        }
+
+        if (player.WorldPois?.TouchedDungeonEntrances is { Count: > 0 } touchedSeries &&
+            assets.StrIdNumCategories.TryGetValue("dungeon_series_id", out var seriesMap))
+        {
+            var touchedBits = new List<int>(touchedSeries.Count);
+            foreach (var seriesId in touchedSeries)
+            {
+                if (!string.IsNullOrWhiteSpace(seriesId) &&
+                    seriesMap.TryGetValue(seriesId, out var numId) &&
+                    numId >= 0)
+                {
+                    touchedBits.Add(numId);
+                }
+            }
+
+            if (touchedBits.Count > 0 && MergeBitsetChanged(player.Bitset, BitsetDungeonEntranceTouched, touchedBits))
+                changed = true;
+        }
+
+        if (player.Dungeon?.Records is { Count: > 0 } records)
+        {
+            foreach (var rec in records.Values)
+            {
+                rec.RewardedIds ??= [];
+
+                // Legacy saves stored BestPassTime in seconds (1..999); Endfield's client expects milliseconds (m_passTimeMs).
+                if (rec.IsPass && rec.BestPassTime > 0 && rec.BestPassTime < 1_000)
+                {
+                    rec.BestPassTime *= 1_000;
+                    changed = true;
+                }
+
+                if (rec.IsPass && rec.BestPassTime > 0 && rec.BestPassTs <= 0 && rec.LastEnterTs > 0)
+                {
+                    rec.BestPassTs = rec.LastEnterTs;
+                    changed = true;
+                }
+
+                if (rec.OnceRewardGot && !rec.RewardedIds.Contains(DungeonRewardTypeFirstPass))
+                {
+                    rec.RewardedIds.Add(DungeonRewardTypeFirstPass);
+                    rec.RewardedIds.Sort();
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
     }
 
     private static void UnionStrings(List<string> target, IEnumerable<string> additions)

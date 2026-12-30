@@ -2392,22 +2392,44 @@ public sealed class GmCommandService
 
         rec.IsPass = true;
         rec.ClearCount++;
-        rec.BestPassTime = rec.BestPassTime == 0 ? 30 : Math.Min(rec.BestPassTime, 30);
+        const int defaultGmClearMs = 30_000;
+        if (rec.BestPassTime <= 0 || defaultGmClearMs < rec.BestPassTime)
+        {
+            rec.BestPassTime = defaultGmClearMs;
+            rec.BestPassTs = nowSec;
+        }
         rec.LastEnterTs = nowSec;
 
         var grantedAll = new List<(string Id, long Count)>();
         if (!rec.OnceRewardGot && !string.IsNullOrEmpty(cfg.FirstPassRewardId))
         {
             rec.OnceRewardGot = true;
+            SceneScriptsAndDungeonExtrasHandlers.AddDungeonRewardedId(
+                rec,
+                SceneScriptsAndDungeonExtrasHandlers.DungeonRewardTypeFirstPass);
             var firstGranted = await _inventory.GrantRewardByIdAsync(
-                player, liveCtx, _assets, cfg.FirstPassRewardId, multiplier: 1, sendToast: true, ct: ct);
+                player,
+                liveCtx,
+                _assets,
+                cfg.FirstPassRewardId,
+                multiplier: 1,
+                sendToast: true,
+                ct: ct,
+                rewardSourceType: SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonFirstPass);
             grantedAll.AddRange(firstGranted);
         }
 
         if (!string.IsNullOrEmpty(cfg.RewardId))
         {
             var mainGranted = await _inventory.GrantRewardByIdAsync(
-                player, liveCtx, _assets, cfg.RewardId, multiplier: 1, sendToast: true, ct: ct);
+                player,
+                liveCtx,
+                _assets,
+                cfg.RewardId,
+                multiplier: 1,
+                sendToast: true,
+                ct: ct,
+                rewardSourceType: SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonMainReward);
             grantedAll.AddRange(mainGranted);
         }
 
@@ -2418,16 +2440,7 @@ public sealed class GmCommandService
             var gmSync = new SC_GAME_MECHANICS_SYNC();
             foreach (var r in player.Dungeon.Records.Values)
             {
-                gmSync.GameRecords.Add(new SCD_GAME_MECHANICS_RECORD
-                {
-                    GameId = r.DungeonId,
-                    LastEnterGameTs = r.LastEnterTs,
-                    BestPassTime = r.BestPassTime,
-                    IsPass = r.IsPass,
-                    IsChallenged = r.ClearCount > 0,
-                    IsActive = true,
-                    OnceRewardGot = r.OnceRewardGot
-                });
+                gmSync.GameRecords.Add(SceneScriptsAndDungeonExtrasHandlers.BuildGameMechanicsRecord(r));
             }
             await liveCtx.SendAsync(gmSync, ct);
         }
@@ -2436,7 +2449,7 @@ public sealed class GmCommandService
             ? " Rewards: " + string.Join(", ", grantedAll.Select(g => $"{g.Id}x{g.Count}"))
             : "";
         return (new GmCommandResult(true,
-            $"Cleared dungeon '{dungeonId}' (clears={rec.ClearCount}, bestTime={rec.BestPassTime}s, onceRewardGot={rec.OnceRewardGot}).{rewardSummary}"),
+            $"Cleared dungeon '{dungeonId}' (clears={rec.ClearCount}, bestTime={rec.BestPassTime / 1000.0:0.#}s, onceRewardGot={rec.OnceRewardGot}).{rewardSummary}"),
             true, true);
     }
 

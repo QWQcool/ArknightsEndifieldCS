@@ -1181,7 +1181,7 @@ public sealed class SceneService
             session.GameId,
             session.GameUniqueId,
             isPass: session.IsCompleted ? session.IsPass : session.RewardsGranted,
-            passTime: session.PassTime > 0 ? session.PassTime : 1,
+            passTime: session.PassTime > 0 ? session.PassTime : 1_000,
             rewardsGranted: session.RewardsGranted,
             settledAtSec: settledAtSec,
             sessionGeneration: session.SessionGeneration);

@@ -42,6 +42,7 @@ public sealed class BattleAndDungeonHandlers
 
     private sealed record DungeonRewardToastPlan(
         ulong ToastId,
+        int RewardSourceType,
         bool SendToast,
         List<(string Id, long Count)> GrantedItems);
 
@@ -613,7 +614,7 @@ public sealed class BattleAndDungeonHandlers
                 if (!alreadyConsumed &&
                     _sceneService.TryMarkInteractiveBrokenInCurrentVisit(ctx.Uid, sceneNumId, req.ObjId, ctx.SessionGeneration))
                 {
-                    await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, req.ItemId, 1, ct);
+                    await GrantInteractiveDropsWithToastAsync(ctx, [(req.ItemId, 1L)], ct);
                     if (hasWorldEnt)
                     {
                         var rec = TryGetOrAddSpState();
@@ -636,12 +637,12 @@ public sealed class BattleAndDungeonHandlers
                 {
                     var dropMult = Math.Clamp(_trainers.GetOrDefault(ctx.Uid).DropMultiplier, 1, 50);
                     var resolvedDrops = ResolveBrokenDoodadDrops(ctx.Assets, worldEnt.DetailId!);
-                    foreach (var (dropItemId, baseCount) in resolvedDrops)
-                    {
-                        var grantCount = baseCount * dropMult;
-                        if (grantCount > 0)
-                            await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, dropItemId, grantCount, ct);
-                    }
+                    var scaledDrops = resolvedDrops
+                        .Select(d => (d.ItemId, Count: d.Count * dropMult))
+                        .Where(d => d.Count > 0)
+                        .ToList();
+                    if (scaledDrops.Count > 0)
+                        await GrantInteractiveDropsWithToastAsync(ctx, scaledDrops, ct);
 
                     var rec = TryGetOrAddSpState();
                     if (rec is not null)
@@ -971,59 +972,93 @@ public sealed class BattleAndDungeonHandlers
                     {
                         case SP_INTERACTIVE_OP_TYPE.DefaultInteract:
                         {
-                            if (ctx.Assets.WorldEntities.TryGetValue(req.ObjId, out var colEnt) &&
-                                colEnt.EntityType == SceneService.WorldEntityTypeInteractive &&
-                                !string.IsNullOrEmpty(colEnt.DetailId) &&
-                                colEnt.DetailId.StartsWith("int_collection_", StringComparison.Ordinal) &&
-                                (int)(req.ObjId / 100_000_000UL) == sceneNumId)
+                            if (ctx.Assets.WorldEntities.TryGetValue(req.ObjId, out var intEnt) &&
+                                intEnt.EntityType == SceneService.WorldEntityTypeInteractive &&
+                                !string.IsNullOrEmpty(intEnt.DetailId) &&
+                                (SceneService.TryGetServerInteractiveInLevel(ctx.Assets, sceneNumId, req.ObjId, out _) ||
+                                 (int)(req.ObjId / 100_000_000UL) == sceneNumId))
                             {
-                                var alreadyConsumed = SceneService.IsPermanentlyConsumedInteractive(
-                                    pois, sceneNumId, req.ObjId, colEnt.DetailId);
-                                if (!alreadyConsumed &&
-                                    _sceneService.TryMarkInteractiveBrokenInCurrentVisit(
-                                        ctx.Uid, sceneNumId, req.ObjId, ctx.SessionGeneration))
+                                if (intEnt.DetailId.StartsWith("int_collection_", StringComparison.Ordinal))
                                 {
-                                    if (colEnt.DetailId.StartsWith("int_collection_coin", StringComparison.Ordinal))
+                                    var alreadyConsumed = SceneService.IsPermanentlyConsumedInteractive(
+                                        pois, sceneNumId, req.ObjId, intEnt.DetailId);
+                                    if (!alreadyConsumed &&
+                                        _sceneService.TryMarkInteractiveBrokenInCurrentVisit(
+                                            ctx.Uid, sceneNumId, req.ObjId, ctx.SessionGeneration))
                                     {
-                                        var isWuling =
-                                            colEnt.DetailId.Contains("hongshan", StringComparison.OrdinalIgnoreCase) ||
-                                            string.Equals(
-                                                ctx.Assets.ResolveDomainForLevel(sceneNumId),
-                                                "domain_2",
-                                                StringComparison.OrdinalIgnoreCase);
-                                        var etherItemId = isWuling
-                                            ? "item_collection_ether_wuling"
-                                            : "item_collection_ether";
-                                        await _inventory.GrantItemOrCurrencyAsync(
-                                            ctx.Player, ctx, ctx.Assets, etherItemId, 1, ct);
-                                    }
-                                    else
-                                    {
-                                        await _inventory.AddMoneyAsync(ctx.Player, ctx, "item_gold", 500, ct);
-                                    }
+                                        if (intEnt.DetailId.StartsWith("int_collection_coin", StringComparison.Ordinal))
+                                        {
+                                            var isWuling =
+                                                intEnt.DetailId.Contains("hongshan", StringComparison.OrdinalIgnoreCase) ||
+                                                string.Equals(
+                                                    ctx.Assets.ResolveDomainForLevel(sceneNumId),
+                                                    "domain_2",
+                                                    StringComparison.OrdinalIgnoreCase);
+                                            var etherItemId = isWuling
+                                                ? "item_collection_ether_wuling"
+                                                : "item_collection_ether";
+                                            await GrantInteractiveDropsWithToastAsync(ctx, [(etherItemId, 1L)], ct);
+                                        }
+                                        else
+                                        {
+                                            await GrantInteractiveDropsWithToastAsync(ctx, [("item_gold", 500L)], ct);
+                                        }
 
-                                    var rec = TryGetOrAddSpState();
-                                    if (rec is not null)
-                                    {
-                                        rec.HpRatio = 0UL;
-                                        rec.State = 1;
+                                        var rec = TryGetOrAddSpState();
+                                        if (rec is not null)
+                                        {
+                                            rec.HpRatio = 0UL;
+                                            rec.State = 1;
+                                        }
+
+                                        var sceneName = ctx.Assets.LevelsByNumId.TryGetValue(sceneNumId, out var lvlCfg)
+                                            ? lvlCfg.Id
+                                            : sceneNumId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                                        await ctx.SendAsync(new SC_SCENE_COLLECTION_MODIFY
+                                        {
+                                            SceneName = sceneName,
+                                            PrefabId = intEnt.DetailId,
+                                            Count = 1,
+                                            NewDetailObjId = req.ObjId
+                                        }, ct);
+
+                                        sendBrokenInteractiveLeaveView = true;
+                                        dirty = true;
                                     }
-
-                                    var sceneName = ctx.Assets.LevelsByNumId.TryGetValue(sceneNumId, out var lvlCfg)
-                                        ? lvlCfg.Id
-                                        : sceneNumId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                                    await ctx.SendAsync(new SC_SCENE_COLLECTION_MODIFY
-                                    {
-                                        SceneName = sceneName,
-                                        PrefabId = colEnt.DetailId,
-                                        Count = 1,
-                                        NewDetailObjId = req.ObjId
-                                    }, ct);
-
-                                    sendBrokenInteractiveLeaveView = true;
-                                    dirty = true;
+                                    valid = true;
                                 }
-                                valid = true;
+                                else if (IsBreakableDoodadTemplate(intEnt.DetailId) &&
+                                         !SceneService.IsDoodadGroupChildLocked(ctx, sceneNumId, req.ObjId))
+                                {
+                                    // Pickable wild plants, flowers (e.g. int_doodad_flower_1 -> 荞花), mushrooms,
+                                    // grasses, insects, crops, etc. Client ReqDoodadCommonPick sends DefaultInteract.
+                                    var alreadyConsumed = SceneService.IsPermanentlyConsumedInteractive(
+                                        pois, sceneNumId, req.ObjId, intEnt.DetailId);
+                                    if (!alreadyConsumed &&
+                                        _sceneService.TryMarkInteractiveBrokenInCurrentVisit(
+                                            ctx.Uid, sceneNumId, req.ObjId, ctx.SessionGeneration))
+                                    {
+                                        var dropMult = Math.Clamp(_trainers.GetOrDefault(ctx.Uid).DropMultiplier, 1, 50);
+                                        var resolvedDrops = ResolveBrokenDoodadDrops(ctx.Assets, intEnt.DetailId);
+                                        var scaledDrops = resolvedDrops
+                                            .Select(d => (d.ItemId, Count: d.Count * dropMult))
+                                            .Where(d => d.Count > 0)
+                                            .ToList();
+                                        if (scaledDrops.Count > 0)
+                                            await GrantInteractiveDropsWithToastAsync(ctx, scaledDrops, ct);
+
+                                        var rec = TryGetOrAddSpState();
+                                        if (rec is not null)
+                                        {
+                                            rec.HpRatio = 0UL;
+                                            rec.State = 1;
+                                        }
+
+                                        sendBrokenInteractiveLeaveView = true;
+                                        dirty = true;
+                                    }
+                                    valid = true;
+                                }
                             }
                             break;
                         }
@@ -1099,11 +1134,81 @@ public sealed class BattleAndDungeonHandlers
         return (valid, dirty);
     }
 
-    private static List<(string ItemId, long Count)> ResolveBrokenDoodadDrops(AssetManager assets, string detailId)
+    private async Task GrantInteractiveDropsWithToastAsync(
+        PlayerSessionContext ctx,
+        IReadOnlyList<(string ItemId, long Count)> drops,
+        CancellationToken ct)
+    {
+        if (drops.Count == 0)
+            return;
+
+        var toastId =
+            (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() +
+            (ulong)Interlocked.Increment(ref _nextRewardToastSeq);
+
+        await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
+        {
+            RewardSourceType = 1, // RewardSourceType.Interactive
+            RewardToastInstId = toastId
+        }, ct);
+
+        var toastEnd = new SC_REWARD_TOAST_END { RewardToastInstId = toastId };
+        foreach (var (itemId, count) in drops)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || count <= 0)
+                continue;
+
+            await _inventory.GrantItemOrCurrencyAsync(ctx.Player, ctx, ctx.Assets, itemId, count, ct);
+            toastEnd.RewardVirtualList.Add(new REWARD_ITEM { Id = itemId, Count = count });
+        }
+
+        await ctx.SendAsync(toastEnd, ct);
+    }
+
+    public static List<(string ItemId, long Count)> ResolveBrokenDoodadDrops(AssetManager assets, string detailId)
     {
         var results = new List<(string ItemId, long Count)>();
         if (string.IsNullOrWhiteSpace(detailId))
             return results;
+
+        static bool TryAddFromRewardTable(
+            AssetManager assets,
+            List<(string ItemId, long Count)> target,
+            string rewardId)
+        {
+            if (!assets.Extracted.Rewards.TryGetValue(rewardId, out var reward))
+                return false;
+
+            if (reward.ItemBundles is { Count: > 0 })
+            {
+                foreach (var bundle in reward.ItemBundles)
+                {
+                    if (string.IsNullOrWhiteSpace(bundle.Id))
+                        continue;
+                    // RewardTable uses count=0 for variable-quantity wild plant / crate drops (default 1).
+                    var effectiveCount = bundle.Count > 0 ? bundle.Count : 1L;
+                    target.Add((bundle.Id, effectiveCount));
+                }
+                if (target.Count > 0)
+                    return true;
+            }
+
+            if (reward.ProbItemBundles is { Count: > 0 })
+            {
+                var validProbs = reward.ProbItemBundles
+                    .Where(b => !string.IsNullOrWhiteSpace(b.Id))
+                    .ToList();
+                if (validProbs.Count > 0)
+                {
+                    var picked = validProbs[Random.Shared.Next(validProbs.Count)];
+                    var effectiveCount = picked.Count > 0 ? picked.Count : 1L;
+                    target.Add((picked.Id, effectiveCount));
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         static void AddResolvedOrFallback(
             AssetManager assets,
@@ -1112,17 +1217,8 @@ public sealed class BattleAndDungeonHandlers
             string fallbackItemId,
             long fallbackCount)
         {
-            if (assets.Extracted.Rewards.TryGetValue(rewardId, out var reward) &&
-                reward.ItemBundles is { Count: > 0 })
-            {
-                foreach (var bundle in reward.ItemBundles)
-                {
-                    if (!string.IsNullOrWhiteSpace(bundle.Id) && bundle.Count > 0)
-                        target.Add((bundle.Id, bundle.Count));
-                }
-                if (target.Count > 0)
-                    return;
-            }
+            if (TryAddFromRewardTable(assets, target, rewardId))
+                return;
 
             target.Add((fallbackItemId, fallbackCount));
         }
@@ -1158,15 +1254,44 @@ public sealed class BattleAndDungeonHandlers
         if (detailId.StartsWith("int_doodad_", StringComparison.Ordinal))
         {
             var suffix = detailId["int_doodad_".Length..];
-            var candidateRewardId = $"reward_doodad_{suffix}";
-            if (assets.Extracted.Rewards.TryGetValue(candidateRewardId, out var reward) &&
-                reward.ItemBundles is { Count: > 0 })
+
+            // 1. Direct RewardTable lookup (covers grass, mushroom, crylplant, insect, bbflower, corp, food, spcstone, etc.)
+            if (TryAddFromRewardTable(assets, results, $"reward_doodad_{suffix}"))
+                return results;
+
+            // 2. Strip "_once" variant suffix (e.g. grass_spc_once_1 -> reward_doodad_grass_spc_1)
+            var normalizedSuffix = suffix.Replace("_once_", "_", StringComparison.Ordinal);
+            if (!string.Equals(normalizedSuffix, suffix, StringComparison.Ordinal) &&
+                TryAddFromRewardTable(assets, results, $"reward_doodad_{normalizedSuffix}"))
             {
-                foreach (var bundle in reward.ItemBundles)
-                {
-                    if (!string.IsNullOrWhiteSpace(bundle.Id) && bundle.Count > 0)
-                        results.Add((bundle.Id, bundle.Count));
-                }
+                return results;
+            }
+
+            // 3. Flower templates map to moss rewards in DoodadGeneralTable (flower_1=荞花, flower_2=柑实, flower_3=砂叶)
+            if (normalizedSuffix.StartsWith("flower_", StringComparison.Ordinal))
+            {
+                var mossSuffix = "moss_" + normalizedSuffix["flower_".Length..];
+                if (TryAddFromRewardTable(assets, results, $"reward_doodad_{mossSuffix}"))
+                    return results;
+            }
+
+            // 4. Special template aliases (destructible crates, story food crate, mushroom sub-variant)
+            if (string.Equals(suffix, "mushroom_2_3_1", StringComparison.Ordinal) &&
+                TryAddFromRewardTable(assets, results, "reward_doodad_mushroom_2_3"))
+            {
+                return results;
+            }
+
+            if (string.Equals(suffix, "food_f1m36", StringComparison.Ordinal) &&
+                TryAddFromRewardTable(assets, results, "reward_doodad_food_corp_1"))
+            {
+                return results;
+            }
+
+            if (suffix.StartsWith("grade", StringComparison.Ordinal))
+            {
+                AddResolvedOrFallback(assets, results, "reward_doodad_artificial_1", "item_equip_script_1", 1L);
+                return results;
             }
         }
 
@@ -1186,6 +1311,8 @@ public sealed class BattleAndDungeonHandlers
         SP_INTERACTIVE_OP_TYPE opType,
         CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase dataCase) => opType switch
     {
+        SP_INTERACTIVE_OP_TYPE.DefaultInteract =>
+            dataCase == CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.None,
         SP_INTERACTIVE_OP_TYPE.PickDropPackItem =>
             dataCase is CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.None
                 or CS_SCENE_INTERACT_SP_INTERACTIVE.DataOneofCase.ItemId,
@@ -1256,6 +1383,7 @@ public sealed class BattleAndDungeonHandlers
         }
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var prevDungeonId = dungeonData.ActiveDungeonId;
         var prevSceneNumId = ctx.Player.Scene.LevelId;
         dungeonData.ActiveDungeonId = req.DungeonId;
@@ -1310,6 +1438,7 @@ public sealed class BattleAndDungeonHandlers
             SceneNumId = targetLevel?.IdNum ?? ctx.Player.Scene.LevelId,
             IsTrain = false,
             EnterTs = nowSec,
+            EnterTsMs = nowMs,
             SpawnedEnemies = spawnedEnemies
         });
 
@@ -1337,6 +1466,12 @@ public sealed class BattleAndDungeonHandlers
             IsReenter = false
         }, ct);
 
+        // Ensure client's GameMechanicsSystem has a SubGameRecord for this dungeon before completion
+        // (even on a first-ever clear) so BaseSubGame._UpdatePassInfo always records pass time.
+        var enterModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+        enterModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+        await ctx.SendAsync(enterModRecords, ct);
+
         await ctx.SaveAsync(ct);
         await _sceneService.BeginChangeSceneAsync(ctx, ct);
     }
@@ -1353,13 +1488,14 @@ public sealed class BattleAndDungeonHandlers
             return;
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var expireTs = nowSec + DefaultChallengeDurationSec;
 
         if (_activeDungeons.TryGetForSession(ctx, out var existing) &&
             existing is not null &&
             string.Equals(existing.GameId, gameId, StringComparison.Ordinal))
         {
-            existing.StartChallenge(nowSec, expireTs);
+            existing.StartChallenge(nowSec, expireTs, nowMs);
         }
         else
         {
@@ -1383,7 +1519,9 @@ public sealed class BattleAndDungeonHandlers
                 SceneNumId = targetLevel?.IdNum ?? ctx.Player.Scene.LevelId,
                 IsTrain = false,
                 EnterTs = nowSec,
+                EnterTsMs = nowMs,
                 ChallengeStartTs = nowSec,
+                ChallengeStartTsMs = nowMs,
                 ChallengeExpireTs = expireTs,
                 IsCompleted = false,
                 IsPass = false,
@@ -1428,7 +1566,8 @@ public sealed class BattleAndDungeonHandlers
         CancellationToken ct)
     {
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var passTime = 1;
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var passTime = 1_000;
 
         ActiveDungeonInstance? session = null;
         if (_activeDungeons.TryGetForSession(ctx, out var active) &&
@@ -1436,9 +1575,7 @@ public sealed class BattleAndDungeonHandlers
             string.Equals(active.GameId, gameId, StringComparison.Ordinal))
         {
             session = active;
-            var startTs = session.ChallengeStartTs > 0 ? session.ChallengeStartTs : session.EnterTs;
-            if (startTs > 0)
-                passTime = (int)Math.Clamp(nowSec - startTs, 1, 3600);
+            passTime = session.ComputeElapsedPassTimeMs(nowMs);
         }
 
         var record = GetOrAddDungeonRecord(ctx.Player.Dungeon, gameId);
@@ -1447,7 +1584,11 @@ public sealed class BattleAndDungeonHandlers
 
         if (session is null && _sceneService.TryGetSettledDungeonRun(ctx.Uid, gameId, out var settledRun))
         {
-            var settledTime = settledRun.PassTime > 0 ? settledRun.PassTime : passTime;
+            var settledTime = settledRun.PassTime >= 1_000 ? settledRun.PassTime : passTime;
+            var settledModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+            settledModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+            await ctx.SendAsync(settledModRecords, ct);
+
             await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
             {
                 GameId = gameId,
@@ -1456,10 +1597,6 @@ public sealed class BattleAndDungeonHandlers
                 PassTime = settledTime,
                 PassedExtraChallengeCount = settledRun.IsPass ? 1 : 0
             }, ct);
-
-            var settledModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-            settledModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-            await ctx.SendAsync(settledModRecords, ct);
             return false;
         }
 
@@ -1470,7 +1607,7 @@ public sealed class BattleAndDungeonHandlers
             // Never re-increment ClearCount, but if this call is autoGrantRewards on a 0-stamina dungeon whose rewards were
             // not yet granted during an earlier PreCompletionAck/DoCompletion, deliver the clear rewards now!
             var recordedPass = session!.IsPass;
-            var recordedTime = session.PassTime > 0 ? session.PassTime : passTime;
+            var recordedTime = session.PassTime >= 1_000 ? session.PassTime : passTime;
 
             DungeonRewardSyncPlan? deferredRewardPlan = null;
             if (recordedPass && autoGrantRewards)
@@ -1503,6 +1640,16 @@ public sealed class BattleAndDungeonHandlers
                 }
             }
 
+            // Send SC_GAME_MECHANICS_MODIFY_RECORDS and reward toasts (66/67/68) BEFORE
+            // SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE & SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
+            // so BaseSubGame._UpdatePassInfo and InventorySystem.ConsumeLatestRewardPackOfType both succeed.
+            var existingModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+            existingModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+            await ctx.SendAsync(existingModRecords, ct);
+
+            if (deferredRewardPlan is not null)
+                await SendDungeonRewardSyncAsync(ctx, deferredRewardPlan, ct);
+
             await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
             {
                 GameId = gameId,
@@ -1514,8 +1661,6 @@ public sealed class BattleAndDungeonHandlers
 
             if (deferredRewardPlan is not null)
             {
-                await SendDungeonRewardSyncAsync(ctx, deferredRewardPlan, ct);
-
                 await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
                 {
                     GameId = gameId,
@@ -1527,10 +1672,6 @@ public sealed class BattleAndDungeonHandlers
                 }, ct);
             }
 
-            var existingModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-            existingModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-            await ctx.SendAsync(existingModRecords, ct);
-
             return deferredRewardPlan is not null;
         }
 
@@ -1539,7 +1680,10 @@ public sealed class BattleAndDungeonHandlers
             record.IsPass = true;
             record.ClearCount++;
             if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+            {
                 record.BestPassTime = passTime;
+                record.BestPassTs = nowSec;
+            }
         }
 
         DungeonRewardSyncPlan? autoRewardPlan = null;
@@ -1572,6 +1716,18 @@ public sealed class BattleAndDungeonHandlers
 
         await ctx.SaveAsync(CancellationToken.None);
 
+        // Order matters for Unity client settlement:
+        // 1. SC_GAME_MECHANICS_MODIFY_RECORDS: populates SubGameRecord + bestPassTimestamp before _UpdatePassInfo
+        // 2. Reward toasts (RewardSourceType 66/67/68): populates InventorySystem.m_latestRewardPackDic
+        // 3. SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE: sets BaseSubGame.m_passTimeMs & m_isPassNewTimeRecord
+        // 4. SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD: triggers settlement popup consuming m_latestRewardPackDic[66/67/68]
+        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+        await ctx.SendAsync(modRecords, ct);
+
+        if (autoRewardPlan is not null)
+            await SendDungeonRewardSyncAsync(ctx, autoRewardPlan, ct);
+
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
             GameId = gameId,
@@ -1583,8 +1739,6 @@ public sealed class BattleAndDungeonHandlers
 
         if (autoRewardPlan is not null)
         {
-            await SendDungeonRewardSyncAsync(ctx, autoRewardPlan, ct);
-
             await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
             {
                 GameId = gameId,
@@ -1595,10 +1749,6 @@ public sealed class BattleAndDungeonHandlers
                 UseStaminaReduce = false
             }, ct);
         }
-
-        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-        await ctx.SendAsync(modRecords, ct);
 
         return true;
     }
@@ -1668,6 +1818,10 @@ public sealed class BattleAndDungeonHandlers
         if ((session is not null && !session.IsPass) ||
             (session is null && !settledRun.IsPass))
         {
+            var failedModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+            failedModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+            await ctx.SendAsync(failedModRecords, ct);
+
             await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
             {
                 GameId = gameId,
@@ -1677,10 +1831,6 @@ public sealed class BattleAndDungeonHandlers
                 WithoutStaminaReward = req.WithoutStaminaReward,
                 UseStaminaReduce = req.UseStaminaReduce
             }, ct);
-
-            var failedModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-            failedModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-            await ctx.SendAsync(failedModRecords, ct);
             return;
         }
 
@@ -1688,6 +1838,10 @@ public sealed class BattleAndDungeonHandlers
         if ((session is not null && session.RewardsGranted) ||
             (session is null && settledRun.RewardsGranted))
         {
+            var alreadyModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+            alreadyModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+            await ctx.SendAsync(alreadyModRecords, ct);
+
             await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
             {
                 GameId = gameId,
@@ -1697,10 +1851,6 @@ public sealed class BattleAndDungeonHandlers
                 WithoutStaminaReward = req.WithoutStaminaReward,
                 UseStaminaReduce = req.UseStaminaReduce
             }, ct);
-
-            var alreadyModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-            alreadyModRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-            await ctx.SendAsync(alreadyModRecords, ct);
             return;
         }
 
@@ -1757,9 +1907,9 @@ public sealed class BattleAndDungeonHandlers
             gameId,
             session?.GameUniqueId ?? settledRun.GameUniqueId,
             isPass: true,
-            passTime: session is not null && session.PassTime > 0
+            passTime: session is not null && session.PassTime >= 1_000
                 ? session.PassTime
-                : (settledRun.PassTime > 0 ? settledRun.PassTime : 1),
+                : (settledRun.PassTime >= 1_000 ? settledRun.PassTime : 1_000),
             rewardsGranted: true,
             settledAtSec: nowSec,
             sessionGeneration: ctx.SessionGeneration);
@@ -1782,6 +1932,10 @@ public sealed class BattleAndDungeonHandlers
 
         await SendDungeonRewardSyncAsync(ctx, rewardPlan, ct);
 
+        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
+        await ctx.SendAsync(modRecords, ct);
+
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD
         {
             GameId = gameId,
@@ -1791,10 +1945,6 @@ public sealed class BattleAndDungeonHandlers
             WithoutStaminaReward = req.WithoutStaminaReward,
             UseStaminaReduce = req.UseStaminaReduce
         }, ct);
-
-        var modRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
-        modRecords.GameRecords.Add(BuildMechanicsRecordProto(record));
-        await ctx.SendAsync(modRecords, ct);
     }
 
     private async Task<DungeonRewardSyncPlan> ApplyDungeonClearRewardsInMemoryAsync(
@@ -1833,10 +1983,19 @@ public sealed class BattleAndDungeonHandlers
                     ctx.Player, liveCtx: null, ctx.Assets, dungeon.FirstPassRewardId, multiplier: 1, sendToast: false, ct: CancellationToken.None);
                 AccumulateAdventureExpInfo(firstItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
                 if (firstItems.Count > 0)
-                    groups.Add(new DungeonRewardToastPlan(NextToastId(), SendToast: true, firstItems));
+                {
+                    groups.Add(new DungeonRewardToastPlan(
+                        NextToastId(),
+                        SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonFirstPass,
+                        SendToast: true,
+                        firstItems));
+                }
             }
 
             record.OnceRewardGot = true;
+            SceneScriptsAndDungeonExtrasHandlers.AddDungeonRewardedId(
+                record,
+                SceneScriptsAndDungeonExtrasHandlers.DungeonRewardTypeFirstPass);
         }
 
         // Standard repeatable reward (multiplied) unless skipped via WithoutStaminaReward on stamina-gated dungeons
@@ -1848,7 +2007,13 @@ public sealed class BattleAndDungeonHandlers
                     ctx.Player, liveCtx: null, ctx.Assets, dungeon.RewardId, multiplier: multiplier, sendToast: false, ct: CancellationToken.None);
                 AccumulateAdventureExpInfo(mainItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
                 if (mainItems.Count > 0)
-                    groups.Add(new DungeonRewardToastPlan(NextToastId(), SendToast: true, mainItems));
+                {
+                    groups.Add(new DungeonRewardToastPlan(
+                        NextToastId(),
+                        SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonMainReward,
+                        SendToast: true,
+                        mainItems));
+                }
             }
 
             if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.ExtraRewardId))
@@ -1857,7 +2022,16 @@ public sealed class BattleAndDungeonHandlers
                     ctx.Player, liveCtx: null, ctx.Assets, dungeon.ExtraRewardId, multiplier: multiplier, sendToast: false, ct: CancellationToken.None);
                 AccumulateAdventureExpInfo(extraItems, ref rewardAdvExpToAdd, ref hasBuiltInAdvExp);
                 if (extraItems.Count > 0)
-                    groups.Add(new DungeonRewardToastPlan(NextToastId(), SendToast: false, extraItems));
+                {
+                    groups.Add(new DungeonRewardToastPlan(
+                        NextToastId(),
+                        SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonExtraReward,
+                        SendToast: true,
+                        extraItems));
+                    SceneScriptsAndDungeonExtrasHandlers.AddDungeonRewardedId(
+                        record,
+                        SceneScriptsAndDungeonExtrasHandlers.DungeonRewardTypeExtra);
+                }
             }
         }
 
@@ -1902,7 +2076,7 @@ public sealed class BattleAndDungeonHandlers
             {
                 await ctx.SendAsync(new SC_REWARD_TOAST_BEGIN
                 {
-                    RewardSourceType = 1,
+                    RewardSourceType = group.RewardSourceType,
                     RewardToastInstId = group.ToastId
                 }, ct);
             }
@@ -2057,6 +2231,15 @@ public sealed class BattleAndDungeonHandlers
         var healedChars = HealActiveTeam(ctx, restoreSp: true, alsoHealDeadRoster: true);
         _sceneService.RespawnCharTeam(ctx);
 
+        var nowSec = PlayerSessionContext.ServerTimeSec();
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        DungeonClearRecord? restartRecord = null;
+        if (!string.IsNullOrWhiteSpace(dungeonId))
+        {
+            restartRecord = GetOrAddDungeonRecord(ctx.Player.Dungeon, dungeonId);
+            restartRecord.LastEnterTs = nowSec;
+        }
+
         List<DungeonSpawnedEnemy>? oldAliveEnemies = null;
         if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
         {
@@ -2073,7 +2256,9 @@ public sealed class BattleAndDungeonHandlers
                 ResolveWorldMonsterBaseLevel(ctx),
                 freshUniqueId);
 
-            _activeDungeons.Set(ctx.Uid, session.CloneForRestart(ctx.SessionGeneration, freshEnemies));
+            _activeDungeons.Set(
+                ctx.Uid,
+                session.CloneForRestart(ctx.SessionGeneration, freshEnemies, restartTsSec: nowSec, restartTsMs: nowMs));
         }
 
         var restartSceneNumId = session?.SceneNumId > 0 ? session.SceneNumId : ctx.Player.Scene.LevelId;
@@ -2107,6 +2292,13 @@ public sealed class BattleAndDungeonHandlers
         {
             DungeonId = dungeonId
         }, ct);
+
+        if (restartRecord is not null)
+        {
+            var restartModRecords = new SC_GAME_MECHANICS_MODIFY_RECORDS();
+            restartModRecords.GameRecords.Add(BuildMechanicsRecordProto(restartRecord));
+            await ctx.SendAsync(restartModRecords, ct);
+        }
 
         await _sceneService.SyncSelfSceneAsync(ctx, SELF_INFO_REASON_TYPE.SlrReviveByDungeonRestart, ct);
         await _sceneService.RefreshVisibleObjectsAsync(ctx, ct);
@@ -2821,16 +3013,8 @@ public sealed class BattleAndDungeonHandlers
         return rec;
     }
 
-    private static SCD_GAME_MECHANICS_RECORD BuildMechanicsRecordProto(DungeonClearRecord rec) => new()
-    {
-        GameId = rec.DungeonId,
-        LastEnterGameTs = rec.LastEnterTs,
-        BestPassTime = rec.BestPassTime,
-        IsPass = rec.IsPass,
-        IsChallenged = rec.ClearCount > 0,
-        IsActive = true,
-        OnceRewardGot = rec.OnceRewardGot
-    };
+    private static SCD_GAME_MECHANICS_RECORD BuildMechanicsRecordProto(DungeonClearRecord rec) =>
+        SceneScriptsAndDungeonExtrasHandlers.BuildGameMechanicsRecord(rec);
 
     private static void AccumulateAdventureExpInfo(
         List<(string Id, long Count)> granted,

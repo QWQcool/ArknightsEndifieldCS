@@ -14,6 +14,14 @@ namespace Endfield.Server.Game.Systems;
 /// </summary>
 public sealed class SceneScriptsAndDungeonExtrasHandlers
 {
+    public const int BitsetDungeonEntranceTouched = 27;
+    public const int DungeonRewardTypeExtra = 2;
+    public const int DungeonRewardTypeFirstPass = 3;
+    public const int DungeonRewardTypeHunterMode = 4;
+    public const int RewardSourceDungeonFirstPass = 66;
+    public const int RewardSourceDungeonMainReward = 67;
+    public const int RewardSourceDungeonExtraReward = 68;
+
     private const int SummonObjType = 6;
     private const int LevelScriptStateInactive = 0;
     private const int LevelScriptStateActive = 1;
@@ -65,6 +73,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             GameId = rec.DungeonId ?? "",
             LastEnterGameTs = rec.LastEnterTs,
             BestPassTime = rec.BestPassTime,
+            BestPassTs = rec.BestPassTs,
             IsPass = rec.IsPass,
             IsChallenged = rec.ClearCount > 0,
             IsActive = true,
@@ -73,6 +82,18 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             OnlyDirectPass = rec.OnlyDirectPass,
             BestScore = (int)Math.Clamp(rec.BestScore, int.MinValue, int.MaxValue)
         };
+
+        var addedRewarded = new HashSet<int>();
+        if (rec.RewardedIds is { Count: > 0 })
+        {
+            foreach (var rid in rec.RewardedIds)
+            {
+                if (rid > 0 && addedRewarded.Add(rid))
+                    proto.RewardedIdList.Add(rid);
+            }
+        }
+        if (rec.OnceRewardGot && addedRewarded.Add(DungeonRewardTypeFirstPass))
+            proto.RewardedIdList.Add(DungeonRewardTypeFirstPass);
 
         if (rec.ParkourCollected is { Count: > 0 })
         {
@@ -657,15 +678,30 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.FirstPassRewardId))
             {
                 await _inventory.GrantRewardByIdAsync(
-                    ctx.Player, ctx, ctx.Assets, dungeon.FirstPassRewardId, multiplier: 1, sendToast: true, ct: ct);
+                    ctx.Player,
+                    ctx,
+                    ctx.Assets,
+                    dungeon.FirstPassRewardId,
+                    multiplier: 1,
+                    sendToast: true,
+                    ct: ct,
+                    rewardSourceType: RewardSourceDungeonFirstPass);
             }
             record.OnceRewardGot = true;
+            AddDungeonRewardedId(record, DungeonRewardTypeFirstPass);
         }
 
         if (dungeon is not null && !string.IsNullOrWhiteSpace(dungeon.RewardId))
         {
             await _inventory.GrantRewardByIdAsync(
-                ctx.Player, ctx, ctx.Assets, dungeon.RewardId, multiplier: 1, sendToast: true, ct: ct);
+                ctx.Player,
+                ctx,
+                ctx.Assets,
+                dungeon.RewardId,
+                multiplier: 1,
+                sendToast: true,
+                ct: ct,
+                rewardSourceType: RewardSourceDungeonMainReward);
         }
 
         await ctx.SaveAsync(ct);
@@ -728,7 +764,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             return;
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
-        var passTime = ComputeSessionPassTime(ctx, nowSec);
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var passTime = ComputeSessionPassTimeMs(ctx, nowMs);
 
         if (_activeDungeons.TryGetForSession(ctx, out var session) &&
             session is not null &&
@@ -809,9 +846,12 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             return;
 
         var nowSec = req.ChallengeCompleteTs > 0
-            ? req.ChallengeCompleteTs
+            ? (req.ChallengeCompleteTs > 10_000_000_000L ? req.ChallengeCompleteTs / 1000L : req.ChallengeCompleteTs)
             : PlayerSessionContext.ServerTimeSec();
-        var passTime = ComputeSessionPassTime(ctx, nowSec);
+        var nowMs = req.ChallengeCompleteTs > 0
+            ? (req.ChallengeCompleteTs > 10_000_000_000L ? req.ChallengeCompleteTs : req.ChallengeCompleteTs * 1000L)
+            : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var passTime = ComputeSessionPassTimeMs(ctx, nowMs);
 
         ActiveDungeonInstance? session = null;
         if (_activeDungeons.TryGetForSession(ctx, out var active) &&
@@ -837,7 +877,10 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
                 record.IsPass = true;
                 record.ClearCount++;
                 if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+                {
                     record.BestPassTime = passTime;
+                    record.BestPassTs = nowSec;
+                }
 
                 _sceneService.RecordSettledDungeonRun(
                     ctx.Uid,
@@ -869,7 +912,10 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             record.IsPass = true;
             record.ClearCount++;
             if (record.BestPassTime <= 0 || passTime < record.BestPassTime)
+            {
                 record.BestPassTime = passTime;
+                record.BestPassTs = nowSec;
+            }
 
             _sceneService.RecordSettledDungeonRun(
                 ctx.Uid,
@@ -884,6 +930,9 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             await ctx.SaveAsync(ct);
         }
 
+        // Send SC_GAME_MECHANICS_MODIFY_RECORDS before SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE so
+        // BaseSubGame._UpdatePassInfo always finds SubGameRecord and sees the updated bestPassTimestamp.
+        await SendModifyRecordAsync(ctx, record, ct);
         await ctx.SendAsync(new SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE
         {
             GameId = gameId,
@@ -892,7 +941,6 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             PassTime = effectivePassTime,
             PassedExtraChallengeCount = 0
         }, ct);
-        await SendModifyRecordAsync(ctx, record, ct);
     }
 
     public async Task OnGameTimeFreezeStartReqAsync(
@@ -1011,11 +1059,45 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         if (string.IsNullOrWhiteSpace(req.DungeonSeriesId))
             return;
 
+        var dirty = false;
         var touched = ctx.Player.WorldPois.TouchedDungeonEntrances ??= [];
         if (!touched.Contains(req.DungeonSeriesId, StringComparer.Ordinal))
         {
             touched.Add(req.DungeonSeriesId);
+            dirty = true;
+        }
+
+        int? seriesBit = null;
+        if (ctx.Assets.StrIdNumCategories.TryGetValue("dungeon_series_id", out var seriesMap) &&
+            seriesMap.TryGetValue(req.DungeonSeriesId, out var numId) &&
+            numId >= 0)
+        {
+            seriesBit = numId;
+            ctx.Player.Bitset ??= [];
+            var existing = ctx.Player.Bitset.TryGetValue(BitsetDungeonEntranceTouched, out var bits)
+                ? new HashSet<int>(bits.Where(b => b >= 0))
+                : [];
+            if (existing.Add(numId))
+            {
+                ctx.Player.Bitset[BitsetDungeonEntranceTouched] = existing.OrderBy(x => x).ToList();
+                dirty = true;
+            }
+        }
+
+        if (dirty)
             await ctx.SaveAsync(ct);
+
+        // Always echo SC_BITSET_ADD(BitsetType.DungeonEntranceTouched = 27) when the client sends
+        // CS_DUNGEON_TOUCH_ENTRANCE so DungeonManager.OnTouchedDungeonSeriesAdd activates the rift
+        // and immediately opens the Dungeon Entry UI panel.
+        if (seriesBit is int bitValue)
+        {
+            await ctx.SendAsync(new SC_BITSET_ADD
+            {
+                Type = BitsetDungeonEntranceTouched,
+                Source = 0,
+                Value = { (uint)bitValue }
+            }, ct);
         }
     }
 
@@ -1040,6 +1122,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         }
 
         var nowSec = PlayerSessionContext.ServerTimeSec();
+        var nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var prevDungeonId = dungeonData.ActiveDungeonId;
         dungeonData.ActiveDungeonId = req.DungeonId;
 
@@ -1096,6 +1179,7 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             SceneNumId = targetLevel?.IdNum ?? ctx.Player.Scene.LevelId,
             IsTrain = true,
             EnterTs = nowSec,
+            EnterTsMs = nowMs,
             SpawnedEnemies = spawnedEnemies
         });
 
@@ -1113,6 +1197,8 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
             IsHunterMode = false,
             IsReenter = false
         }, ct);
+
+        await SendModifyRecordAsync(ctx, record, ct);
 
         await ctx.SaveAsync(ct);
         if (targetLevel is not null)
@@ -1305,16 +1391,25 @@ public sealed class SceneScriptsAndDungeonExtrasHandlers
         return true;
     }
 
-    private int ComputeSessionPassTime(PlayerSessionContext ctx, long nowSec)
+    public static void AddDungeonRewardedId(DungeonClearRecord rec, int rewardTypeId)
+    {
+        if (rewardTypeId <= 0)
+            return;
+
+        rec.RewardedIds ??= [];
+        if (!rec.RewardedIds.Contains(rewardTypeId))
+        {
+            rec.RewardedIds.Add(rewardTypeId);
+            rec.RewardedIds.Sort();
+        }
+    }
+
+    private int ComputeSessionPassTimeMs(PlayerSessionContext ctx, long nowMs)
     {
         if (_activeDungeons.TryGetForSession(ctx, out var session) && session is not null)
-        {
-            var startTs = session.ChallengeStartTs > 0 ? session.ChallengeStartTs : session.EnterTs;
-            if (startTs > 0)
-                return (int)Math.Clamp(nowSec - startTs, 1L, 3600L);
-        }
+            return session.ComputeElapsedPassTimeMs(nowMs);
 
-        return 1;
+        return 1_000;
     }
 
     private static int ResolveSceneNumId(PlayerSessionContext ctx, int requestedSceneNumId) =>

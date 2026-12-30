@@ -239,6 +239,8 @@ public sealed class DungeonBossCombatTests
             await client.SendAsync(new CS_ENTER_DUNGEON { DungeonId = "dung01_bossrush01_01", TeamIndex = 0 });
             var enterMsgs = await CollectUntilAsync<SC_ENTER_SCENE_NOTIFY>(client);
             var enterScene = enterMsgs.OfType<SC_ENTER_SCENE_NOTIFY>().Single();
+            var enterModRec = enterMsgs.OfType<SC_GAME_MECHANICS_MODIFY_RECORDS>().Single();
+            Assert.Contains(enterModRec.GameRecords, r => r.GameId == "dung01_bossrush01_01" && r.LastEnterGameTs > 0);
 
             await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = enterScene.SceneNumId });
             var loadMsgs = await DrainWithPingBarrierAsync(client);
@@ -278,21 +280,32 @@ public sealed class DungeonBossCombatTests
             var challengeComplete = killMsgs.OfType<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>().Single();
             Assert.Equal("dung01_bossrush01_01", challengeComplete.GameId);
             Assert.True(challengeComplete.IsPass);
+            Assert.True(challengeComplete.PassTime >= 1_000, $"Expected PassTime in ms (>=1000), got {challengeComplete.PassTime}");
 
             var rewardSync = killMsgs.OfType<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>().Single();
             Assert.Equal("dung01_bossrush01_01", rewardSync.GameId);
             Assert.True(rewardSync.IsPass);
 
-            // First-pass reward toast must have been granted automatically.
+            // First-pass reward toast must use RewardSourceType.DungeonFirstPass (66) and arrive before settlement trigger.
+            var toastBegins = killMsgs.OfType<SC_REWARD_TOAST_BEGIN>().ToList();
             var toastEnds = killMsgs.OfType<SC_REWARD_TOAST_END>().ToList();
+            Assert.NotEmpty(toastBegins);
+            Assert.Contains(
+                toastBegins,
+                b => b.RewardSourceType == SceneScriptsAndDungeonExtrasHandlers.RewardSourceDungeonFirstPass);
             Assert.NotEmpty(toastEnds);
             Assert.Contains(toastEnds, t => t.RewardVirtualList.Count > 0);
+            Assert.True(killMsgs.IndexOf(toastEnds.Last()) < killMsgs.IndexOf(rewardSync));
 
             var modRec = killMsgs.OfType<SC_GAME_MECHANICS_MODIFY_RECORDS>().Single();
+            Assert.True(killMsgs.IndexOf(modRec) < killMsgs.IndexOf(challengeComplete));
             var recProto = Assert.Single(modRec.GameRecords, r => r.GameId == "dung01_bossrush01_01");
             Assert.True(recProto.IsPass);
             Assert.True(recProto.IsChallenged);
             Assert.True(recProto.OnceRewardGot);
+            Assert.True(recProto.BestPassTime >= 1_000);
+            Assert.True(recProto.BestPassTs >= recProto.LastEnterGameTs);
+            Assert.Contains(SceneScriptsAndDungeonExtrasHandlers.DungeonRewardTypeFirstPass, recProto.RewardedIdList);
 
             var savedAfterFirstKill = await store.LoadIfExistsAsync(uid, assets);
             Assert.NotNull(savedAfterFirstKill);
@@ -306,7 +319,7 @@ public sealed class DungeonBossCombatTests
                 GameId = "dung01_bossrush01_01",
                 IsPass = true
             });
-            var dupCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var dupCompMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>(client);
             Assert.DoesNotContain(dupCompMsgs, m => m is SC_REWARD_TOAST_BEGIN);
 
             await client.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
@@ -314,7 +327,7 @@ public sealed class DungeonBossCombatTests
                 GameId = "dung01_bossrush01_01",
                 RewardMultiplier = 1
             });
-            var dupRewMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>(client);
+            var dupRewMsgs = await CollectUntilAsync<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>(client);
             Assert.DoesNotContain(dupRewMsgs, m => m is SC_REWARD_TOAST_BEGIN);
 
             var savedAfterDup = await store.LoadIfExistsAsync(uid, assets);
@@ -460,6 +473,98 @@ public sealed class DungeonBossCombatTests
                 var reconnectLoad = await DrainWithPingBarrierAsync(reconnect);
                 var reconnectSelf = reconnectLoad.OfType<SC_SELF_SCENE_INFO>().Single();
                 Assert.Equal(SC_SELF_SCENE_INFO.SceneImplOneofCase.Empty, reconnectSelf.SceneImplCase);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            CleanupDirectory(storeDir);
+        }
+    }
+
+    [Fact]
+    public async Task DungeonEntranceTouch_SendsBitsetAdd27_AndLoginMigratesTouchedBitsetAndLegacyPassTimeAsync()
+    {
+        var confPort = TestPaths.ReserveFreePort();
+        var gamePort = TestPaths.ReserveFreePort();
+        var storeDir = TestPaths.CreateTempDir("ef_dung_touch");
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateServerOptions(confPort, gamePort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            const string uid = "dungtouch01";
+            const string seriesId = "dung01_group_bossrush01";
+            var expectedBit = -1;
+            Assert.True(
+                assets.StrIdNumCategories.TryGetValue("dungeon_series_id", out var seriesMap) &&
+                seriesMap.TryGetValue(seriesId, out expectedBit) &&
+                expectedBit >= 0,
+                $"Expected '{seriesId}' in StrIdNumCategories[\"dungeon_series_id\"].");
+
+            // 1. Live CS_DUNGEON_TOUCH_ENTRANCE must persist Bitset[27] and reply with SC_BITSET_ADD(27, [expectedBit]).
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                await client.LoginAndCollectInitialSyncAsync(uid);
+
+                await client.SendAsync(new CS_DUNGEON_TOUCH_ENTRANCE { DungeonSeriesId = seriesId });
+                var bitsetAdd = await client.ExpectAsync<SC_BITSET_ADD>();
+                Assert.Equal(SceneScriptsAndDungeonExtrasHandlers.BitsetDungeonEntranceTouched, bitsetAdd.Type);
+                Assert.Contains((uint)expectedBit, bitsetAdd.Value);
+
+                // Re-sending CS_DUNGEON_TOUCH_ENTRANCE must still reply with SC_BITSET_ADD so client UI always opens.
+                await client.SendAsync(new CS_DUNGEON_TOUCH_ENTRANCE { DungeonSeriesId = seriesId });
+                var bitsetAddRepeat = await client.ExpectAsync<SC_BITSET_ADD>();
+                Assert.Equal(SceneScriptsAndDungeonExtrasHandlers.BitsetDungeonEntranceTouched, bitsetAddRepeat.Type);
+                Assert.Contains((uint)expectedBit, bitsetAddRepeat.Value);
+            }
+
+            var saved = await store.LoadIfExistsAsync(uid, assets);
+            Assert.NotNull(saved);
+            Assert.Contains(seriesId, saved!.WorldPois.TouchedDungeonEntrances);
+            Assert.True(saved.Bitset.TryGetValue(SceneScriptsAndDungeonExtrasHandlers.BitsetDungeonEntranceTouched, out var savedBits));
+            Assert.Contains(expectedBit, savedBits!);
+
+            // 2. Simulate a legacy save with TouchedDungeonEntrances set, Bitset[27] missing, and legacy second-based BestPassTime = 165.
+            saved.Bitset.Remove(SceneScriptsAndDungeonExtrasHandlers.BitsetDungeonEntranceTouched);
+            saved.Dungeon.Records["dung01_bossrush01_02"] = new DungeonClearRecord
+            {
+                DungeonId = "dung01_bossrush01_02",
+                IsPass = true,
+                OnceRewardGot = true,
+                ClearCount = 1,
+                BestPassTime = 165,
+                BestPassTs = 0,
+                LastEnterTs = 1798646458L,
+                RewardedIds = []
+            };
+            await store.SaveAsync(saved);
+
+            // Reconnect: EnsureSchemaDefaults must auto-migrate Bitset[27], BestPassTime (165 -> 165_000), BestPassTs, and RewardedIds ([3]).
+            await using (var reconnect = new HeadlessClient())
+            {
+                await reconnect.ConnectAsync("127.0.0.1", gamePort);
+                var sync = await reconnect.LoginAndCollectInitialSyncAsync(uid);
+
+                var allBitset = sync.OfType<SC_SYNC_ALL_BITSET>().Single();
+                var touchedData = Assert.Single(
+                    allBitset.Bitset,
+                    b => b.Type == SceneScriptsAndDungeonExtrasHandlers.BitsetDungeonEntranceTouched);
+                var wordIndex = expectedBit >> 6;
+                var bitMask = 1UL << (expectedBit & 63);
+                Assert.True(wordIndex < touchedData.Value.Count);
+                Assert.NotEqual(0UL, touchedData.Value[wordIndex] & bitMask);
+
+                var gmSync = sync.OfType<SC_GAME_MECHANICS_SYNC>().Single();
+                var migratedRec = Assert.Single(gmSync.GameRecords, r => r.GameId == "dung01_bossrush01_02");
+                Assert.Equal(165_000, migratedRec.BestPassTime);
+                Assert.Equal(1798646458L, migratedRec.BestPassTs);
+                Assert.Contains(SceneScriptsAndDungeonExtrasHandlers.DungeonRewardTypeFirstPass, migratedRec.RewardedIdList);
             }
 
             await app.StopAsync();

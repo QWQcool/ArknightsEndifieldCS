@@ -296,21 +296,22 @@ public sealed class FullM1M2ProcessRestartTests
                         GameId = dungeon.DungeonId,
                         IsPass = true
                     });
+                    await c1.ExpectAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>();
                     var compResp = await c1.ExpectAsync<SC_GAME_MECHANICS_SYNC_CHALLENGE_COMPLETE>();
                     Assert.Equal(dungeon.DungeonId, compResp.GameId);
                     Assert.True(compResp.IsPass);
-                    await c1.ExpectAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>();
+                    Assert.True(compResp.PassTime >= 1_000);
 
                     await c1.SendAsync(new CS_GAME_MECHANICS_REQ_REWARD
                     {
                         GameId = dungeon.DungeonId,
                         RewardMultiplier = 1
                     });
+                    var recAfterReward = await c1.ExpectAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>();
+                    Assert.Contains(recAfterReward.GameRecords, r => r.GameId == dungeon.DungeonId && r.IsPass && r.OnceRewardGot);
                     var rewardResp = await c1.ExpectAsync<SC_GAME_MECHANICS_SYNC_COMPLETION_REWARD>();
                     Assert.Equal(dungeon.DungeonId, rewardResp.GameId);
                     Assert.True(rewardResp.IsPass);
-                    var recAfterReward = await c1.ExpectAsync<SC_GAME_MECHANICS_MODIFY_RECORDS>();
-                    Assert.Contains(recAfterReward.GameRecords, r => r.GameId == dungeon.DungeonId && r.IsPass && r.OnceRewardGot);
 
                     var lastAdvMod = c1.ReceivedLog
                         .Select(x => x.Message)
