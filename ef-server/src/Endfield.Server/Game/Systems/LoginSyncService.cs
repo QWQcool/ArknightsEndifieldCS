@@ -457,6 +457,9 @@ public sealed class LoginSyncService
 
     public static async Task SyncFactoryAsync(PlayerSessionContext ctx, CancellationToken ct)
     {
+        if (DefaultPlayerFactory.ReconcileUnlockedPresetBusNodes(ctx.Player, ctx.Assets))
+            await ctx.SaveAsync(ct);
+
         var fac = ctx.Player.Factory;
         var isStory = string.Equals(ctx.Player.Preset, "story", StringComparison.OrdinalIgnoreCase);
 
@@ -1090,15 +1093,45 @@ public sealed class LoginSyncService
         PlayerFactoryData? factoryData = null)
     {
         var isHub = node.NodeType is 3 or 22 or 55;
+        var isPresetBus = FactoryHandlers.IsPresetBusNode(node, assets);
+        var effectiveNodeType = isPresetBus ? 2 : node.NodeType;
         var dirX = node.DirX;
         var dirY = node.DirY;
         var dirZ = node.DirZ;
-        if (dirX == 0 && dirY == 0 && dirZ == 0)
+        if (!isPresetBus && dirX == 0 && dirY == 0 && dirZ == 0)
             dirZ = 1;
+
+        var effectiveMapId = node.MapId;
+        if (isPresetBus && assets is not null)
+        {
+            var resolvedChapterMapId = 0;
+            if (!string.IsNullOrWhiteSpace(chapter?.ChapterId))
+            {
+                resolvedChapterMapId = assets.ResolveMapIdForChapter(chapter.ChapterId);
+            }
+            else if (!string.IsNullOrWhiteSpace(node.InstKey) &&
+                     assets.TryGetBusStructure(node.InstKey, out var busCfg) &&
+                     busCfg is not null)
+            {
+                resolvedChapterMapId = assets.ResolveChapterMapIdForBusStructure(busCfg);
+            }
+            else if (effectiveMapId > 0 &&
+                     assets.TryResolveChapterForMapId(effectiveMapId, out var chFromMap) &&
+                     !string.IsNullOrWhiteSpace(chFromMap))
+            {
+                resolvedChapterMapId = assets.ResolveMapIdForChapter(chFromMap);
+            }
+
+            if (resolvedChapterMapId > 0)
+            {
+                effectiveMapId = resolvedChapterMapId;
+                node.MapId = resolvedChapterMapId;
+            }
+        }
 
         var transform = new SCD_FAC_TRANSFORM
         {
-            MapId = node.MapId,
+            MapId = effectiveMapId,
             Position = new SCD_VEC3_INT { X = node.PosX, Y = node.PosY, Z = node.PosZ },
             Direction = new SCD_VEC3_INT { X = dirX, Y = dirY, Z = dirZ }
         };
@@ -1106,12 +1139,15 @@ public sealed class LoginSyncService
         if (node.ConveyorPoints is not { Count: > 0 })
         {
             var (width, height, depth) = assets is not null
-                ? assets.ResolveFactoryBuildingDimensions(node.TemplateId, node.NodeType)
-                : (isHub || node.TemplateId is "sp_hub_1" or "sp_sub_hub_1" or "sp_hub_2"
-                    ? (9, 9, 9)
-                    : (node.NodeType is 4 or 36 or 50 ? (3, 3, 3) : (1, 1, 1)));
+                ? assets.ResolveFactoryBuildingDimensions(node.TemplateId, effectiveNodeType)
+                : (AssetManager.TryResolvePresetBusTemplateDimensions(node.TemplateId, out var presetBusDims)
+                    ? presetBusDims
+                    : (isHub || node.TemplateId is "sp_hub_1" or "sp_sub_hub_1" or "sp_hub_2"
+                        ? (9, 9, 9)
+                        : (effectiveNodeType is 4 or 36 or 50 ? (3, 3, 3) : (1, 1, 1))));
 
-            var rotated90 = Math.Abs(dirX) == 1 && dirZ == 0;
+            var normRotY = ((dirY % 360) + 360) % 360;
+            var rotated90 = (Math.Abs(dirX) == 1 && dirZ == 0) || (normRotY is 90 or 270);
             var spanX = Math.Max(1, rotated90 ? depth : width);
             var spanY = Math.Max(1, height);
             var spanZ = Math.Max(1, rotated90 ? width : depth);
@@ -1135,7 +1171,7 @@ public sealed class LoginSyncService
         var proto = new SCD_FAC_NODE
         {
             NodeId = node.NodeId,
-            NodeType = node.NodeType,
+            NodeType = effectiveNodeType,
             TemplateId = node.TemplateId,
             InstKey = node.InstKey ?? "",
             IsDeactive = node.IsDeactive,
@@ -1148,13 +1184,21 @@ public sealed class LoginSyncService
                     PowerCost = 0,
                     PowerCostShow = 0
                 }
-                : new SCD_FAC_NODE_POWER
-                {
-                    InPower = inPower && !node.IsDeactive,
-                    PowerCost = node.PowerCost,
-                    NeedInPower = node.PowerCost > 0,
-                    PowerCostShow = node.PowerCost
-                }
+                : isPresetBus
+                    ? new SCD_FAC_NODE_POWER
+                    {
+                        InPower = !node.IsDeactive,
+                        NeedInPower = false,
+                        PowerCost = 0,
+                        PowerCostShow = 0
+                    }
+                    : new SCD_FAC_NODE_POWER
+                    {
+                        InPower = inPower && !node.IsDeactive,
+                        PowerCost = node.PowerCost,
+                        NeedInPower = node.PowerCost > 0,
+                        PowerCostShow = node.PowerCost
+                    }
         };
 
         if (isHub)
@@ -1210,7 +1254,16 @@ public sealed class LoginSyncService
         var baseComId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
         var activeInPower = inPower && !node.IsDeactive;
 
-        if (node.NodeType == 4)
+        if (isPresetBus)
+        {
+            proto.ComponentPos[12] = baseComId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = baseComId,
+                ComponentType = 3
+            });
+        }
+        else if (node.NodeType == 4)
         {
             var collector = new SCD_FAC_COM_COLLECTOR();
             var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);

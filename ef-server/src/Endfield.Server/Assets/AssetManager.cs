@@ -495,10 +495,45 @@ public sealed class AssetManager : IDisposable
             "winder_1" or
             "xiranite_oven_1";
 
+    public static bool IsPresetBusTemplate(string? templateId) =>
+        templateId is
+            "region_102_bus_1_1" or
+            "region_102_bus_1_2" or
+            "region_102_bus_1_3" or
+            "region_102_bus_1_4";
+
+    public static bool TryResolvePresetBusTemplateDimensions(
+        string? templateId,
+        out (int Width, int Height, int Depth) dimensions)
+    {
+        switch (templateId)
+        {
+            case "region_102_bus_1_1":
+                dimensions = (4, 3, 28);
+                return true;
+            case "region_102_bus_1_2":
+            case "region_102_bus_1_3":
+                dimensions = (4, 3, 24);
+                return true;
+            case "region_102_bus_1_4":
+                dimensions = (4, 3, 8);
+                return true;
+            default:
+                dimensions = default;
+                return false;
+        }
+    }
+
     public static bool TryResolveKnownLogisticsFcNodeType(string? templateId, out int fcNodeType)
     {
         switch (templateId)
         {
+            case "region_102_bus_1_1":
+            case "region_102_bus_1_2":
+            case "region_102_bus_1_3":
+            case "region_102_bus_1_4":
+                fcNodeType = 2; // FCNodeType.Bus
+                return true;
             case "grid_belt_01":
             case "log_belt_01":
             case "log_belt_1":
@@ -689,13 +724,45 @@ public sealed class AssetManager : IDisposable
         return false;
     }
 
+    public bool TryGetBusStructure(string? busLineId, out FactoryBusStructureEntry? busStructure)
+    {
+        if (!string.IsNullOrWhiteSpace(busLineId) &&
+            Extracted.FactoryBusStructures.TryGetValue(busLineId, out var found) &&
+            found is not null)
+        {
+            busStructure = found;
+            return true;
+        }
+
+        busStructure = null;
+        return false;
+    }
+
+    public string ResolveChapterForBusStructure(FactoryBusStructureEntry bus, string? fallbackLevelId = null)
+    {
+        if (!string.IsNullOrWhiteSpace(bus.ChapterId))
+            return bus.ChapterId;
+
+        var levelId = !string.IsNullOrWhiteSpace(bus.LevelId) ? bus.LevelId : (fallbackLevelId ?? "");
+        return ResolveDomainForLevel(levelId);
+    }
+
+    public int ResolveChapterMapIdForBusStructure(FactoryBusStructureEntry bus, string? fallbackLevelId = null) =>
+        ResolveMapIdForChapter(ResolveChapterForBusStructure(bus, fallbackLevelId));
+
     public (int Width, int Height, int Depth) ResolveFactoryBuildingDimensions(string? templateId, int nodeType = 0)
     {
+        if (TryResolvePresetBusTemplateDimensions(templateId, out var busDims))
+            return busDims;
+
         if (!string.IsNullOrWhiteSpace(templateId) &&
             FactoryBuildingRanges.TryGetValue(templateId, out var rng))
         {
             return (Math.Max(1, rng.Width), Math.Max(1, rng.Height), Math.Max(1, rng.Depth));
         }
+
+        if (nodeType == 2)
+            return (4, 3, 24);
 
         if (nodeType is 3 or 22 or 55 ||
             templateId is "sp_hub_1" or "sp_sub_hub_1" or "sp_hub_2")

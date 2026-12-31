@@ -1101,6 +1101,255 @@ public sealed class FactoryIssue1Batch1RegressionTests
         }
     }
 
+    [Fact]
+    public async Task Section2_1_PanelStore5114UnlockBusLine_MaterializesPresetBusWithChapterMapId_GuardsImmovability_AndSelfHealsLegacySaves()
+    {
+        var (confPort, gamePort) = ReserveTwoDistinctPorts();
+        var storeDir = TestPaths.CreateTempDir("issue1_sec2_1_bus5114");
+        const string uid = "i1bus5114";
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+            var sessions = app.Services.GetRequiredService<SessionRegistry>();
+
+            Assert.True(assets.TryGetBusStructure("map01_lv001_bus_1", out var bus1Cfg) && bus1Cfg is not null);
+            Assert.Equal(21, bus1Cfg!.SceneId);
+            Assert.Equal(2, bus1Cfg.MapId);
+            Assert.True(assets.TryGetBusStructure("map01_lv001_bus_4", out var bus4Cfg) && bus4Cfg is not null);
+            Assert.Equal(270, bus4Cfg!.WorldRotation.Y);
+
+            // 1. Pre-seed legacy save on disk:
+            //    - PurchasedPanelStoreGoods contains "map01_lv002_bus_1" (actionParams[1] == "map01_lv002_bus_3_1") without a node yet
+            //    - UnlockedBusLines["map01_lv005"] contains "map01_lv005_bus_3_1" without a node yet
+            //    - domain_1 has "map01_lv001_bus_2" saved with wrong level SceneId mapId=21 (must self-heal to 2)
+            //    - domain_2 has "map02_lv002_bus_legacy" saved with wrong level SceneId mapId=228 (must self-heal to 85)
+            var legacySave = DefaultPlayerFactory.CreateDefault(uid, assets);
+            legacySave.Factory.PurchasedPanelStoreGoods.Add("map01_lv002_bus_1");
+            legacySave.Factory.PurchasedPanelStoreGoods.Add("map01_lv001_bus_2");
+            legacySave.Factory.UnlockedBusLines["map01_lv005"] = ["map01_lv005_bus_3_1"];
+
+            var legCh1 = legacySave.Factory.GetOrAddChapter("domain_1");
+            legCh1.Nodes.Add(new FactoryNodeRecord
+            {
+                NodeId = 7601,
+                NodeType = 2,
+                TemplateId = "region_102_bus_1_3",
+                InstKey = "map01_lv001_bus_2",
+                MapId = 21, // Wrong level SceneId! Must heal to chapter MapId == 2
+                PosX = -361,
+                PosY = 118,
+                PosZ = -169,
+                DirY = 180,
+                PrimaryComponentId = 76_000
+            });
+
+            var legCh2 = legacySave.Factory.GetOrAddChapter("domain_2");
+            legCh2.Nodes.Add(new FactoryNodeRecord
+            {
+                NodeId = 7602,
+                NodeType = 2,
+                TemplateId = "region_102_bus_1_3",
+                InstKey = "map02_lv002_bus_legacy",
+                MapId = 228, // Wrong level SceneId! Must heal to chapter MapId == 85
+                PosX = -1200,
+                PosY = 252,
+                PosZ = 40,
+                DirY = 90,
+                PrimaryComponentId = 76_100
+            });
+
+            var playersDir = Path.Combine(storeDir, "players");
+            Directory.CreateDirectory(playersDir);
+            await File.WriteAllTextAsync(
+                Path.Combine(playersDir, $"{uid}.json"),
+                JsonSerializer.Serialize(legacySave, WriteJsonOpts));
+
+            var loaded = await store.LoadOrCreateAsync(uid, assets);
+            var loadedCh1 = loaded.Factory.GetOrAddChapter("domain_1");
+            var loadedCh2 = loaded.Factory.GetOrAddChapter("domain_2");
+            Assert.Equal(2, loadedCh1.Nodes.Single(n => n.InstKey == "map01_lv002_bus_3_1").MapId);
+            Assert.Equal(2, loadedCh1.Nodes.Single(n => n.InstKey == "map01_lv005_bus_3_1").MapId);
+            Assert.Equal(2, loadedCh1.Nodes.Single(n => n.InstKey == "map01_lv001_bus_2").MapId);
+            Assert.Equal(85, loadedCh2.Nodes.Single(n => n.InstKey == "map02_lv002_bus_legacy").MapId);
+
+            uint bus1NodeId;
+
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var initSync = await client.LoginAndCollectInitialSyncAsync(uid);
+                Assert.True(sessions.TryGet(uid, out var liveCtx) && liveCtx is not null);
+
+                // Verify initial SC_FACTORY_SYNC_CHAPTER carries healed chapter MapId (2 / 85, NEVER 21 / 34 / 228)
+                var d1Init = initSync.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_1");
+                foreach (var key in new[] { "map01_lv002_bus_3_1", "map01_lv005_bus_3_1", "map01_lv001_bus_2" })
+                {
+                    var syncedBus = Assert.Single(d1Init.Nodes, n => n.InstKey == key);
+                    Assert.Equal(2, syncedBus.NodeType);
+                    Assert.Equal(2, syncedBus.Transform.MapId);
+                    Assert.NotEqual(21, syncedBus.Transform.MapId);
+                    Assert.True(syncedBus.ComponentPos.TryGetValue(12, out var busComId));
+                    var busCom = Assert.Single(syncedBus.Components, c => c.ComponentId == busComId);
+                    Assert.Equal(3, busCom.ComponentType);
+                    Assert.Equal(SCD_FAC_COM.ComponentPayloadOneofCase.None, busCom.ComponentPayloadCase);
+                }
+
+                var d2Init = initSync.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_2");
+                var healedD2Bus = Assert.Single(d2Init.Nodes, n => n.InstKey == "map02_lv002_bus_legacy");
+                Assert.Equal(2, healedD2Bus.NodeType);
+                Assert.Equal(85, healedD2Bus.Transform.MapId);
+                Assert.NotEqual(228, healedD2Bus.Transform.MapId);
+
+                // 2. Live CS_FACTORY_PANEL_STORE_BUY on map01_lv001_bus_1 (SceneId 21 -> Transform.MapId MUST be 2!)
+                await client.SendAsync(new CS_FACTORY_PANEL_STORE_BUY { Id = "map01_lv001_bus_1" });
+                var buyBus1Msgs = await CollectUntilAsync<SC_FACTORY_MODIFY_PANEL_STORE>(client);
+                var bus1NodeMod = Assert.Single(buyBus1Msgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>(), m => m.ChapterId == "domain_1");
+                var bus1Proto = Assert.Single(bus1NodeMod.Nodes, n => n.InstKey == "map01_lv001_bus_1");
+                bus1NodeId = bus1Proto.NodeId;
+
+                Assert.Equal(2, bus1Proto.NodeType);
+                Assert.Equal(bus1Cfg.TemplateId, bus1Proto.TemplateId);
+                Assert.Equal(2, bus1Proto.Transform.MapId);
+                Assert.NotEqual(21, bus1Proto.Transform.MapId);
+                Assert.Equal((bus1Cfg.MinPoint.X, bus1Cfg.MinPoint.Y, bus1Cfg.MinPoint.Z),
+                    (bus1Proto.Transform.Position.X, bus1Proto.Transform.Position.Y, bus1Proto.Transform.Position.Z));
+                Assert.Equal((bus1Cfg.WorldRotation.X, bus1Cfg.WorldRotation.Y, bus1Cfg.WorldRotation.Z),
+                    (bus1Proto.Transform.Direction.X, bus1Proto.Transform.Direction.Y, bus1Proto.Transform.Direction.Z));
+                Assert.NotNull(bus1Proto.Transform.Mesh);
+                Assert.Equal(0, bus1Proto.Transform.Mesh.MeshType);
+                Assert.Equal(2, bus1Proto.Transform.Mesh.Points.Count);
+                Assert.Equal((bus1Cfg.MinPoint.X, bus1Cfg.MinPoint.Y, bus1Cfg.MinPoint.Z),
+                    (bus1Proto.Transform.Mesh.Points[0].X, bus1Proto.Transform.Mesh.Points[0].Y, bus1Proto.Transform.Mesh.Points[0].Z));
+                Assert.Equal((bus1Cfg.MaxPoint.X, bus1Cfg.MaxPoint.Y, bus1Cfg.MaxPoint.Z),
+                    (bus1Proto.Transform.Mesh.Points[1].X, bus1Proto.Transform.Mesh.Points[1].Y, bus1Proto.Transform.Mesh.Points[1].Z));
+                Assert.True(bus1Proto.Power.InPower);
+                Assert.False(bus1Proto.Power.NeedInPower);
+                Assert.Equal(0L, bus1Proto.Power.PowerCost);
+                Assert.True(bus1Proto.ComponentPos.TryGetValue(12, out var b1ComId));
+                Assert.False(bus1Proto.ComponentPos.ContainsKey(14));
+                var b1Com = Assert.Single(bus1Proto.Components, c => c.ComponentId == b1ComId);
+                Assert.Equal(3, b1Com.ComponentType);
+
+                // Buy region_2 + bus_3 + rotated 270° corner bus map01_lv001_bus_4 -> verifies rotated 28x3x4 Mesh AABB
+                await client.SendAsync(new CS_FACTORY_PANEL_STORE_BUY { Id = "map01_lv001_region_2" });
+                await CollectUntilAsync<SC_FACTORY_MODIFY_PANEL_STORE>(client);
+                await client.SendAsync(new CS_FACTORY_PANEL_STORE_BUY { Id = "map01_lv001_bus_3" });
+                await CollectUntilAsync<SC_FACTORY_MODIFY_PANEL_STORE>(client);
+                await client.SendAsync(new CS_FACTORY_PANEL_STORE_BUY { Id = "map01_lv001_bus_4" });
+                var buyBus4Msgs = await CollectUntilAsync<SC_FACTORY_MODIFY_PANEL_STORE>(client);
+                var bus4Proto = Assert.Single(
+                    buyBus4Msgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>().SelectMany(m => m.Nodes),
+                    n => n.InstKey == "map01_lv001_bus_4");
+                Assert.Equal(2, bus4Proto.Transform.MapId);
+                Assert.Equal(270, bus4Proto.Transform.Direction.Y);
+                Assert.Equal((bus4Cfg.MinPoint.X, bus4Cfg.MinPoint.Y, bus4Cfg.MinPoint.Z),
+                    (bus4Proto.Transform.Mesh.Points[0].X, bus4Proto.Transform.Mesh.Points[0].Y, bus4Proto.Transform.Mesh.Points[0].Z));
+                Assert.Equal((bus4Cfg.MaxPoint.X, bus4Cfg.MaxPoint.Y, bus4Cfg.MaxPoint.Z),
+                    (bus4Proto.Transform.Mesh.Points[1].X, bus4Proto.Transform.Mesh.Points[1].Y, bus4Proto.Transform.Mesh.Points[1].Z));
+
+                // Also verify domain_2 (MapId == 85 vs SceneId 228) preset Bus unlock materialization
+                var d2Updates = new List<SC_FACTORY_MODIFY_CHAPTER_NODES>();
+                Assert.True(FactoryAdvancedHandlers.TryUnlockAndMaterializeBusLine(
+                    liveCtx.Player.Factory,
+                    "map02_lv002",
+                    "map02_lv002_bus_synth_1",
+                    assets,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    d2Updates));
+                var d2BusMod = Assert.Single(d2Updates, m => m.ChapterId == "domain_2");
+                var d2BusProto = Assert.Single(d2BusMod.Nodes, n => n.InstKey == "map02_lv002_bus_synth_1");
+                Assert.Equal(2, d2BusProto.NodeType);
+                Assert.Equal(85, d2BusProto.Transform.MapId);
+                Assert.NotEqual(228, d2BusProto.Transform.MapId);
+                Assert.True(d2BusProto.ComponentPos.ContainsKey(12));
+
+                // 3. Re-buy idempotency: re-sending CS_FACTORY_PANEL_STORE_BUY does not duplicate the preset Bus node
+                await client.SendAsync(new CS_FACTORY_PANEL_STORE_BUY { Id = "map01_lv001_bus_1" });
+                await CollectUntilAsync<SC_FACTORY_MODIFY_PANEL_STORE>(client);
+                var liveCh1 = liveCtx.Player.Factory.GetOrAddChapter("domain_1");
+                Assert.Single(liveCh1.Nodes, n => n.InstKey == "map01_lv001_bus_1");
+
+                // 4. Immovability & indestructibility guards: Dismantle, DismantleBatch, MoveNode, and BatchMove are rejected
+                var dismRet = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "bus_dism_reject",
+                    ChapterId = "domain_1",
+                    Dismantle = new CSD_FACTORY_OP_DISMANTLE { NodeId = bus1NodeId, ItemBackToDepot = true }
+                })).OfType<SC_FACTORY_OP_RET>().Single();
+                Assert.Equal(FACTORY_OP_RET_CODE.Fail, dismRet.RetCode);
+
+                await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "bus_dism_batch_reject",
+                    ChapterId = "domain_1",
+                    DismantleBatch = new CSD_FACTORY_OP_DISMANTLE_BATCH
+                    {
+                        Dismantles = { new CSD_FACTORY_OP_DISMANTLE { NodeId = bus1NodeId, ItemBackToDepot = true } }
+                    }
+                });
+                Assert.Single(liveCh1.Nodes, n => n.NodeId == bus1NodeId);
+
+                var moveRet = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "bus_move_reject",
+                    ChapterId = "domain_1",
+                    MoveNode = new CSD_FACTORY_OP_MOVE_NODE
+                    {
+                        NodeId = bus1NodeId,
+                        Position = new SCD_VEC3_INT { X = 0, Y = 0, Z = 0 }
+                    }
+                })).OfType<SC_FACTORY_OP_RET>().Single();
+                Assert.Equal(FACTORY_OP_RET_CODE.Fail, moveRet.RetCode);
+
+                var batchMoveRet = (await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "bus_bmove_reject",
+                    ChapterId = "domain_1",
+                    BatchMove = new CSD_FACTORY_OP_BATCH_MOVE
+                    {
+                        RelatedPos = new CSD_FACTORY_AREA_RELATED_POS { AreaOffset = new SCD_VEC3_INT { X = 10, Y = 0, Z = 10 } },
+                        MoveNodes = { new CSD_FACTORY_OP_BATCH_MOVE_NODE { NodeId = bus1NodeId } }
+                    }
+                })).OfType<SC_FACTORY_OP_RET>().Single();
+                Assert.Equal(FACTORY_OP_RET_CODE.Fail, batchMoveRet.RetCode);
+
+                var intactBus1 = liveCh1.Nodes.Single(n => n.NodeId == bus1NodeId);
+                Assert.Equal((bus1Cfg.MinPoint.X, bus1Cfg.MinPoint.Y, bus1Cfg.MinPoint.Z), (intactBus1.PosX, intactBus1.PosY, intactBus1.PosZ));
+                Assert.Equal(2, intactBus1.MapId);
+
+                await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 2501 });
+                await client.ExpectAsync<SC_FLUSH_SYNC>();
+            }
+
+            // 5. Cold reconnect: verify single idempotent preset Bus nodes persist in SC_FACTORY_SYNC_CHAPTER with chapter MapId
+            await using (var client2 = new HeadlessClient())
+            {
+                await client2.ConnectAsync("127.0.0.1", gamePort);
+                var sync2 = await client2.LoginAndCollectInitialSyncAsync(uid);
+                var d1After = sync2.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_1");
+                var persistedBus1 = Assert.Single(d1After.Nodes, n => n.InstKey == "map01_lv001_bus_1");
+                Assert.Equal(bus1NodeId, persistedBus1.NodeId);
+                Assert.Equal(2, persistedBus1.Transform.MapId);
+                Assert.Single(d1After.Nodes, n => n.InstKey == "map01_lv001_bus_4");
+
+                var d2After = sync2.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_2");
+                var persistedD2Bus = Assert.Single(d2After.Nodes, n => n.InstKey == "map02_lv002_bus_synth_1");
+                Assert.Equal(85, persistedD2Bus.Transform.MapId);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            DeleteTempDir(storeDir);
+        }
+    }
+
     private static void AssertNo180Reversal(IList<SCD_VEC3_INT> pts)
     {
         Assert.True(pts.Count >= 2, $"Expected >= 2 conveyor points, got {pts.Count}.");

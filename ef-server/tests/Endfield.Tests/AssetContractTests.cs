@@ -306,6 +306,53 @@ public sealed class AssetContractTests
             }
         }
 
+        // FactoryBusStructures & ActionUnlockBusLine (5114) cross-table contract
+        Assert.True(
+            ext.FactoryBusStructures.Count >= 15,
+            $"Expected >= 15 FactoryBusStructures, got {ext.FactoryBusStructures.Count}.");
+        var busUnlockActionCount = 0;
+        foreach (var good in ext.FactoryPanelStores.Values)
+        {
+            if (good.Actions is null || good.ActionParamsList is null)
+                continue;
+
+            var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+            for (var i = 0; i < actionCount; i++)
+            {
+                if (good.Actions[i] != 5114)
+                    continue;
+
+                var actionParams = good.ActionParamsList[i]?.ActionParams;
+                Assert.NotNull(actionParams);
+                Assert.True(actionParams!.Count >= 2, $"5114 good '{good.Id}' has < 2 actionParams.");
+
+                var levelId = actionParams[0];
+                var busLineId = actionParams[1];
+                busUnlockActionCount++;
+
+                Assert.True(
+                    assets.TryGetBusStructure(busLineId, out var bus) && bus is not null,
+                    $"5114 good '{good.Id}' busLineId '{busLineId}' missing from FactoryBusStructures.");
+                Assert.Equal(busLineId, bus!.InstKey);
+                Assert.Equal(2, bus.NodeType);
+                Assert.True(
+                    AssetManager.IsPresetBusTemplate(bus.TemplateId),
+                    $"Preset bus '{busLineId}' has unexpected templateId '{bus.TemplateId}'.");
+
+                var expectedChapterId = assets.ResolveDomainForLevel(levelId);
+                var expectedChapterMapId = assets.ResolveMapIdForChapter(expectedChapterId);
+                Assert.True(expectedChapterMapId is 2 or 85, $"Unexpected chapter MapId {expectedChapterMapId} for '{levelId}'.");
+                Assert.Equal(expectedChapterId, bus.ChapterId);
+                Assert.Equal(expectedChapterMapId, bus.MapId);
+                Assert.Equal(expectedChapterMapId, assets.ResolveChapterMapIdForBusStructure(bus, levelId));
+
+                Assert.Equal(bus.Size.X, bus.MaxPoint.X - bus.MinPoint.X + 1);
+                Assert.Equal(bus.Size.Y, bus.MaxPoint.Y - bus.MinPoint.Y + 1);
+                Assert.Equal(bus.Size.Z, bus.MaxPoint.Z - bus.MinPoint.Z + 1);
+            }
+        }
+        Assert.Equal(15, busUnlockActionCount);
+
         // Endgame & Story anchor missions and quests
         foreach (var missionId in new[] { "e12m6d7", "sm2l2m3", "gm02m11", "e1m1" })
         {

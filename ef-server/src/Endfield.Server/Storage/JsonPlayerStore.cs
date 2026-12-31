@@ -1413,7 +1413,7 @@ public sealed class JsonPlayerStore : IPlayerStore
         if (loaded.Factory.ProductManual is null) { loaded.Factory.ProductManual = []; changed = true; }
         if (loaded.Factory.Chapters is null) { loaded.Factory.Chapters = []; changed = true; }
         changed |= RemoveNullDictionaryValues(loaded.Factory.Chapters);
-        static bool SanitizeFactoryNode(FactoryNodeRecord node)
+        static bool SanitizeFactoryNode(FactoryNodeRecord node, int expectedChapterMapId)
         {
             var nodeChanged = false;
             if (node.CacheItems is null)
@@ -1450,16 +1450,28 @@ public sealed class JsonPlayerStore : IPlayerStore
                 nodeChanged = true;
             }
 
+            if ((node.NodeType == 2 || AssetManager.IsPresetBusTemplate(node.TemplateId)) &&
+                expectedChapterMapId > 0 &&
+                node.MapId != expectedChapterMapId)
+            {
+                node.MapId = expectedChapterMapId;
+                nodeChanged = true;
+            }
+
             return nodeChanged;
         }
 
-        foreach (var chapter in loaded.Factory.Chapters.Values)
+        foreach (var (chapterKey, chapter) in loaded.Factory.Chapters)
         {
+            var expectedChapterMapId = string.Equals(chapterKey, "domain_2", StringComparison.Ordinal)
+                ? 85
+                : (string.Equals(chapterKey, "domain_1", StringComparison.Ordinal) ? 2 : 0);
+
             if (chapter.Nodes is null) { chapter.Nodes = []; changed = true; }
             else changed |= RemoveNullListEntries(chapter.Nodes);
             foreach (var node in chapter.Nodes)
             {
-                changed |= SanitizeFactoryNode(node);
+                changed |= SanitizeFactoryNode(node, expectedChapterMapId);
             }
             if (chapter.Wires is null) { chapter.Wires = []; changed = true; }
             else changed |= RemoveNullListEntries(chapter.Wires);
@@ -1479,7 +1491,7 @@ public sealed class JsonPlayerStore : IPlayerStore
                 else changed |= RemoveNullListEntries(batch.Nodes);
                 foreach (var node in batch.Nodes)
                 {
-                    changed |= SanitizeFactoryNode(node);
+                    changed |= SanitizeFactoryNode(node, expectedChapterMapId);
                 }
             }
         }

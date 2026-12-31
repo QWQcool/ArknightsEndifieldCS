@@ -1242,6 +1242,38 @@ public sealed class FactoryAdvancedHandlers
 
         if (fac.PurchasedPanelStoreGoods.Contains(good.Id))
         {
+            var healedUpdates = new List<SC_FACTORY_MODIFY_CHAPTER_NODES>();
+            var healedChanged = false;
+            var healNowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (good.Actions is { Count: > 0 } && good.ActionParamsList is { Count: > 0 })
+            {
+                var healCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+                for (var i = 0; i < healCount; i++)
+                {
+                    if (good.Actions[i] != ActionUnlockBusLine)
+                        continue;
+                    var ap = good.ActionParamsList[i]?.ActionParams;
+                    if (ap is { Count: >= 2 })
+                    {
+                        healedChanged |= TryUnlockAndMaterializeBusLine(
+                            fac,
+                            ap[0],
+                            ap[1],
+                            ctx.Assets,
+                            healNowMs,
+                            healedUpdates,
+                            alwaysEmitProto: false);
+                    }
+                }
+            }
+
+            if (healedChanged)
+            {
+                await ctx.SaveAsync(ct);
+                foreach (var mod in healedUpdates)
+                    await ctx.SendAsync(mod, ct);
+            }
+
             await SendPanelStoreGoodModifiedAsync(ctx, good.Id, ct);
             return;
         }
@@ -1456,14 +1488,14 @@ public sealed class FactoryAdvancedHandlers
                 {
                     var levelId = actionParams[0];
                     var busLineId = actionParams[1];
-                    fac.UnlockedBusLines ??= [];
-                    if (!fac.UnlockedBusLines.TryGetValue(levelId, out var busList))
-                    {
-                        busList = [];
-                        fac.UnlockedBusLines[levelId] = busList;
-                    }
-                    if (!string.IsNullOrWhiteSpace(busLineId) && !busList.Contains(busLineId, StringComparer.Ordinal))
-                        busList.Add(busLineId);
+                    _ = TryUnlockAndMaterializeBusLine(
+                        fac,
+                        levelId,
+                        busLineId,
+                        ctx.Assets,
+                        nowMs,
+                        nodeUpdates,
+                        alwaysEmitProto: true);
                 }
                 else if (action == ActionAddBusFreeLimit && actionParams.Count >= 4)
                 {
@@ -1532,6 +1564,75 @@ public sealed class FactoryAdvancedHandlers
         }
 
         await SendPanelStoreGoodModifiedAsync(ctx, good.Id, ct);
+    }
+
+    public static bool TryUnlockAndMaterializeBusLine(
+        PlayerFactoryData fac,
+        string? levelId,
+        string? busLineId,
+        AssetManager assets,
+        long nowMs,
+        List<SC_FACTORY_MODIFY_CHAPTER_NODES>? nodeUpdates = null,
+        bool alwaysEmitProto = true)
+    {
+        if (string.IsNullOrWhiteSpace(busLineId))
+            return false;
+
+        var changed = false;
+        var effectiveLevelId = !string.IsNullOrWhiteSpace(levelId)
+            ? levelId
+            : (assets.TryGetBusStructure(busLineId, out var busCfg) && busCfg is not null ? busCfg.LevelId : "");
+
+        fac.UnlockedBusLines ??= [];
+        if (!string.IsNullOrWhiteSpace(effectiveLevelId))
+        {
+            if (!fac.UnlockedBusLines.TryGetValue(effectiveLevelId, out var busList) || busList is null)
+            {
+                busList = [];
+                fac.UnlockedBusLines[effectiveLevelId] = busList;
+                changed = true;
+            }
+            if (!busList.Contains(busLineId, StringComparer.Ordinal))
+            {
+                busList.Add(busLineId);
+                changed = true;
+            }
+        }
+
+        if (DefaultPlayerFactory.TryMaterializePresetBusNode(
+                fac,
+                effectiveLevelId,
+                busLineId,
+                assets,
+                out var chapterId,
+                out var chapter,
+                out var busNode,
+                out var nodeCreatedOrUpdated))
+        {
+            changed |= nodeCreatedOrUpdated;
+            if (nodeUpdates is not null && (alwaysEmitProto || nodeCreatedOrUpdated))
+            {
+                var (_, _, isStopped) = LoginSyncService.ComputeChapterPower(chapter);
+                var modNodes = nodeUpdates.FirstOrDefault(m =>
+                    string.Equals(m.ChapterId, chapterId, StringComparison.Ordinal));
+                if (modNodes is null)
+                {
+                    modNodes = new SC_FACTORY_MODIFY_CHAPTER_NODES
+                    {
+                        Tms = nowMs,
+                        ChapterId = chapterId
+                    };
+                    nodeUpdates.Add(modNodes);
+                }
+
+                if (modNodes.Nodes.All(n => n.NodeId != busNode.NodeId))
+                {
+                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(busNode, !isStopped, assets, chapter));
+                }
+            }
+        }
+
+        return changed;
     }
 
     public async Task OnSewageTreatPlantLevelUpAsync(

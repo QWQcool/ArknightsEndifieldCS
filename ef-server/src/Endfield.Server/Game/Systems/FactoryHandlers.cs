@@ -41,6 +41,7 @@ public sealed class FactoryHandlers
     private const string DefaultGasItemId = "item_gas_copper";
 
     // Authentic 1.7.2 FCNodeType / FCComponentType / FCComponentPos constants from global-metadata.dat
+    private const int NodeTypeBus = 2;
     private const int NodeTypeCollector = 4;
     private const int NodeTypeProducer = 5;
     private const int NodeTypeBoxConveyor = 6;
@@ -82,6 +83,7 @@ public sealed class FactoryHandlers
     private const int NodeTypeWonderSupplyPort = 53;
     private const int NodeTypeFormationStake = 54;
 
+    private const int ComTypeBus = 3;
     private const int ComTypeCache = 5;
     private const int ComTypeSelector = 6;
     private const int ComTypeCollector = 7;
@@ -123,6 +125,7 @@ public sealed class FactoryHandlers
     private const int ComTypeWonderSupply = 55;
     private const int ComTypeFormationStake = 56;
 
+    private const int ComPosBus = 12;
     private const int ComPosCache = 14;
     private const int ComPosSelector = 15;
     private const int ComPosCollector = 16;
@@ -651,6 +654,11 @@ public sealed class FactoryHandlers
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = $"Node {m.NodeId} not found.";
+                }
+                else if (IsPresetBusNode(node, ctx.Assets))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = $"Preset bus node {m.NodeId} ({node.TemplateId}) cannot be moved.";
                 }
                 else
                 {
@@ -2776,6 +2784,14 @@ public sealed class FactoryHandlers
                 var allNodesToTransform = targets
                     .Concat(pendingSlotsToShift.SelectMany(b => b.Nodes))
                     .ToList();
+                if (allNodesToTransform.Any(n => IsPresetBusNode(n, ctx.Assets)))
+                {
+                    ret.RetCode = FACTORY_OP_RET_CODE.Fail;
+                    ret.ErrMessage = "Preset bus structures cannot be moved.";
+                    ret.BatchMove = new SCD_FACTORY_OP_RET_BATCH_MOVE();
+                    break;
+                }
+
                 var computed = new List<(FactoryNodeRecord Node, int NewX, int NewY, int NewZ, int NewDirX, int NewDirY, int NewDirZ, List<int[]>? NewPoints)>(allNodesToTransform.Count);
                 var overflow = false;
 
@@ -4733,7 +4749,7 @@ public sealed class FactoryHandlers
 
     private static bool CanDismantleNode(FactoryNodeRecord node, AssetManager assets)
     {
-        if (IsHubNodeType(node.NodeType))
+        if (IsHubNodeType(node.NodeType) || IsPresetBusNode(node, assets))
             return false;
 
         if (!string.IsNullOrWhiteSpace(node.TemplateId) &&
@@ -5378,6 +5394,13 @@ public sealed class FactoryHandlers
             {
                 FluidSpray = new SCD_FAC_COM_FLUID_SPRAY()
             });
+        }
+
+        if (IsPresetBusNode(node, assets) &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBus) &&
+            !nodeProto.Components.Any(c => c.ComponentType == ComTypeBus))
+        {
+            AddExactComponentIfMissing(ComPosBus, ComTypeBus, baseId, new SCD_FAC_COM());
         }
 
         if (node.NodeType == NodeTypeBusStart &&
@@ -6069,7 +6092,8 @@ public sealed class FactoryHandlers
         // Transform the building's full occupied voxel footprint [minCorner, maxCorner]
         // and take the new minimum corner so non-square & multi-voxel footprints rotate accurately.
         var (width, _, depth) = assets.ResolveFactoryBuildingDimensions(node.TemplateId, node.NodeType);
-        var rotated90 = Math.Abs(origDirX) == 1 && origDirZ == 0;
+        var normOrigRotY = ((origDirY % 360) + 360) % 360;
+        var rotated90 = (Math.Abs(origDirX) == 1 && origDirZ == 0) || (normOrigRotY is 90 or 270);
         var spanX = Math.Max(1, rotated90 ? depth : width);
         var spanZ = Math.Max(1, rotated90 ? width : depth);
         var minX = node.PosX;
@@ -6244,8 +6268,18 @@ public sealed class FactoryHandlers
          itemId.StartsWith("item_liquid_", StringComparison.Ordinal) ||
          itemId.StartsWith("item_gas_", StringComparison.Ordinal));
 
+    public static bool IsPresetBusNode(FactoryNodeRecord node, AssetManager? assets = null) =>
+        node.NodeType == NodeTypeBus ||
+        AssetManager.IsPresetBusTemplate(node.TemplateId) ||
+        (!string.IsNullOrWhiteSpace(node.InstKey) &&
+         assets is not null &&
+         assets.TryGetBusStructure(node.InstKey, out _));
+
     public static bool IsProducerMachineNode(FactoryNodeRecord node, AssetManager? assets = null)
     {
+        if (IsPresetBusNode(node, assets))
+            return false;
+
         if (node.NodeType == NodeTypeProducer)
             return true;
 
@@ -6295,7 +6329,7 @@ public sealed class FactoryHandlers
 
     internal static bool ShouldMountGenericCachePos14(FactoryNodeRecord node, AssetManager? assets = null)
     {
-        if (IsHubNodeType(node.NodeType))
+        if (IsHubNodeType(node.NodeType) || IsPresetBusNode(node, assets))
             return false;
         if (node.NodeType is
             NodeTypeCollector or

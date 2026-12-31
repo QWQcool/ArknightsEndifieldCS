@@ -1,0 +1,647 @@
+{
+  "map01_lv001_bus_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv001_bus_1",
+    "instKey": "map01_lv001_bus_1",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -358,
+      "y": 120,
+      "z": -170
+    },
+    "minPoint": {
+      "x": -361,
+      "y": 118,
+      "z": -193
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_1",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 24
+    },
+    "templateId": "region_102_bus_1_3",
+    "worldPosition": {
+      "x": -359,
+      "y": 118,
+      "z": -181
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv001_bus_2": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv001_bus_2",
+    "instKey": "map01_lv001_bus_2",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -358,
+      "y": 120,
+      "z": -146
+    },
+    "minPoint": {
+      "x": -361,
+      "y": 118,
+      "z": -169
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_2",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 24
+    },
+    "templateId": "region_102_bus_1_3",
+    "worldPosition": {
+      "x": -359,
+      "y": 118,
+      "z": -157
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv001_bus_3": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv001_bus_3",
+    "instKey": "map01_lv001_bus_3",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -358,
+      "y": 120,
+      "z": -122
+    },
+    "minPoint": {
+      "x": -361,
+      "y": 118,
+      "z": -145
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_3",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 24
+    },
+    "templateId": "region_102_bus_1_3",
+    "worldPosition": {
+      "x": -359,
+      "y": 118,
+      "z": -133
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv001_bus_4": {
+    "arcPosition": {
+      "x": -371,
+      "y": 118,
+      "z": -131
+    },
+    "chapterId": "domain_1",
+    "hasArc": true,
+    "id": "map01_lv001_bus_4",
+    "instKey": "map01_lv001_bus_4",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -358,
+      "y": 120,
+      "z": -118
+    },
+    "minPoint": {
+      "x": -385,
+      "y": 118,
+      "z": -121
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_4",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 28,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_1",
+    "worldPosition": {
+      "x": -371,
+      "y": 118,
+      "z": -119
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  },
+  "map01_lv001_bus_5": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv001_bus_5",
+    "instKey": "map01_lv001_bus_5",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -386,
+      "y": 120,
+      "z": -118
+    },
+    "minPoint": {
+      "x": -409,
+      "y": 118,
+      "z": -121
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_5",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 24,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_2",
+    "worldPosition": {
+      "x": -397,
+      "y": 118,
+      "z": -119
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  },
+  "map01_lv001_bus_6": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv001_bus_6",
+    "instKey": "map01_lv001_bus_6",
+    "levelId": "map01_lv001",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -410,
+      "y": 120,
+      "z": -118
+    },
+    "minPoint": {
+      "x": -433,
+      "y": 118,
+      "z": -121
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv001_bus_6",
+    "regionId": "region_102",
+    "sceneId": 21,
+    "size": {
+      "x": 24,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_2",
+    "worldPosition": {
+      "x": -421,
+      "y": 118,
+      "z": -119
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  },
+  "map01_lv002_bus_3_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv002_bus_3_1",
+    "instKey": "map01_lv002_bus_3_1",
+    "levelId": "map01_lv002",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -733,
+      "y": 132,
+      "z": 213
+    },
+    "minPoint": {
+      "x": -736,
+      "y": 130,
+      "z": 190
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv002_bus_1",
+    "regionId": "region_301",
+    "sceneId": 2,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 24
+    },
+    "templateId": "region_102_bus_1_3",
+    "worldPosition": {
+      "x": -734,
+      "y": 130,
+      "z": 202
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv002_bus_4_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv002_bus_4_1",
+    "instKey": "map01_lv002_bus_4_1",
+    "levelId": "map01_lv002",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -733,
+      "y": 132,
+      "z": 189
+    },
+    "minPoint": {
+      "x": -736,
+      "y": 130,
+      "z": 182
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv002_bus_2",
+    "regionId": "region_301",
+    "sceneId": 2,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 8
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": -734,
+      "y": 130,
+      "z": 186
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv002_bus_4_2": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv002_bus_4_2",
+    "instKey": "map01_lv002_bus_4_2",
+    "levelId": "map01_lv002",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -733,
+      "y": 132,
+      "z": 221
+    },
+    "minPoint": {
+      "x": -736,
+      "y": 130,
+      "z": 214
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv002_bus_3",
+    "regionId": "region_301",
+    "sceneId": 2,
+    "size": {
+      "x": 4,
+      "y": 3,
+      "z": 8
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": -734,
+      "y": 130,
+      "z": 218
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+    }
+  },
+  "map01_lv005_bus_3_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv005_bus_3_1",
+    "instKey": "map01_lv005_bus_3_1",
+    "levelId": "map01_lv005",
+    "mapId": 2,
+    "maxPoint": {
+      "x": 763,
+      "y": 85,
+      "z": -314
+    },
+    "minPoint": {
+      "x": 740,
+      "y": 83,
+      "z": -317
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv005_bus_1",
+    "regionId": "region_501",
+    "sceneId": 34,
+    "size": {
+      "x": 24,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_2",
+    "worldPosition": {
+      "x": 752,
+      "y": 83,
+      "z": -315
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+    }
+  },
+  "map01_lv005_bus_4_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv005_bus_4_1",
+    "instKey": "map01_lv005_bus_4_1",
+    "levelId": "map01_lv005",
+    "mapId": 2,
+    "maxPoint": {
+      "x": 739,
+      "y": 85,
+      "z": -314
+    },
+    "minPoint": {
+      "x": 732,
+      "y": 83,
+      "z": -317
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv005_bus_2",
+    "regionId": "region_501",
+    "sceneId": 34,
+    "size": {
+      "x": 8,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": 736,
+      "y": 83,
+      "z": -315
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+    }
+  },
+  "map01_lv005_bus_4_2": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv005_bus_4_2",
+    "instKey": "map01_lv005_bus_4_2",
+    "levelId": "map01_lv005",
+    "mapId": 2,
+    "maxPoint": {
+      "x": 771,
+      "y": 85,
+      "z": -314
+    },
+    "minPoint": {
+      "x": 764,
+      "y": 83,
+      "z": -317
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv005_bus_3",
+    "regionId": "region_501",
+    "sceneId": 34,
+    "size": {
+      "x": 8,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": 768,
+      "y": 83,
+      "z": -315
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+    }
+  },
+  "map01_lv007_bus_3_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv007_bus_3_1",
+    "instKey": "map01_lv007_bus_3_1",
+    "levelId": "map01_lv007",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -317,
+      "y": 167,
+      "z": 403
+    },
+    "minPoint": {
+      "x": -340,
+      "y": 165,
+      "z": 400
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv007_bus_1",
+    "regionId": "region_701",
+    "sceneId": 28,
+    "size": {
+      "x": 24,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_3",
+    "worldPosition": {
+      "x": -328,
+      "y": 165,
+      "z": 402
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  },
+  "map01_lv007_bus_4_1": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv007_bus_4_1",
+    "instKey": "map01_lv007_bus_4_1",
+    "levelId": "map01_lv007",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -309,
+      "y": 167,
+      "z": 403
+    },
+    "minPoint": {
+      "x": -316,
+      "y": 165,
+      "z": 400
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv007_bus_2",
+    "regionId": "region_701",
+    "sceneId": 28,
+    "size": {
+      "x": 8,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": -312,
+      "y": 165,
+      "z": 402
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  },
+  "map01_lv007_bus_4_2": {
+    "arcPosition": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "chapterId": "domain_1",
+    "hasArc": false,
+    "id": "map01_lv007_bus_4_2",
+    "instKey": "map01_lv007_bus_4_2",
+    "levelId": "map01_lv007",
+    "mapId": 2,
+    "maxPoint": {
+      "x": -341,
+      "y": 167,
+      "z": 403
+    },
+    "minPoint": {
+      "x": -348,
+      "y": 165,
+      "z": 400
+    },
+    "nodeType": 2,
+    "panelStoreGoodId": "map01_lv007_bus_3",
+    "regionId": "region_701",
+    "sceneId": 28,
+    "size": {
+      "x": 8,
+      "y": 3,
+      "z": 4
+    },
+    "templateId": "region_102_bus_1_4",
+    "worldPosition": {
+      "x": -344,
+      "y": 165,
+      "z": 402
+    },
+    "worldRotation": {
+      "x": 0,
+      "y": 270,
+      "z": 0
+    }
+  }
+}

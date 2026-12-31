@@ -1369,6 +1369,377 @@ def extract_factory_chapter_panels(
     return chapters_out
 
 
+BUS_TEMPLATE_DIMENSIONS: dict[str, tuple[int, int, int]] = {
+    "region_102_bus_1_1": (4, 3, 28),
+    "region_102_bus_1_2": (4, 3, 24),
+    "region_102_bus_1_3": (4, 3, 24),
+    "region_102_bus_1_4": (4, 3, 8),
+}
+
+
+def _try_parse_level_factory_region_data(
+    raw: bytes,
+    start_pos: int,
+    string_pool: list[str],
+) -> tuple[dict[str, Any], int] | None:
+    """Byte-exact 27-field (0x1B) Beyond_Gameplay_LevelFactoryRegionDataForMemoryPack decoder."""
+    if start_pos + 85 > len(raw) or raw[start_pos] != 0x1B:
+        return None
+    r = _MemoryPackReader(raw, string_pool)
+    r.pos = start_pos + 1
+    try:
+        # 14 LevelEntityData base fields (fixed 80 bytes):
+        _aoi = r.i32()
+        _script_id = r.i64()
+        _create_state = r.i32()
+        _dep_grp = r.i64()
+        ent_key = r.sp_str()
+        if ent_key is None:
+            return None
+        ent_type = r.i32()
+        if r.u8() not in (0, 1) or r.u8() not in (0, 1):
+            return None
+        level_logic_id = struct.unpack_from("<Q", r.data, r.pos)[0]
+        r.pos += 8
+        if r.u8() not in (0, 1):
+            return None
+        r.pos += 36  # position(12) + rotation(12) + scale(12)
+        if r.u8() not in (0, 1):
+            return None
+        if r.pos != start_pos + 81:
+            return None
+
+        # 14: areas
+        areas_cnt = r.i32()
+        if areas_cnt < -1 or areas_cnt > 64:
+            return None
+        for _ in range(max(0, areas_cnt)):
+            _read_mp_region_area_data(r)
+
+        # 15: buildableRange (mc == 8)
+        br_cnt = r.i32()
+        if br_cnt < -1 or br_cnt > 64:
+            return None
+        for _ in range(max(0, br_cnt)):
+            if r.u8() != 8:
+                return None
+            _ = r.i32()
+            for _ in range(2):
+                mcnt = r.i32()
+                if mcnt < -1 or mcnt > 200000:
+                    return None
+                for _ in range(max(0, mcnt)):
+                    if r.u8() != 2:
+                        return None
+                    r.pos += 12
+            r.pos += 20
+
+        # 16: buses (List<LevelFactoryRegionBusData>, mc == 6, 46 bytes each)
+        bus_cnt = r.i32()
+        if bus_cnt < -1 or bus_cnt > 128:
+            return None
+        buses: list[dict[str, Any]] = []
+        for _ in range(max(0, bus_cnt)):
+            if r.u8() != 6:
+                return None
+            ax, ay, az = r.f32(), r.f32(), r.f32()
+            has_arc_b = r.u8()
+            if has_arc_b not in (0, 1):
+                return None
+            inst_key = r.sp_str()
+            tpl_id = r.sp_str()
+            if inst_key is None or tpl_id is None:
+                return None
+            wx, wy, wz = r.f32(), r.f32(), r.f32()
+            rx, ry, rz = r.f32(), r.f32(), r.f32()
+            buses.append(
+                {
+                    "instKey": inst_key,
+                    "templateId": tpl_id,
+                    "worldPosition": [wx, wy, wz],
+                    "worldRotation": [rx, ry, rz],
+                    "hasArc": bool(has_arc_b),
+                    "arcPosition": [ax, ay, az],
+                }
+            )
+
+        # 17: cropPanels
+        crop_cnt = r.i32()
+        if crop_cnt < -1 or crop_cnt > 64:
+            return None
+        for _ in range(max(0, crop_cnt)):
+            _read_mp_region_area_data(r)
+
+        # 18: dynamicEntityId (u64)
+        dyn_id = struct.unpack_from("<Q", r.data, r.pos)[0]
+        r.pos += 8
+
+        # 19: initialBelts
+        ibelt_cnt = r.i32()
+        if ibelt_cnt < -1 or ibelt_cnt > 1024:
+            return None
+        for _ in range(max(0, ibelt_cnt)):
+            if r.u8() != 2:
+                return None
+            _ = r.sp_str()
+            gp_mc = r.u8()
+            if gp_mc == 3:
+                _ = r.i32()
+                scnt = r.i32()
+                if scnt < -1 or scnt > 10000:
+                    return None
+                if scnt > 0:
+                    r.pos += scnt * 8
+                r.pos += 8
+            elif gp_mc != 0xFF:
+                return None
+
+        # 20: initialBuildings
+        ibld_cnt = r.i32()
+        if ibld_cnt < -1 or ibld_cnt > 2048:
+            return None
+        for _ in range(max(0, ibld_cnt)):
+            if r.u8() != 4:
+                return None
+            if r.u8() not in (0, 1):
+                return None
+            _ = r.sp_str()
+            rcnt = r.i32()
+            if rcnt < -1 or rcnt > 64:
+                return None
+            for _ in range(max(0, rcnt)):
+                if r.u8() != 2:
+                    return None
+                r.pos += 8
+            tmc = r.u8()
+            if tmc == 3:
+                r.pos += 24
+            elif tmc != 0xFF:
+                return None
+
+        # 21: isMainRegion
+        is_main = r.u8()
+        if is_main not in (0, 1):
+            return None
+
+        # 22: mines
+        mine_cnt = r.i32()
+        if mine_cnt < -1 or mine_cnt > 2048:
+            return None
+        for _ in range(max(0, mine_cnt)):
+            if r.u8() != 7:
+                return None
+            dcnt = r.i32()
+            if dcnt < -1 or dcnt > 64:
+                return None
+            if dcnt > 0:
+                r.pos += dcnt * 4
+            _ = r.sp_str()
+            r.pos += 16
+            _ = r.sp_str()
+            if r.u8() != 3:
+                return None
+            r.pos += 24
+
+        # 23: powerStorageCapacity
+        pwr_cap = r.i32()
+
+        # 24: regionId
+        reg_id = r.sp_str()
+        if not reg_id:
+            return None
+
+        # 25: roads
+        road_cnt = r.i32()
+        if road_cnt < -1 or road_cnt > 1024:
+            return None
+        for _ in range(max(0, road_cnt)):
+            gmc = r.u8()
+            if gmc == 3:
+                _ = r.i32()
+                scnt = r.i32()
+                if scnt < -1 or scnt > 10000:
+                    return None
+                if scnt > 0:
+                    r.pos += scnt * 8
+                r.pos += 8
+            elif gmc != 0xFF:
+                return None
+
+        # 26: settlementAreas
+        sa_cnt = r.i32()
+        if sa_cnt < -1 or sa_cnt > 128:
+            return None
+        for _ in range(max(0, sa_cnt)):
+            if r.u8() != 2:
+                return None
+            _ = r.sp_str()
+            acnt = r.i32()
+            if acnt < -1 or acnt > 128:
+                return None
+            for _ in range(max(0, acnt)):
+                if r.u8() != 2:
+                    return None
+                r.pos += 24
+
+        return (
+            {
+                "regionId": reg_id,
+                "levelLogicId": level_logic_id,
+                "entityType": ent_type,
+                "dynamicEntityId": dyn_id,
+                "isMainRegion": bool(is_main),
+                "powerStorageCapacity": pwr_cap,
+                "buses": buses,
+            },
+            r.pos,
+        )
+    except Exception:
+        return None
+
+
+def extract_factory_bus_structures(
+    json_vfs: EndfieldVfsBlock,
+    table_vfs: EndfieldVfsBlock,
+    map_id_table: dict[str, Any],
+    level_basic_info: dict[str, Any],
+    string_pool: list[str] | None = None,
+) -> dict[str, Any]:
+    """Decode preset LevelFactoryRegionBusData instances from LevelData sub-factory files."""
+    if string_pool is None:
+        string_pool = load_string_pool(json_vfs)
+
+    _, _, bus_tpl_table = parse_sparkbuffer(
+        table_vfs.read_file("Data/TableCfg/FactoryBusStructureTable.bytes", verify_md5=True)
+    )
+    _, _, panel_store_table = parse_sparkbuffer(
+        table_vfs.read_file("Data/TableCfg/FactoryPanelStoreTable.bytes", verify_md5=True)
+    )
+    valid_templates = set(bus_tpl_table.keys()) if isinstance(bus_tpl_table, dict) else set()
+    map_str_to_num: dict[str, int] = map_id_table.get("mapIdStrToNum") or {}
+
+    bus_table_out: dict[str, Any] = {}
+    for chapter_id in FACTORY_CHAPTER_IDS:
+        vfs_path = (
+            f"Data/Json/LevelGenForRuntime/FactoryChapterSimpleData/"
+            f"FactoryChapterSimpleData_{chapter_id}.json"
+        )
+        raw_ch = json_vfs.read_file(vfs_path, verify_md5=True)
+        regs = _parse_factory_chapter_simple_data(raw_ch, string_pool)
+
+        for reg in sorted(regs, key=lambda x: x["levelId"]):
+            lid = reg["levelId"]
+            expected_rid = reg["regionId"]
+            if not expected_rid:
+                continue
+
+            map_prefix = lid.split("_", 1)[0]
+            if map_prefix not in map_str_to_num:
+                raise KeyError(f"Map prefix {map_prefix!r} not found in MapIdTable.mapIdStrToNum")
+            chapter_map_id = int(map_str_to_num[map_prefix])
+
+            lbi = level_basic_info.get(lid)
+            if not isinstance(lbi, dict) or "idNum" not in lbi:
+                raise KeyError(f"Level {lid!r} missing from LevelBasicInfoTable.json")
+            scene_id = int(lbi["idNum"])
+
+            sub_paths = sorted(
+                p
+                for p in json_vfs.entries
+                if p.startswith(f"Data/Json/LevelData/{lid}/")
+                and p.endswith(".json")
+                and ("_sub_factory" in p or "_sub_fac" in p)
+            )
+            matched: list[dict[str, Any]] = []
+            for spath in sub_paths:
+                sraw = json_vfs.read_file(spath, verify_md5=True)
+                pos = 0
+                while True:
+                    idx = sraw.find(b"\x1b", pos)
+                    if idx == -1:
+                        break
+                    parsed = _try_parse_level_factory_region_data(sraw, idx, string_pool)
+                    if parsed is not None and parsed[0]["regionId"] == expected_rid:
+                        matched.append(parsed[0])
+                        pos = parsed[1]
+                    else:
+                        pos = idx + 1
+
+            if len(matched) != 1:
+                raise ValueError(
+                    f"Expected 1 LevelFactoryRegionData match for {lid} ({expected_rid}), got {len(matched)}"
+                )
+
+            for b in matched[0]["buses"]:
+                ik = str(b["instKey"])
+                tpl = str(b["templateId"])
+                if valid_templates and tpl not in valid_templates:
+                    raise ValueError(f"Bus {ik!r} uses unknown templateId {tpl!r}")
+                if tpl not in BUS_TEMPLATE_DIMENSIONS:
+                    raise KeyError(f"Missing dimensions for bus template {tpl!r}")
+
+                w, h, d = BUS_TEMPLATE_DIMENSIONS[tpl]
+                wx, wy, wz = [int(round(v)) for v in b["worldPosition"]]
+                rx, ry, rz = [int(round(v)) for v in b["worldRotation"]]
+                ax, ay, az = [int(round(v)) for v in b["arcPosition"]]
+                rot_norm = ((ry % 360) + 360) % 360
+                span_x = d if rot_norm in (90, 270) else w
+                span_y = h
+                span_z = w if rot_norm in (90, 270) else d
+                min_x, max_x = wx - span_x // 2, wx + span_x // 2 - 1
+                min_y, max_y = wy, wy + span_y - 1
+                min_z, max_z = wz - span_z // 2, wz + span_z // 2 - 1
+                if (min_x + max_x + 1) * 0.5 != b["worldPosition"][0] or min_y != b["worldPosition"][1] or (min_z + max_z + 1) * 0.5 != b["worldPosition"][2]:
+                    raise ValueError(f"Bus {ik!r} AABB center mismatch vs worldPosition {b['worldPosition']}")
+
+                bus_table_out[ik] = {
+                    "id": ik,
+                    "instKey": ik,
+                    "templateId": tpl,
+                    "chapterId": chapter_id,
+                    "levelId": lid,
+                    "regionId": expected_rid,
+                    "mapId": chapter_map_id,
+                    "sceneId": scene_id,
+                    "nodeType": 2,
+                    "worldPosition": {"x": wx, "y": wy, "z": wz},
+                    "worldRotation": {"x": rx, "y": ry, "z": rz},
+                    "hasArc": bool(b["hasArc"]),
+                    "arcPosition": {"x": ax, "y": ay, "z": az},
+                    "minPoint": {"x": min_x, "y": min_y, "z": min_z},
+                    "maxPoint": {"x": max_x, "y": max_y, "z": max_z},
+                    "size": {"x": span_x, "y": span_y, "z": span_z},
+                }
+
+    if isinstance(panel_store_table, dict):
+        for good_id in sorted(panel_store_table):
+            good = panel_store_table[good_id]
+            if not isinstance(good, dict):
+                continue
+            actions = good.get("actions") or []
+            params_list = good.get("actionParamsList") or []
+            for idx, act in enumerate(actions):
+                if act != 5114 or idx >= len(params_list):
+                    continue
+                ap_wrap = params_list[idx]
+                ap = ap_wrap.get("actionParams") if isinstance(ap_wrap, dict) else None
+                if not isinstance(ap, list) or len(ap) < 2:
+                    continue
+                lid, bid = str(ap[0]), str(ap[1])
+                entry = bus_table_out.get(bid)
+                if entry is None:
+                    raise KeyError(
+                        f"Panel store good {good_id!r} references missing busLineId {bid!r}"
+                    )
+                if entry["levelId"] != lid:
+                    raise ValueError(
+                        f"Panel store good {good_id!r} level mismatch for {bid!r}: {entry['levelId']!r} != {lid!r}"
+                    )
+                entry["panelStoreGoodId"] = str(good_id)
+
+    return {k: bus_table_out[k] for k in sorted(bus_table_out)}
+
+
 # ---------------------------------------------------------------------------
 # Core Config MemoryPack Decoders & Core Asset Extraction (--include-core)
 # ---------------------------------------------------------------------------
@@ -2115,6 +2486,11 @@ def main() -> int:
         help="Skip extracting MissionTable.json and QuestTable.json from JsonData",
     )
     parser.add_argument(
+        "--only-bus-structures",
+        action="store_true",
+        help="Extract only FactoryBusStructureTable.json from JsonData LevelData sub-factory files",
+    )
+    parser.add_argument(
         "--write-snapshot",
         type=Path,
         default=None,
@@ -2162,7 +2538,7 @@ def main() -> int:
     snapshot_cache: dict[str, Any] = {}
     core_extracted = 0
 
-    need_json_vfs = args.include_core or (not args.tables)
+    need_json_vfs = args.include_core or args.only_bus_structures or (not args.tables)
     if need_json_vfs:
         json_vfs = EndfieldVfsBlock(data_root, VFS_BLOCK_JSONDATA)
         print(
@@ -2189,7 +2565,9 @@ def main() -> int:
     if not args.include_existing and existing_tables_dir.is_dir():
         existing_names = {p.stem for p in existing_tables_dir.glob("*.json")}
 
-    if args.tables:
+    if args.only_bus_structures:
+        selected = []
+    elif args.tables:
         selected = [t.strip() for t in args.tables.split(",") if t.strip()]
     elif args.all:
         selected = sorted(
@@ -2232,7 +2610,26 @@ def main() -> int:
         snapshot_cache[f"extracted/{table_name}.json"] = decoded
         extracted += 1
 
-    if not args.tables:
+    if args.only_bus_structures:
+        assert json_vfs is not None
+        map_id_doc = json.loads(
+            json_vfs.read_file("Data/Json/GameplayConfig/MapIdTable.json", verify_md5=True).decode("utf-8-sig")
+        )
+        level_basic_doc = json.loads(
+            json_vfs.read_file("Data/Json/GameplayConfig/LevelBasicInfoTable.json", verify_md5=True).decode("utf-8-sig")
+        )
+        if string_pool is None:
+            string_pool = load_string_pool(json_vfs)
+        bus_structures = extract_factory_bus_structures(
+            json_vfs, table_vfs, map_id_doc, level_basic_doc, string_pool=string_pool
+        )
+        bus_cnt = _write_and_verify_json(
+            out_dir / "FactoryBusStructureTable.json", bus_structures, pretty=pretty
+        )
+        snapshot_cache["extracted/FactoryBusStructureTable.json"] = bus_structures
+        extracted += 1
+        print(f"[extract] Decoded FactoryBusStructureTable.json ({bus_cnt} preset bus structures)")
+    elif not args.tables:
         assert json_vfs is not None
         if not args.no_missions:
             missions, quests = extract_missions_and_quests(json_vfs)
@@ -2293,6 +2690,29 @@ def main() -> int:
                 f"[extract] Decoded FactoryChapterPanels.json "
                 f"({len(chapter_panels)} chapters, {total_lv} levels, {core_cnt} core-zone maps, {soil_cnt} soil maps, {mine_total} mines)"
             )
+
+        if "FactoryBusStructureTable" not in existing_names:
+            map_id_doc = loaded_json_tables.get("MapIdTable.json")
+            if map_id_doc is None:
+                map_id_doc = json.loads(
+                    json_vfs.read_file("Data/Json/GameplayConfig/MapIdTable.json", verify_md5=True).decode("utf-8-sig")
+                )
+            level_basic_doc = loaded_json_tables.get("LevelBasicInfoTable.json")
+            if level_basic_doc is None:
+                level_basic_doc = json.loads(
+                    json_vfs.read_file("Data/Json/GameplayConfig/LevelBasicInfoTable.json", verify_md5=True).decode("utf-8-sig")
+                )
+            if string_pool is None:
+                string_pool = load_string_pool(json_vfs)
+            bus_structures = extract_factory_bus_structures(
+                json_vfs, table_vfs, map_id_doc, level_basic_doc, string_pool=string_pool
+            )
+            bus_cnt = _write_and_verify_json(
+                out_dir / "FactoryBusStructureTable.json", bus_structures, pretty=pretty
+            )
+            snapshot_cache["extracted/FactoryBusStructureTable.json"] = bus_structures
+            extracted += 1
+            print(f"[extract] Decoded FactoryBusStructureTable.json ({bus_cnt} preset bus structures)")
 
     if args.write_snapshot or args.diff_snapshot or args.diff_md:
         snapshot = build_snapshot(

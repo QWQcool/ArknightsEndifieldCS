@@ -379,6 +379,30 @@ public sealed record FactoryChapterPanelsEntry(
     [property: JsonPropertyName("mapId")] int MapId,
     [property: JsonPropertyName("levels")] List<FactoryLevelPanelsEntry>? Levels);
 
+public sealed record FactoryBusVec3Int(
+    [property: JsonPropertyName("x")] int X,
+    [property: JsonPropertyName("y")] int Y,
+    [property: JsonPropertyName("z")] int Z);
+
+public sealed record FactoryBusStructureEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("instKey")] string InstKey,
+    [property: JsonPropertyName("templateId")] string TemplateId,
+    [property: JsonPropertyName("chapterId")] string ChapterId,
+    [property: JsonPropertyName("levelId")] string LevelId,
+    [property: JsonPropertyName("regionId")] string? RegionId,
+    [property: JsonPropertyName("mapId")] int MapId,
+    [property: JsonPropertyName("sceneId")] int SceneId,
+    [property: JsonPropertyName("nodeType")] int NodeType,
+    [property: JsonPropertyName("worldPosition")] FactoryBusVec3Int WorldPosition,
+    [property: JsonPropertyName("worldRotation")] FactoryBusVec3Int WorldRotation,
+    [property: JsonPropertyName("hasArc")] bool HasArc,
+    [property: JsonPropertyName("arcPosition")] FactoryBusVec3Int? ArcPosition,
+    [property: JsonPropertyName("minPoint")] FactoryBusVec3Int MinPoint,
+    [property: JsonPropertyName("maxPoint")] FactoryBusVec3Int MaxPoint,
+    [property: JsonPropertyName("size")] FactoryBusVec3Int Size,
+    [property: JsonPropertyName("panelStoreGoodId")] string? PanelStoreGoodId = null);
+
 public sealed record ActionParamsWrapper(
     [property: JsonPropertyName("actionParams")] List<string>? ActionParams);
 
@@ -893,6 +917,7 @@ public sealed class ExtractedAssets
     public MapIdTableData MapIds { get; private set; } = MapIdTableData.Empty;
     public IReadOnlyDictionary<string, LevelBasicInfoEntry> LevelBasicInfos { get; private set; } = FrozenDictionary<string, LevelBasicInfoEntry>.Empty;
     public IReadOnlyDictionary<string, FactoryChapterPanelsEntry> FactoryChapterPanels { get; private set; } = FrozenDictionary<string, FactoryChapterPanelsEntry>.Empty;
+    public IReadOnlyDictionary<string, FactoryBusStructureEntry> FactoryBusStructures { get; private set; } = FrozenDictionary<string, FactoryBusStructureEntry>.Empty;
     public IReadOnlyDictionary<int, int> FactoryBuildingTypeToNodeType { get; private set; } = FrozenDictionary<int, int>.Empty;
     public IReadOnlyDictionary<string, FactoryPanelStoreEntry> FactoryPanelStores { get; private set; } = FrozenDictionary<string, FactoryPanelStoreEntry>.Empty;
     public IReadOnlyDictionary<string, FactorySewageTreatPlantEntry> FactorySewageTreatPlants { get; private set; } = FrozenDictionary<string, FactorySewageTreatPlantEntry>.Empty;
@@ -1032,6 +1057,7 @@ public sealed class ExtractedAssets
         var tMapIds = LoadOptionalAsync<MapIdTableData>(Path.Combine(extractedDir, "MapIdTable.json"), ct);
         var tLvBasic = LoadOptionalDictAsync<LevelBasicInfoEntry>(Path.Combine(extractedDir, "LevelBasicInfoTable.json"), ct);
         var tFacPanels = LoadOptionalDictAsync<FactoryChapterPanelsEntry>(Path.Combine(extractedDir, "FactoryChapterPanels.json"), ct);
+        var tFacBusStructures = LoadOptionalDictAsync<FactoryBusStructureEntry>(Path.Combine(extractedDir, "FactoryBusStructureTable.json"), ct);
         var tFacNodeTypes = LoadOptionalIntDictAsync<int>(Path.Combine(extractedDir, "FactoryBuildingTypeToNodeType.json"), ct);
         var tFacPanelStores = LoadOptionalDictAsync<FactoryPanelStoreEntry>(Path.Combine(extractedDir, "FactoryPanelStoreTable.json"), ct);
         var tFacSewage = LoadOptionalDictAsync<FactorySewageTreatPlantEntry>(Path.Combine(extractedDir, "FactorySewageTreatPlantStoreTable.json"), ct);
@@ -1100,7 +1126,7 @@ public sealed class ExtractedAssets
             tMissions, tQuests, tAdvLv, tAdvWlv,
             tDungeons, tDungeonConst, tDungeonSeries, tEnemies,
             tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tFacMachCrafter, tFacPowerPole, tSttGrp, tSttLay, tSttCat, tSttNod,
-            tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
+            tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacBusStructures, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
             tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp,
             tEquips, tEquipFormulas, tEquipEnhanceCosts, tEquipSuits, tEquipConst,
@@ -1173,6 +1199,7 @@ public sealed class ExtractedAssets
                 loadedMapIds.MapIdNumToStr ?? new Dictionary<string, string>(StringComparer.Ordinal));
         LevelBasicInfos = tLvBasic.Result;
         FactoryChapterPanels = tFacPanels.Result;
+        FactoryBusStructures = tFacBusStructures.Result;
         FactoryBuildingTypeToNodeType = tFacNodeTypes.Result;
         FactoryPanelStores = tFacPanelStores.Result;
         FactorySewageTreatPlants = tFacSewage.Result;

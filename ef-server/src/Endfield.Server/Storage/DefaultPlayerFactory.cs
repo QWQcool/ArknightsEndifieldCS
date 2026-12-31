@@ -293,7 +293,7 @@ public static class DefaultPlayerFactory
                 {
                     node.NodeType = resolvedType;
                 }
-                if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
+                if (node.NodeType != 2 && node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                     node.DirZ = 1;
             }
         }
@@ -703,6 +703,7 @@ public static class DefaultPlayerFactory
         var syntheticGoodsCleared = ClearSyntheticLegacyPanelStoreGoods(player, assets);
         var couponsSeeded = EnsureEndgameRegionalCouponsSeeded(player, assets, forceTopUp: false);
         var panelsReconciled = ReconcileScenePanelLevelsWithPurchasedGoods(player, assets);
+        var busesReconciled = ReconcileUnlockedPresetBusNodes(player, assets);
         var nodesNormalized = NormalizeFactoryNodesOnLoad(player, assets);
         EnsureCanonicalEndmin(player, assets);
         ReconcileDuplicateDepots(player, assets);
@@ -725,7 +726,7 @@ public static class DefaultPlayerFactory
             }
         }
 
-        return wasOldSchema || unlockedMerged || toolsSeeded || dungeonMigrated || syntheticGoodsCleared || couponsSeeded || panelsReconciled || nodesNormalized;
+        return wasOldSchema || unlockedMerged || toolsSeeded || dungeonMigrated || syntheticGoodsCleared || couponsSeeded || panelsReconciled || busesReconciled || nodesNormalized;
     }
 
     private const int ActionUnlockBusLine = 5114;
@@ -982,6 +983,260 @@ public static class DefaultPlayerFactory
             if (limitRec.BusFreeLimit < expFree)
                 limitRec.BusFreeLimit = expFree;
         }
+
+        _ = ReconcileUnlockedPresetBusNodes(player, assets);
+    }
+
+    public static bool TryMaterializePresetBusNode(
+        PlayerFactoryData fac,
+        string? levelId,
+        string? busLineId,
+        AssetManager assets,
+        out string chapterId,
+        out FactoryChapterState chapter,
+        out FactoryNodeRecord busNode,
+        out bool createdOrUpdated)
+    {
+        createdOrUpdated = false;
+        if (string.IsNullOrWhiteSpace(busLineId))
+        {
+            chapterId = "";
+            chapter = new FactoryChapterState();
+            busNode = new FactoryNodeRecord();
+            return false;
+        }
+
+        assets.TryGetBusStructure(busLineId, out var busCfg);
+
+        var effectiveLevelId = !string.IsNullOrWhiteSpace(busCfg?.LevelId)
+            ? busCfg.LevelId
+            : (levelId ?? "");
+        chapterId = busCfg is not null
+            ? assets.ResolveChapterForBusStructure(busCfg, effectiveLevelId)
+            : assets.ResolveDomainForLevel(effectiveLevelId);
+        var chapterMapId = assets.ResolveMapIdForChapter(chapterId);
+        var targetChapter = fac.GetOrAddChapter(chapterId);
+        chapter = targetChapter;
+
+        var instKey = !string.IsNullOrWhiteSpace(busCfg?.InstKey) ? busCfg.InstKey : busLineId;
+        var templateId = !string.IsNullOrWhiteSpace(busCfg?.TemplateId) ? busCfg.TemplateId : "region_102_bus_1_3";
+
+        var targetPosX = busCfg?.MinPoint.X ?? 0;
+        var targetPosY = busCfg?.MinPoint.Y ?? 0;
+        var targetPosZ = busCfg?.MinPoint.Z ?? 0;
+        var targetDirX = busCfg?.WorldRotation.X ?? 0;
+        var targetDirY = busCfg?.WorldRotation.Y ?? 0;
+        var targetDirZ = busCfg?.WorldRotation.Z ?? 0;
+
+        if (busCfg is null &&
+            !string.IsNullOrWhiteSpace(effectiveLevelId) &&
+            assets.Extracted.FactoryChapterPanels.TryGetValue(chapterId, out var cp) &&
+            cp.Levels is not null)
+        {
+            var lvl = cp.Levels.FirstOrDefault(l => string.Equals(l.LevelId, effectiveLevelId, StringComparison.Ordinal));
+            if (lvl is not null)
+            {
+                targetPosY = (int)Math.Floor(lvl.CoreRegionHeight);
+                var firstPanel = lvl.Panels?.FirstOrDefault();
+                if (firstPanel is not null)
+                {
+                    targetPosX = firstPanel.X;
+                    targetPosZ = firstPanel.Z;
+                }
+                else if (lvl.DefaultHub is not null)
+                {
+                    targetPosX = lvl.DefaultHub.X;
+                    targetPosY = lvl.DefaultHub.Y;
+                    targetPosZ = lvl.DefaultHub.Z;
+                }
+            }
+        }
+
+        var existing = targetChapter.Nodes.FirstOrDefault(n =>
+            string.Equals(n.InstKey, instKey, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            if (existing.NodeId == 0)
+            {
+                existing.NodeId = AllocateNextNodeId(targetChapter);
+                createdOrUpdated = true;
+            }
+
+            if (existing.PrimaryComponentId == 0)
+            {
+                existing.PrimaryComponentId = AllocatePresetBusComponentId(targetChapter);
+                createdOrUpdated = true;
+            }
+
+            if (existing.NodeType != 2)
+            {
+                existing.NodeType = 2;
+                createdOrUpdated = true;
+            }
+
+            if (!string.Equals(existing.TemplateId, templateId, StringComparison.Ordinal))
+            {
+                existing.TemplateId = templateId;
+                createdOrUpdated = true;
+            }
+
+            if (existing.MapId != chapterMapId)
+            {
+                existing.MapId = chapterMapId;
+                createdOrUpdated = true;
+            }
+
+            if (busCfg is not null)
+            {
+                if (existing.PosX != targetPosX || existing.PosY != targetPosY || existing.PosZ != targetPosZ)
+                {
+                    existing.PosX = targetPosX;
+                    existing.PosY = targetPosY;
+                    existing.PosZ = targetPosZ;
+                    createdOrUpdated = true;
+                }
+
+                if (existing.DirX != targetDirX || existing.DirY != targetDirY || existing.DirZ != targetDirZ)
+                {
+                    existing.DirX = targetDirX;
+                    existing.DirY = targetDirY;
+                    existing.DirZ = targetDirZ;
+                    createdOrUpdated = true;
+                }
+            }
+
+            if (existing.IsDeactive)
+            {
+                existing.IsDeactive = false;
+                createdOrUpdated = true;
+            }
+
+            busNode = existing;
+            return true;
+        }
+
+        var nodeId = AllocateNextNodeId(targetChapter);
+        var compId = AllocatePresetBusComponentId(targetChapter);
+
+        busNode = new FactoryNodeRecord
+        {
+            NodeId = nodeId,
+            NodeType = 2,
+            TemplateId = templateId,
+            InstKey = instKey,
+            MapId = chapterMapId,
+            PosX = targetPosX,
+            PosY = targetPosY,
+            PosZ = targetPosZ,
+            DirX = targetDirX,
+            DirY = targetDirY,
+            DirZ = targetDirZ,
+            IsDeactive = false,
+            PowerCost = 0,
+            PowerGen = 0,
+            PrimaryComponentId = compId
+        };
+        targetChapter.Nodes.Add(busNode);
+        createdOrUpdated = true;
+        return true;
+    }
+
+    private static uint AllocateNextNodeId(FactoryChapterState chapter)
+    {
+        if (chapter.NextNodeId == 0)
+            chapter.NextNodeId = 1;
+        while (chapter.Nodes.Any(n => n.NodeId == chapter.NextNodeId))
+            chapter.NextNodeId++;
+        return chapter.NextNodeId++;
+    }
+
+    private static uint AllocatePresetBusComponentId(FactoryChapterState chapter)
+    {
+        if (chapter.NextComponentId < 100)
+            chapter.NextComponentId = 100;
+        while (chapter.Nodes.Any(n =>
+            n.PrimaryComponentId > 0 &&
+            chapter.NextComponentId < n.PrimaryComponentId + 24 &&
+            n.PrimaryComponentId < chapter.NextComponentId + 24))
+        {
+            chapter.NextComponentId += 24;
+        }
+        var compId = chapter.NextComponentId;
+        chapter.NextComponentId += 24;
+        return compId;
+    }
+
+    public static bool ReconcileUnlockedPresetBusNodes(PlayerSaveData player, AssetManager assets)
+    {
+        var fac = player.Factory;
+        fac.UnlockedBusLines ??= [];
+        var changed = false;
+
+        if (fac.PurchasedPanelStoreGoods is { Count: > 0 })
+        {
+            foreach (var goodId in fac.PurchasedPanelStoreGoods)
+            {
+                if (string.IsNullOrWhiteSpace(goodId) ||
+                    !assets.Extracted.FactoryPanelStores.TryGetValue(goodId, out var good) ||
+                    good.Actions is not { Count: > 0 } ||
+                    good.ActionParamsList is not { Count: > 0 })
+                {
+                    continue;
+                }
+
+                var actionCount = Math.Min(good.Actions.Count, good.ActionParamsList.Count);
+                for (var i = 0; i < actionCount; i++)
+                {
+                    if (good.Actions[i] != ActionUnlockBusLine)
+                        continue;
+                    var ap = good.ActionParamsList[i]?.ActionParams;
+                    if (ap is not { Count: >= 2 } ||
+                        string.IsNullOrWhiteSpace(ap[0]) ||
+                        string.IsNullOrWhiteSpace(ap[1]))
+                    {
+                        continue;
+                    }
+
+                    if (!fac.UnlockedBusLines.TryGetValue(ap[0], out var busList) || busList is null)
+                    {
+                        busList = [];
+                        fac.UnlockedBusLines[ap[0]] = busList;
+                        changed = true;
+                    }
+                    if (!busList.Contains(ap[1], StringComparer.Ordinal))
+                    {
+                        busList.Add(ap[1]);
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        foreach (var (levelId, busList) in fac.UnlockedBusLines.ToList())
+        {
+            if (busList is not { Count: > 0 })
+                continue;
+            foreach (var busLineId in busList)
+            {
+                if (string.IsNullOrWhiteSpace(busLineId))
+                    continue;
+                if (TryMaterializePresetBusNode(
+                        fac,
+                        levelId,
+                        busLineId,
+                        assets,
+                        out _,
+                        out _,
+                        out _,
+                        out var nodeChanged) &&
+                    nodeChanged)
+                {
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
     }
 
     public static bool EnsureEndgameRegionalCouponsSeeded(
@@ -1127,6 +1382,7 @@ public static class DefaultPlayerFactory
         var changed = false;
         foreach (var (chapterId, ch) in player.Factory.Chapters)
         {
+            var chapterMapId = assets.ResolveMapIdForChapter(chapterId);
             foreach (var node in ch.Nodes)
             {
                 if (assets.TryResolveKnownFcNodeType(node.TemplateId, out var resolvedType) &&
@@ -1137,7 +1393,47 @@ public static class DefaultPlayerFactory
                     changed = true;
                 }
 
-                if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
+                var isPresetBus = node.NodeType == 2 ||
+                                  AssetManager.IsPresetBusTemplate(node.TemplateId) ||
+                                  (!string.IsNullOrWhiteSpace(node.InstKey) && assets.TryGetBusStructure(node.InstKey, out _));
+                if (isPresetBus)
+                {
+                    if (node.NodeType != 2)
+                    {
+                        node.NodeType = 2;
+                        changed = true;
+                    }
+                    if (chapterMapId > 0 && node.MapId != chapterMapId)
+                    {
+                        node.MapId = chapterMapId;
+                        changed = true;
+                    }
+                    if (!string.IsNullOrWhiteSpace(node.InstKey) &&
+                        assets.TryGetBusStructure(node.InstKey, out var busCfg) &&
+                        busCfg is not null)
+                    {
+                        if (!string.Equals(node.TemplateId, busCfg.TemplateId, StringComparison.Ordinal))
+                        {
+                            node.TemplateId = busCfg.TemplateId;
+                            changed = true;
+                        }
+                        if (node.PosX != busCfg.MinPoint.X || node.PosY != busCfg.MinPoint.Y || node.PosZ != busCfg.MinPoint.Z)
+                        {
+                            node.PosX = busCfg.MinPoint.X;
+                            node.PosY = busCfg.MinPoint.Y;
+                            node.PosZ = busCfg.MinPoint.Z;
+                            changed = true;
+                        }
+                        if (node.DirX != busCfg.WorldRotation.X || node.DirY != busCfg.WorldRotation.Y || node.DirZ != busCfg.WorldRotation.Z)
+                        {
+                            node.DirX = busCfg.WorldRotation.X;
+                            node.DirY = busCfg.WorldRotation.Y;
+                            node.DirZ = busCfg.WorldRotation.Z;
+                            changed = true;
+                        }
+                    }
+                }
+                else if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                 {
                     node.DirZ = 1;
                     changed = true;
@@ -1192,7 +1488,20 @@ public static class DefaultPlayerFactory
                             changed = true;
                         }
 
-                        if (pNode.DirX == 0 && pNode.DirY == 0 && pNode.DirZ == 0)
+                        if (pNode.NodeType == 2 || AssetManager.IsPresetBusTemplate(pNode.TemplateId))
+                        {
+                            if (pNode.NodeType != 2)
+                            {
+                                pNode.NodeType = 2;
+                                changed = true;
+                            }
+                            if (chapterMapId > 0 && pNode.MapId != chapterMapId)
+                            {
+                                pNode.MapId = chapterMapId;
+                                changed = true;
+                            }
+                        }
+                        else if (pNode.DirX == 0 && pNode.DirY == 0 && pNode.DirZ == 0)
                         {
                             pNode.DirZ = 1;
                             changed = true;
