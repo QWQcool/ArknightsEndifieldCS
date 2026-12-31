@@ -702,6 +702,8 @@ public sealed class FactoryNodeRecord
     [JsonPropertyName("powerGen")] public long PowerGen { get; set; }
     [JsonPropertyName("primaryComponentId")] public uint PrimaryComponentId { get; set; }
     [JsonPropertyName("cacheItems")] public Dictionary<string, int> CacheItems { get; set; } = [];
+    [JsonPropertyName("slotCaches"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, Dictionary<string, int>>? SlotCaches { get; set; }
     [JsonPropertyName("soilState")] public FactorySoilNodeState? SoilState { get; set; }
     [JsonPropertyName("gridBoxSlots"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<int, FactoryGridSlotRecord>? GridBoxSlots { get; set; }

@@ -11,8 +11,8 @@ namespace Endfield.Server.Game.Systems;
 /// </summary>
 public sealed class FactoryAdvancedHandlers
 {
-    private const int SoilComponentType = 29;
-    private const int SoilComponentPos = 35;
+    private const int SoilComponentType = 40;
+    private const int SoilComponentPos = 121;
     private const int SoilNodeType = 35;
     private const int ActionUnlockPanelLevel = 3000;
     private const int ActionUnlockBusLine = 5114;
@@ -272,6 +272,131 @@ public sealed class FactoryAdvancedHandlers
         }
 
         FactoryHandlers.AttachExtraNodeComponents(nodeProto, node);
+    }
+
+    public static List<int[]> SanitizeConveyorPointArrays(IEnumerable<int[]>? points)
+    {
+        if (points is null)
+            return [];
+
+        var coords = new List<(int X, int Y, int Z)>();
+        foreach (var pt in points)
+        {
+            if (pt is not { Length: >= 3 })
+                continue;
+            var cur = (pt[0], pt[1], pt[2]);
+            if (coords.Count == 0 || coords[^1] != cur)
+                coords.Add(cur);
+        }
+
+        SanitizeConveyorReversalsInPlace(coords);
+
+        var result = new List<int[]>(coords.Count);
+        foreach (var (x, y, z) in coords)
+            result.Add([x, y, z]);
+        return result;
+    }
+
+    public static List<SCD_VEC3_INT> SanitizeConveyorVec3Points(IEnumerable<SCD_VEC3_INT>? points)
+    {
+        if (points is null)
+            return [];
+
+        var coords = new List<(int X, int Y, int Z)>();
+        foreach (var pt in points)
+        {
+            if (pt is null)
+                continue;
+            var cur = (pt.X, pt.Y, pt.Z);
+            if (coords.Count == 0 || coords[^1] != cur)
+                coords.Add(cur);
+        }
+
+        SanitizeConveyorReversalsInPlace(coords);
+
+        var result = new List<SCD_VEC3_INT>(coords.Count);
+        foreach (var (x, y, z) in coords)
+        {
+            result.Add(new SCD_VEC3_INT
+            {
+                X = x,
+                Y = y,
+                Z = z
+            });
+        }
+        return result;
+    }
+
+    private static void SanitizeConveyorReversalsInPlace(List<(int X, int Y, int Z)> coords)
+    {
+        if (coords.Count < 3)
+            return;
+
+        while (coords.Count >= 3)
+        {
+            var removed = false;
+            for (var i = 0; i <= coords.Count - 3; i++)
+            {
+                var a = coords[i];
+                var b = coords[i + 1];
+                var c = coords[i + 2];
+
+                long v1x = (long)b.X - a.X;
+                long v1y = (long)b.Y - a.Y;
+                long v1z = (long)b.Z - a.Z;
+                long v2x = (long)c.X - b.X;
+                long v2y = (long)c.Y - b.Y;
+                long v2z = (long)c.Z - b.Z;
+
+                if ((v1x == 0 && v1y == 0 && v1z == 0) ||
+                    (v2x == 0 && v2y == 0 && v2z == 0))
+                {
+                    continue;
+                }
+
+                long cx = v1y * v2z - v1z * v2y;
+                long cy = v1z * v2x - v1x * v2z;
+                long cz = v1x * v2y - v1y * v2x;
+                long dot = v1x * v2x + v1y * v2y + v1z * v2z;
+
+                if (cx == 0 && cy == 0 && cz == 0 && dot < 0)
+                {
+                    if (a == c && coords.Count == 3)
+                    {
+                        // Preserve >= 2 distinct endpoints for e.g. [P0, P1, P0] -> [P0, P1].
+                        coords.RemoveAt(i + 2);
+                    }
+                    else
+                    {
+                        coords.RemoveAt(i + 1);
+                        if (i + 1 < coords.Count && coords[i] == coords[i + 1])
+                            coords.RemoveAt(i + 1);
+                    }
+
+                    removed = true;
+                    break;
+                }
+            }
+
+            if (!removed)
+                break;
+        }
+    }
+
+    private static void SanitizeBlueprintConveyorPoints(CSD_FACTORY_BLUE_PRINT_DATA? data)
+    {
+        if (data is null)
+            return;
+
+        foreach (var bpNode in data.Nodes)
+        {
+            if (bpNode?.Transform is { Points.Count: > 1 } transform)
+            {
+                var sanitized = SanitizeConveyorVec3Points(transform.Points);
+                transform.Points.Clear();
+                transform.Points.AddRange(sanitized);
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -658,6 +783,8 @@ public sealed class FactoryAdvancedHandlers
             data.CreatorUserId = ctx.Uid;
         if (data.FetchTime == 0)
             data.FetchTime = nowTs;
+
+        SanitizeBlueprintConveyorPoints(data);
 
         var rawBytes = data.ToByteArray();
         if (rawBytes.Length > 50_000)
@@ -1814,6 +1941,7 @@ public sealed class FactoryAdvancedHandlers
         data.UseCount = rec.UseCount;
         data.IsNew = rec.IsNew;
         data.FetchTime = rec.FetchTime;
+        SanitizeBlueprintConveyorPoints(data);
         return data;
     }
 

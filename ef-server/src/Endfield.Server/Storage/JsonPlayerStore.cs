@@ -264,14 +264,14 @@ public sealed class JsonPlayerStore : IPlayerStore
                 var collectionsHealed = SanitizeDeserializedCollections(loaded);
                 var numericSanitized = SanitizePlayerNumericFields(loaded);
                 var sanitized = nullTracker.NullPrimitiveCount > 0 || collectionsHealed || numericSanitized;
-                DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
+                var migrated = DefaultPlayerFactory.EnsureSchemaDefaults(loaded, assets);
                 var roleChanged = await EnsureUniqueRoleIdAsync(canonicalUid, loaded, ct);
                 if (loaded.ItemBag.NextWeaponInstId <= loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max())
                     loaded.ItemBag.NextWeaponInstId = loaded.ItemBag.Weapons.Select(w => w.InstId).DefaultIfEmpty(0UL).Max() + 1;
                 if (loaded.CharBag.NextCharObjId <= loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max())
                     loaded.CharBag.NextCharObjId = loaded.CharBag.Chars.Select(c => c.ObjId).DefaultIfEmpty(0UL).Max() + 1;
 
-                if (uidChanged || sanitized || roleChanged)
+                if (uidChanged || sanitized || migrated || roleChanged)
                 {
                     if (nullTracker.NullPrimitiveCount > 0)
                         await WriteHealedBackupAsync(path, rawBytes, ct);
@@ -1413,20 +1413,53 @@ public sealed class JsonPlayerStore : IPlayerStore
         if (loaded.Factory.ProductManual is null) { loaded.Factory.ProductManual = []; changed = true; }
         if (loaded.Factory.Chapters is null) { loaded.Factory.Chapters = []; changed = true; }
         changed |= RemoveNullDictionaryValues(loaded.Factory.Chapters);
+        static bool SanitizeFactoryNode(FactoryNodeRecord node)
+        {
+            var nodeChanged = false;
+            if (node.CacheItems is null)
+            {
+                node.CacheItems = [];
+                nodeChanged = true;
+            }
+            nodeChanged |= RemoveNullDictionaryValues(node.SlotCaches);
+            nodeChanged |= RemoveNullDictionaryValues(node.GridBoxSlots);
+            nodeChanged |= RemoveNullDictionaryValues(node.ConveyorItems);
+            if (node.SoilState is not null)
+            {
+                if (node.SoilState.UsedFertilizerItemIds is null) { node.SoilState.UsedFertilizerItemIds = []; nodeChanged = true; }
+                if (node.SoilState.HarvestItems is null) { node.SoilState.HarvestItems = []; nodeChanged = true; }
+            }
+
+            if (string.Equals(node.TemplateId, "miner_4", StringComparison.Ordinal) && node.NodeType == 4)
+            {
+                node.NodeType = 36;
+                nodeChanged = true;
+            }
+            else if (node.NodeType == 47 &&
+                     !string.IsNullOrWhiteSpace(node.TemplateId) &&
+                     !string.Equals(node.TemplateId, "magic_balancer_1", StringComparison.Ordinal) &&
+                     AssetManager.IsStandardProducerMachineTemplate(node.TemplateId))
+            {
+                node.NodeType = 5;
+                nodeChanged = true;
+            }
+            else if (AssetManager.TryResolveKnownLogisticsFcNodeType(node.TemplateId, out var logisticsNodeType) &&
+                     node.NodeType != logisticsNodeType)
+            {
+                node.NodeType = logisticsNodeType;
+                nodeChanged = true;
+            }
+
+            return nodeChanged;
+        }
+
         foreach (var chapter in loaded.Factory.Chapters.Values)
         {
             if (chapter.Nodes is null) { chapter.Nodes = []; changed = true; }
             else changed |= RemoveNullListEntries(chapter.Nodes);
             foreach (var node in chapter.Nodes)
             {
-                if (node.CacheItems is null) { node.CacheItems = []; changed = true; }
-                changed |= RemoveNullDictionaryValues(node.GridBoxSlots);
-                changed |= RemoveNullDictionaryValues(node.ConveyorItems);
-                if (node.SoilState is not null)
-                {
-                    if (node.SoilState.UsedFertilizerItemIds is null) { node.SoilState.UsedFertilizerItemIds = []; changed = true; }
-                    if (node.SoilState.HarvestItems is null) { node.SoilState.HarvestItems = []; changed = true; }
-                }
+                changed |= SanitizeFactoryNode(node);
             }
             if (chapter.Wires is null) { chapter.Wires = []; changed = true; }
             else changed |= RemoveNullListEntries(chapter.Wires);
@@ -1444,6 +1477,10 @@ public sealed class JsonPlayerStore : IPlayerStore
                 if (batch.SubmittedItems is null) { batch.SubmittedItems = []; changed = true; }
                 if (batch.Nodes is null) { batch.Nodes = []; changed = true; }
                 else changed |= RemoveNullListEntries(batch.Nodes);
+                foreach (var node in batch.Nodes)
+                {
+                    changed |= SanitizeFactoryNode(node);
+                }
             }
         }
         if (loaded.Factory.TransportRoutes is null) { loaded.Factory.TransportRoutes = []; changed = true; }

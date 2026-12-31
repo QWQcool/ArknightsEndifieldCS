@@ -195,8 +195,10 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 });
                 var fertMsgs = await CollectUntilAsync<SC_FACTORY_SOIL_FERTILIZE>(client);
                 Assert.True(fertMsgs.OfType<SC_FACTORY_SOIL_FERTILIZE>().Single().Result);
-                var fertSoilCom = fertMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
-                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil).Soil;
+                var fertComProto = fertMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
+                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil);
+                Assert.Equal(40, fertComProto.ComponentType);
+                var fertSoilCom = fertComProto.Soil;
                 Assert.Contains(cropItemNumId, fertSoilCom.UsedFertilizerItemIds);
                 Assert.Equal(1, fertSoilCom.IncreasedType);
 
@@ -208,8 +210,10 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 });
                 var waterMsgs = await CollectUntilAsync<SC_FACTORY_SOIL_WATER>(client);
                 Assert.True(waterMsgs.OfType<SC_FACTORY_SOIL_WATER>().Single().Result);
-                var waterSoilCom = waterMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
-                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil).Soil;
+                var waterComProto = waterMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
+                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil);
+                Assert.Equal(40, waterComProto.ComponentType);
+                var waterSoilCom = waterComProto.Soil;
                 Assert.Equal(1, waterSoilCom.WaterGot);
                 Assert.True(waterSoilCom.StepCursor >= 2);
 
@@ -221,8 +225,10 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 });
                 var harvestMsgs = await CollectUntilAsync<SC_FACTORY_SOIL_HARVEST>(client);
                 Assert.True(harvestMsgs.OfType<SC_FACTORY_SOIL_HARVEST>().Single().Result);
-                var harvestSoilCom = harvestMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
-                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil).Soil;
+                var harvestComProto = harvestMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
+                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil);
+                Assert.Equal(40, harvestComProto.ComponentType);
+                var harvestSoilCom = harvestComProto.Soil;
                 Assert.Equal(1, harvestSoilCom.RipenCount);
                 Assert.Contains(
                     harvestMsgs.OfType<SC_ITEM_BAG_SCOPE_MODIFY>(),
@@ -237,8 +243,10 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 });
                 var reclaimMsgs = await CollectUntilAsync<SC_FACTORY_SOIL_RECLAIM>(client);
                 Assert.True(reclaimMsgs.OfType<SC_FACTORY_SOIL_RECLAIM>().Single().Result);
-                var reclaimSoilCom = reclaimMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
-                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil).Soil;
+                var reclaimComProto = reclaimMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_COMPONENTS>().Single()
+                    .Components.Single(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Soil);
+                Assert.Equal(40, reclaimComProto.ComponentType);
+                var reclaimSoilCom = reclaimComProto.Soil;
                 Assert.Equal(1, reclaimSoilCom.StepCursor);
                 Assert.Equal(0, reclaimSoilCom.WaterGot);
                 Assert.Empty(reclaimSoilCom.UsedFertilizerItemIds);
@@ -480,6 +488,15 @@ public sealed class FactoryAdvancedAndGrowthE2ETests
                 Assert.Contains(reScope.TransportRoute.Routes,
                     r => r.ChapterId == "domain_2" && r.Index == 0 && r.Status == 0 && r.ItemId == "");
                 Assert.Contains(reScope.PanelStore.Goods, g => g.Id == panelStoreGoodId && g.State == 1);
+
+                var reDomain2 = resync.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == "domain_2");
+                var reSoilNode = Assert.Single(reDomain2.Nodes, n => n.NodeId == soilNodeId);
+                Assert.Equal(35, reSoilNode.NodeType);
+                Assert.True(reSoilNode.ComponentPos.ContainsKey(121));
+                Assert.False(reSoilNode.ComponentPos.ContainsKey(35));
+                var reSoilCom = Assert.Single(reSoilNode.Components, c => c.Soil is not null);
+                Assert.Equal(40, reSoilCom.ComponentType);
+                Assert.Equal(reSoilNode.ComponentPos[121], reSoilCom.ComponentId);
 
                 var playerResp = await adminHttp.GetAsync($"/api/admin/players/{uid}");
                 Assert.Equal(HttpStatusCode.OK, playerResp.StatusCode);

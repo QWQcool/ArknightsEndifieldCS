@@ -197,6 +197,11 @@ public sealed class DungeonSeriesEntry
 }
 
 // --- Factory / AIC ---
+public sealed record FactoryBuildingPortEntry(
+    [property: JsonPropertyName("index")] int Index,
+    [property: JsonPropertyName("isOutput")] int IsOutput,
+    [property: JsonPropertyName("isPipe")] bool IsPipe);
+
 public sealed record FactoryBuildingEntry(
     [property: JsonPropertyName("id")] string Id,
     [property: JsonPropertyName("name")] I18nText? Name,
@@ -204,7 +209,10 @@ public sealed record FactoryBuildingEntry(
     [property: JsonPropertyName("bandwidth")] int Bandwidth,
     [property: JsonPropertyName("powerConsume")] long PowerConsume,
     [property: JsonPropertyName("needPower")] bool NeedPower,
-    [property: JsonPropertyName("canDelete")] bool CanDelete);
+    [property: JsonPropertyName("canDelete")] bool CanDelete,
+    [property: JsonPropertyName("liquidEnabled")] bool LiquidEnabled = false,
+    [property: JsonPropertyName("inputPorts")] List<FactoryBuildingPortEntry>? InputPorts = null,
+    [property: JsonPropertyName("outputPorts")] List<FactoryBuildingPortEntry>? OutputPorts = null);
 
 public sealed record FactoryHubEntry(
     [property: JsonPropertyName("buildingId")] string BuildingId,
@@ -240,6 +248,28 @@ public sealed record FactoryMachineCraftEntry(
     [property: JsonPropertyName("ingredients")] List<FactoryMachineCraftGroup>? Ingredients,
     [property: JsonPropertyName("outcomes")] List<FactoryMachineCraftGroup>? Outcomes,
     [property: JsonPropertyName("progressRound")] int ProgressRound);
+
+public sealed record FactoryMachineCrafterModeEntry(
+    [property: JsonPropertyName("groupName")] string? GroupName,
+    [property: JsonPropertyName("isEnvMode")] bool IsEnvMode,
+    [property: JsonPropertyName("modeName")] string? ModeName);
+
+public sealed record FactoryMachineCrafterEntry(
+    [property: JsonPropertyName("modeMap")] List<FactoryMachineCrafterModeEntry>? ModeMap,
+    [property: JsonPropertyName("modeUnlockDefaultMap")] Dictionary<string, bool>? ModeUnlockDefaultMap);
+
+public sealed record FactoryPowerPoleRangeExtend(
+    [property: JsonPropertyName("x")] int X,
+    [property: JsonPropertyName("y")] int Y,
+    [property: JsonPropertyName("z")] int Z);
+
+public sealed record FactoryPowerPoleEntry(
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("autoConnect")] bool AutoConnect,
+    [property: JsonPropertyName("autoConnectLength")] float AutoConnectLength,
+    [property: JsonPropertyName("defaultCanBeWireStart")] bool DefaultCanBeWireStart,
+    [property: JsonPropertyName("defaultEnableDiffuser")] bool DefaultEnableDiffuser,
+    [property: JsonPropertyName("rangeExtend")] FactoryPowerPoleRangeExtend? RangeExtend);
 
 public sealed record FacSttCostItem(
     [property: JsonPropertyName("costItemId")] string CostItemId,
@@ -849,6 +879,8 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<string, FactoryManualCraftEntry> FactoryManualCrafts { get; private set; } = FrozenDictionary<string, FactoryManualCraftEntry>.Empty;
     public IReadOnlyDictionary<string, FactoryHubCraftEntry> FactoryHubCrafts { get; private set; } = FrozenDictionary<string, FactoryHubCraftEntry>.Empty;
     public IReadOnlyDictionary<string, FactoryMachineCraftEntry> FactoryMachineCrafts { get; private set; } = FrozenDictionary<string, FactoryMachineCraftEntry>.Empty;
+    public IReadOnlyDictionary<string, FactoryMachineCrafterEntry> FactoryMachineCrafters { get; private set; } = FrozenDictionary<string, FactoryMachineCrafterEntry>.Empty;
+    public IReadOnlyDictionary<string, FactoryPowerPoleEntry> FactoryPowerPoles { get; private set; } = FrozenDictionary<string, FactoryPowerPoleEntry>.Empty;
     public IReadOnlyDictionary<string, FacSttGroupEntry> FacSttGroups { get; private set; } = FrozenDictionary<string, FacSttGroupEntry>.Empty;
     public IReadOnlyDictionary<string, FacSttLayerEntry> FacSttLayers { get; private set; } = FrozenDictionary<string, FacSttLayerEntry>.Empty;
     public IReadOnlyDictionary<string, FacSttCategoryEntry> FacSttCategories { get; private set; } = FrozenDictionary<string, FacSttCategoryEntry>.Empty;
@@ -987,6 +1019,8 @@ public sealed class ExtractedAssets
         var tFacMan = LoadOptionalDictAsync<FactoryManualCraftEntry>(Path.Combine(extractedDir, "FactoryManualCraftTable.json"), ct);
         var tFacHubC = LoadOptionalDictAsync<FactoryHubCraftEntry>(Path.Combine(extractedDir, "FactoryHubCraftTable.json"), ct);
         var tFacMach = LoadOptionalDictAsync<FactoryMachineCraftEntry>(Path.Combine(extractedDir, "FactoryMachineCraftTable.json"), ct);
+        var tFacMachCrafter = LoadOptionalDictAsync<FactoryMachineCrafterEntry>(Path.Combine(extractedDir, "FactoryMachineCrafterTable.json"), ct);
+        var tFacPowerPole = LoadOptionalDictAsync<FactoryPowerPoleEntry>(Path.Combine(extractedDir, "FactoryPowerPoleTable.json"), ct);
         var tSttGrp = LoadOptionalDictAsync<FacSttGroupEntry>(Path.Combine(extractedDir, "FacSTTGroupTable.json"), ct);
         var tSttLay = LoadOptionalDictAsync<FacSttLayerEntry>(Path.Combine(extractedDir, "FacSTTLayerTable.json"), ct);
         var tSttCat = LoadOptionalDictAsync<FacSttCategoryEntry>(Path.Combine(extractedDir, "FacSTTCategoryTable.json"), ct);
@@ -1065,7 +1099,7 @@ public sealed class ExtractedAssets
             tShops, tShopGoods, tRewards, tDrops,
             tMissions, tQuests, tAdvLv, tAdvWlv,
             tDungeons, tDungeonConst, tDungeonSeries, tEnemies,
-            tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tSttGrp, tSttLay, tSttCat, tSttNod,
+            tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tFacMachCrafter, tFacPowerPole, tSttGrp, tSttLay, tSttCat, tSttNod,
             tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
             tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp,
@@ -1114,6 +1148,8 @@ public sealed class ExtractedAssets
         FactoryManualCrafts = tFacMan.Result;
         FactoryHubCrafts = tFacHubC.Result;
         FactoryMachineCrafts = tFacMach.Result;
+        FactoryMachineCrafters = tFacMachCrafter.Result;
+        FactoryPowerPoles = tFacPowerPole.Result;
         FacSttGroups = tSttGrp.Result;
         FacSttLayers = tSttLay.Result;
         FacSttCategories = tSttCat.Result;

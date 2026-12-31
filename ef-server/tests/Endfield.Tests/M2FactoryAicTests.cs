@@ -130,7 +130,10 @@ public sealed class M2FactoryAicTests
 
             var assets = app.Services.GetRequiredService<AssetManager>();
             var (machineFormula, consumerBld, ingredients, _) = SelectPoweredMachineFormula(assets);
-            var cacheItemId = ingredients.Keys.First();
+            var cacheItemId = ingredients.Keys.FirstOrDefault(k =>
+                                  !k.Contains("_liquid_", StringComparison.Ordinal) &&
+                                  !k.Contains("_gas_", StringComparison.Ordinal))
+                              ?? ingredients.Keys.First();
 
             const string uid = "facop01";
             const string chapterId = "domain_2";
@@ -383,12 +386,16 @@ public sealed class M2FactoryAicTests
 
             var cacheInNodes = await client.ExpectAsync<SC_FACTORY_MODIFY_CHAPTER_NODES>();
             var cacheInNode = Assert.Single(cacheInNodes.Nodes, n => n.NodeId == consumerNodeId);
-            var cacheCom = Assert.Single(cacheInNode.Components, c => c.Cache is not null);
+            Assert.True(cacheInNode.ComponentPos.TryGetValue(41, out var inputSlotComId));
+            Assert.Equal(consumerComId + 2u, inputSlotComId);
+            var cacheCom = Assert.Single(cacheInNode.Components, c => c.ComponentId == inputSlotComId);
+            Assert.Equal(5, cacheCom.ComponentType);
+            Assert.NotNull(cacheCom.Cache);
             Assert.Contains(cacheCom.Cache.Items, it => it.Id == cacheItemId && it.Count == 25);
 
             var toCacheRet = await client.ExpectAsync<SC_FACTORY_OP_RET>();
             Assert.Equal(FACTORY_OP_RET_CODE.Ok, toCacheRet.RetCode);
-            Assert.Equal(consumerComId + 1, toCacheRet.MoveItemDepotToCache.ToComponentId);
+            Assert.Equal(inputSlotComId, toCacheRet.MoveItemDepotToCache.ToComponentId);
             Assert.Equal(0, toCacheRet.MoveItemDepotToCache.ToGridIndex);
 
             await client.SendAsync(new CS_FACTORY_OP
@@ -398,7 +405,7 @@ public sealed class M2FactoryAicTests
                 ChapterId = chapterId,
                 MoveItemCacheToDepot = new CSD_FACTORY_OP_MOVE_ITEM_CACHE_TO_DEPOT
                 {
-                    ComponentId = consumerComId + 1,
+                    ComponentId = inputSlotComId,
                     ItemId = cacheItemId,
                     All = true,
                     CacheGridIndex = 0,
@@ -411,7 +418,10 @@ public sealed class M2FactoryAicTests
 
             var cacheOutNodes = await client.ExpectAsync<SC_FACTORY_MODIFY_CHAPTER_NODES>();
             var cacheOutNode = Assert.Single(cacheOutNodes.Nodes, n => n.NodeId == consumerNodeId);
-            Assert.DoesNotContain(cacheOutNode.Components, c => c.Cache is not null);
+            Assert.Contains(cacheOutNode.Components, c => c.Cache is not null);
+            Assert.DoesNotContain(
+                cacheOutNode.Components.Where(c => c.Cache is not null).SelectMany(c => c.Cache.Items),
+                it => it.Count > 0);
 
             var toDepotRet = await client.ExpectAsync<SC_FACTORY_OP_RET>();
             Assert.Equal(FACTORY_OP_RET_CODE.Ok, toDepotRet.RetCode);

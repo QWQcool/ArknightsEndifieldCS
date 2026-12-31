@@ -1,3 +1,4 @@
+using Endfield.Server.Assets;
 using Endfield.Server.Network;
 using Endfield.Server.Storage;
 
@@ -145,6 +146,12 @@ public sealed class FactoryProductionTicker : BackgroundService
 
             if (node.NodeType is 4 or 36 or 50)
                 return true;
+
+            if ((node.NodeType == 5 || AssetManager.IsStandardProducerMachineTemplate(node.TemplateId)) &&
+                (!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode)))
+            {
+                return true;
+            }
 
             if (!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode))
                 return true;

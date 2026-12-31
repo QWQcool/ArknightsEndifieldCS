@@ -307,6 +307,16 @@ public sealed class FactoryHubAndMinesTests
                 }
             });
             var m4NodeId = m4Msgs.OfType<SC_FACTORY_OP_RET>().Single().Place.NodeId;
+            var m4Proto = m4Msgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>().Single().Nodes.Single();
+            Assert.Equal(36, m4Proto.NodeType);
+            Assert.True(m4Proto.ComponentPos.ContainsKey(106));
+            Assert.False(m4Proto.ComponentPos.ContainsKey(16));
+            Assert.DoesNotContain(m4Proto.Components, c => c.Collector is not null);
+            var m4WaterCom = Assert.Single(m4Proto.Components, c => c.WaterCollector is not null);
+            Assert.Equal(39, m4WaterCom.ComponentType);
+            Assert.Equal("item_copper_ore", Assert.Single(m4WaterCom.WaterCollector.ItemsRound).Id);
+            Assert.True(m4Proto.ComponentPos.ContainsKey(46));
+            Assert.True(m4Proto.ComponentPos.ContainsKey(51));
 
             var gas1Msgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
             {
@@ -322,6 +332,10 @@ public sealed class FactoryHubAndMinesTests
             var gas1Proto = gas1Msgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>().Single().Nodes.Single();
             Assert.Equal(50, gas1Proto.NodeType);
             Assert.True(gas1Proto.ComponentPos.ContainsKey(107));
+            Assert.True(gas1Proto.ComponentPos.ContainsKey(51));
+            Assert.False(gas1Proto.ComponentPos.ContainsKey(34));
+            Assert.False(gas1Proto.ComponentPos.ContainsKey(56));
+            Assert.DoesNotContain(gas1Proto.Components, c => c.FluidContainer is not null);
             var gas1Com = Assert.Single(gas1Proto.Components, c => c.GasCollector is not null);
             Assert.Equal(54, gas1Com.ComponentType);
             Assert.Equal("item_gas_inert", Assert.Single(gas1Com.GasCollector.ItemsRound).Id);

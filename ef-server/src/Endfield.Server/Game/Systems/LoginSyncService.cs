@@ -718,7 +718,7 @@ public sealed class LoginSyncService
 
             foreach (var node in ch.Nodes)
             {
-                syncChapter.Nodes.Add(BuildFactoryNodeProto(node, !isStopped, ctx.Assets, ch));
+                syncChapter.Nodes.Add(BuildFactoryNodeProto(node, !isStopped, ctx.Assets, ch, fac));
             }
 
             if (ch.Wires.Count == 0)
@@ -771,7 +771,7 @@ public sealed class LoginSyncService
                              .OrderBy(b => b.SlotId))
                 {
                     syncChapter.PendingPlace.PendingPlaceInfo.Add(
-                        FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped, ctx.Assets, ch));
+                        FactoryHandlers.BuildPendingBatchProto(pendingBatch, !isStopped, ctx.Assets, ch, fac));
                 }
             }
 
@@ -1086,7 +1086,8 @@ public sealed class LoginSyncService
         FactoryNodeRecord node,
         bool inPower,
         AssetManager? assets = null,
-        FactoryChapterState? chapter = null)
+        FactoryChapterState? chapter = null,
+        PlayerFactoryData? factoryData = null)
     {
         var isHub = node.NodeType is 3 or 22 or 55;
         var dirX = node.DirX;
@@ -1201,61 +1202,122 @@ public sealed class LoginSyncService
             }
 
             FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
-            FactoryHandlers.AttachExtraNodeComponents(proto, node);
+            FactoryHandlers.AttachExtraNodeComponents(proto, node, assets, !node.IsDeactive, factoryData);
             return proto;
         }
 
-        if (node.NodeType is 4 or 36)
+        FactoryHandlers.SyncNodeSlotCaches(node, assets);
+        var baseComId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        var activeInPower = inPower && !node.IsDeactive;
+
+        if (node.NodeType == 4)
         {
             var collector = new SCD_FAC_COM_COLLECTOR();
             var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);
             if (!string.IsNullOrWhiteSpace(miningId))
                 collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
 
-            proto.ComponentPos[16] = node.PrimaryComponentId;
+            proto.ComponentPos[16] = baseComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
+                ComponentId = baseComId,
                 ComponentType = 7,
                 Collector = collector
+            });
+
+            var cacheOut = FactoryHandlers.BuildSolidSlotCacheProto(node, 51, includeFallbackNonFluid: true);
+            var cacheOutId = baseComId + 1u;
+            proto.ComponentPos[51] = cacheOutId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = cacheOutId,
+                ComponentType = 5,
+                Cache = cacheOut
+            });
+        }
+        else if (node.NodeType == 36)
+        {
+            var waterCollector = new SCD_FAC_COM_WATER_COLLECTOR
+            {
+                InProduce = activeInPower && FactoryHandlers.GetNodeItemCount(node, "item_liquid_water") > 0
+            };
+            var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);
+            if (!string.IsNullOrWhiteSpace(miningId))
+                waterCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+
+            proto.ComponentPos[106] = baseComId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = baseComId,
+                ComponentType = 39,
+                WaterCollector = waterCollector
+            });
+
+            var fluidInComId = baseComId + 1u;
+            proto.ComponentPos[46] = fluidInComId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = fluidInComId,
+                ComponentType = 32,
+                FluidContainer = FactoryHandlers.BuildFluidSlotContainerProto(node, 46, preferredFluidId: "item_liquid_water")
+            });
+
+            var cacheOutComId = baseComId + 2u;
+            proto.ComponentPos[51] = cacheOutComId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = cacheOutComId,
+                ComponentType = 5,
+                Cache = FactoryHandlers.BuildSolidSlotCacheProto(node, 51, includeFallbackNonFluid: true)
             });
         }
         else if (node.NodeType == 50)
         {
-            var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR();
+            var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR
+            {
+                CurrentProgress = FactoryHandlers.FormatGasCollectorProgress(0L)
+            };
             var miningId = ResolveAdvertisedMinerItemId(node, assets, isGasCollector: true);
             if (!string.IsNullOrWhiteSpace(miningId))
                 gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
 
-            proto.ComponentPos[107] = node.PrimaryComponentId;
+            proto.ComponentPos[107] = baseComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
+                ComponentId = baseComId,
                 ComponentType = 54,
                 GasCollector = gasCollector
             });
-        }
-        else if (!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode))
-        {
-            proto.ComponentPos[17] = node.PrimaryComponentId;
+
+            var cacheOutComId = baseComId + 1u;
+            proto.ComponentPos[51] = cacheOutComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
-                ComponentType = 8,
-                Producer = new SCD_FAC_COM_PRODUCER
-                {
-                    FormulaId = node.FormulaId,
-                    LastFormulaId = node.FormulaId,
-                    InProduce = inPower && !node.IsDeactive && !string.IsNullOrEmpty(node.FormulaId)
-                }
+                ComponentId = cacheOutComId,
+                ComponentType = 5,
+                Cache = FactoryHandlers.BuildAllItemsSlotCacheProto(node, 51)
             });
         }
-        else if (!string.IsNullOrEmpty(node.SelectedItemId))
+        else if (FactoryHandlers.IsProducerMachineNode(node, assets))
         {
-            proto.ComponentPos[15] = node.PrimaryComponentId;
+            FactoryHandlers.AttachProducerNodeComponents(proto, node, activeInPower, assets, factoryData);
+        }
+        else if (node.NodeType is 11 or 23)
+        {
+            proto.ComponentPos[22] = baseComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
+                ComponentId = baseComId,
+                ComponentType = 17,
+                PowerPole = new SCD_FAC_COM_POWER_POLE()
+            });
+        }
+        else if (!string.IsNullOrEmpty(node.SelectedItemId) && node.NodeType != 8)
+        {
+            proto.ComponentPos[15] = baseComId;
+            proto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = baseComId,
                 ComponentType = 6,
                 Selector = new SCD_FAC_COM_SELECTOR
                 {
@@ -1268,10 +1330,10 @@ public sealed class LoginSyncService
             var burnGen = node.BatteryBurn is { EnergyCurrent: > 0 }
                 ? (node.PowerGen > 0 ? node.PowerGen : 150L)
                 : 0L;
-            proto.ComponentPos[21] = node.PrimaryComponentId;
+            proto.ComponentPos[21] = baseComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
+                ComponentId = baseComId,
                 ComponentType = 16,
                 BurnPower = new SCD_FAC_COM_BURN_POWER
                 {
@@ -1282,10 +1344,10 @@ public sealed class LoginSyncService
         }
         else if (node.PowerGen > 0)
         {
-            proto.ComponentPos[27] = node.PrimaryComponentId;
+            proto.ComponentPos[27] = baseComId;
             proto.Components.Add(new SCD_FAC_COM
             {
-                ComponentId = node.PrimaryComponentId,
+                ComponentId = baseComId,
                 ComponentType = 22,
                 StablePower = new SCD_FAC_COM_STABLE_POWER
                 {
@@ -1294,7 +1356,7 @@ public sealed class LoginSyncService
             });
         }
 
-        if (node.CacheItems.Count > 0)
+        if (FactoryHandlers.ShouldMountGenericCachePos14(node, assets) && node.CacheItems.Count > 0)
         {
             var cache = new SCD_FAC_COM_CACHE { Size = 50 };
             foreach (var (itemId, count) in node.CacheItems)
@@ -1302,7 +1364,7 @@ public sealed class LoginSyncService
                 if (count > 0)
                     cache.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count });
             }
-            var cacheComId = node.PrimaryComponentId + 1;
+            var cacheComId = baseComId + 1u;
             proto.ComponentPos[14] = cacheComId;
             proto.Components.Add(new SCD_FAC_COM
             {
@@ -1313,7 +1375,7 @@ public sealed class LoginSyncService
         }
 
         FactoryAdvancedHandlers.AttachSoilComponentIfNeeded(proto, node);
-        FactoryHandlers.AttachExtraNodeComponents(proto, node);
+        FactoryHandlers.AttachExtraNodeComponents(proto, node, assets, activeInPower, factoryData);
         return proto;
     }
 

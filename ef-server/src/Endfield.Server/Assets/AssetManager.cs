@@ -477,16 +477,101 @@ public sealed class AssetManager : IDisposable
         return ResolveMapIdForChapter(ResolveDomainForLevel(sceneNumId));
     }
 
+    public static bool IsStandardProducerMachineTemplate(string? templateId) =>
+        templateId is
+            "component_mc_1" or
+            "dismantler_1" or
+            "filling_powder_mc_1" or
+            "furnance_1" or
+            "furnance_nop_1" or
+            "gas_reactor_1" or
+            "grinder_1" or
+            "liquid_purifier_1" or
+            "planter_1" or
+            "seedcollector_1" or
+            "shaper_1" or
+            "thickener_1" or
+            "tools_assebling_mc_1" or
+            "winder_1" or
+            "xiranite_oven_1";
+
+    public static bool TryResolveKnownLogisticsFcNodeType(string? templateId, out int fcNodeType)
+    {
+        switch (templateId)
+        {
+            case "grid_belt_01":
+            case "log_belt_01":
+            case "log_belt_1":
+                fcNodeType = 6; // FCNodeType.BoxConveyor
+                return true;
+            case "log_splitter":
+            case "log_converger":
+                fcNodeType = 7; // FCNodeType.BoxRouterM1
+                return true;
+            case "log_connector":
+                fcNodeType = 16; // FCNodeType.BoxBridge
+                return true;
+            case "log_pipe_01":
+            case "log_pipe_1":
+                fcNodeType = 24; // FCNodeType.FluidConveyor
+                return true;
+            case "log_pipe_splitter":
+            case "log_pipe_converger":
+                fcNodeType = 26; // FCNodeType.FluidRouterM1
+                return true;
+            case "log_pipe_connector":
+                fcNodeType = 27; // FCNodeType.FluidBridge
+                return true;
+            case "log_conditioner":
+                fcNodeType = 37; // FCNodeType.BoxValve
+                return true;
+            case "log_pipe_conditioner":
+                fcNodeType = 38; // FCNodeType.FluidValve
+                return true;
+            default:
+                fcNodeType = 0;
+                return false;
+        }
+    }
+
     public bool TryResolveKnownFcNodeType(string? templateId, out int fcNodeType)
     {
         fcNodeType = 0;
         if (string.IsNullOrWhiteSpace(templateId))
             return false;
 
-        if (templateId is "miner_1" or "miner_2" or "miner_3" or "miner_4" ||
-            FactoryMiners.ContainsKey(templateId))
+        if (TryResolveKnownLogisticsFcNodeType(templateId, out fcNodeType))
+            return true;
+
+        if (string.Equals(templateId, "miner_4", StringComparison.Ordinal))
         {
-            fcNodeType = 4; // FCNodeType.Collector (FacBuildingType.Miner == 8 collided with WaterCollector == 36 in reverse map)
+            fcNodeType = 36; // FCNodeType.WaterCollector
+            return true;
+        }
+
+        if (templateId is "miner_1" or "miner_2" or "miner_3")
+        {
+            fcNodeType = 4; // FCNodeType.Collector
+            return true;
+        }
+
+        if (FactoryMiners.ContainsKey(templateId))
+        {
+            fcNodeType = Extracted.FactoryBuildings.TryGetValue(templateId, out var mb) && mb.LiquidEnabled
+                ? 36
+                : 4;
+            return true;
+        }
+
+        if (string.Equals(templateId, "magic_balancer_1", StringComparison.Ordinal))
+        {
+            fcNodeType = 47; // FCNodeType.ProducerWithEnv (EnvReceiver)
+            return true;
+        }
+
+        if (string.Equals(templateId, "v_fluid_container_1", StringComparison.Ordinal))
+        {
+            fcNodeType = 28; // FCNodeType.FluidContainer
             return true;
         }
 
@@ -494,7 +579,20 @@ public sealed class AssetManager : IDisposable
         {
             if (bld.Type == 8)
             {
-                fcNodeType = 4;
+                fcNodeType = bld.LiquidEnabled ? 36 : 4;
+                return true;
+            }
+
+            if (bld.Type == 6)
+            {
+                // FactoryBuildingTypeToNodeType.json maps FacBuildingType 6 -> 47 because magic_balancer_1 is ProducerWithEnv (47).
+                fcNodeType = string.Equals(templateId, "magic_balancer_1", StringComparison.Ordinal) ? 47 : 5;
+                return true;
+            }
+
+            if (bld.Type == 30)
+            {
+                fcNodeType = 28; // FCNodeType.FluidContainer (v_fluid_container_1)
                 return true;
             }
 
@@ -509,6 +607,12 @@ public sealed class AssetManager : IDisposable
                 fcNodeType = bld.Type;
                 return true;
             }
+        }
+
+        if (IsStandardProducerMachineTemplate(templateId))
+        {
+            fcNodeType = 5; // FCNodeType.Producer
+            return true;
         }
 
         switch (templateId)
@@ -534,7 +638,19 @@ public sealed class AssetManager : IDisposable
 
         var bldType = fallbackBuildingType;
         if (bldType == 8)
-            return 4;
+        {
+            return !string.IsNullOrWhiteSpace(templateId) &&
+                   Extracted.FactoryBuildings.TryGetValue(templateId, out var mb) &&
+                   mb.LiquidEnabled
+                ? 36
+                : 4;
+        }
+
+        if (bldType == 6)
+            return string.Equals(templateId, "magic_balancer_1", StringComparison.Ordinal) ? 47 : 5;
+
+        if (bldType == 30)
+            return 28;
 
         if (Extracted.FactoryBuildingTypeToNodeType.TryGetValue(bldType, out var fcType))
             return fcType;

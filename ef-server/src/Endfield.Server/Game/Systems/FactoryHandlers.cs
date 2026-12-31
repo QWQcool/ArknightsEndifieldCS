@@ -14,6 +14,8 @@ namespace Endfield.Server.Game.Systems;
 public sealed class FactoryHandlers
 {
     public const long PowerSaveMax = 100_000;
+    public const long CraftProgressMultiplier = 1000L;
+    public const uint ComponentIdStride = 24;
 
     private const int DefaultBagGridLimit = 100;
     private const int DefaultCacheStackLimit = 50;
@@ -32,7 +34,6 @@ public sealed class FactoryHandlers
     private const int MaxReportReasonCount = 20;
     private const int MaxReportContentLength = 2_000;
     private const int MaxGasJarBundleCount = 100_000;
-    private const uint ComponentIdStride = 10;
     private const uint UdPipePreferredOffset = 6;
 
     private const string DefaultLiquidWaterId = "item_liquid_water";
@@ -41,58 +42,130 @@ public sealed class FactoryHandlers
 
     // Authentic 1.7.2 FCNodeType / FCComponentType / FCComponentPos constants from global-metadata.dat
     private const int NodeTypeCollector = 4;
+    private const int NodeTypeProducer = 5;
     private const int NodeTypeBoxConveyor = 6;
+    private const int NodeTypeBoxRouterM1 = 7;
+    private const int NodeTypeBusUnloader = 8;
+    private const int NodeTypeBusLoader = 9;
     private const int NodeTypeBurnPower = 10;
+    private const int NodeTypePowerPole = 11;
     private const int NodeTypeDepositBox = 13;
     private const int NodeTypeHealTower = 14;
     private const int NodeTypeTravelPole = 15;
+    private const int NodeTypeBoxBridge = 16;
     private const int NodeTypeBattle = 21;
+    private const int NodeTypePowerDiffuser = 23;
     private const int NodeTypeFluidConveyor = 24;
+    private const int NodeTypeFluidRouterM1 = 26;
+    private const int NodeTypeFluidBridge = 27;
     private const int NodeTypeFluidContainer = 28;
+    private const int NodeTypeVirtualFluidContainer = 29;
+    private const int NodeTypeFluidPumpIn = 30;
+    private const int NodeTypeFluidPumpOut = 31;
     private const int NodeTypeFluidReaction = 32;
+    private const int NodeTypeFluidConsume = 33;
+    private const int NodeTypeFluidSpray = 34;
     private const int NodeTypeWaterCollector = 36;
     private const int NodeTypeBoxValve = 37;
     private const int NodeTypeFluidValve = 38;
+    private const int NodeTypeBusStart = 39;
+    private const int NodeTypeBusFree = 40;
     private const int NodeTypeSign = 42;
     private const int NodeTypeUdPipeLoader = 43;
     private const int NodeTypeUdPipeUnloader = 44;
+    private const int NodeTypeSewageTreatImport = 45;
+    private const int NodeTypeSewageTreatExport = 46;
+    private const int NodeTypeProducerWithEnv = 47;
+    private const int NodeTypeProducerWithActivator = 48;
+    private const int NodeTypeEnvGenWithActivator = 49;
     private const int NodeTypeGasCollector = 50;
+    private const int NodeTypeWonderSupplyPort = 53;
     private const int NodeTypeFormationStake = 54;
 
+    private const int ComTypeCache = 5;
+    private const int ComTypeSelector = 6;
     private const int ComTypeCollector = 7;
+    private const int ComTypeProducer = 8;
+    private const int ComTypeFormulaMan = 9;
     private const int ComTypeBoxConveyor = 10;
+    private const int ComTypeBoxRouterM1 = 11;
+    private const int ComTypeBusUnloader = 13;
+    private const int ComTypeBusLoader = 14;
+    private const int ComTypePowerPole = 17;
     private const int ComTypeGridBox = 19;
     private const int ComTypeCacheTransport = 21;
     private const int ComTypeTravelPole = 23;
+    private const int ComTypeBoxBridge = 24;
     private const int ComTypeBattle = 26;
     private const int ComTypeFluidConveyor = 29;
+    private const int ComTypeFluidBridge = 30;
+    private const int ComTypeFluidRouterM1 = 31;
     private const int ComTypeFluidContainer = 32;
+    private const int ComTypeFluidPumpIn = 33;
+    private const int ComTypeFluidPumpOut = 34;
     private const int ComTypeFluidReaction = 35;
+    private const int ComTypeFluidConsume = 36;
+    private const int ComTypeFluidSpray = 37;
     private const int ComTypeBatteryBurn = 38;
+    private const int ComTypeWaterCollector = 39;
     private const int ComTypeBoxValve = 41;
     private const int ComTypeFluidValve = 42;
     private const int ComTypeSocial = 43;
+    private const int ComTypeBusStart = 44;
+    private const int ComTypeBusFree = 45;
     private const int ComTypeSign = 46;
     private const int ComTypeFluidUdPipe = 47;
+    private const int ComTypeSewageTreatProduct = 50;
+    private const int ComTypeActivatorCost = 51;
+    private const int ComTypeEnvGenerator = 52;
+    private const int ComTypeEnvReceiver = 53;
     private const int ComTypeGasCollector = 54;
+    private const int ComTypeWonderSupply = 55;
     private const int ComTypeFormationStake = 56;
 
+    private const int ComPosCache = 14;
+    private const int ComPosSelector = 15;
     private const int ComPosCollector = 16;
+    private const int ComPosProducer = 17;
+    private const int ComPosFormulaMan = 18;
     private const int ComPosBoxConveyor = 19;
+    private const int ComPosBoxRouter = 20;
+    private const int ComPosPowerPole = 22;
     private const int ComPosCacheTransport = 26;
     private const int ComPosTravelPole = 28;
+    private const int ComPosBusUnloader = 31;
+    private const int ComPosBusLoader = 32;
     private const int ComPosFluidContainer = 34;
+    private const int ComPosFluidPumpIn = 35;
+    private const int ComPosFluidPumpOut = 36;
     private const int ComPosFluidReaction = 37;
+    private const int ComPosFluidConsume = 38;
+    private const int ComPosFluidSpray = 39;
     private const int ComPosBatteryBurn = 40;
+    private const int ComPosCacheIn1 = 41;
+    private const int ComPosCacheFluidIn1 = 46;
+    private const int ComPosCacheOut1 = 51;
+    private const int ComPosCacheFluidOut1 = 56;
+    private const int ComPosBoxBridge1 = 71;
     private const int ComPosGridBox1 = 81;
+    private const int ComPosFluidBridge1 = 91;
     private const int ComPosFluidConveyor = 96;
+    private const int ComPosFluidRouter = 97;
     private const int ComPosFluidUdPipe = 98;
     private const int ComPosBattle1 = 101;
+    private const int ComPosWaterCollector = 106;
     private const int ComPosGasCollector = 107;
+    private const int ComPosBusStart = 122;
+    private const int ComPosBusFree = 123;
+    private const int ComPosSewageTreatProduct = 126;
+    private const int ComPosActivatorCost = 127;
+    private const int ComPosEnvGenerator = 128;
+    private const int ComPosEnvReceiver = 129;
     private const int ComPosBoxValve1 = 131;
     private const int ComPosFluidValve1 = 141;
     private const int ComPosSocial = 150;
     private const int ComPosSign = 151;
+    private const int ComPosWonderSupply = 152;
     private const int ComPosFormationStake = 153;
 
     // Verified against FactoryItemTable.json (highest tier first).
@@ -257,6 +330,7 @@ public sealed class FactoryHandlers
                     p.ToProducerMode);
 
                 chapter.Nodes.Add(node);
+                AutoConnectPowerPoleNode(chapter, ctx.Assets, node, wireChangesByMap);
                 modifiedNodes.Add(node);
                 powerChanged = true;
                 stateMutated = true;
@@ -278,7 +352,12 @@ public sealed class FactoryHandlers
                     break;
                 }
 
-                var startPos = p.Points.Count > 0 ? p.Points[0] : null;
+                var sanitizedPts = p.Points.Count > 0
+                    ? FactoryAdvancedHandlers.SanitizeConveyorPointArrays(p.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }))
+                    : [];
+                var startPos = sanitizedPts.Count > 0
+                    ? new SCD_VEC3_INT { X = sanitizedPts[0][0], Y = sanitizedPts[0][1], Z = sanitizedPts[0][2] }
+                    : (p.Points.Count > 0 ? p.Points[0] : null);
                 var dir = p.DirectionIn ?? p.DirectionOut;
                 var node = CreateNode(
                     chapter,
@@ -288,8 +367,8 @@ public sealed class FactoryHandlers
                     startPos,
                     dir,
                     producerMode: null);
-                if (p.Points.Count > 0)
-                    node.ConveyorPoints = p.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }).ToList();
+                if (sanitizedPts.Count > 0)
+                    node.ConveyorPoints = sanitizedPts;
 
                 chapter.Nodes.Add(node);
                 modifiedNodes.Add(node);
@@ -417,10 +496,21 @@ public sealed class FactoryHandlers
                     }
                 }
 
+                foreach (var placedNode in placedByBpIndex)
+                {
+                    if (placedNode is not null)
+                        AutoConnectPowerPoleNode(chapter, ctx.Assets, placedNode, wireChangesByMap);
+                }
+
                 foreach (var conv in bp.ConveyorNodes)
                 {
                     if (string.IsNullOrWhiteSpace(conv.TemplateId)) continue;
-                    var startPos = conv.Points.Count > 0 ? conv.Points[0] : null;
+                    var sanitizedPts = conv.Points.Count > 0
+                        ? FactoryAdvancedHandlers.SanitizeConveyorPointArrays(conv.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }))
+                        : [];
+                    var startPos = sanitizedPts.Count > 0
+                        ? new SCD_VEC3_INT { X = sanitizedPts[0][0], Y = sanitizedPts[0][1], Z = sanitizedPts[0][2] }
+                        : (conv.Points.Count > 0 ? conv.Points[0] : null);
                     var dir = conv.DirectionIn ?? conv.DirectionOut;
                     var node = CreateNode(
                         chapter,
@@ -430,8 +520,8 @@ public sealed class FactoryHandlers
                         startPos,
                         dir,
                         producerMode: null);
-                    if (conv.Points.Count > 0)
-                        node.ConveyorPoints = conv.Points.Select(pt => new[] { pt.X, pt.Y, pt.Z }).ToList();
+                    if (sanitizedPts.Count > 0)
+                        node.ConveyorPoints = sanitizedPts;
                     chapter.Nodes.Add(node);
                     modifiedNodes.Add(node);
                 }
@@ -588,6 +678,12 @@ public sealed class FactoryHandlers
                     if (!string.IsNullOrEmpty(m.ToProducerMode))
                     {
                         ApplyProducerMode(node, ctx.Assets, m.ToProducerMode);
+                    }
+
+                    if (!HasAnyWireOnNode(chapter, node) &&
+                        AutoConnectPowerPoleNode(chapter, ctx.Assets, node, wireChangesByMap) > 0)
+                    {
+                        powerChanged = true;
                     }
 
                     modifiedNodes.Add(node);
@@ -758,13 +854,15 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                SyncNodeSlotCaches(node, ctx.Assets);
+                var targetPos = ResolveTargetSlotPosForPut(node, m.ComponentId, m.ItemId, ctx.Assets);
                 var moveCount = ComputeDepotMoveCount(ctx.Assets, m.ItemId, available, m.Mode);
                 if (useFactoryDepot)
                     await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, m.ItemId, -moveCount, ct);
                 else
                     await _inventory.AddStackableItemAsync(ctx.Player, ctx, m.ItemId, -moveCount, ct: ct);
 
-                AddToNodeCache(node, m.ItemId, moveCount);
+                AddToNodeCache(node, m.ItemId, moveCount, targetPos, ctx.Assets);
                 if (node.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(node, m.ItemId, moveCount))
                     powerChanged = true;
                 modifiedNodes.Add(node);
@@ -772,7 +870,7 @@ public sealed class FactoryHandlers
 
                 ret.MoveItemDepotToCache = new SCD_FACTORY_OP_RET_MOVE_ITEM_DEPOT_TO_CACHE
                 {
-                    ToComponentId = node.PrimaryComponentId + 1,
+                    ToComponentId = ResolveSlotComponentId(node, targetPos, ctx.Assets),
                     ToGridIndex = m.CacheGridIndex
                 };
                 break;
@@ -790,15 +888,18 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                SyncNodeSlotCaches(node, ctx.Assets);
+                var sourcePos = TryResolveExactSlotPosFromComId(node, m.ComponentId, ctx.Assets);
                 var movedAny = false;
                 if (!string.IsNullOrWhiteSpace(m.ItemId))
                 {
-                    if (node.CacheItems.TryGetValue(m.ItemId, out var count) && count > 0)
+                    var count = GetAvailableCountFromSlotOrNode(node, m.ItemId, sourcePos, out var resolvedPos);
+                    if (count > 0)
                     {
                         var moveCount = (!m.All && m.Mode == ITEM_MOVE_MODE.HalfGrid)
                             ? Math.Max(1, count / 2)
                             : count;
-                        RemoveFromNodeCache(node, m.ItemId, moveCount);
+                        RemoveFromNodeCache(node, m.ItemId, moveCount, resolvedPos);
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, m.ItemId, moveCount, ct);
                         movedAny = true;
                     }
@@ -808,13 +909,13 @@ public sealed class FactoryHandlers
                         ret.ErrMessage = $"Item '{m.ItemId}' not found in node cache.";
                     }
                 }
-                else if (node.CacheItems.Count > 0)
+                else
                 {
-                    var snapshot = node.CacheItems.ToList();
-                    foreach (var (itemId, count) in snapshot)
+                    var snapshot = GetSlotOrNodeItemsSnapshot(node, sourcePos);
+                    foreach (var (itemId, count, itemSlotPos) in snapshot)
                     {
                         if (count <= 0) continue;
-                        RemoveFromNodeCache(node, itemId, count);
+                        RemoveFromNodeCache(node, itemId, count, itemSlotPos);
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
                         movedAny = true;
                         if (!m.All) break;
@@ -847,10 +948,12 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                SyncNodeSlotCaches(node, ctx.Assets);
                 var moveCount = m.Mode == ITEM_MOVE_MODE.HalfGrid
                     ? Math.Max(1, grid.Count / 2)
                     : grid.Count;
                 var itemId = grid.Id;
+                var targetPos = ResolveTargetSlotPosForPut(node, m.ComponentId, itemId, ctx.Assets);
                 grid.Count -= moveCount;
 
                 var bagMod = new SCD_ITEM_BAG_MODIFY { GridLimit = DefaultBagGridLimit };
@@ -876,7 +979,7 @@ public sealed class FactoryHandlers
                     Bag = bagMod
                 }, ct);
 
-                AddToNodeCache(node, itemId, moveCount);
+                AddToNodeCache(node, itemId, moveCount, targetPos, ctx.Assets);
                 if (node.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(node, itemId, moveCount))
                     powerChanged = true;
                 modifiedNodes.Add(node);
@@ -884,7 +987,7 @@ public sealed class FactoryHandlers
 
                 ret.MoveItemBagToCache = new SCD_FACTORY_OP_RET_MOVE_ITEM_BAG_TO_CACHE
                 {
-                    ToComponentId = node.PrimaryComponentId + 1,
+                    ToComponentId = ResolveSlotComponentId(node, targetPos, ctx.Assets),
                     ToGridIndex = m.CacheGridIndex
                 };
                 break;
@@ -903,15 +1006,18 @@ public sealed class FactoryHandlers
                     break;
                 }
 
-                var itemsToMove = new List<(string ItemId, int Count)>();
+                SyncNodeSlotCaches(node, ctx.Assets);
+                var sourcePos = TryResolveExactSlotPosFromComId(node, m.ComponentId, ctx.Assets);
+                var itemsToMove = new List<(string ItemId, int Count, int? SlotPos)>();
                 if (!string.IsNullOrWhiteSpace(m.ItemId))
                 {
-                    if (node.CacheItems.TryGetValue(m.ItemId, out var count) && count > 0)
+                    var count = GetAvailableCountFromSlotOrNode(node, m.ItemId, sourcePos, out var resolvedPos);
+                    if (count > 0)
                     {
                         var moveCount = (!m.All && m.Mode == ITEM_MOVE_MODE.HalfGrid)
                             ? Math.Max(1, count / 2)
                             : count;
-                        itemsToMove.Add((m.ItemId, moveCount));
+                        itemsToMove.Add((m.ItemId, moveCount, resolvedPos));
                     }
                     else
                     {
@@ -919,20 +1025,20 @@ public sealed class FactoryHandlers
                         ret.ErrMessage = $"Item '{m.ItemId}' not found in node cache.";
                     }
                 }
-                else if (node.CacheItems.Count > 0)
+                else
                 {
-                    var snapshot = node.CacheItems.Where(kv => kv.Value > 0).ToList();
+                    var snapshot = GetSlotOrNodeItemsSnapshot(node, sourcePos);
                     if (m.All)
                     {
-                        foreach (var (id, count) in snapshot)
-                            itemsToMove.Add((id, count));
+                        foreach (var (id, count, itemSlotPos) in snapshot)
+                            itemsToMove.Add((id, count, itemSlotPos));
                     }
                     else if (snapshot.Count > 0)
                     {
                         var idx = m.CacheGridIndex >= 0 && m.CacheGridIndex < snapshot.Count ? m.CacheGridIndex : 0;
-                        var (id, count) = snapshot[idx];
+                        var (id, count, itemSlotPos) = snapshot[idx];
                         var moveCount = m.Mode == ITEM_MOVE_MODE.HalfGrid ? Math.Max(1, count / 2) : count;
-                        itemsToMove.Add((id, moveCount));
+                        itemsToMove.Add((id, moveCount, itemSlotPos));
                     }
                 }
 
@@ -942,19 +1048,19 @@ public sealed class FactoryHandlers
                     var touchedIndices = new HashSet<int>();
                     var preferredIndex = m.GridIndex;
 
-                    foreach (var (itemId, count) in itemsToMove)
+                    foreach (var (itemId, count, itemSlotPos) in itemsToMove)
                     {
                         var targetGrid = TryAddToBagGrid(ctx.Player.ItemBag, itemId, count, preferredIndex);
                         preferredIndex = -1; // Only apply preferred grid index to the first item
                         if (targetGrid is not null)
                         {
-                            RemoveFromNodeCache(node, itemId, count);
+                            RemoveFromNodeCache(node, itemId, count, itemSlotPos);
                             touchedIndices.Add(targetGrid.GridIndex);
                         }
                         else
                         {
                             // Bag full: overflow safely to factory depot rather than losing items
-                            RemoveFromNodeCache(node, itemId, count);
+                            RemoveFromNodeCache(node, itemId, count, itemSlotPos);
                             await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, itemId, count, ct);
                         }
                     }
@@ -996,16 +1102,28 @@ public sealed class FactoryHandlers
                 var m = req.MoveItemCacheToCache;
                 var fromNode = FindNodeByComponentOrNodeId(chapter, m.FromComponentId);
                 var toNode = FindNodeByComponentOrNodeId(chapter, m.ToComponentId);
-                if (fromNode is null || toNode is null || string.IsNullOrWhiteSpace(m.ItemId) ||
-                    !fromNode.CacheItems.TryGetValue(m.ItemId, out var count) || count <= 0)
+                if (fromNode is not null)
+                    SyncNodeSlotCaches(fromNode, ctx.Assets);
+                if (toNode is not null && !ReferenceEquals(fromNode, toNode))
+                    SyncNodeSlotCaches(toNode, ctx.Assets);
+
+                var fromSourcePos = fromNode is not null
+                    ? TryResolveExactSlotPosFromComId(fromNode, m.FromComponentId, ctx.Assets)
+                    : null;
+                var count = (fromNode is not null && !string.IsNullOrWhiteSpace(m.ItemId))
+                    ? GetAvailableCountFromSlotOrNode(fromNode, m.ItemId, fromSourcePos, out fromSourcePos)
+                    : 0;
+
+                if (fromNode is null || toNode is null || string.IsNullOrWhiteSpace(m.ItemId) || count <= 0)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
                     ret.ErrMessage = "Source or destination cache invalid.";
                 }
                 else
                 {
-                    RemoveFromNodeCache(fromNode, m.ItemId, count);
-                    AddToNodeCache(toNode, m.ItemId, count);
+                    var toTargetPos = ResolveTargetSlotPosForPut(toNode, m.ToComponentId, m.ItemId, ctx.Assets);
+                    RemoveFromNodeCache(fromNode, m.ItemId, count, fromSourcePos);
+                    AddToNodeCache(toNode, m.ItemId, count, toTargetPos, ctx.Assets);
                     if (fromNode.NodeType == NodeTypeBurnPower)
                         powerChanged = true;
                     if (toNode.NodeType == NodeTypeBurnPower && CreditBatteryBurnEnergy(toNode, m.ItemId, count))
@@ -1203,11 +1321,13 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                SyncNodeSlotCaches(node, ctx.Assets);
                 var touchedIndices = new HashSet<int>();
                 var deletedIndices = new HashSet<int>();
                 if (TryResolveFullBottleInfo(grid.Id, out var emptyBottleId, out var liquidId, out var capacity))
                 {
-                    var existingLiquid = FindNodeLiquidItemId(node);
+                    var targetFluidPos = ResolveTargetFluidSlotPosForPourIn(node, f.ComponentId, liquidId, ctx.Assets);
+                    var existingLiquid = FindSlotOrNodeLiquidItemId(node, targetFluidPos);
                     if (!string.IsNullOrEmpty(existingLiquid) &&
                         !string.Equals(existingLiquid, liquidId, StringComparison.Ordinal))
                     {
@@ -1219,16 +1339,16 @@ public sealed class FactoryHandlers
                         var qty = grid.Count;
                         grid.Id = emptyBottleId;
                         touchedIndices.Add(grid.GridIndex);
-                        AddToNodeCache(node, liquidId, qty * capacity);
+                        AddToNodeCache(node, liquidId, qty * capacity, targetFluidPos, ctx.Assets);
                         modifiedNodes.Add(node);
                         stateMutated = true;
                     }
                 }
                 else if (EmptyBottleSpecs.ContainsKey(grid.Id))
                 {
-                    var heldLiquid = FindNodeLiquidItemId(node);
+                    var sourceFluidPos = ResolveSourceFluidSlotPosForScoopOut(node, f.ComponentId, ctx.Assets);
+                    var (heldLiquid, availLiquid) = GetSlotOrNodeLiquid(node, sourceFluidPos);
                     if (string.IsNullOrEmpty(heldLiquid) ||
-                        !node.CacheItems.TryGetValue(heldLiquid, out var availLiquid) ||
                         availLiquid <= 0 ||
                         !TryResolveFilledBottleId(grid.Id, heldLiquid, out var filledId, out var cap))
                     {
@@ -1252,7 +1372,7 @@ public sealed class FactoryHandlers
                         {
                             grid.Id = filledId;
                             touchedIndices.Add(grid.GridIndex);
-                            RemoveFromNodeCache(node, heldLiquid, fillable * cap);
+                            RemoveFromNodeCache(node, heldLiquid, fillable * cap, sourceFluidPos);
                             modifiedNodes.Add(node);
                             stateMutated = true;
                         }
@@ -1287,7 +1407,7 @@ public sealed class FactoryHandlers
                             }
                             if (added > 0)
                             {
-                                RemoveFromNodeCache(node, heldLiquid, added * cap);
+                                RemoveFromNodeCache(node, heldLiquid, added * cap, sourceFluidPos);
                                 modifiedNodes.Add(node);
                                 stateMutated = true;
                             }
@@ -1315,7 +1435,7 @@ public sealed class FactoryHandlers
                             {
                                 grid.Count -= added;
                                 touchedIndices.Add(grid.GridIndex);
-                                RemoveFromNodeCache(node, heldLiquid, added * cap);
+                                RemoveFromNodeCache(node, heldLiquid, added * cap, sourceFluidPos);
                                 modifiedNodes.Add(node);
                                 stateMutated = true;
                             }
@@ -1356,9 +1476,11 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                SyncNodeSlotCaches(node, ctx.Assets);
                 if (TryResolveFullBottleInfo(f.ItemId, out var emptyId, out var liquidId, out var cap))
                 {
-                    var existingLiquid = FindNodeLiquidItemId(node);
+                    var targetFluidPos = ResolveTargetFluidSlotPosForPourIn(node, f.ComponentId, liquidId, ctx.Assets);
+                    var existingLiquid = FindSlotOrNodeLiquidItemId(node, targetFluidPos);
                     if (!string.IsNullOrEmpty(existingLiquid) &&
                         !string.Equals(existingLiquid, liquidId, StringComparison.Ordinal))
                     {
@@ -1370,16 +1492,16 @@ public sealed class FactoryHandlers
                         var qty = Math.Min(avail, DefaultBottleStackLimit);
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, f.ItemId, -qty, ct);
                         await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, emptyId, qty, ct);
-                        AddToNodeCache(node, liquidId, qty * cap);
+                        AddToNodeCache(node, liquidId, qty * cap, targetFluidPos, ctx.Assets);
                         modifiedNodes.Add(node);
                         stateMutated = true;
                     }
                 }
                 else if (EmptyBottleSpecs.ContainsKey(f.ItemId))
                 {
-                    var heldLiquid = FindNodeLiquidItemId(node);
+                    var sourceFluidPos = ResolveSourceFluidSlotPosForScoopOut(node, f.ComponentId, ctx.Assets);
+                    var (heldLiquid, availLiquid) = GetSlotOrNodeLiquid(node, sourceFluidPos);
                     if (string.IsNullOrEmpty(heldLiquid) ||
-                        !node.CacheItems.TryGetValue(heldLiquid, out var availLiquid) ||
                         availLiquid <= 0 ||
                         !TryResolveFilledBottleId(f.ItemId, heldLiquid, out var filledId, out var fillCap))
                     {
@@ -1398,7 +1520,7 @@ public sealed class FactoryHandlers
                         {
                             await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, f.ItemId, -qty, ct);
                             await _inventory.AddFactoryDepotItemAsync(ctx.Player, ctx, chapterId, filledId, qty, ct);
-                            RemoveFromNodeCache(node, heldLiquid, qty * fillCap);
+                            RemoveFromNodeCache(node, heldLiquid, qty * fillCap, sourceFluidPos);
                             modifiedNodes.Add(node);
                             stateMutated = true;
                         }
@@ -2072,18 +2194,16 @@ public sealed class FactoryHandlers
                     break;
                 }
 
-                var snapshot = node.CacheItems
-                    .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value > 0)
-                    .OrderBy(kv => kv.Key, StringComparer.Ordinal)
-                    .ToList();
+                SyncNodeSlotCaches(node, ctx.Assets);
+                var snapshot = GetAllCacheOutSolidSnapshot(node);
 
                 var touchedBag = new HashSet<int>();
                 var deletedBag = new HashSet<int>();
                 var depotOverflowIds = new HashSet<string>(StringComparer.Ordinal);
 
-                foreach (var (itemId, count) in snapshot)
+                foreach (var (itemId, count, itemSlotPos) in snapshot)
                 {
-                    RemoveFromNodeCache(node, itemId, count);
+                    RemoveFromNodeCache(node, itemId, count, itemSlotPos);
 
                     var addedToBag = AddItemToBagRespectingStack(
                         ctx.Player.ItemBag,
@@ -2688,7 +2808,7 @@ public sealed class FactoryHandlers
                     if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                         node.DirZ = 1;
                     if (newPoints is not null)
-                        node.ConveyorPoints = newPoints;
+                        node.ConveyorPoints = FactoryAdvancedHandlers.SanitizeConveyorPointArrays(newPoints);
                     if (IsMinerOrGasCollector(node))
                         UpdateMinerVeinBinding(chapter, ctx.Assets, node);
                 }
@@ -3180,7 +3300,7 @@ public sealed class FactoryHandlers
                 if (removedSet is not null && removedSet.Contains(n.NodeId))
                     continue;
                 if (emittedNodeIds.Add(n.NodeId))
-                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !isStopped, ctx.Assets, chapter));
+                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !isStopped, ctx.Assets, chapter, ctx.Player.Factory));
             }
             modNodes.RemoveNodes.AddRange(removedNodeIds.Distinct());
             await ctx.SendAsync(modNodes, ct);
@@ -3217,7 +3337,7 @@ public sealed class FactoryHandlers
                 SlotId = slotId
             };
             if (batch is not null)
-                modPending.PendingData = BuildPendingBatchProto(batch, !isStopped, ctx.Assets, chapter);
+                modPending.PendingData = BuildPendingBatchProto(batch, !isStopped, ctx.Assets, chapter, ctx.Player.Factory);
             await ctx.SendAsync(modPending, ct);
         }
 
@@ -3867,10 +3987,10 @@ public sealed class FactoryHandlers
                         if (space > 0)
                         {
                             if (consumeItem is { Count: > 0 } && !string.IsNullOrWhiteSpace(consumeItem.Id))
-                                RemoveFromNodeCache(node, consumeItem.Id, consumeItem.Count);
+                                RemoveFromNodeCache(node, consumeItem.Id, consumeItem.Count, node.NodeType == NodeTypeWaterCollector ? ComPosCacheFluidIn1 : null);
 
                             var add = Math.Min(produceRate, space);
-                            AddToNodeCache(node, miningItemId, add);
+                            AddToNodeCache(node, miningItemId, add, ComPosCacheOut1, assets);
                             cacheModifiedNodes.Add(node);
                             completedThisRound++;
                             totalCompletedRounds++;
@@ -3983,7 +4103,7 @@ public sealed class FactoryHandlers
                     ChapterId = chapterId
                 };
                 foreach (var n in cacheModifiedNodes)
-                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !stoppedNow, assets, chapter));
+                    modNodes.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(n, !stoppedNow, assets, chapter, player.Factory));
                 await liveCtx.SendAsync(modNodes, ct);
             }
 
@@ -4195,7 +4315,32 @@ public sealed class FactoryHandlers
         var mode = toMode ?? "";
         node.ProducerMode = mode;
         if (!string.IsNullOrEmpty(mode) && assets.Extracted.FactoryMachineCrafts.ContainsKey(mode))
+        {
             node.FormulaId = mode;
+            return;
+        }
+
+        if (string.IsNullOrEmpty(mode))
+        {
+            node.FormulaId = "";
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(node.FormulaId) &&
+            assets.Extracted.FactoryMachineCrafts.TryGetValue(node.FormulaId, out var curFormula) &&
+            !string.IsNullOrWhiteSpace(node.TemplateId) &&
+            assets.Extracted.FactoryMachineCrafters.TryGetValue(node.TemplateId, out var crafter) &&
+            crafter.ModeMap is { Count: > 0 })
+        {
+            var matchedMode = crafter.ModeMap.FirstOrDefault(m =>
+                string.Equals(m.ModeName, mode, StringComparison.Ordinal) ||
+                string.Equals(m.GroupName, mode, StringComparison.Ordinal));
+            if (matchedMode is not null &&
+                !string.Equals(matchedMode.GroupName, curFormula.FormulaGroupId, StringComparison.Ordinal))
+            {
+                node.FormulaId = "";
+            }
+        }
     }
 
     private static bool TryResolveMachineFormula(
@@ -4505,6 +4650,7 @@ public sealed class FactoryHandlers
         if (node is null || !CanDismantleNode(node, ctx.Assets))
             return false;
 
+        SyncNodeSlotCaches(node, ctx.Assets);
         var toReturn = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (itemId, count) in node.CacheItems)
         {
@@ -4512,6 +4658,7 @@ public sealed class FactoryHandlers
                 toReturn[itemId] = (int)Math.Min(int.MaxValue, (long)toReturn.GetValueOrDefault(itemId) + count);
         }
         node.CacheItems.Clear();
+        node.SlotCaches?.Clear();
 
         if (node.GridBoxSlots is { Count: > 0 })
         {
@@ -4558,9 +4705,9 @@ public sealed class FactoryHandlers
             }
         }
 
-        // Remove wires attached to this node's components
+        // Remove wires attached to this node's components (capped at next node's PrimaryComponentId for legacy stride-10 compatibility)
         var minCom = (ulong)node.PrimaryComponentId;
-        var maxComExclusive = minCom + GetComponentSpan(node.NodeType);
+        var maxComExclusive = GetEffectiveComponentEndExclusive(chapter, node);
         var matchNodeIdAsCom = node.NodeId < 100;
         var nodeAsCom = (ulong)node.NodeId;
         for (var i = chapter.Wires.Count - 1; i >= 0; i--)
@@ -4645,7 +4792,22 @@ public sealed class FactoryHandlers
 
     private static bool IsHubNodeType(int nodeType) => nodeType is 3 or 22 or 55;
 
-    private static uint GetComponentSpan(int nodeType) => IsHubNodeType(nodeType) ? 20u : ComponentIdStride;
+    private static uint GetComponentSpan(int nodeType) => ComponentIdStride;
+
+    private static ulong GetEffectiveComponentEndExclusive(FactoryChapterState chapter, FactoryNodeRecord node)
+    {
+        var maxEnd = (ulong)node.PrimaryComponentId + GetComponentSpan(node.NodeType);
+        foreach (var other in chapter.Nodes)
+        {
+            if (!ReferenceEquals(other, node) &&
+                other.PrimaryComponentId > node.PrimaryComponentId &&
+                other.PrimaryComponentId < maxEnd)
+            {
+                maxEnd = other.PrimaryComponentId;
+            }
+        }
+        return maxEnd;
+    }
 
     private static FactoryNodeRecord? FindNodeById(FactoryChapterState chapter, uint nodeId) =>
         chapter.Nodes.FirstOrDefault(n => n.NodeId == nodeId);
@@ -4654,8 +4816,11 @@ public sealed class FactoryHandlers
     {
         foreach (var n in chapter.Nodes)
         {
-            var span = GetComponentSpan(n.NodeType);
-            if (n.PrimaryComponentId > 0 && comId >= n.PrimaryComponentId && comId < n.PrimaryComponentId + span)
+            if (n.PrimaryComponentId <= 0 || comId < n.PrimaryComponentId)
+                continue;
+
+            var maxEnd = GetEffectiveComponentEndExclusive(chapter, n);
+            if (comId < maxEnd)
                 return n;
         }
 
@@ -4746,24 +4911,51 @@ public sealed class FactoryHandlers
             : capped;
     }
 
-    private static void AddToNodeCache(FactoryNodeRecord node, string itemId, int count)
+    private static void AddToNodeCache(
+        FactoryNodeRecord node,
+        string itemId,
+        int count,
+        int? targetSlotPos = null,
+        AssetManager? assets = null)
     {
-        if (count <= 0) return;
+        if (count <= 0 || string.IsNullOrWhiteSpace(itemId)) return;
         node.CacheItems[itemId] = (int)Math.Min(int.MaxValue, (long)node.CacheItems.GetValueOrDefault(itemId) + count);
+
+        var resolvedPos = targetSlotPos ?? ResolveDefaultSlotPosForItem(node, itemId, assets);
+        if (resolvedPos > 0)
+        {
+            node.SlotCaches ??= [];
+            if (!node.SlotCaches.TryGetValue(resolvedPos, out var slotDict) || slotDict is null)
+            {
+                slotDict = new Dictionary<string, int>(StringComparer.Ordinal);
+                node.SlotCaches[resolvedPos] = slotDict;
+            }
+            slotDict[itemId] = (int)Math.Min(int.MaxValue, (long)slotDict.GetValueOrDefault(itemId) + count);
+        }
     }
 
     /// <summary>
-    /// Attaches persisted non-core factory node components (GridBox, CacheTransport, Valve, TravelPole,
-    /// Battle/HealTower, BatteryBurn, BoxConveyor, FluidConveyor, FluidReaction, FluidUdPipe, Social, Sign,
-    /// FormationStake, and conveyor mesh points) onto <see cref="SCD_FAC_NODE"/> for both live node updates
-    /// and login chapter sync.
+    /// Attaches factory node components (core Collector / WaterCollector / GasCollector / Producer+FormulaMan+SlotCaches,
+    /// GridBox, CacheTransport, Valve, TravelPole, Battle/HealTower, BatteryBurn, BoxConveyor, FluidConveyor,
+    /// FluidContainer, FluidReaction, FluidUdPipe, Social, Sign, FormationStake, Section 4 logistical/fluid/bus/env
+    /// components, and sanitized conveyor mesh points) onto <see cref="SCD_FAC_NODE"/> without duplicates.
     /// </summary>
-    public static void AttachExtraNodeComponents(SCD_FAC_NODE nodeProto, FactoryNodeRecord node)
+    public static void AttachExtraNodeComponents(
+        SCD_FAC_NODE nodeProto,
+        FactoryNodeRecord node,
+        AssetManager? assets = null,
+        bool? inPower = null,
+        PlayerFactoryData? factoryData = null)
     {
+        SyncNodeSlotCaches(node, assets);
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        var activeInPower = (inPower ?? (nodeProto.Power?.InPower ?? true)) && !node.IsDeactive;
+
         if (node.ConveyorPoints is { Count: > 0 } && nodeProto.Transform is not null)
         {
+            var sanitizedPts = FactoryAdvancedHandlers.SanitizeConveyorPointArrays(node.ConveyorPoints);
             var mesh = new SCD_FAC_MESH { MeshType = 1 };
-            foreach (var pt in node.ConveyorPoints)
+            foreach (var pt in sanitizedPts)
             {
                 if (pt.Length >= 3)
                     mesh.Points.Add(new SCD_VEC3_INT { X = pt[0], Y = pt[1], Z = pt[2] });
@@ -4780,6 +4972,24 @@ public sealed class FactoryHandlers
             if (!nodeProto.ComponentPos.ContainsKey(pos))
                 nodeProto.ComponentPos[pos] = comId;
             nodeProto.Components.Add(com);
+        }
+
+        void AddExactComponentIfMissing(int pos, int comType, uint exactComId, SCD_FAC_COM com)
+        {
+            if (nodeProto.ComponentPos.ContainsKey(pos))
+                return;
+            var comId = nodeProto.Components.Any(c => c.ComponentId == exactComId)
+                ? AllocateExtraComponentId(nodeProto, node, exactComId >= baseId ? exactComId - baseId : 0u)
+                : exactComId;
+            com.ComponentId = comId;
+            com.ComponentType = comType;
+            nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(com);
+        }
+
+        if (IsProducerMachineNode(node, assets))
+        {
+            AttachProducerNodeComponents(nodeProto, node, activeInPower, assets, factoryData);
         }
 
         if ((node.GridBoxSlots is not null || node.NodeType == NodeTypeDepositBox) &&
@@ -4868,23 +5078,67 @@ public sealed class FactoryHandlers
             AddComponent(ComPosBoxConveyor, ComTypeBoxConveyor, 2u, new SCD_FAC_COM { BoxConveyor = bc });
         }
 
-        if (node.NodeType is NodeTypeCollector or NodeTypeWaterCollector &&
-            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Collector))
+        if (node.NodeType == NodeTypeCollector)
         {
-            var collector = new SCD_FAC_COM_COLLECTOR();
-            var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets: null, isGasCollector: false);
-            if (!string.IsNullOrWhiteSpace(miningId))
-                collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
-            AddComponent(ComPosCollector, ComTypeCollector, 0u, new SCD_FAC_COM { Collector = collector });
+            if (!nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Collector))
+            {
+                var collector = new SCD_FAC_COM_COLLECTOR();
+                var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);
+                if (!string.IsNullOrWhiteSpace(miningId))
+                    collector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+                AddExactComponentIfMissing(ComPosCollector, ComTypeCollector, baseId, new SCD_FAC_COM { Collector = collector });
+            }
+
+            AddExactComponentIfMissing(
+                ComPosCacheOut1,
+                ComTypeCache,
+                baseId + 1u,
+                new SCD_FAC_COM { Cache = BuildSolidSlotCacheProto(node, ComPosCacheOut1, includeFallbackNonFluid: true) });
         }
-        else if (node.NodeType == NodeTypeGasCollector &&
-                 !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.GasCollector))
+        else if (node.NodeType == NodeTypeWaterCollector)
         {
-            var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR();
-            var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets: null, isGasCollector: true);
-            if (!string.IsNullOrWhiteSpace(miningId))
-                gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
-            AddComponent(ComPosGasCollector, ComTypeGasCollector, 0u, new SCD_FAC_COM { GasCollector = gasCollector });
+            if (!nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.WaterCollector))
+            {
+                var waterCollector = new SCD_FAC_COM_WATER_COLLECTOR
+                {
+                    InProduce = activeInPower && GetNodeItemCount(node, DefaultLiquidWaterId) > 0
+                };
+                var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets, isGasCollector: false);
+                if (!string.IsNullOrWhiteSpace(miningId))
+                    waterCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+                AddExactComponentIfMissing(ComPosWaterCollector, ComTypeWaterCollector, baseId, new SCD_FAC_COM { WaterCollector = waterCollector });
+            }
+
+            AddExactComponentIfMissing(
+                ComPosCacheFluidIn1,
+                ComTypeFluidContainer,
+                baseId + 1u,
+                new SCD_FAC_COM { FluidContainer = BuildFluidSlotContainerProto(node, ComPosCacheFluidIn1, preferredFluidId: DefaultLiquidWaterId) });
+            AddExactComponentIfMissing(
+                ComPosCacheOut1,
+                ComTypeCache,
+                baseId + 2u,
+                new SCD_FAC_COM { Cache = BuildSolidSlotCacheProto(node, ComPosCacheOut1, includeFallbackNonFluid: true) });
+        }
+        else if (node.NodeType == NodeTypeGasCollector)
+        {
+            if (!nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.GasCollector))
+            {
+                var gasCollector = new SCD_FAC_COM_GAS_COLLECTOR
+                {
+                    CurrentProgress = FormatGasCollectorProgress(0L)
+                };
+                var miningId = LoginSyncService.ResolveAdvertisedMinerItemId(node, assets, isGasCollector: true);
+                if (!string.IsNullOrWhiteSpace(miningId))
+                    gasCollector.ItemsRound.Add(new SCD_FACTORY_SYNC_ITEM { Id = miningId, Count = 1 });
+                AddExactComponentIfMissing(ComPosGasCollector, ComTypeGasCollector, baseId, new SCD_FAC_COM { GasCollector = gasCollector });
+            }
+
+            AddExactComponentIfMissing(
+                ComPosCacheOut1,
+                ComTypeCache,
+                baseId + 1u,
+                new SCD_FAC_COM { Cache = BuildAllItemsSlotCacheProto(node, ComPosCacheOut1) });
         }
 
         if ((node.FluidConveyorReversed || node.NodeType == NodeTypeFluidConveyor) &&
@@ -4902,17 +5156,33 @@ public sealed class FactoryHandlers
             AddComponent(ComPosFluidConveyor, ComTypeFluidConveyor, 2u, new SCD_FAC_COM { FluidConveyor = fc });
         }
 
-        var hasHeldFluid = TryFindNodeFluidHoldItem(node, out var containerFluidId, out var containerFluidCount);
-        if ((node.NodeType == NodeTypeFluidContainer || (hasHeldFluid && node.NodeType != NodeTypeFluidConveyor)) &&
-            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidContainer))
+        // Pos 34 FluidContainer is strictly for dedicated FluidContainer buildings (NodeType 28/29).
+        if (node.NodeType is NodeTypeFluidContainer or NodeTypeVirtualFluidContainer &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidContainer))
         {
-            var fluidContainer = new SCD_FAC_COM_FLUID_CONTAINER
-            {
-                HoldItem = hasHeldFluid
-                    ? new SCD_FACTORY_SYNC_ITEM { Id = containerFluidId, Count = containerFluidCount }
-                    : new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
-            };
-            AddComponent(ComPosFluidContainer, ComTypeFluidContainer, 2u, new SCD_FAC_COM { FluidContainer = fluidContainer });
+            AddExactComponentIfMissing(
+                ComPosFluidContainer,
+                ComTypeFluidContainer,
+                baseId + 2u,
+                new SCD_FAC_COM { FluidContainer = BuildFluidSlotContainerProto(node, ComPosFluidContainer) });
+        }
+
+        // UdPipeLoader (43) / UdPipeUnloader (44) mount their pipe input/output fluid container slot (46 / 56).
+        if (node.NodeType == NodeTypeUdPipeLoader && !nodeProto.ComponentPos.ContainsKey(ComPosCacheFluidIn1))
+        {
+            AddExactComponentIfMissing(
+                ComPosCacheFluidIn1,
+                ComTypeFluidContainer,
+                baseId + 2u,
+                new SCD_FAC_COM { FluidContainer = BuildFluidSlotContainerProto(node, ComPosCacheFluidIn1) });
+        }
+        else if (node.NodeType == NodeTypeUdPipeUnloader && !nodeProto.ComponentPos.ContainsKey(ComPosCacheFluidOut1))
+        {
+            AddExactComponentIfMissing(
+                ComPosCacheFluidOut1,
+                ComTypeFluidContainer,
+                baseId + 2u,
+                new SCD_FAC_COM { FluidContainer = BuildFluidSlotContainerProto(node, ComPosCacheFluidOut1) });
         }
 
         if ((node.ValveState is not null || node.NodeType is NodeTypeBoxValve or NodeTypeFluidValve) &&
@@ -4976,6 +5246,207 @@ public sealed class FactoryHandlers
             });
         }
 
+        // Issue #1 §4 — Default Component Enum Coverage
+        if (node.NodeType == NodeTypeBoxRouterM1 &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBoxRouter) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BoxRouterM1))
+        {
+            AddComponent(ComPosBoxRouter, ComTypeBoxRouterM1, 0u, new SCD_FAC_COM
+            {
+                BoxRouterM1 = new SCD_FAC_COM_BOX_ROUTER_M1
+                {
+                    HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+                }
+            });
+        }
+
+        if (node.NodeType == NodeTypeBusUnloader)
+        {
+            if (!nodeProto.ComponentPos.ContainsKey(ComPosBusUnloader) &&
+                !nodeProto.Components.Any(c => c.ComponentType == ComTypeBusUnloader))
+            {
+                AddComponent(ComPosBusUnloader, ComTypeBusUnloader, 0u, new SCD_FAC_COM());
+            }
+
+            if (!nodeProto.ComponentPos.ContainsKey(ComPosSelector) &&
+                !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Selector))
+            {
+                AddComponent(ComPosSelector, ComTypeSelector, 1u, new SCD_FAC_COM
+                {
+                    Selector = new SCD_FAC_COM_SELECTOR { SelectedItemId = node.SelectedItemId ?? "" }
+                });
+            }
+        }
+
+        if (node.NodeType == NodeTypeBusLoader &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBusLoader) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BusLoader))
+        {
+            AddComponent(ComPosBusLoader, ComTypeBusLoader, 0u, new SCD_FAC_COM
+            {
+                BusLoader = new SCD_FAC_COM_BUS_LOADER { LastPutinItemId = "" }
+            });
+        }
+
+        if (node.NodeType is NodeTypePowerPole or NodeTypePowerDiffuser &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosPowerPole) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.PowerPole))
+        {
+            AddExactComponentIfMissing(ComPosPowerPole, ComTypePowerPole, baseId, new SCD_FAC_COM
+            {
+                PowerPole = new SCD_FAC_COM_POWER_POLE()
+            });
+        }
+
+        if (node.NodeType == NodeTypeBoxBridge &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBoxBridge1) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BoxBridge))
+        {
+            AddComponent(ComPosBoxBridge1, ComTypeBoxBridge, 0u, new SCD_FAC_COM
+            {
+                BoxBridge = new SCD_FAC_COM_BOX_BRIDGE
+                {
+                    HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+                }
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidRouterM1 &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidRouter) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidRouterM1))
+        {
+            AddComponent(ComPosFluidRouter, ComTypeFluidRouterM1, 0u, new SCD_FAC_COM
+            {
+                FluidRouterM1 = new SCD_FAC_COM_FLUID_ROUTER_M1
+                {
+                    HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+                }
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidBridge &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidBridge1) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidBridge))
+        {
+            AddComponent(ComPosFluidBridge1, ComTypeFluidBridge, 0u, new SCD_FAC_COM
+            {
+                FluidBridge = new SCD_FAC_COM_FLUID_BRIDGE
+                {
+                    HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+                }
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidPumpIn &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidPumpIn) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidPumpIn))
+        {
+            AddComponent(ComPosFluidPumpIn, ComTypeFluidPumpIn, 0u, new SCD_FAC_COM
+            {
+                FluidPumpIn = new SCD_FAC_COM_FLUID_PUMP_IN
+                {
+                    ItemRound = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+                }
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidPumpOut &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidPumpOut) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidPumpOut))
+        {
+            AddComponent(ComPosFluidPumpOut, ComTypeFluidPumpOut, 0u, new SCD_FAC_COM
+            {
+                FluidPumpOut = new SCD_FAC_COM_FLUID_PUMP_OUT()
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidConsume &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidConsume) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidConsume))
+        {
+            AddComponent(ComPosFluidConsume, ComTypeFluidConsume, 0u, new SCD_FAC_COM
+            {
+                FluidConsume = new SCD_FAC_COM_FLUID_CONSUME()
+            });
+        }
+
+        if (node.NodeType == NodeTypeFluidSpray &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosFluidSpray) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FluidSpray))
+        {
+            AddComponent(ComPosFluidSpray, ComTypeFluidSpray, 0u, new SCD_FAC_COM
+            {
+                FluidSpray = new SCD_FAC_COM_FLUID_SPRAY()
+            });
+        }
+
+        if (node.NodeType == NodeTypeBusStart &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBusStart) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BusStart))
+        {
+            AddComponent(ComPosBusStart, ComTypeBusStart, 0u, new SCD_FAC_COM
+            {
+                BusStart = new SCD_FAC_COM_BUS_START()
+            });
+        }
+
+        if (node.NodeType == NodeTypeBusFree &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosBusFree) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.BusFree))
+        {
+            AddComponent(ComPosBusFree, ComTypeBusFree, 0u, new SCD_FAC_COM
+            {
+                BusFree = new SCD_FAC_COM_BUS_FREE { Enabled = true }
+            });
+        }
+
+        if (node.NodeType is NodeTypeSewageTreatImport or NodeTypeSewageTreatExport &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosSewageTreatProduct) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.SewageTreatProduct))
+        {
+            AddComponent(ComPosSewageTreatProduct, ComTypeSewageTreatProduct, 0u, new SCD_FAC_COM
+            {
+                SewageTreatProduct = new SCD_FAC_COM_SEWAGE_TREAT_PRODUCT()
+            });
+        }
+
+        if (node.NodeType == NodeTypeProducerWithEnv &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosEnvReceiver) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.EnvReceiver))
+        {
+            AddComponent(ComPosEnvReceiver, ComTypeEnvReceiver, 0u, new SCD_FAC_COM
+            {
+                EnvReceiver = new SCD_FAC_COM_ENV_RECEIVER { Enable = true }
+            });
+        }
+
+        if (node.NodeType == NodeTypeEnvGenWithActivator &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosEnvGenerator) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.EnvGenerator))
+        {
+            AddComponent(ComPosEnvGenerator, ComTypeEnvGenerator, 0u, new SCD_FAC_COM
+            {
+                EnvGenerator = new SCD_FAC_COM_ENV_GENERATOR()
+            });
+        }
+
+        if (node.NodeType is NodeTypeProducerWithActivator or NodeTypeEnvGenWithActivator &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosActivatorCost) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.ActivatorCost))
+        {
+            AddComponent(ComPosActivatorCost, ComTypeActivatorCost, 0u, new SCD_FAC_COM
+            {
+                ActivatorCost = new SCD_FAC_COM_ACTIVATOR_COST()
+            });
+        }
+
+        if (node.NodeType == NodeTypeWonderSupplyPort &&
+            !nodeProto.ComponentPos.ContainsKey(ComPosWonderSupply) &&
+            !nodeProto.Components.Any(c => c.ComponentType == ComTypeWonderSupply))
+        {
+            AddComponent(ComPosWonderSupply, ComTypeWonderSupply, 0u, new SCD_FAC_COM());
+        }
+
         if (node.SocialState is not null &&
             !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.SocialValue))
         {
@@ -5015,7 +5486,10 @@ public sealed class FactoryHandlers
     private static uint AllocateExtraComponentId(SCD_FAC_NODE nodeProto, FactoryNodeRecord node, uint preferredOffset)
     {
         var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
-        var comId = baseId + preferredOffset;
+        var effectiveOffset = nodeProto.ComponentPos.ContainsKey(ComPosProducer)
+            ? Math.Max(preferredOffset, 18u)
+            : preferredOffset;
+        var comId = baseId + effectiveOffset;
         while (nodeProto.Components.Any(c => c.ComponentId == comId))
             comId++;
         return comId;
@@ -5391,7 +5865,8 @@ public sealed class FactoryHandlers
         FactoryPendingBatchRecord batch,
         bool inPower,
         AssetManager? assets = null,
-        FactoryChapterState? chapter = null)
+        FactoryChapterState? chapter = null,
+        PlayerFactoryData? factoryData = null)
     {
         var proto = new SCD_BATCH_PENDING_BUILDING_DATA
         {
@@ -5410,7 +5885,7 @@ public sealed class FactoryHandlers
             foreach (var node in batch.Nodes)
             {
                 if (node is not null)
-                    proto.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(node, inPower, assets, chapter));
+                    proto.Nodes.Add(LoginSyncService.BuildFactoryNodeProto(node, inPower, assets, chapter, factoryData));
             }
         }
         return proto;
@@ -5577,6 +6052,7 @@ public sealed class FactoryHandlers
                 }
                 transformedPts.Add([ptx, pty, ptz]);
             }
+            transformedPts = FactoryAdvancedHandlers.SanitizeConveyorPointArrays(transformedPts);
             newPoints = transformedPts;
 
             if (transformedPts.Count > 0)
@@ -5709,6 +6185,7 @@ public sealed class FactoryHandlers
                 node.CacheItems.Remove(consumeId);
             else
                 node.CacheItems[consumeId] = cur - 1;
+            DecrementFromSlotCaches(node, consumeId, 1, preferredSlotPos: null);
 
             if (string.IsNullOrWhiteSpace(burn.BurnItemId))
                 burn.BurnItemId = consumeId;
@@ -5716,7 +6193,11 @@ public sealed class FactoryHandlers
         }
     }
 
-    private static void RemoveFromNodeCache(FactoryNodeRecord node, string itemId, int count)
+    private static void RemoveFromNodeCache(
+        FactoryNodeRecord node,
+        string itemId,
+        int count,
+        int? preferredSlotPos = null)
     {
         if (count <= 0 || !node.CacheItems.TryGetValue(itemId, out var cur) || cur <= 0) return;
         var actualRemoved = Math.Min(cur, count);
@@ -5726,7 +6207,1245 @@ public sealed class FactoryHandlers
         else
             node.CacheItems[itemId] = next;
 
+        DecrementFromSlotCaches(node, itemId, actualRemoved, preferredSlotPos);
         DeductBatteryBurnEnergy(node, itemId, actualRemoved);
+    }
+
+    // -------------------------------------------------------------------------
+    // Issue #1 Batch 1 — Producer Multi-Slot Caches, FormulaMan & Auto-Connect
+    // -------------------------------------------------------------------------
+
+    public static long FormatGasCollectorProgress(long rawProgress) =>
+        rawProgress <= 0 ? 0L : rawProgress * CraftProgressMultiplier;
+
+    public static int GetNodeItemCount(FactoryNodeRecord node, string itemId)
+    {
+        if (string.IsNullOrWhiteSpace(itemId))
+            return 0;
+        if (node.CacheItems.TryGetValue(itemId, out var cnt) && cnt > 0)
+            return cnt;
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            var sum = 0;
+            foreach (var dict in node.SlotCaches.Values)
+            {
+                if (dict is not null && dict.TryGetValue(itemId, out var sc) && sc > 0)
+                    sum += sc;
+            }
+            return sum;
+        }
+        return 0;
+    }
+
+    public static bool IsFluidItemId(string? itemId) =>
+        !string.IsNullOrWhiteSpace(itemId) &&
+        (LiquidIdToBottleSuffix.ContainsKey(itemId) ||
+         GasIdToFilledJarId.ContainsKey(itemId) ||
+         itemId.StartsWith("item_liquid_", StringComparison.Ordinal) ||
+         itemId.StartsWith("item_gas_", StringComparison.Ordinal));
+
+    public static bool IsProducerMachineNode(FactoryNodeRecord node, AssetManager? assets = null)
+    {
+        if (node.NodeType == NodeTypeProducer)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(node.TemplateId) &&
+            AssetManager.IsStandardProducerMachineTemplate(node.TemplateId))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.TemplateId) &&
+            !string.Equals(node.TemplateId, "magic_balancer_1", StringComparison.Ordinal) &&
+            assets is not null &&
+            assets.Extracted.FactoryBuildings.TryGetValue(node.TemplateId, out var bld) &&
+            bld.Type == 6)
+        {
+            return true;
+        }
+
+        if ((!string.IsNullOrEmpty(node.FormulaId) || !string.IsNullOrEmpty(node.ProducerMode)) &&
+            node.NodeType is not (
+                3 or 22 or 55 or
+                NodeTypeCollector or
+                NodeTypeBurnPower or
+                NodeTypeFluidConveyor or
+                NodeTypeFluidContainer or
+                NodeTypeVirtualFluidContainer or
+                NodeTypeFluidPumpIn or
+                NodeTypeFluidPumpOut or
+                NodeTypeFluidReaction or
+                NodeTypeFluidConsume or
+                NodeTypeFluidSpray or
+                NodeTypeWaterCollector or
+                NodeTypeUdPipeLoader or
+                NodeTypeUdPipeUnloader or
+                NodeTypeSewageTreatImport or
+                NodeTypeSewageTreatExport or
+                NodeTypeEnvGenWithActivator or
+                NodeTypeGasCollector or
+                NodeTypeWonderSupplyPort or
+                NodeTypeFormationStake))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static bool ShouldMountGenericCachePos14(FactoryNodeRecord node, AssetManager? assets = null)
+    {
+        if (IsHubNodeType(node.NodeType))
+            return false;
+        if (node.NodeType is
+            NodeTypeCollector or
+            NodeTypeWaterCollector or
+            NodeTypeGasCollector or
+            NodeTypeFluidConveyor or
+            NodeTypeFluidContainer or
+            NodeTypeVirtualFluidContainer or
+            NodeTypeUdPipeLoader or
+            NodeTypeUdPipeUnloader)
+        {
+            return false;
+        }
+        return !IsProducerMachineNode(node, assets);
+    }
+
+    private static uint GetProducerSlotOffset(int pos) => pos switch
+    {
+        >= 41 and <= 44 => (uint)(2 + (pos - 41)),
+        >= 46 and <= 49 => (uint)(6 + (pos - 46)),
+        >= 51 and <= 54 => (uint)(10 + (pos - 51)),
+        >= 56 and <= 59 => (uint)(14 + (pos - 56)),
+        _ => 2u
+    };
+
+    private static bool TryGetProducerSlotPosFromOffset(uint offset, out int pos)
+    {
+        if (offset is >= 2 and <= 5) { pos = 41 + (int)(offset - 2); return true; }
+        if (offset is >= 6 and <= 9) { pos = 46 + (int)(offset - 6); return true; }
+        if (offset is >= 10 and <= 13) { pos = 51 + (int)(offset - 10); return true; }
+        if (offset is >= 14 and <= 17) { pos = 56 + (int)(offset - 14); return true; }
+        pos = 0;
+        return false;
+    }
+
+    public static (int SolidIn, int FluidIn, int SolidOut, int FluidOut) ResolveProducerSlotCounts(
+        FactoryNodeRecord node,
+        AssetManager? assets)
+    {
+        var solidIn = 0;
+        var fluidIn = 0;
+        var solidOut = 0;
+        var fluidOut = 0;
+
+        static void AccumulateFormulaCounts(
+            FactoryMachineCraftEntry f,
+            ref int maxSolidIn,
+            ref int maxFluidIn,
+            ref int maxSolidOut,
+            ref int maxFluidOut)
+        {
+            var fSolidIn = 0;
+            var fFluidIn = 0;
+            if (f.Ingredients is not null)
+            {
+                foreach (var grp in f.Ingredients)
+                {
+                    if (grp.Group is null) continue;
+                    foreach (var item in grp.Group)
+                    {
+                        if (string.IsNullOrWhiteSpace(item.Id) || item.Count <= 0) continue;
+                        if (IsFluidItemId(item.Id)) fFluidIn++;
+                        else fSolidIn++;
+                    }
+                }
+            }
+
+            var fSolidOut = 0;
+            var fFluidOut = 0;
+            if (f.Outcomes is not null)
+            {
+                foreach (var grp in f.Outcomes)
+                {
+                    if (grp.Group is null) continue;
+                    foreach (var item in grp.Group)
+                    {
+                        if (string.IsNullOrWhiteSpace(item.Id) || item.Count <= 0) continue;
+                        if (IsFluidItemId(item.Id)) fFluidOut++;
+                        else fSolidOut++;
+                    }
+                }
+            }
+
+            if (fSolidIn > maxSolidIn) maxSolidIn = fSolidIn;
+            if (fFluidIn > maxFluidIn) maxFluidIn = fFluidIn;
+            if (fSolidOut > maxSolidOut) maxSolidOut = fSolidOut;
+            if (fFluidOut > maxFluidOut) maxFluidOut = fFluidOut;
+        }
+
+        var foundAnyCraft = false;
+        if (assets is not null)
+        {
+            if (TryResolveMachineFormula(assets, node, out var activeFormula))
+            {
+                AccumulateFormulaCounts(activeFormula, ref solidIn, ref fluidIn, ref solidOut, ref fluidOut);
+                foundAnyCraft = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(node.TemplateId))
+            {
+                foreach (var craft in assets.Extracted.FactoryMachineCrafts.Values)
+                {
+                    if (!string.Equals(craft.MachineId, node.TemplateId, StringComparison.Ordinal))
+                        continue;
+                    AccumulateFormulaCounts(craft, ref solidIn, ref fluidIn, ref solidOut, ref fluidOut);
+                    foundAnyCraft = true;
+                }
+
+                if (!foundAnyCraft &&
+                    assets.Extracted.FactoryMachineCrafters.TryGetValue(node.TemplateId, out var crafter) &&
+                    crafter.ModeMap is { Count: > 0 })
+                {
+                    var groupSet = crafter.ModeMap
+                        .Where(m => !string.IsNullOrWhiteSpace(m.GroupName))
+                        .Select(m => m.GroupName!)
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (groupSet.Count > 0)
+                    {
+                        foreach (var craft in assets.Extracted.FactoryMachineCrafts.Values)
+                        {
+                            if (!string.IsNullOrWhiteSpace(craft.FormulaGroupId) && groupSet.Contains(craft.FormulaGroupId))
+                            {
+                                AccumulateFormulaCounts(craft, ref solidIn, ref fluidIn, ref solidOut, ref fluidOut);
+                                foundAnyCraft = true;
+                            }
+                        }
+                    }
+                }
+
+                if (assets.Extracted.FactoryBuildings.TryGetValue(node.TemplateId, out var bld))
+                {
+                    var pipeInPorts = bld.InputPorts?.Count(p => p.IsPipe) ?? 0;
+                    var pipeOutPorts = bld.OutputPorts?.Count(p => p.IsPipe) ?? 0;
+                    var solidInPorts = bld.InputPorts?.Count(p => !p.IsPipe) ?? 0;
+                    var solidOutPorts = bld.OutputPorts?.Count(p => !p.IsPipe) ?? 0;
+
+                    if (pipeInPorts > 0 && fluidIn == 0)
+                        fluidIn = Math.Min(4, pipeInPorts);
+                    if (pipeOutPorts > 0 && fluidOut == 0)
+                        fluidOut = Math.Min(4, pipeOutPorts);
+                    if (!foundAnyCraft)
+                    {
+                        if (solidInPorts > 0 && solidIn == 0)
+                            solidIn = 1;
+                        if (solidOutPorts > 0 && solidOut == 0)
+                            solidOut = 1;
+                    }
+                }
+            }
+        }
+
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            foreach (var (pos, dict) in node.SlotCaches)
+            {
+                if (dict is not { Count: > 0 } || !dict.Values.Any(v => v > 0))
+                    continue;
+                if (pos is >= 41 and <= 44) solidIn = Math.Max(solidIn, pos - 40);
+                else if (pos is >= 46 and <= 49) fluidIn = Math.Max(fluidIn, pos - 45);
+                else if (pos is >= 51 and <= 54) solidOut = Math.Max(solidOut, pos - 50);
+                else if (pos is >= 56 and <= 59) fluidOut = Math.Max(fluidOut, pos - 55);
+            }
+        }
+
+        if (solidIn == 0 && fluidIn == 0 && solidOut == 0 && fluidOut == 0)
+        {
+            solidIn = 1;
+            solidOut = 1;
+        }
+
+        return (
+            Math.Clamp(solidIn, 0, 4),
+            Math.Clamp(fluidIn, 0, 4),
+            Math.Clamp(solidOut, 0, 4),
+            Math.Clamp(fluidOut, 0, 4));
+    }
+
+    internal static SCD_FAC_COM_FORMULA_MAN BuildFormulaManProto(
+        FactoryNodeRecord node,
+        AssetManager? assets,
+        PlayerFactoryData? factoryData)
+    {
+        var fm = new SCD_FAC_COM_FORMULA_MAN
+        {
+            LockedFormulaId = node.FormulaId ?? ""
+        };
+
+        FactoryMachineCrafterEntry? crafter = null;
+        if (assets is not null && !string.IsNullOrWhiteSpace(node.TemplateId))
+        {
+            assets.Extracted.FactoryMachineCrafters.TryGetValue(node.TemplateId, out crafter);
+
+            var allMatching = assets.Extracted.FactoryMachineCrafts.Values
+                .Where(f => string.Equals(f.MachineId, node.TemplateId, StringComparison.Ordinal))
+                .OrderBy(f => f.Id, StringComparer.Ordinal)
+                .Select(f => f.Id)
+                .ToList();
+
+            if (allMatching.Count == 0 && crafter?.ModeMap is { Count: > 0 })
+            {
+                var groups = crafter.ModeMap
+                    .Where(m => !string.IsNullOrWhiteSpace(m.GroupName))
+                    .Select(m => m.GroupName!)
+                    .ToHashSet(StringComparer.Ordinal);
+                if (groups.Count > 0)
+                {
+                    allMatching = assets.Extracted.FactoryMachineCrafts.Values
+                        .Where(f => !string.IsNullOrWhiteSpace(f.FormulaGroupId) && groups.Contains(f.FormulaGroupId))
+                        .OrderBy(f => f.Id, StringComparer.Ordinal)
+                        .Select(f => f.Id)
+                        .ToList();
+                }
+            }
+
+            List<string> selectedFormulas;
+            if (factoryData?.UnlockedFormulas is { Count: > 0 })
+            {
+                var unlockedSet = factoryData.UnlockedFormulas.ToHashSet(StringComparer.Ordinal);
+                selectedFormulas = allMatching.Where(id => unlockedSet.Contains(id)).ToList();
+                if (!string.IsNullOrWhiteSpace(node.FormulaId) &&
+                    !selectedFormulas.Contains(node.FormulaId, StringComparer.Ordinal) &&
+                    assets.Extracted.FactoryMachineCrafts.ContainsKey(node.FormulaId))
+                {
+                    selectedFormulas.Add(node.FormulaId);
+                }
+
+                if (selectedFormulas.Count == 0)
+                    selectedFormulas = allMatching;
+            }
+            else
+            {
+                selectedFormulas = allMatching;
+            }
+
+            fm.FormulaIds.AddRange(selectedFormulas);
+        }
+        else if (!string.IsNullOrWhiteSpace(node.FormulaId))
+        {
+            fm.FormulaIds.Add(node.FormulaId);
+        }
+
+        var (curMode, curGroup) = ResolveProducerModeAndGroup(node, assets, crafter);
+        fm.CurrentMode = curMode;
+        fm.CurrentGroup = curGroup;
+        return fm;
+    }
+
+    private static (string Mode, string Group) ResolveProducerModeAndGroup(
+        FactoryNodeRecord node,
+        AssetManager? assets,
+        FactoryMachineCrafterEntry? crafter)
+    {
+        if (!string.IsNullOrWhiteSpace(node.FormulaId) &&
+            assets is not null &&
+            assets.Extracted.FactoryMachineCrafts.TryGetValue(node.FormulaId, out var activeCraft) &&
+            !string.IsNullOrWhiteSpace(activeCraft.FormulaGroupId))
+        {
+            var matched = crafter?.ModeMap?.FirstOrDefault(m =>
+                string.Equals(m.GroupName, activeCraft.FormulaGroupId, StringComparison.Ordinal));
+            if (matched is not null)
+                return (matched.ModeName ?? "normal", matched.GroupName ?? activeCraft.FormulaGroupId);
+            return ("normal", activeCraft.FormulaGroupId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(node.ProducerMode))
+        {
+            if (crafter?.ModeMap is { Count: > 0 })
+            {
+                var byMode = crafter.ModeMap.FirstOrDefault(m =>
+                    string.Equals(m.ModeName, node.ProducerMode, StringComparison.Ordinal));
+                if (byMode is not null)
+                    return (byMode.ModeName ?? node.ProducerMode, byMode.GroupName ?? "");
+
+                var byGroup = crafter.ModeMap.FirstOrDefault(m =>
+                    string.Equals(m.GroupName, node.ProducerMode, StringComparison.Ordinal));
+                if (byGroup is not null)
+                    return (byGroup.ModeName ?? "normal", byGroup.GroupName ?? node.ProducerMode);
+            }
+
+            if (assets is not null &&
+                assets.Extracted.FactoryMachineCrafts.TryGetValue(node.ProducerMode, out var modeCraft) &&
+                !string.IsNullOrWhiteSpace(modeCraft.FormulaGroupId))
+            {
+                var matched = crafter?.ModeMap?.FirstOrDefault(m =>
+                    string.Equals(m.GroupName, modeCraft.FormulaGroupId, StringComparison.Ordinal));
+                if (matched is not null)
+                    return (matched.ModeName ?? "normal", matched.GroupName ?? modeCraft.FormulaGroupId);
+                return ("normal", modeCraft.FormulaGroupId);
+            }
+        }
+
+        if (crafter?.ModeMap is { Count: > 0 })
+        {
+            var defUnlocked = crafter.ModeMap.FirstOrDefault(m =>
+                !string.IsNullOrWhiteSpace(m.ModeName) &&
+                crafter.ModeUnlockDefaultMap is not null &&
+                crafter.ModeUnlockDefaultMap.TryGetValue(m.ModeName, out var unlocked) &&
+                unlocked);
+            var chosen = defUnlocked ?? crafter.ModeMap[0];
+            return (chosen.ModeName ?? "normal", chosen.GroupName ?? "");
+        }
+
+        return (!string.IsNullOrWhiteSpace(node.ProducerMode) ? node.ProducerMode : "normal", "");
+    }
+
+    internal static void AttachProducerNodeComponents(
+        SCD_FAC_NODE nodeProto,
+        FactoryNodeRecord node,
+        bool activeInPower,
+        AssetManager? assets,
+        PlayerFactoryData? factoryData)
+    {
+        SyncNodeSlotCaches(node, assets);
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+
+        if (!nodeProto.ComponentPos.ContainsKey(ComPosProducer) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.Producer))
+        {
+            var formulaId = node.FormulaId ?? "";
+            nodeProto.ComponentPos[ComPosProducer] = baseId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = baseId,
+                ComponentType = ComTypeProducer,
+                Producer = new SCD_FAC_COM_PRODUCER
+                {
+                    FormulaId = formulaId,
+                    LastFormulaId = formulaId,
+                    InProduce = activeInPower && !string.IsNullOrEmpty(formulaId)
+                }
+            });
+        }
+
+        if (!nodeProto.ComponentPos.ContainsKey(ComPosFormulaMan) &&
+            !nodeProto.Components.Any(c => c.ComponentPayloadCase == SCD_FAC_COM.ComponentPayloadOneofCase.FormulaMan))
+        {
+            var fmComId = baseId + 1u;
+            nodeProto.ComponentPos[ComPosFormulaMan] = fmComId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = fmComId,
+                ComponentType = ComTypeFormulaMan,
+                FormulaMan = BuildFormulaManProto(node, assets, factoryData)
+            });
+        }
+
+        var (solidIn, fluidIn, solidOut, fluidOut) = ResolveProducerSlotCounts(node, assets);
+
+        for (var i = 0; i < solidIn; i++)
+        {
+            var pos = ComPosCacheIn1 + i;
+            if (nodeProto.ComponentPos.ContainsKey(pos)) continue;
+            var comId = baseId + GetProducerSlotOffset(pos);
+            nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = comId,
+                ComponentType = ComTypeCache,
+                Cache = BuildSolidSlotCacheProto(node, pos, includeFallbackNonFluid: false)
+            });
+        }
+
+        for (var i = 0; i < fluidIn; i++)
+        {
+            var pos = ComPosCacheFluidIn1 + i;
+            if (nodeProto.ComponentPos.ContainsKey(pos)) continue;
+            var comId = baseId + GetProducerSlotOffset(pos);
+            nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = comId,
+                ComponentType = ComTypeFluidContainer,
+                FluidContainer = BuildFluidSlotContainerProto(node, pos)
+            });
+        }
+
+        for (var i = 0; i < solidOut; i++)
+        {
+            var pos = ComPosCacheOut1 + i;
+            if (nodeProto.ComponentPos.ContainsKey(pos)) continue;
+            var comId = baseId + GetProducerSlotOffset(pos);
+            nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = comId,
+                ComponentType = ComTypeCache,
+                Cache = BuildSolidSlotCacheProto(node, pos, includeFallbackNonFluid: false)
+            });
+        }
+
+        for (var i = 0; i < fluidOut; i++)
+        {
+            var pos = ComPosCacheFluidOut1 + i;
+            if (nodeProto.ComponentPos.ContainsKey(pos)) continue;
+            var comId = baseId + GetProducerSlotOffset(pos);
+            nodeProto.ComponentPos[pos] = comId;
+            nodeProto.Components.Add(new SCD_FAC_COM
+            {
+                ComponentId = comId,
+                ComponentType = ComTypeFluidContainer,
+                FluidContainer = BuildFluidSlotContainerProto(node, pos)
+            });
+        }
+    }
+
+    internal static SCD_FAC_COM_CACHE BuildSolidSlotCacheProto(
+        FactoryNodeRecord node,
+        int slotPos,
+        bool includeFallbackNonFluid)
+    {
+        var cache = new SCD_FAC_COM_CACHE { Size = DefaultCacheStackLimit };
+        if (node.SlotCaches is not null && node.SlotCaches.TryGetValue(slotPos, out var slotItems) && slotItems is not null)
+        {
+            foreach (var (itemId, count) in slotItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                    cache.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count });
+            }
+            return cache;
+        }
+
+        if (includeFallbackNonFluid)
+        {
+            foreach (var (itemId, count) in node.CacheItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0 && !IsFluidItemId(itemId))
+                    cache.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count });
+            }
+        }
+        return cache;
+    }
+
+    internal static SCD_FAC_COM_CACHE BuildAllItemsSlotCacheProto(FactoryNodeRecord node, int slotPos)
+    {
+        var cache = new SCD_FAC_COM_CACHE { Size = DefaultCacheStackLimit };
+        if (node.SlotCaches is not null && node.SlotCaches.TryGetValue(slotPos, out var slotItems) && slotItems is not null)
+        {
+            foreach (var (itemId, count) in slotItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                    cache.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count });
+            }
+            return cache;
+        }
+
+        foreach (var (itemId, count) in node.CacheItems)
+        {
+            if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                cache.Items.Add(new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count });
+        }
+        return cache;
+    }
+
+    internal static SCD_FAC_COM_FLUID_CONTAINER BuildFluidSlotContainerProto(
+        FactoryNodeRecord node,
+        int slotPos,
+        string? preferredFluidId = null)
+    {
+        if (node.SlotCaches is not null && node.SlotCaches.TryGetValue(slotPos, out var slotItems) && slotItems is not null)
+        {
+            if (!string.IsNullOrEmpty(preferredFluidId) &&
+                slotItems.TryGetValue(preferredFluidId, out var prefCnt) &&
+                prefCnt > 0)
+            {
+                return new SCD_FAC_COM_FLUID_CONTAINER
+                {
+                    HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = preferredFluidId, Count = prefCnt }
+                };
+            }
+
+            foreach (var (itemId, count) in slotItems)
+            {
+                if (!string.IsNullOrWhiteSpace(itemId) && count > 0)
+                {
+                    return new SCD_FAC_COM_FLUID_CONTAINER
+                    {
+                        HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = itemId, Count = count }
+                    };
+                }
+            }
+
+            return new SCD_FAC_COM_FLUID_CONTAINER
+            {
+                HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+            };
+        }
+
+        if (!string.IsNullOrEmpty(preferredFluidId) &&
+            node.CacheItems.TryGetValue(preferredFluidId, out var directCnt) &&
+            directCnt > 0)
+        {
+            return new SCD_FAC_COM_FLUID_CONTAINER
+            {
+                HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = preferredFluidId, Count = directCnt }
+            };
+        }
+
+        if (slotPos is ComPosFluidContainer or ComPosCacheFluidIn1 or ComPosCacheFluidOut1 &&
+            !IsProducerMachineNode(node) &&
+            TryFindNodeFluidHoldItem(node, out var fallbackFluidId, out var fallbackFluidCnt))
+        {
+            return new SCD_FAC_COM_FLUID_CONTAINER
+            {
+                HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = fallbackFluidId, Count = fallbackFluidCnt }
+            };
+        }
+
+        return new SCD_FAC_COM_FLUID_CONTAINER
+        {
+            HoldItem = new SCD_FACTORY_SYNC_ITEM { Id = "", Count = 0 }
+        };
+    }
+
+    public static void SyncNodeSlotCaches(FactoryNodeRecord node, AssetManager? assets = null)
+    {
+        node.CacheItems ??= [];
+
+        // If a caller/test seeded SlotCaches directly while CacheItems was left empty, populate CacheItems from SlotCaches.
+        if (node.CacheItems.Count == 0 && node.SlotCaches is { Count: > 0 })
+        {
+            foreach (var dict in node.SlotCaches.Values)
+            {
+                if (dict is null) continue;
+                foreach (var (itemId, cnt) in dict)
+                {
+                    if (!string.IsNullOrWhiteSpace(itemId) && cnt > 0)
+                        node.CacheItems[itemId] = (int)Math.Min(int.MaxValue, (long)node.CacheItems.GetValueOrDefault(itemId) + cnt);
+                }
+            }
+        }
+
+        if (!UsesStructuredSlotCaches(node, assets))
+            return;
+
+        // Remove stale or non-positive entries from SlotCaches first.
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            var emptyPositions = new List<int>();
+            foreach (var (pos, dict) in node.SlotCaches)
+            {
+                if (dict is null)
+                {
+                    emptyPositions.Add(pos);
+                    continue;
+                }
+
+                var deadItems = dict
+                    .Where(kv => string.IsNullOrWhiteSpace(kv.Key) || kv.Value <= 0 || node.CacheItems.GetValueOrDefault(kv.Key) <= 0)
+                    .Select(kv => kv.Key)
+                    .ToList();
+                foreach (var k in deadItems)
+                    dict.Remove(k);
+
+                if (dict.Count == 0)
+                    emptyPositions.Add(pos);
+            }
+
+            foreach (var pos in emptyPositions)
+                node.SlotCaches.Remove(pos);
+        }
+
+        if (node.CacheItems.Count == 0)
+            return;
+
+        foreach (var (itemId, totalInCache) in node.CacheItems)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || totalInCache <= 0)
+                continue;
+
+            var assigned = 0;
+            if (node.SlotCaches is { Count: > 0 })
+            {
+                foreach (var dict in node.SlotCaches.Values)
+                {
+                    if (dict is not null && dict.TryGetValue(itemId, out var sc) && sc > 0)
+                        assigned += sc;
+                }
+            }
+
+            if (assigned < totalInCache)
+            {
+                var delta = totalInCache - assigned;
+                var slotPos = ResolveDefaultSlotPosForItem(node, itemId, assets);
+                if (slotPos > 0)
+                {
+                    node.SlotCaches ??= [];
+                    if (!node.SlotCaches.TryGetValue(slotPos, out var slotDict) || slotDict is null)
+                    {
+                        slotDict = new Dictionary<string, int>(StringComparer.Ordinal);
+                        node.SlotCaches[slotPos] = slotDict;
+                    }
+                    slotDict[itemId] = (int)Math.Min(int.MaxValue, (long)slotDict.GetValueOrDefault(itemId) + delta);
+                }
+            }
+            else if (assigned > totalInCache && node.SlotCaches is { Count: > 0 })
+            {
+                DecrementFromSlotCaches(node, itemId, assigned - totalInCache, preferredSlotPos: null);
+            }
+        }
+    }
+
+    private static bool UsesStructuredSlotCaches(FactoryNodeRecord node, AssetManager? assets) =>
+        node.NodeType is
+            NodeTypeCollector or
+            NodeTypeWaterCollector or
+            NodeTypeGasCollector or
+            NodeTypeFluidContainer or
+            NodeTypeVirtualFluidContainer or
+            NodeTypeUdPipeLoader or
+            NodeTypeUdPipeUnloader ||
+        IsProducerMachineNode(node, assets);
+
+    private static int ResolveDefaultSlotPosForItem(
+        FactoryNodeRecord node,
+        string itemId,
+        AssetManager? assets)
+    {
+        if (node.NodeType == NodeTypeCollector || node.NodeType == NodeTypeGasCollector)
+            return ComPosCacheOut1;
+
+        if (node.NodeType == NodeTypeWaterCollector)
+            return IsFluidItemId(itemId) ? ComPosCacheFluidIn1 : ComPosCacheOut1;
+
+        if (node.NodeType is NodeTypeFluidContainer or NodeTypeVirtualFluidContainer)
+            return ComPosFluidContainer;
+
+        if (node.NodeType == NodeTypeUdPipeLoader)
+            return ComPosCacheFluidIn1;
+
+        if (node.NodeType == NodeTypeUdPipeUnloader)
+            return ComPosCacheFluidOut1;
+
+        if (IsProducerMachineNode(node, assets))
+        {
+            var (solidIn, fluidIn, solidOut, fluidOut) = ResolveProducerSlotCounts(node, assets);
+            var isFluid = IsFluidItemId(itemId);
+            var isPureOutcome = false;
+
+            if (assets is not null && TryResolveMachineFormula(assets, node, out var activeFormula))
+            {
+                var inIng = activeFormula.Ingredients?.Any(g => g.Group?.Any(i => string.Equals(i.Id, itemId, StringComparison.Ordinal)) == true) == true;
+                var inOut = activeFormula.Outcomes?.Any(g => g.Group?.Any(i => string.Equals(i.Id, itemId, StringComparison.Ordinal)) == true) == true;
+                isPureOutcome = inOut && !inIng;
+            }
+
+            if (isFluid)
+            {
+                if (isPureOutcome && fluidOut > 0)
+                    return PickBestSlotInRange(node, ComPosCacheFluidOut1, fluidOut, itemId);
+                if (fluidIn > 0)
+                    return PickBestSlotInRange(node, ComPosCacheFluidIn1, fluidIn, itemId);
+                if (fluidOut > 0)
+                    return PickBestSlotInRange(node, ComPosCacheFluidOut1, fluidOut, itemId);
+                return ComPosCacheFluidIn1;
+            }
+
+            if (isPureOutcome && solidOut > 0)
+                return PickBestSlotInRange(node, ComPosCacheOut1, solidOut, itemId);
+            if (solidIn > 0)
+                return PickBestSlotInRange(node, ComPosCacheIn1, solidIn, itemId);
+            if (solidOut > 0)
+                return PickBestSlotInRange(node, ComPosCacheOut1, solidOut, itemId);
+            return ComPosCacheIn1;
+        }
+
+        return ShouldMountGenericCachePos14(node, assets) ? ComPosCache : 0;
+    }
+
+    private static int PickBestSlotInRange(FactoryNodeRecord node, int startPos, int slotCount, string itemId)
+    {
+        var count = Math.Clamp(slotCount, 1, 4);
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var pos = startPos + i;
+                if (node.SlotCaches.TryGetValue(pos, out var dict) &&
+                    dict is not null &&
+                    dict.TryGetValue(itemId, out var cur) &&
+                    cur > 0)
+                {
+                    return pos;
+                }
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var pos = startPos + i;
+                if (!node.SlotCaches.TryGetValue(pos, out var dict) ||
+                    dict is null ||
+                    !dict.Values.Any(v => v > 0))
+                {
+                    return pos;
+                }
+            }
+        }
+
+        return startPos;
+    }
+
+    private static int? TryResolveExactSlotPosFromComId(
+        FactoryNodeRecord node,
+        uint comId,
+        AssetManager? assets)
+    {
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        if (comId == node.NodeId || comId == baseId)
+            return null;
+        if (comId < baseId)
+            return null;
+
+        var offset = comId - baseId;
+        if (IsProducerMachineNode(node, assets))
+        {
+            if (TryGetProducerSlotPosFromOffset(offset, out var prodPos))
+                return prodPos;
+            return null;
+        }
+
+        if (node.NodeType == NodeTypeCollector || node.NodeType == NodeTypeGasCollector)
+            return offset == 1u ? ComPosCacheOut1 : null;
+
+        if (node.NodeType == NodeTypeWaterCollector)
+        {
+            if (offset == 1u) return ComPosCacheFluidIn1;
+            if (offset == 2u) return ComPosCacheOut1;
+            return null;
+        }
+
+        if (node.NodeType is NodeTypeFluidContainer or NodeTypeVirtualFluidContainer)
+            return offset == 2u ? ComPosFluidContainer : null;
+
+        if (node.NodeType == NodeTypeUdPipeLoader)
+            return offset == 2u ? ComPosCacheFluidIn1 : null;
+
+        if (node.NodeType == NodeTypeUdPipeUnloader)
+            return offset == 2u ? ComPosCacheFluidOut1 : null;
+
+        if (offset == 1u && ShouldMountGenericCachePos14(node, assets))
+            return ComPosCache;
+
+        return null;
+    }
+
+    private static int ResolveTargetSlotPosForPut(
+        FactoryNodeRecord node,
+        uint requestedComId,
+        string itemId,
+        AssetManager? assets)
+    {
+        var exact = TryResolveExactSlotPosFromComId(node, requestedComId, assets);
+        if (exact.HasValue)
+            return exact.Value;
+
+        if (IsProducerMachineNode(node, assets))
+        {
+            var (solidIn, fluidIn, solidOut, fluidOut) = ResolveProducerSlotCounts(node, assets);
+            if (IsFluidItemId(itemId))
+            {
+                if (fluidIn > 0)
+                    return PickBestSlotInRange(node, ComPosCacheFluidIn1, fluidIn, itemId);
+                if (fluidOut > 0)
+                    return PickBestSlotInRange(node, ComPosCacheFluidOut1, fluidOut, itemId);
+                return ComPosCacheFluidIn1;
+            }
+
+            if (solidIn > 0)
+                return PickBestSlotInRange(node, ComPosCacheIn1, solidIn, itemId);
+            if (solidOut > 0)
+                return PickBestSlotInRange(node, ComPosCacheOut1, solidOut, itemId);
+            return ComPosCacheIn1;
+        }
+
+        return ResolveDefaultSlotPosForItem(node, itemId, assets);
+    }
+
+    public static uint ResolveSlotComponentId(
+        FactoryNodeRecord node,
+        int slotPos,
+        AssetManager? assets = null)
+    {
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        if (IsProducerMachineNode(node, assets))
+            return baseId + GetProducerSlotOffset(slotPos);
+
+        if (node.NodeType == NodeTypeWaterCollector)
+            return slotPos == ComPosCacheOut1 ? baseId + 2u : baseId + 1u;
+
+        if (node.NodeType is NodeTypeCollector or NodeTypeGasCollector)
+            return baseId + 1u;
+
+        if (node.NodeType is NodeTypeFluidContainer or NodeTypeVirtualFluidContainer or NodeTypeUdPipeLoader or NodeTypeUdPipeUnloader)
+            return baseId + 2u;
+
+        return baseId + 1u;
+    }
+
+    private static int GetAvailableCountFromSlotOrNode(
+        FactoryNodeRecord node,
+        string itemId,
+        int? preferredSlotPos,
+        out int? resolvedSlotPos)
+    {
+        if (preferredSlotPos.HasValue &&
+            node.SlotCaches is not null &&
+            node.SlotCaches.TryGetValue(preferredSlotPos.Value, out var slotDict) &&
+            slotDict is not null &&
+            slotDict.TryGetValue(itemId, out var slotCnt) &&
+            slotCnt > 0)
+        {
+            resolvedSlotPos = preferredSlotPos;
+            return slotCnt;
+        }
+
+        resolvedSlotPos = null;
+        return node.CacheItems.TryGetValue(itemId, out var totalCnt) && totalCnt > 0 ? totalCnt : 0;
+    }
+
+    private static int GetAvailableCountFromSlotOrNode(
+        FactoryNodeRecord node,
+        string itemId,
+        int? preferredSlotPos) =>
+        GetAvailableCountFromSlotOrNode(node, itemId, preferredSlotPos, out _);
+
+    private static List<(string ItemId, int Count, int? SlotPos)> GetSlotOrNodeItemsSnapshot(
+        FactoryNodeRecord node,
+        int? sourceSlotPos)
+    {
+        var result = new List<(string ItemId, int Count, int? SlotPos)>();
+        if (sourceSlotPos.HasValue &&
+            node.SlotCaches is not null &&
+            node.SlotCaches.TryGetValue(sourceSlotPos.Value, out var slotDict) &&
+            slotDict is { Count: > 0 })
+        {
+            foreach (var (id, cnt) in slotDict)
+            {
+                if (!string.IsNullOrWhiteSpace(id) && cnt > 0)
+                    result.Add((id, cnt, sourceSlotPos));
+            }
+            if (result.Count > 0)
+                return result;
+        }
+
+        foreach (var (id, cnt) in node.CacheItems)
+        {
+            if (!string.IsNullOrWhiteSpace(id) && cnt > 0)
+                result.Add((id, cnt, null));
+        }
+        return result;
+    }
+
+    private static List<(string ItemId, int Count, int? SlotPos)> GetAllCacheOutSolidSnapshot(FactoryNodeRecord node)
+    {
+        var outSnapshot = new List<(string ItemId, int Count, int? SlotPos)>();
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            for (var pos = ComPosCacheOut1; pos <= ComPosCacheOut1 + 3; pos++)
+            {
+                if (!node.SlotCaches.TryGetValue(pos, out var slotDict) || slotDict is null)
+                    continue;
+                foreach (var (id, cnt) in slotDict.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (!string.IsNullOrWhiteSpace(id) && cnt > 0 && !IsFluidItemId(id))
+                        outSnapshot.Add((id, cnt, pos));
+                }
+            }
+
+            if (outSnapshot.Count > 0)
+                return outSnapshot;
+        }
+
+        return node.CacheItems
+            .Where(kv => !string.IsNullOrWhiteSpace(kv.Key) && kv.Value > 0 && !IsFluidItemId(kv.Key))
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => (kv.Key, kv.Value, (int?)null))
+            .ToList();
+    }
+
+    private static void DecrementFromSlotCaches(
+        FactoryNodeRecord node,
+        string itemId,
+        int countToRemove,
+        int? preferredSlotPos)
+    {
+        if (countToRemove <= 0 || node.SlotCaches is not { Count: > 0 })
+            return;
+
+        var rem = countToRemove;
+
+        void TryTakeFromPos(int pos)
+        {
+            if (rem <= 0 || !node.SlotCaches.TryGetValue(pos, out var dict) || dict is null)
+                return;
+            if (!dict.TryGetValue(itemId, out var cur) || cur <= 0)
+                return;
+            var take = Math.Min(cur, rem);
+            var next = cur - take;
+            if (next <= 0)
+                dict.Remove(itemId);
+            else
+                dict[itemId] = next;
+            if (dict.Count == 0)
+                node.SlotCaches.Remove(pos);
+            rem -= take;
+        }
+
+        if (preferredSlotPos.HasValue)
+            TryTakeFromPos(preferredSlotPos.Value);
+
+        if (rem > 0)
+        {
+            // Prefer input slots first (for ingredient consumption), then remaining slots in ascending order.
+            var orderedPositions = node.SlotCaches.Keys
+                .OrderBy(p => p is >= 41 and <= 49 ? 0 : 1)
+                .ThenBy(p => p)
+                .ToList();
+            foreach (var pos in orderedPositions)
+            {
+                if (rem <= 0) break;
+                TryTakeFromPos(pos);
+            }
+        }
+    }
+
+    private static int ResolveTargetFluidSlotPosForPourIn(
+        FactoryNodeRecord node,
+        uint requestedComId,
+        string liquidId,
+        AssetManager? assets)
+    {
+        var exact = TryResolveExactSlotPosFromComId(node, requestedComId, assets);
+        if (exact.HasValue && (exact.Value is ComPosFluidContainer or (>= 46 and <= 49) or (>= 56 and <= 59)))
+            return exact.Value;
+
+        if (IsProducerMachineNode(node, assets))
+        {
+            var (_, fluidIn, _, fluidOut) = ResolveProducerSlotCounts(node, assets);
+            if (fluidIn > 0)
+                return PickBestSlotInRange(node, ComPosCacheFluidIn1, fluidIn, liquidId);
+            if (fluidOut > 0)
+                return PickBestSlotInRange(node, ComPosCacheFluidOut1, fluidOut, liquidId);
+            return ComPosCacheFluidIn1;
+        }
+
+        if (node.NodeType == NodeTypeWaterCollector || node.NodeType == NodeTypeUdPipeLoader)
+            return ComPosCacheFluidIn1;
+        if (node.NodeType == NodeTypeUdPipeUnloader)
+            return ComPosCacheFluidOut1;
+        if (node.NodeType is NodeTypeFluidContainer or NodeTypeVirtualFluidContainer)
+            return ComPosFluidContainer;
+
+        return ComPosCacheFluidIn1;
+    }
+
+    private static int? ResolveSourceFluidSlotPosForScoopOut(
+        FactoryNodeRecord node,
+        uint requestedComId,
+        AssetManager? assets)
+    {
+        var exact = TryResolveExactSlotPosFromComId(node, requestedComId, assets);
+        if (exact.HasValue)
+            return exact.Value;
+
+        if (node.SlotCaches is { Count: > 0 })
+        {
+            foreach (var pos in node.SlotCaches.Keys.OrderBy(p => p))
+            {
+                if (pos is not (ComPosFluidContainer or (>= 46 and <= 49) or (>= 56 and <= 59)))
+                    continue;
+                if (node.SlotCaches.TryGetValue(pos, out var dict) &&
+                    dict is not null &&
+                    dict.Any(kv => kv.Value > 0 && LiquidIdToBottleSuffix.ContainsKey(kv.Key)))
+                {
+                    return pos;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? FindSlotOrNodeLiquidItemId(FactoryNodeRecord node, int? slotPos)
+    {
+        if (slotPos.HasValue)
+        {
+            if (node.SlotCaches is not null &&
+                node.SlotCaches.TryGetValue(slotPos.Value, out var dict) &&
+                dict is not null)
+            {
+                foreach (var (id, cnt) in dict)
+                {
+                    if (cnt > 0 && LiquidIdToBottleSuffix.ContainsKey(id))
+                        return id;
+                }
+            }
+
+            if (UsesStructuredSlotCaches(node, assets: null))
+                return null;
+        }
+
+        return FindNodeLiquidItemId(node);
+    }
+
+    private static (string? LiquidId, int Count) GetSlotOrNodeLiquid(FactoryNodeRecord node, int? slotPos)
+    {
+        if (slotPos.HasValue &&
+            node.SlotCaches is not null &&
+            node.SlotCaches.TryGetValue(slotPos.Value, out var dict) &&
+            dict is not null)
+        {
+            foreach (var (id, cnt) in dict)
+            {
+                if (cnt > 0 && LiquidIdToBottleSuffix.ContainsKey(id))
+                    return (id, cnt);
+            }
+        }
+
+        var fallback = FindNodeLiquidItemId(node);
+        return !string.IsNullOrEmpty(fallback) && node.CacheItems.TryGetValue(fallback, out var avail) && avail > 0
+            ? (fallback, avail)
+            : (null, 0);
+    }
+
+    private static bool TryResolvePowerPoleComponentId(FactoryNodeRecord node, out uint powerPoleComId)
+    {
+        var baseId = node.PrimaryComponentId > 0 ? node.PrimaryComponentId : 100u;
+        if (IsHubNodeType(node.NodeType))
+        {
+            powerPoleComId = baseId + 2u;
+            return true;
+        }
+
+        if (node.NodeType is NodeTypePowerPole or NodeTypePowerDiffuser)
+        {
+            powerPoleComId = baseId;
+            return true;
+        }
+
+        powerPoleComId = 0u;
+        return false;
+    }
+
+    private static bool HasAnyWireOnNode(FactoryChapterState chapter, FactoryNodeRecord node)
+    {
+        var minCom = (ulong)node.PrimaryComponentId;
+        var maxComExclusive = GetEffectiveComponentEndExclusive(chapter, node);
+        foreach (var w in chapter.Wires)
+        {
+            if ((w.FromComId >= minCom && w.FromComId < maxComExclusive) ||
+                (w.ToComId >= minCom && w.ToComId < maxComExclusive))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasWireBetweenNodes(
+        FactoryChapterState chapter,
+        FactoryNodeRecord nodeA,
+        uint comA,
+        FactoryNodeRecord nodeB,
+        uint comB)
+    {
+        var minA = (ulong)nodeA.PrimaryComponentId;
+        var maxA = GetEffectiveComponentEndExclusive(chapter, nodeA);
+        var minB = (ulong)nodeB.PrimaryComponentId;
+        var maxB = GetEffectiveComponentEndExclusive(chapter, nodeB);
+
+        foreach (var w in chapter.Wires)
+        {
+            if ((w.FromComId == comA && w.ToComId == comB) ||
+                (w.FromComId == comB && w.ToComId == comA))
+            {
+                return true;
+            }
+
+            var fromInA = w.FromComId >= minA && w.FromComId < maxA;
+            var toInB = w.ToComId >= minB && w.ToComId < maxB;
+            var fromInB = w.FromComId >= minB && w.FromComId < maxB;
+            var toInA = w.ToComId >= minA && w.ToComId < maxA;
+            if ((fromInA && toInB) || (fromInB && toInA))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static int AutoConnectPowerPoleNode(
+        FactoryChapterState chapter,
+        AssetManager assets,
+        FactoryNodeRecord placedNode,
+        Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)> wireChangesByMap)
+    {
+        if (placedNode.IsDeactive || !TryResolvePowerPoleComponentId(placedNode, out var placedComId))
+            return 0;
+
+        FactoryPowerPoleEntry? placedPole = null;
+        if (!string.IsNullOrWhiteSpace(placedNode.TemplateId))
+            assets.Extracted.FactoryPowerPoles.TryGetValue(placedNode.TemplateId, out placedPole);
+
+        var addedCount = 0;
+        foreach (var other in chapter.Nodes)
+        {
+            if (ReferenceEquals(other, placedNode) ||
+                other.IsDeactive ||
+                other.MapId != placedNode.MapId ||
+                !TryResolvePowerPoleComponentId(other, out var otherComId))
+            {
+                continue;
+            }
+
+            FactoryPowerPoleEntry? otherPole = null;
+            if (!string.IsNullOrWhiteSpace(other.TemplateId))
+                assets.Extracted.FactoryPowerPoles.TryGetValue(other.TemplateId, out otherPole);
+
+            var maxLen = 0f;
+            if (placedPole is { AutoConnect: true, AutoConnectLength: > 0f })
+                maxLen = Math.Max(maxLen, placedPole.AutoConnectLength);
+            if (otherPole is { AutoConnect: true, AutoConnectLength: > 0f })
+                maxLen = Math.Max(maxLen, otherPole.AutoConnectLength);
+
+            if (maxLen <= 0f)
+                continue;
+
+            var dx = (long)placedNode.PosX - other.PosX;
+            var dy = (long)placedNode.PosY - other.PosY;
+            var dz = (long)placedNode.PosZ - other.PosZ;
+            var distSq = (double)dx * dx + (double)dy * dy + (double)dz * dz;
+            var limitSq = (double)maxLen * maxLen;
+            if (distSq > limitSq + 1e-6)
+                continue;
+
+            if (HasWireBetweenNodes(chapter, placedNode, placedComId, other, otherComId))
+                continue;
+
+            var wireIndex = AllocateWireIndex(chapter);
+            var wire = new FactoryWireRecord
+            {
+                Index = wireIndex,
+                MapId = placedNode.MapId,
+                FromComId = otherComId,
+                ToComId = placedComId
+            };
+            chapter.Wires.Add(wire);
+            GetWireChangeBucket(wireChangesByMap, placedNode.MapId).Added.Add(wire);
+            addedCount++;
+        }
+
+        return addedCount;
     }
 
     public static string ResolveLiquidBodyItemId(FactoryChapterState chapter, string? liquidBodyInstKey)

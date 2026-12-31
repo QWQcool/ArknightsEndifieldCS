@@ -250,14 +250,13 @@ public static class DefaultPlayerFactory
                     if (ch.NextComponentId < 100)
                         ch.NextComponentId = 100;
                     while (ch.Nodes.Any(n =>
-                        n.PrimaryComponentId == ch.NextComponentId ||
-                        n.PrimaryComponentId + 1 == ch.NextComponentId ||
-                        n.PrimaryComponentId == ch.NextComponentId + 1))
+                        ch.NextComponentId < n.PrimaryComponentId + 24 &&
+                        n.PrimaryComponentId < ch.NextComponentId + 24))
                     {
-                        ch.NextComponentId += 20;
+                        ch.NextComponentId += 24;
                     }
                     var compId = ch.NextComponentId;
-                    ch.NextComponentId += 20;
+                    ch.NextComponentId += 24;
 
                     var nodeType = assets.ResolveFcNodeType(hub.TemplateId);
                     var powerGen = assets.Extracted.FactoryHubs.TryGetValue(hub.TemplateId, out var hubCfg)
@@ -1182,7 +1181,18 @@ public static class DefaultPlayerFactory
                         continue;
                     foreach (var pNode in batch.Nodes)
                     {
-                        if (pNode is not null && pNode.DirX == 0 && pNode.DirY == 0 && pNode.DirZ == 0)
+                        if (pNode is null)
+                            continue;
+
+                        if (assets.TryResolveKnownFcNodeType(pNode.TemplateId, out var pResolvedType) &&
+                            pResolvedType > 0 &&
+                            pNode.NodeType != pResolvedType)
+                        {
+                            pNode.NodeType = pResolvedType;
+                            changed = true;
+                        }
+
+                        if (pNode.DirX == 0 && pNode.DirY == 0 && pNode.DirZ == 0)
                         {
                             pNode.DirZ = 1;
                             changed = true;
