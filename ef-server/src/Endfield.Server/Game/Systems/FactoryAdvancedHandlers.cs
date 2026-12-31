@@ -1,3 +1,4 @@
+using System.Globalization;
 using Endfield.Proto;
 using Endfield.Server.Assets;
 using Endfield.Server.Storage;
@@ -272,6 +273,165 @@ public sealed class FactoryAdvancedHandlers
         }
 
         FactoryHandlers.AttachExtraNodeComponents(nodeProto, node);
+    }
+
+    public static FactoryDynamicParameterRecord FromProtoDynamicParameter(DYNAMIC_PARAMETER proto) =>
+        new()
+        {
+            ValueType = proto.ValueType,
+            RealType = proto.RealType,
+            BoolValues = proto.ValueBoolList.Count > 0 ? [.. proto.ValueBoolList] : null,
+            IntValues = proto.ValueIntList.Count > 0 ? [.. proto.ValueIntList] : null,
+            FloatValues = proto.ValueFloatList.Count > 0 ? [.. proto.ValueFloatList] : null,
+            StringValues = proto.ValueStringList.Count > 0 ? [.. proto.ValueStringList] : null
+        };
+
+    public static DYNAMIC_PARAMETER ToProtoDynamicParameter(FactoryDynamicParameterRecord rec)
+    {
+        var proto = new DYNAMIC_PARAMETER
+        {
+            ValueType = rec.ValueType,
+            RealType = rec.RealType
+        };
+        if (rec.BoolValues is { Count: > 0 })
+            proto.ValueBoolList.AddRange(rec.BoolValues);
+        if (rec.IntValues is { Count: > 0 })
+            proto.ValueIntList.AddRange(rec.IntValues);
+        if (rec.FloatValues is { Count: > 0 })
+            proto.ValueFloatList.AddRange(rec.FloatValues);
+        if (rec.StringValues is { Count: > 0 })
+            proto.ValueStringList.AddRange(rec.StringValues);
+        return proto;
+    }
+
+    public static FactoryInteractiveParamState? CaptureInteractiveParam(CSD_FACTORY_INTERACTIVE_PARAM? param)
+    {
+        if (param is null)
+            return null;
+
+        Dictionary<int, FactoryDynamicParameterRecord>? props = null;
+        if (param.Properties.Count > 0)
+        {
+            props = new Dictionary<int, FactoryDynamicParameterRecord>(param.Properties.Count);
+            foreach (var (key, val) in param.Properties)
+            {
+                if (val is not null)
+                    props[key] = FromProtoDynamicParameter(val);
+            }
+        }
+
+        return new FactoryInteractiveParamState
+        {
+            Position = param.Position is not null
+                ? [param.Position.X, param.Position.Y, param.Position.Z]
+                : null,
+            Rotation = param.Rotation is not null
+                ? [param.Rotation.X, param.Rotation.Y, param.Rotation.Z]
+                : null,
+            Properties = props
+        };
+    }
+
+    public static SCENE_INTERACTIVE? TryBuildFactoryWrapperSceneInteractive(
+        PlayerSaveData player,
+        string? chapterId,
+        FactoryNodeRecord node,
+        AssetManager assets)
+    {
+        if (!assets.TryResolveFactoryInteractiveTemplate(node.TemplateId, out var wrapper))
+            return null;
+
+        _ = DefaultPlayerFactory.EnsureFactoryNodeInteractiveIdentity(
+            player.Factory,
+            chapterId,
+            node,
+            assets,
+            activeSceneNumId: player.Scene.LevelId);
+
+        var objectId = node.InteractiveObjectId;
+        var sceneId = node.InteractiveSceneId > 0
+            ? node.InteractiveSceneId
+            : assets.ResolveSceneNumIdForFactoryNode(
+                chapterId,
+                node.MapId,
+                node.PosX,
+                node.PosY,
+                node.PosZ,
+                node.InstKey,
+                player.Scene.LevelId);
+
+        var (fbX, fbY, fbZ, fbRx, fbRy, fbRz) = assets.ComputeFallbackWorldTransformForFactoryNode(
+            node.TemplateId,
+            node.NodeType,
+            node.PosX,
+            node.PosY,
+            node.PosZ,
+            node.DirX,
+            node.DirY,
+            node.DirZ);
+
+        var posArr = node.InteractiveParam?.Position;
+        var rotArr = node.InteractiveParam?.Rotation;
+        var worldPos = posArr is { Length: >= 3 }
+            ? new VECTOR { X = posArr[0], Y = posArr[1], Z = posArr[2] }
+            : new VECTOR { X = fbX, Y = fbY, Z = fbZ };
+        var worldRot = rotArr is { Length: >= 3 }
+            ? new VECTOR { X = rotArr[0], Y = rotArr[1], Z = rotArr[2] }
+            : new VECTOR { X = fbRx, Y = fbRy, Z = fbRz };
+
+        var meta = 0;
+        var pois = player.WorldPois;
+        var objKey = $"{sceneId}:{objectId}";
+        if (pois?.InteractiveMetas is { Count: > 0 } metas &&
+            metas.TryGetValue(objKey, out var rawMeta) &&
+            int.TryParse(rawMeta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMeta))
+        {
+            meta = parsedMeta;
+        }
+
+        var clientMeta = pois?.InteractiveClientMetas is { Count: > 0 } clientMetas &&
+                         clientMetas.TryGetValue(objectId, out var cm)
+            ? cm
+            : 0;
+
+        var interactive = new SCENE_INTERACTIVE
+        {
+            CommonInfo = new SCENE_OBJECT_COMMON_INFO
+            {
+                Id = objectId,
+                Type = (int)MOVE_OBJECT_TYPE.Interactive,
+                Templateid = wrapper.InteractiveTemplateId,
+                Position = worldPos,
+                Rotation = worldRot,
+                SceneNumId = sceneId,
+                Hp = 100.0
+            },
+            OriginId = objectId,
+            BondId = 0,
+            Meta = meta,
+            ClientMeta = clientMeta
+        };
+
+        if (node.InteractiveParam?.Properties is { Count: > 0 } savedProps)
+        {
+            foreach (var (k, v) in savedProps)
+            {
+                if (v is not null)
+                    interactive.Properties[k] = ToProtoDynamicParameter(v);
+            }
+        }
+
+        if (wrapper.FactoryInstIdPropertyKey > 0)
+        {
+            interactive.Properties[wrapper.FactoryInstIdPropertyKey] = new DYNAMIC_PARAMETER
+            {
+                ValueType = 0,
+                RealType = 17,
+                ValueIntList = { (long)node.NodeId }
+            };
+        }
+
+        return interactive;
     }
 
     public static List<int[]> SanitizeConveyorPointArrays(IEnumerable<int[]>? points)

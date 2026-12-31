@@ -637,6 +637,63 @@ public sealed class JsonPlayerStore : IPlayerStore
             changed |= SanitizeFloatArray(player.Dungeon.ReturnPosition);
         }
 
+        if (player.Factory?.Chapters is not null)
+        {
+            static bool SanitizeInteractiveParamFloats(FactoryInteractiveParamState? param)
+            {
+                if (param is null)
+                    return false;
+                var pChanged = false;
+                pChanged |= SanitizeFloatArray(param.Position);
+                pChanged |= SanitizeFloatArray(param.Rotation);
+                if (param.Properties is not null)
+                {
+                    foreach (var prop in param.Properties.Values)
+                    {
+                        if (prop?.FloatValues is null)
+                            continue;
+                        for (var i = 0; i < prop.FloatValues.Count; i++)
+                        {
+                            var fv = prop.FloatValues[i];
+                            if (SanitizeFloat(ref fv, 0f))
+                            {
+                                prop.FloatValues[i] = fv;
+                                pChanged = true;
+                            }
+                        }
+                    }
+                }
+                return pChanged;
+            }
+
+            foreach (var ch in player.Factory.Chapters.Values)
+            {
+                if (ch is null)
+                    continue;
+                if (ch.Nodes is not null)
+                {
+                    foreach (var node in ch.Nodes)
+                    {
+                        if (node is not null)
+                            changed |= SanitizeInteractiveParamFloats(node.InteractiveParam);
+                    }
+                }
+                if (ch.PendingBatches is not null)
+                {
+                    foreach (var batch in ch.PendingBatches.Values)
+                    {
+                        if (batch?.Nodes is null)
+                            continue;
+                        foreach (var node in batch.Nodes)
+                        {
+                            if (node is not null)
+                                changed |= SanitizeInteractiveParamFloats(node.InteractiveParam);
+                        }
+                    }
+                }
+            }
+        }
+
         if (player.Sandbox is not null)
         {
             var statMult = player.Sandbox.CharStatMultiplier;
@@ -1429,6 +1486,15 @@ public sealed class JsonPlayerStore : IPlayerStore
                 if (node.SoilState.UsedFertilizerItemIds is null) { node.SoilState.UsedFertilizerItemIds = []; nodeChanged = true; }
                 if (node.SoilState.HarvestItems is null) { node.SoilState.HarvestItems = []; nodeChanged = true; }
             }
+            if (node.InteractiveParam?.Properties is not null)
+            {
+                nodeChanged |= RemoveNullDictionaryValues(node.InteractiveParam.Properties);
+                foreach (var prop in node.InteractiveParam.Properties.Values)
+                {
+                    if (prop.StringValues is not null)
+                        nodeChanged |= RemoveNullListEntries(prop.StringValues);
+                }
+            }
 
             if (string.Equals(node.TemplateId, "miner_4", StringComparison.Ordinal) && node.NodeType == 4)
             {
@@ -1492,6 +1558,39 @@ public sealed class JsonPlayerStore : IPlayerStore
                 foreach (var node in batch.Nodes)
                 {
                     changed |= SanitizeFactoryNode(node, expectedChapterMapId);
+                }
+            }
+        }
+        var seenInteractiveIds = new HashSet<ulong>();
+        foreach (var (chapterKey, chapter) in loaded.Factory.Chapters)
+        {
+            foreach (var node in chapter.Nodes)
+            {
+                if (AssetManager.TryResolveKnownFactoryInteractiveWrapper(node.TemplateId, out _))
+                {
+                    if (!AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId) ||
+                        !seenInteractiveIds.Add(node.InteractiveObjectId))
+                    {
+                        node.InteractiveObjectId = DefaultPlayerFactory.AllocateFactoryInteractiveObjectId(loaded.Factory);
+                        seenInteractiveIds.Add(node.InteractiveObjectId);
+                        changed = true;
+                    }
+                }
+            }
+            foreach (var batch in chapter.PendingBatches.Values)
+            {
+                foreach (var node in batch.Nodes)
+                {
+                    if (AssetManager.TryResolveKnownFactoryInteractiveWrapper(node.TemplateId, out _))
+                    {
+                        if (!AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId) ||
+                            !seenInteractiveIds.Add(node.InteractiveObjectId))
+                        {
+                            node.InteractiveObjectId = DefaultPlayerFactory.AllocateFactoryInteractiveObjectId(loaded.Factory);
+                            seenInteractiveIds.Add(node.InteractiveObjectId);
+                            changed = true;
+                        }
+                    }
                 }
             }
         }

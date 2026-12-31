@@ -671,6 +671,30 @@ public sealed class FactorySocialState
     [JsonPropertyName("preset")] public bool Preset { get; set; }
 }
 
+public sealed class FactoryDynamicParameterRecord
+{
+    [JsonPropertyName("valueType")] public int ValueType { get; set; }
+    [JsonPropertyName("realType")] public int RealType { get; set; }
+    [JsonPropertyName("boolValues"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<bool>? BoolValues { get; set; }
+    [JsonPropertyName("intValues"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? IntValues { get; set; }
+    [JsonPropertyName("floatValues"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<float>? FloatValues { get; set; }
+    [JsonPropertyName("stringValues"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? StringValues { get; set; }
+}
+
+public sealed class FactoryInteractiveParamState
+{
+    [JsonPropertyName("position"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public float[]? Position { get; set; }
+    [JsonPropertyName("rotation"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public float[]? Rotation { get; set; }
+    [JsonPropertyName("properties"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<int, FactoryDynamicParameterRecord>? Properties { get; set; }
+}
+
 public sealed class FactoryPendingBatchRecord
 {
     [JsonPropertyName("slotId")] public int SlotId { get; set; }
@@ -733,6 +757,12 @@ public sealed class FactoryNodeRecord
     public List<int>? SignParams { get; set; }
     [JsonPropertyName("formationIds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? FormationIds { get; set; }
+    [JsonPropertyName("interactiveObjectId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong InteractiveObjectId { get; set; }
+    [JsonPropertyName("interactiveSceneId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int InteractiveSceneId { get; set; }
+    [JsonPropertyName("interactiveParam"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FactoryInteractiveParamState? InteractiveParam { get; set; }
 }
 
 public sealed class FactoryWireRecord
@@ -795,6 +825,8 @@ public sealed class PlayerFactoryData
     [JsonPropertyName("forbidShare")] public bool ForbidShare { get; set; }
     [JsonPropertyName("forbidFetch")] public bool ForbidFetch { get; set; }
     [JsonPropertyName("reportedSignNodeIds")] public List<ulong> ReportedSignNodeIds { get; set; } = [];
+    [JsonPropertyName("nextInteractiveObjectSeq"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong NextInteractiveObjectSeq { get; set; }
 
     public FactoryChapterState GetOrAddChapter(string chapterId)
     {

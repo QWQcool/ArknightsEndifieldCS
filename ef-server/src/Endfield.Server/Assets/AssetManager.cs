@@ -750,6 +750,293 @@ public sealed class AssetManager : IDisposable
     public int ResolveChapterMapIdForBusStructure(FactoryBusStructureEntry bus, string? fallbackLevelId = null) =>
         ResolveMapIdForChapter(ResolveChapterForBusStructure(bus, fallbackLevelId));
 
+    // Bit-62 server-spawned factory interactive entity ID contract (1.7.2 GameUtil.IsServerSpawned):
+    //   IsServerSpawned:  (id & 0xC000_0000_0000_0000UL) != 0
+    //   IsClientSpawned:  (id & 0x2000_0000_0000_0000UL) != 0 (MUST be 0)
+    //   IsValidLogicId:   id <= 10_000_000_000_000UL          (MUST be false)
+    //   0x4100_0000_0000_0000UL sets bit 62 + bit 56 so factory wrapper interactives stay disjoint from
+    //   ActiveDungeonRegistry.DungeonEnemyEntityIdBase (0x4000_0000_0000_0000UL).
+    public const ulong DynamicServerEntityBitMask = 0xC000_0000_0000_0000UL;
+    public const ulong Bit62EntityMask = 0x4000_0000_0000_0000UL;
+    public const ulong ClientSpawnedEntityBitMask = 0x2000_0000_0000_0000UL;
+    public const ulong FactoryInteractiveEntityIdBase = 0x4100_0000_0000_0000UL;
+    public const ulong FactoryInteractiveEntitySubspaceMask = 0xFF00_0000_0000_0000UL;
+    public const ulong MaxStaticLevelLogicId = 10_000_000_000_000UL;
+
+    public static bool IsValidBit62InteractiveObjectId(ulong objectId) =>
+        (objectId & Bit62EntityMask) != 0 &&
+        (objectId & ClientSpawnedEntityBitMask) == 0 &&
+        objectId > Bit62EntityMask;
+
+    private static readonly FrozenDictionary<string, InteractiveFacWrapperEntry> FallbackInteractiveFacWrappers =
+        new Dictionary<string, InteractiveFacWrapperEntry>(StringComparer.Ordinal)
+        {
+            ["battle_cannon_1"] = new("int_fac_battle_cannon_1", 4),
+            ["battle_cannon_2"] = new("int_fac_battle_cannon_2", 4),
+            ["battle_debuff_1"] = new("int_fac_battle_debuff_1", 1),
+            ["battle_fog_1"] = new("int_fac_battle_fog_1", 1),
+            ["battle_frost_1"] = new("int_fac_battle_frost_1", 1),
+            ["battle_jet_1"] = new("int_fac_battle_jet_1", 1),
+            ["battle_laser_1"] = new("int_fac_battle_laser_1", 1),
+            ["battle_laser_2"] = new("int_fac_battle_laser_2", 1),
+            ["battle_lightning_1"] = new("int_fac_battle_lightning_1", 4),
+            ["battle_lightning_2"] = new("int_fac_battle_lightning_2", 4),
+            ["battle_medic_1"] = new("int_fac_battle_medic_1", 4),
+            ["battle_rocket_1"] = new("int_fac_battle_rocket_1", 1),
+            ["battle_shockwave_1"] = new("int_fac_battle_shockwave_1", 1),
+            ["battle_sniper_1"] = new("int_fac_battle_sniper_1", 1),
+            ["battle_trap_1"] = new("int_fac_battle_trap_1", 1),
+            ["battle_turret_1"] = new("int_fac_battle_turret_1", 5),
+            ["battle_turret_2"] = new("int_fac_battle_turret_2", 4),
+            ["battle_turret_3"] = new("int_fac_battle_turret_3", 1),
+            ["power_diffuser_1"] = new("int_fac_power_diffuser_1", 1),
+            ["power_pole_2"] = new("int_fac_power_pole_large", 1),
+            ["power_port_1"] = new("int_fac_power_port_1", 9),
+            ["power_station_1"] = new("int_fac_power_station_1", 1),
+            ["power_terminal_1"] = new("int_fac_power_terminal_1", 10),
+            ["soil_1"] = new("int_fac_soil_1", 1),
+            ["soil_2"] = new("int_fac_soil_1", 1),
+            ["soil_bbflower_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_bean_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_cabbage_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_cabbage_2"] = new("int_fac_soil_1", 1),
+            ["soil_corp_canolaflower_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_mushroom_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_mushroom_2"] = new("int_fac_soil_1", 1),
+            ["soil_corp_potato_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_strawberry_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_strawberry_2"] = new("int_fac_soil_1", 1),
+            ["soil_corp_sugarcane_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_tomato_1"] = new("int_fac_soil_1", 1),
+            ["soil_corp_whitegourd_1"] = new("int_fac_soil_1", 1),
+            ["soil_grass_1"] = new("int_fac_soil_1", 1),
+            ["soil_grass_2"] = new("int_fac_soil_1", 1),
+            ["soil_grass_fast_1"] = new("int_fac_soil_1", 1),
+            ["soil_grass_fast_2"] = new("int_fac_soil_1", 1),
+            ["soil_moss_1"] = new("int_fac_soil_1", 1),
+            ["soil_moss_2"] = new("int_fac_soil_1", 1),
+            ["soil_moss_3"] = new("int_fac_soil_1", 1),
+            ["soil_sp_1"] = new("int_fac_soil_1", 1),
+            ["soil_sp_2"] = new("int_fac_soil_1", 1),
+            ["soil_sp_3"] = new("int_fac_soil_1", 1),
+            ["soil_sp_4"] = new("int_fac_soil_1", 1),
+            ["soil_sp_fast_3"] = new("int_fac_soil_1", 1),
+            ["soil_sp_fast_4"] = new("int_fac_soil_1", 1),
+            ["sp_hub_1"] = new("int_fac_sp_hub_1", 10),
+            ["sp_hub_2"] = new("int_fac_sp_sub_hub_1", 10),
+            ["sp_sub_hub_1"] = new("int_fac_sp_sub_hub_1", 10),
+            ["travel_pole_1"] = new("int_fac_travel_pole_1", 5),
+            ["travel_pole_2"] = new("int_fac_travel_pole_2", 5),
+            ["travel_pole_nop_1"] = new("int_fac_travel_pole_nop_1", 1),
+            ["udpipe_loader_1"] = new("int_fac_udpipe_1", 1),
+            ["udpipe_loader_2"] = new("int_fac_udpipe_2", 1),
+            ["udpipe_unloader_1"] = new("int_fac_udpipe_1", 1),
+            ["udpipe_unloader_2"] = new("int_fac_udpipe_2", 1),
+            ["vaporizer_1"] = new("int_fac_miasma_safe_zone", 6)
+        }.ToFrozenDictionary(StringComparer.Ordinal);
+
+    public static bool TryResolveKnownFactoryInteractiveWrapper(
+        string? buildingTemplateId,
+        out InteractiveFacWrapperEntry wrapper)
+    {
+        if (!string.IsNullOrWhiteSpace(buildingTemplateId) &&
+            FallbackInteractiveFacWrappers.TryGetValue(buildingTemplateId, out var found))
+        {
+            wrapper = found;
+            return true;
+        }
+
+        wrapper = new InteractiveFacWrapperEntry("", 0);
+        return false;
+    }
+
+    public bool TryResolveFactoryInteractiveTemplate(
+        string? buildingTemplateId,
+        out InteractiveFacWrapperEntry wrapper)
+    {
+        if (!string.IsNullOrWhiteSpace(buildingTemplateId))
+        {
+            if (Extracted.InteractiveFacWrappers.TryGetValue(buildingTemplateId, out var extracted) &&
+                extracted is not null &&
+                !string.IsNullOrWhiteSpace(extracted.InteractiveTemplateId))
+            {
+                wrapper = extracted;
+                return true;
+            }
+
+            if (Extracted.InteractiveFacWrappers.Count == 0 &&
+                FallbackInteractiveFacWrappers.TryGetValue(buildingTemplateId, out var fallback))
+            {
+                wrapper = fallback;
+                return true;
+            }
+        }
+
+        wrapper = new InteractiveFacWrapperEntry("", 0);
+        return false;
+    }
+
+    public bool TryResolveFactoryInteractiveTemplate(
+        string? buildingTemplateId,
+        out string interactiveTemplateId,
+        out int factoryInstIdPropertyKey)
+    {
+        if (TryResolveFactoryInteractiveTemplate(buildingTemplateId, out var wrapper))
+        {
+            interactiveTemplateId = wrapper.InteractiveTemplateId;
+            factoryInstIdPropertyKey = wrapper.FactoryInstIdPropertyKey;
+            return true;
+        }
+
+        interactiveTemplateId = "";
+        factoryInstIdPropertyKey = 0;
+        return false;
+    }
+
+    public int ResolveSceneNumIdForFactoryNode(
+        string? chapterId,
+        int mapId,
+        int posX,
+        int posY,
+        int posZ,
+        string? instKey = null,
+        int activeSceneNumId = 0)
+    {
+        var resolvedChapter = chapterId;
+        if (string.IsNullOrWhiteSpace(resolvedChapter) &&
+            mapId > 0 &&
+            TryResolveChapterForMapId(mapId, out var mappedCh))
+        {
+            resolvedChapter = mappedCh;
+        }
+        if (string.IsNullOrWhiteSpace(resolvedChapter))
+            resolvedChapter = mapId == 85 ? "domain_2" : "domain_1";
+
+        if (Extracted.FactoryChapterPanels.TryGetValue(resolvedChapter, out var cp) &&
+            cp.Levels is { Count: > 0 })
+        {
+            if (!string.IsNullOrWhiteSpace(instKey))
+            {
+                var hubLevel = cp.Levels.FirstOrDefault(l =>
+                    l.DefaultHub is not null &&
+                    string.Equals(l.DefaultHub.InstKey, instKey, StringComparison.Ordinal));
+                if (hubLevel is { SceneId: > 0 })
+                    return hubLevel.SceneId;
+            }
+
+            if (mapId > 0)
+            {
+                var directScene = cp.Levels.FirstOrDefault(l => l.SceneId == mapId && l.SceneId != cp.MapId);
+                if (directScene is { SceneId: > 0 })
+                    return directScene.SceneId;
+            }
+
+            var bestSceneId = 0;
+            long bestDistSq = long.MaxValue;
+            long bestCenterDistSq = long.MaxValue;
+            foreach (var lvl in cp.Levels)
+            {
+                if (lvl.SceneId <= 0 ||
+                    !FactorySceneSpatialBounds.TryGetValue((resolvedChapter, lvl.SceneId), out var b))
+                {
+                    continue;
+                }
+
+                long dx = posX < b.MinX ? (long)b.MinX - posX : (posX > b.MaxX ? (long)posX - b.MaxX : 0);
+                long dz = posZ < b.MinZ ? (long)b.MinZ - posZ : (posZ > b.MaxZ ? (long)posZ - b.MaxZ : 0);
+                var distSq = dx * dx + dz * dz;
+                var dcx2 = 2L * posX - ((long)b.MinX + b.MaxX);
+                var dcz2 = 2L * posZ - ((long)b.MinZ + b.MaxZ);
+                var centerDistSq = dcx2 * dcx2 + dcz2 * dcz2;
+
+                if (distSq < bestDistSq ||
+                    (distSq == bestDistSq && centerDistSq < bestCenterDistSq) ||
+                    (distSq == bestDistSq && centerDistSq == bestCenterDistSq && lvl.SceneId < bestSceneId))
+                {
+                    bestDistSq = distSq;
+                    bestCenterDistSq = centerDistSq;
+                    bestSceneId = lvl.SceneId;
+                }
+            }
+
+            const long nearRegionPadSq = 64L * 64L;
+            if (bestSceneId > 0 && bestDistSq <= nearRegionPadSq)
+                return bestSceneId;
+
+            if (activeSceneNumId > 0 &&
+                (cp.Levels.Any(l => l.SceneId == activeSceneNumId) ||
+                 string.Equals(ResolveDomainForLevel(activeSceneNumId), resolvedChapter, StringComparison.Ordinal)))
+            {
+                return activeSceneNumId;
+            }
+
+            if (bestSceneId > 0)
+                return bestSceneId;
+
+            var mainHubLevel = cp.Levels.FirstOrDefault(l =>
+                l.DefaultHub is not null &&
+                string.Equals(l.DefaultHub.TemplateId, "sp_hub_1", StringComparison.Ordinal));
+            if (mainHubLevel is { SceneId: > 0 })
+                return mainHubLevel.SceneId;
+
+            var firstScene = cp.Levels.FirstOrDefault(l => l.SceneId > 0);
+            if (firstScene is not null)
+                return firstScene.SceneId;
+        }
+
+        if (activeSceneNumId > 0 &&
+            string.Equals(ResolveDomainForLevel(activeSceneNumId), resolvedChapter, StringComparison.Ordinal))
+        {
+            return activeSceneNumId;
+        }
+
+        return string.Equals(resolvedChapter, "domain_2", StringComparison.Ordinal) ? 228 : 21;
+    }
+
+    public (float X, float Y, float Z, float RotX, float RotY, float RotZ) ComputeFallbackWorldTransformForFactoryNode(
+        string? templateId,
+        int nodeType,
+        int posX,
+        int posY,
+        int posZ,
+        int dirX,
+        int dirY,
+        int dirZ)
+    {
+        int yawDeg;
+        int face;
+        if (dirX == 0 && dirZ == 0)
+        {
+            yawDeg = ((dirY % 360) + 360) % 360;
+            face = (yawDeg / 90) & 3;
+        }
+        else if (dirX > 0 && dirZ == 0)
+        {
+            face = 1;
+            yawDeg = 90;
+        }
+        else if (dirX == 0 && dirZ < 0)
+        {
+            face = 2;
+            yawDeg = 180;
+        }
+        else if (dirX < 0 && dirZ == 0)
+        {
+            face = 3;
+            yawDeg = 270;
+        }
+        else
+        {
+            face = 0;
+            yawDeg = 0;
+        }
+
+        var (width, _, depth) = ResolveFactoryBuildingDimensions(templateId, nodeType);
+        var spanX = (face & 1) != 0 ? depth : width;
+        var spanZ = (face & 1) != 0 ? width : depth;
+        return (posX + spanX * 0.5f, posY, posZ + spanZ * 0.5f, 0f, yawDeg, 0f);
+    }
+
     public (int Width, int Height, int Depth) ResolveFactoryBuildingDimensions(string? templateId, int nodeType = 0)
     {
         if (TryResolvePresetBusTemplateDimensions(templateId, out var busDims))

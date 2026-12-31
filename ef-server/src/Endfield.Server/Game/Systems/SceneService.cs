@@ -582,68 +582,141 @@ public sealed class SceneService
             return;
 
         var interactivesByLevel = GetServerInteractivesByLevel(ctx.Assets);
-        if (!interactivesByLevel.TryGetValue(levelId, out var interactives) || interactives.Count == 0)
-            return;
+        interactivesByLevel.TryGetValue(levelId, out var interactives);
 
         var pois = ctx.Player.WorldPois;
-        var lockedDoodadChildren = GetLockedDoodadGroupChildrenForLevel(ctx, levelId);
         var interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
         var batchEntityIds = new List<ulong>(ObjectsPerEnterViewMessage);
-        foreach (var (entityId, info) in interactives)
+
+        if (interactives is { Count: > 0 })
         {
-            if (string.IsNullOrEmpty(info.DetailId))
-                continue;
-            if (IsInteractiveSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, entityId))
-                continue;
-            if (IsInteractiveBrokenInCurrentVisit(ctx.Uid, levelId, entityId, ctx.SessionGeneration))
-                continue;
-            if (lockedDoodadChildren.Contains(entityId))
-                continue;
-            if (IsPermanentlyConsumedInteractive(pois, levelId, entityId, info.DetailId))
-                continue;
-
-            var meta = 0;
-            var objKey = $"{levelId}:{entityId}";
-            if (pois?.InteractiveMetas is { Count: > 0 } metas &&
-                metas.TryGetValue(objKey, out var rawMeta) &&
-                int.TryParse(rawMeta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMeta))
+            var lockedDoodadChildren = GetLockedDoodadGroupChildrenForLevel(ctx, levelId);
+            foreach (var (entityId, info) in interactives)
             {
-                meta = parsedMeta;
-            }
+                if (string.IsNullOrEmpty(info.DetailId))
+                    continue;
+                if (IsInteractiveSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, entityId))
+                    continue;
+                if (IsInteractiveBrokenInCurrentVisit(ctx.Uid, levelId, entityId, ctx.SessionGeneration))
+                    continue;
+                if (lockedDoodadChildren.Contains(entityId))
+                    continue;
+                if (IsPermanentlyConsumedInteractive(pois, levelId, entityId, info.DetailId))
+                    continue;
 
-            var clientMeta = pois?.InteractiveClientMetas is { Count: > 0 } clientMetas &&
-                             clientMetas.TryGetValue(entityId, out var cm)
-                ? cm
-                : 0;
-
-            var pos = info.Position ?? new Vec3(0f, 0f, 0f);
-            var rot = info.Rotation ?? new Vec3(0f, 0f, 0f);
-            interactiveContainer.InteractiveList.Add(new SCENE_INTERACTIVE
-            {
-                CommonInfo = new SCENE_OBJECT_COMMON_INFO
+                var meta = 0;
+                var objKey = $"{levelId}:{entityId}";
+                if (pois?.InteractiveMetas is { Count: > 0 } metas &&
+                    metas.TryGetValue(objKey, out var rawMeta) &&
+                    int.TryParse(rawMeta, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedMeta))
                 {
-                    Id = entityId,
-                    Type = InteractiveObjType,
-                    Templateid = info.DetailId,
-                    Position = ToProtoVec(pos),
-                    Rotation = ToProtoVec(rot),
-                    SceneNumId = levelId,
-                    Hp = 100.0
-                },
-                OriginId = entityId,
-                Meta = meta,
-                ClientMeta = clientMeta
-            });
-            batchEntityIds.Add(entityId);
+                    meta = parsedMeta;
+                }
 
-            if (interactiveContainer.InteractiveList.Count >= ObjectsPerEnterViewMessage)
-            {
-                await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = interactiveContainer }, ct);
-                MarkInteractivesSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, batchEntityIds);
-                batchEntityIds.Clear();
-                interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+                var clientMeta = pois?.InteractiveClientMetas is { Count: > 0 } clientMetas &&
+                                 clientMetas.TryGetValue(entityId, out var cm)
+                    ? cm
+                    : 0;
+
+                var pos = info.Position ?? new Vec3(0f, 0f, 0f);
+                var rot = info.Rotation ?? new Vec3(0f, 0f, 0f);
+                interactiveContainer.InteractiveList.Add(new SCENE_INTERACTIVE
+                {
+                    CommonInfo = new SCENE_OBJECT_COMMON_INFO
+                    {
+                        Id = entityId,
+                        Type = InteractiveObjType,
+                        Templateid = info.DetailId,
+                        Position = ToProtoVec(pos),
+                        Rotation = ToProtoVec(rot),
+                        SceneNumId = levelId,
+                        Hp = 100.0
+                    },
+                    OriginId = entityId,
+                    Meta = meta,
+                    ClientMeta = clientMeta
+                });
+                batchEntityIds.Add(entityId);
+
+                if (interactiveContainer.InteractiveList.Count >= ObjectsPerEnterViewMessage)
+                {
+                    await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = interactiveContainer }, ct);
+                    MarkInteractivesSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, batchEntityIds);
+                    batchEntityIds.Clear();
+                    interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+                }
             }
         }
+
+        // Issue #1 §2 ⑤: Also spawn active (non-pending) type-62 factory wrapper interactives belonging to levelId.
+        var factoryIdentityChanged = false;
+        if (ctx.Player.Factory?.Chapters is { Count: > 0 } factoryChapters)
+        {
+            var seenWrapperIds = new HashSet<ulong>();
+            foreach (var (chId, ch) in factoryChapters)
+            {
+                if (ch?.Nodes is not { Count: > 0 })
+                    continue;
+
+                foreach (var node in ch.Nodes)
+                {
+                    if (node is null || !ctx.Assets.TryResolveFactoryInteractiveTemplate(node.TemplateId, out _))
+                        continue;
+
+                    if (DefaultPlayerFactory.EnsureFactoryNodeInteractiveIdentity(
+                            ctx.Player.Factory,
+                            chId,
+                            node,
+                            ctx.Assets,
+                            seenIds: seenWrapperIds))
+                    {
+                        factoryIdentityChanged = true;
+                    }
+
+                    var nodeSceneId = node.InteractiveSceneId > 0
+                        ? node.InteractiveSceneId
+                        : ctx.Assets.ResolveSceneNumIdForFactoryNode(
+                            chId,
+                            node.MapId,
+                            node.PosX,
+                            node.PosY,
+                            node.PosZ,
+                            node.InstKey);
+                    if (nodeSceneId != levelId)
+                        continue;
+
+                    var entityId = node.InteractiveObjectId;
+                    if (entityId == 0 ||
+                        IsInteractiveSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, entityId))
+                    {
+                        continue;
+                    }
+
+                    var facInteractive = FactoryAdvancedHandlers.TryBuildFactoryWrapperSceneInteractive(
+                        ctx.Player,
+                        chId,
+                        node,
+                        ctx.Assets);
+                    if (facInteractive is null)
+                        continue;
+
+                    facInteractive.CommonInfo.SceneNumId = levelId;
+                    interactiveContainer.InteractiveList.Add(facInteractive);
+                    batchEntityIds.Add(entityId);
+
+                    if (interactiveContainer.InteractiveList.Count >= ObjectsPerEnterViewMessage)
+                    {
+                        await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = interactiveContainer }, ct);
+                        MarkInteractivesSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, levelId, batchEntityIds);
+                        batchEntityIds.Clear();
+                        interactiveContainer = new SCENE_OBJECT_DETAIL_CONTAINER();
+                    }
+                }
+            }
+        }
+
+        if (factoryIdentityChanged)
+            await ctx.SaveAsync(ct);
 
         if (interactiveContainer.InteractiveList.Count > 0)
         {
@@ -974,7 +1047,7 @@ public sealed class SceneService
         }
     }
 
-    private bool IsInteractiveSpawnedInCurrentVisit(string uid, long sessionGeneration, int levelId, ulong entityId)
+    public bool IsInteractiveSpawnedInCurrentVisit(string uid, long sessionGeneration, int levelId, ulong entityId)
     {
         if (string.IsNullOrWhiteSpace(uid) || entityId == 0)
             return false;
@@ -988,11 +1061,11 @@ public sealed class SceneService
         }
     }
 
-    private void MarkInteractivesSpawnedInCurrentVisit(
+    public void MarkInteractivesSpawnedInCurrentVisit(
         string uid,
         long sessionGeneration,
         int levelId,
-        List<ulong> entityIds)
+        IReadOnlyCollection<ulong> entityIds)
     {
         if (string.IsNullOrWhiteSpace(uid) || entityIds.Count == 0)
             return;
@@ -1009,6 +1082,29 @@ public sealed class SceneService
 
             foreach (var id in entityIds)
                 entry.SpawnedIds.Add(id);
+        }
+    }
+
+    public void UnmarkInteractivesSpawnedInCurrentVisit(
+        string uid,
+        long sessionGeneration,
+        int levelId,
+        IReadOnlyCollection<ulong> entityIds)
+    {
+        if (string.IsNullOrWhiteSpace(uid) || entityIds.Count == 0)
+            return;
+
+        lock (_visitBrokenLock)
+        {
+            if (!_visitSpawnedInteractives.TryGetValue(uid, out var entry) ||
+                entry.SessionGeneration != sessionGeneration ||
+                entry.LevelId != levelId)
+            {
+                return;
+            }
+
+            foreach (var id in entityIds)
+                entry.SpawnedIds.Remove(id);
         }
     }
 

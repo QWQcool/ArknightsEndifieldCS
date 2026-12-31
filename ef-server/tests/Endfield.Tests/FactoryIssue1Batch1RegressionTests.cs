@@ -1350,6 +1350,256 @@ public sealed class FactoryIssue1Batch1RegressionTests
         }
     }
 
+    [Fact]
+    public async Task Section2_5_Type62FactoryWrapperInteractiveBridge_Bit62ObjectId_PlaceMoveSceneReloadDismantleAndLegacySelfHeal()
+    {
+        var (confPort, gamePort) = ReserveTwoDistinctPorts();
+        var storeDir = TestPaths.CreateTempDir("issue1_sec2_5_fac62");
+        const string uid = "i1fac62";
+        const string chapterId = "domain_1";
+        const int chapterMapId = 2;
+
+        try
+        {
+            await using var app = ServerHostFactory.CreateApp(CreateOptions(confPort, gamePort, storeDir));
+            await app.StartAsync();
+
+            var assets = app.Services.GetRequiredService<AssetManager>();
+            var store = app.Services.GetRequiredService<IPlayerStore>();
+
+            var map01Lv001Id = assets.LevelsByStrId["map01_lv001"].IdNum;
+            Assert.Equal(21, map01Lv001Id);
+            Assert.True(assets.TryResolveFactoryInteractiveTemplate("travel_pole_1", out var tpWrapper));
+            Assert.Equal("int_fac_travel_pole_1", tpWrapper.InteractiveTemplateId);
+            Assert.Equal(5, tpWrapper.FactoryInstIdPropertyKey);
+            Assert.True(assets.TryResolveFactoryInteractiveTemplate("battle_medic_1", out var medicWrapper));
+            Assert.Equal("int_fac_battle_medic_1", medicWrapper.InteractiveTemplateId);
+            Assert.Equal(4, medicWrapper.FactoryInstIdPropertyKey);
+
+            // 1. Pre-seed legacy save on disk with:
+            //    - travel_pole_1 missing InteractiveObjectId (0)
+            //    - battle_medic_1 carrying a non-bit-62 InteractiveObjectId (12345)
+            var legacySave = DefaultPlayerFactory.CreateDefault(uid, assets);
+            legacySave.Scene.LevelId = map01Lv001Id;
+            var legCh1 = legacySave.Factory.GetOrAddChapter(chapterId);
+            legCh1.Nodes.Add(new FactoryNodeRecord
+            {
+                NodeId = 8501,
+                NodeType = 15,
+                TemplateId = "travel_pole_1",
+                MapId = chapterMapId,
+                PosX = -355,
+                PosY = 118,
+                PosZ = -185,
+                DirZ = 1,
+                PrimaryComponentId = 85_000,
+                InteractiveObjectId = 0UL // Missing ID -> must self-heal to bit-62
+            });
+            legCh1.Nodes.Add(new FactoryNodeRecord
+            {
+                NodeId = 8502,
+                NodeType = 14,
+                TemplateId = "battle_medic_1",
+                MapId = chapterMapId,
+                PosX = -350,
+                PosY = 118,
+                PosZ = -185,
+                DirZ = 1,
+                PrimaryComponentId = 85_100,
+                InteractiveObjectId = 12345UL // Non-bit-62 ID -> must self-heal to bit-62
+            });
+
+            var playersDir = Path.Combine(storeDir, "players");
+            Directory.CreateDirectory(playersDir);
+            await File.WriteAllTextAsync(
+                Path.Combine(playersDir, $"{uid}.json"),
+                JsonSerializer.Serialize(legacySave, WriteJsonOpts));
+
+            var loaded = await store.LoadOrCreateAsync(uid, assets);
+            var healedPoleId = loaded.Factory.GetOrAddChapter(chapterId).Nodes.Single(n => n.NodeId == 8501).InteractiveObjectId;
+            var healedMedicId = loaded.Factory.GetOrAddChapter(chapterId).Nodes.Single(n => n.NodeId == 8502).InteractiveObjectId;
+            Assert.True(AssetManager.IsValidBit62InteractiveObjectId(healedPoleId));
+            Assert.True(AssetManager.IsValidBit62InteractiveObjectId(healedMedicId));
+            Assert.NotEqual(12345UL, healedMedicId);
+            Assert.NotEqual(healedPoleId, healedMedicId);
+
+            uint livePoleNodeId;
+            ulong livePoleObjectId;
+
+            await using (var client = new HeadlessClient())
+            {
+                await client.ConnectAsync("127.0.0.1", gamePort);
+                var initSync = await client.LoginAndCollectInitialSyncAsync(uid);
+
+                var d1Sync = initSync.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == chapterId);
+                Assert.Equal(healedPoleId, d1Sync.Nodes.Single(n => n.NodeId == 8501).InteractiveObject.ObjectId);
+                Assert.Equal(healedMedicId, d1Sync.Nodes.Single(n => n.NodeId == 8502).InteractiveObject.ObjectId);
+
+                // Finish loading map01_lv001 -> overworld SC_OBJECT_ENTER_VIEW must spawn healed type-62 factory wrappers!
+                await client.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv001Id });
+                await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 3101 });
+                var loadMsgs = await CollectUntilAsync<SC_FLUSH_SYNC>(client);
+                var loadInteractives = loadMsgs
+                    .OfType<SC_OBJECT_ENTER_VIEW>()
+                    .SelectMany(v => v.Detail.InteractiveList)
+                    .ToList();
+
+                var spawnedHealedPole = Assert.Single(loadInteractives, i => i.CommonInfo.Id == healedPoleId);
+                Assert.Equal("int_fac_travel_pole_1", spawnedHealedPole.CommonInfo.Templateid);
+                Assert.Equal(map01Lv001Id, spawnedHealedPole.CommonInfo.SceneNumId);
+                Assert.Equal(healedPoleId, spawnedHealedPole.OriginId);
+                Assert.Equal(17, spawnedHealedPole.Properties[5].RealType);
+                Assert.Equal(8501L, Assert.Single(spawnedHealedPole.Properties[5].ValueIntList));
+
+                var spawnedHealedMedic = Assert.Single(loadInteractives, i => i.CommonInfo.Id == healedMedicId);
+                Assert.Equal("int_fac_battle_medic_1", spawnedHealedMedic.CommonInfo.Templateid);
+                Assert.Equal(17, spawnedHealedMedic.Properties[4].RealType);
+                Assert.Equal(8502L, Assert.Single(spawnedHealedMedic.Properties[4].ValueIntList));
+
+                // 2. Live Place of travel_pole_1 with CSD_FACTORY_INTERACTIVE_PARAM (Position, Rotation, Properties)
+                var placeMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "fac62_place_pole",
+                    ChapterId = chapterId,
+                    Place = new CSD_FACTORY_OP_PLACE
+                    {
+                        TemplateId = "travel_pole_1",
+                        MapId = chapterMapId,
+                        Position = new SCD_VEC3_INT { X = -345, Y = 118, Z = -180 },
+                        Direction = new SCD_VEC3_INT { X = 0, Y = 90, Z = 0 },
+                        InteractiveParam = new CSD_FACTORY_INTERACTIVE_PARAM
+                        {
+                            Position = new VECTOR { X = -343.5f, Y = 118.25f, Z = -178.5f },
+                            Rotation = new VECTOR { X = 0f, Y = 90f, Z = 0f },
+                            Properties =
+                            {
+                                [77] = new DYNAMIC_PARAMETER
+                                {
+                                    ValueType = 0,
+                                    RealType = 5,
+                                    ValueStringList = { "pole_custom_tag" }
+                                }
+                            }
+                        }
+                    }
+                });
+                Assert.Equal(FACTORY_OP_RET_CODE.Ok, placeMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
+
+                // Verify SC_FACTORY_MODIFY_CHAPTER_NODES arrives BEFORE SC_OBJECT_ENTER_VIEW
+                var placeNodeModIdx = placeMsgs.FindIndex(m => m is SC_FACTORY_MODIFY_CHAPTER_NODES);
+                var placeEnterIdx = placeMsgs.FindIndex(m => m is SC_OBJECT_ENTER_VIEW);
+                Assert.True(placeNodeModIdx >= 0 && placeEnterIdx > placeNodeModIdx);
+
+                var placedProto = placeMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>().Single().Nodes.Single();
+                livePoleNodeId = placedProto.NodeId;
+                Assert.NotNull(placedProto.InteractiveObject);
+                livePoleObjectId = placedProto.InteractiveObject.ObjectId;
+                Assert.True(AssetManager.IsValidBit62InteractiveObjectId(livePoleObjectId));
+                Assert.True((livePoleObjectId & AssetManager.Bit62EntityMask) != 0UL);
+                Assert.Equal(0UL, livePoleObjectId & AssetManager.ClientSpawnedEntityBitMask);
+
+                var placedInteractive = Assert.Single(
+                    placeMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                    i => i.CommonInfo.Id == livePoleObjectId);
+                Assert.Equal(livePoleObjectId, placedInteractive.OriginId);
+                Assert.Equal(5, placedInteractive.CommonInfo.Type);
+                Assert.Equal("int_fac_travel_pole_1", placedInteractive.CommonInfo.Templateid);
+                Assert.Equal(map01Lv001Id, placedInteractive.CommonInfo.SceneNumId);
+                Assert.Equal(100.0, placedInteractive.CommonInfo.Hp);
+                Assert.Equal(-343.5f, placedInteractive.CommonInfo.Position.X, 3);
+                Assert.Equal(118.25f, placedInteractive.CommonInfo.Position.Y, 3);
+                Assert.Equal(-178.5f, placedInteractive.CommonInfo.Position.Z, 3);
+                Assert.Equal(90f, placedInteractive.CommonInfo.Rotation.Y, 3);
+                Assert.Equal("pole_custom_tag", Assert.Single(placedInteractive.Properties[77].ValueStringList));
+                Assert.Equal(17, placedInteractive.Properties[5].RealType);
+                Assert.Equal((long)livePoleNodeId, Assert.Single(placedInteractive.Properties[5].ValueIntList));
+
+                // 3. MoveNode updates transform and refreshes overworld entity (SC_OBJECT_LEAVE_VIEW -> SC_OBJECT_ENTER_VIEW)
+                var moveMsgs = await SendOpAndCollectAsync(client, new CS_FACTORY_OP
+                {
+                    Index = "fac62_move_pole",
+                    ChapterId = chapterId,
+                    MoveNode = new CSD_FACTORY_OP_MOVE_NODE
+                    {
+                        NodeId = livePoleNodeId,
+                        Position = new SCD_VEC3_INT { X = -340, Y = 119, Z = -175 },
+                        Direction = new SCD_VEC3_INT { X = 0, Y = 270, Z = 0 },
+                        InteractiveParam = new CSD_FACTORY_INTERACTIVE_PARAM
+                        {
+                            Position = new VECTOR { X = -338.5f, Y = 119.5f, Z = -173.5f },
+                            Rotation = new VECTOR { X = 0f, Y = 270f, Z = 0f }
+                        }
+                    }
+                });
+                Assert.Equal(FACTORY_OP_RET_CODE.Ok, moveMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
+
+                var moveLeaveIdx = moveMsgs.FindIndex(m => m is SC_OBJECT_LEAVE_VIEW);
+                var moveEnterIdx = moveMsgs.FindIndex(m => m is SC_OBJECT_ENTER_VIEW);
+                Assert.True(moveLeaveIdx >= 0 && moveEnterIdx > moveLeaveIdx);
+                Assert.Contains(
+                    moveMsgs.OfType<SC_OBJECT_LEAVE_VIEW>().SelectMany(l => l.ObjList),
+                    o => o.ObjType == 5 && o.ObjId == livePoleObjectId);
+
+                var movedInteractive = Assert.Single(
+                    moveMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                    i => i.CommonInfo.Id == livePoleObjectId);
+                Assert.Equal(-338.5f, movedInteractive.CommonInfo.Position.X, 3);
+                Assert.Equal(119.5f, movedInteractive.CommonInfo.Position.Y, 3);
+                Assert.Equal(-338.5f + 165.0f, movedInteractive.CommonInfo.Position.Z, 3); // -173.5f
+                Assert.Equal(270f, movedInteractive.CommonInfo.Rotation.Y, 3);
+                Assert.Equal((long)livePoleNodeId, Assert.Single(movedInteractive.Properties[5].ValueIntList));
+
+                await client.SendAsync(new CS_FLUSH_SYNC { ClientTs = 3102 });
+                await client.ExpectAsync<SC_FLUSH_SYNC>();
+            }
+
+            // 4. Reconnect & re-enter scene -> persisted wrapper spawns via SC_OBJECT_ENTER_VIEW with same bit-62 ObjectId,
+            //    then Dismantle emits SC_OBJECT_LEAVE_VIEW for that exact bit-62 ObjectId!
+            await using (var client2 = new HeadlessClient())
+            {
+                await client2.ConnectAsync("127.0.0.1", gamePort);
+                var sync2 = await client2.LoginAndCollectInitialSyncAsync(uid);
+                var d1After = sync2.OfType<SC_FACTORY_SYNC_CHAPTER>().Single(c => c.ChapterId == chapterId);
+                var syncedPole = Assert.Single(d1After.Nodes, n => n.NodeId == livePoleNodeId);
+                Assert.Equal(livePoleObjectId, syncedPole.InteractiveObject.ObjectId);
+
+                await client2.SendAsync(new CS_SCENE_LOAD_FINISH { SceneNumId = map01Lv001Id });
+                await client2.SendAsync(new CS_FLUSH_SYNC { ClientTs = 3103 });
+                var reloadMsgs = await CollectUntilAsync<SC_FLUSH_SYNC>(client2);
+                var reloadedPole = Assert.Single(
+                    reloadMsgs.OfType<SC_OBJECT_ENTER_VIEW>().SelectMany(v => v.Detail.InteractiveList),
+                    i => i.CommonInfo.Id == livePoleObjectId);
+                Assert.Equal("int_fac_travel_pole_1", reloadedPole.CommonInfo.Templateid);
+                Assert.Equal(-338.5f, reloadedPole.CommonInfo.Position.X, 3);
+                Assert.Equal(270f, reloadedPole.CommonInfo.Rotation.Y, 3);
+                Assert.Equal((long)livePoleNodeId, Assert.Single(reloadedPole.Properties[5].ValueIntList));
+
+                // 5. Dismantle emits SC_OBJECT_LEAVE_VIEW for livePoleObjectId
+                var dismMsgs = await SendOpAndCollectAsync(client2, new CS_FACTORY_OP
+                {
+                    Index = "fac62_dismantle_pole",
+                    ChapterId = chapterId,
+                    Dismantle = new CSD_FACTORY_OP_DISMANTLE
+                    {
+                        NodeId = livePoleNodeId,
+                        ItemBackToDepot = true
+                    }
+                });
+                Assert.Equal(FACTORY_OP_RET_CODE.Ok, dismMsgs.OfType<SC_FACTORY_OP_RET>().Single().RetCode);
+                Assert.Contains(livePoleNodeId, dismMsgs.OfType<SC_FACTORY_MODIFY_CHAPTER_NODES>().Single().RemoveNodes);
+                Assert.Contains(
+                    dismMsgs.OfType<SC_OBJECT_LEAVE_VIEW>().SelectMany(l => l.ObjList),
+                    o => o.ObjType == 5 && o.ObjId == livePoleObjectId);
+            }
+
+            await app.StopAsync();
+        }
+        finally
+        {
+            DeleteTempDir(storeDir);
+        }
+    }
+
     private static void AssertNo180Reversal(IList<SCD_VEC3_INT> pts)
     {
         Assert.True(pts.Count >= 2, $"Expected >= 2 conveyor points, got {pts.Count}.");

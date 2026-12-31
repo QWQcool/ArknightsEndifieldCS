@@ -284,7 +284,8 @@ public static class DefaultPlayerFactory
             }
         }
 
-        foreach (var ch in player.Factory.Chapters.Values)
+        var seenHubInteractiveIds = new HashSet<ulong>();
+        foreach (var (chapterId, ch) in player.Factory.Chapters)
         {
             foreach (var node in ch.Nodes)
             {
@@ -295,6 +296,7 @@ public static class DefaultPlayerFactory
                 }
                 if (node.NodeType != 2 && node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                     node.DirZ = 1;
+                _ = EnsureFactoryNodeInteractiveIdentity(player.Factory, chapterId, node, assets, seenIds: seenHubInteractiveIds);
             }
         }
     }
@@ -1377,9 +1379,121 @@ public static class DefaultPlayerFactory
         return changed;
     }
 
+    public static ulong AllocateFactoryInteractiveObjectId(PlayerFactoryData fac)
+    {
+        var usedIds = new HashSet<ulong>();
+        ulong maxSeq = fac.NextInteractiveObjectSeq;
+
+        foreach (var ch in fac.Chapters.Values)
+        {
+            if (ch is null)
+                continue;
+
+            if (ch.Nodes is not null)
+            {
+                foreach (var n in ch.Nodes)
+                {
+                    if (n is null || n.InteractiveObjectId == 0)
+                        continue;
+                    usedIds.Add(n.InteractiveObjectId);
+                    if ((n.InteractiveObjectId & AssetManager.FactoryInteractiveEntitySubspaceMask) ==
+                        AssetManager.FactoryInteractiveEntityIdBase)
+                    {
+                        var seq = n.InteractiveObjectId - AssetManager.FactoryInteractiveEntityIdBase;
+                        if (seq > maxSeq)
+                            maxSeq = seq;
+                    }
+                }
+            }
+
+            if (ch.PendingBatches is not null)
+            {
+                foreach (var batch in ch.PendingBatches.Values)
+                {
+                    if (batch?.Nodes is null)
+                        continue;
+                    foreach (var n in batch.Nodes)
+                    {
+                        if (n is null || n.InteractiveObjectId == 0)
+                            continue;
+                        usedIds.Add(n.InteractiveObjectId);
+                        if ((n.InteractiveObjectId & AssetManager.FactoryInteractiveEntitySubspaceMask) ==
+                            AssetManager.FactoryInteractiveEntityIdBase)
+                        {
+                            var seq = n.InteractiveObjectId - AssetManager.FactoryInteractiveEntityIdBase;
+                            if (seq > maxSeq)
+                                maxSeq = seq;
+                        }
+                    }
+                }
+            }
+        }
+
+        var nextSeq = maxSeq == 0 ? 1UL : (fac.NextInteractiveObjectSeq > maxSeq ? fac.NextInteractiveObjectSeq : maxSeq + 1UL);
+        if (fac.NextInteractiveObjectSeq >= 1 && !usedIds.Contains(AssetManager.FactoryInteractiveEntityIdBase + fac.NextInteractiveObjectSeq) && fac.NextInteractiveObjectSeq > maxSeq)
+            nextSeq = fac.NextInteractiveObjectSeq;
+
+        ulong candidate;
+        while (true)
+        {
+            candidate = AssetManager.FactoryInteractiveEntityIdBase + nextSeq;
+            nextSeq++;
+            if (!usedIds.Contains(candidate))
+                break;
+        }
+
+        fac.NextInteractiveObjectSeq = nextSeq;
+        return candidate;
+    }
+
+    public static bool EnsureFactoryNodeInteractiveIdentity(
+        PlayerFactoryData fac,
+        string? chapterId,
+        FactoryNodeRecord node,
+        AssetManager? assets,
+        int activeSceneNumId = 0,
+        HashSet<ulong>? seenIds = null)
+    {
+        var isWrapper = assets is not null
+            ? assets.TryResolveFactoryInteractiveTemplate(node.TemplateId, out _)
+            : AssetManager.TryResolveKnownFactoryInteractiveWrapper(node.TemplateId, out _);
+        if (!isWrapper)
+            return false;
+
+        var changed = false;
+        var validId = AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId) &&
+                      (seenIds is null || seenIds.Add(node.InteractiveObjectId));
+        if (!validId)
+        {
+            node.InteractiveObjectId = AllocateFactoryInteractiveObjectId(fac);
+            seenIds?.Add(node.InteractiveObjectId);
+            changed = true;
+        }
+
+        if (assets is not null && node.InteractiveSceneId <= 0)
+        {
+            var resolvedSceneId = assets.ResolveSceneNumIdForFactoryNode(
+                chapterId,
+                node.MapId,
+                node.PosX,
+                node.PosY,
+                node.PosZ,
+                node.InstKey,
+                activeSceneNumId);
+            if (resolvedSceneId > 0)
+            {
+                node.InteractiveSceneId = resolvedSceneId;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
     private static bool NormalizeFactoryNodesOnLoad(PlayerSaveData player, AssetManager assets)
     {
         var changed = false;
+        var seenInteractiveIds = new HashSet<ulong>();
         foreach (var (chapterId, ch) in player.Factory.Chapters)
         {
             var chapterMapId = assets.ResolveMapIdForChapter(chapterId);
@@ -1457,6 +1571,9 @@ public static class DefaultPlayerFactory
                     node.MiningItemId = mine.ItemId;
                     changed = true;
                 }
+
+                if (EnsureFactoryNodeInteractiveIdentity(player.Factory, chapterId, node, assets, seenIds: seenInteractiveIds))
+                    changed = true;
             }
 
             if (ch.PendingBatches is { Count: > 0 })
@@ -1506,6 +1623,9 @@ public static class DefaultPlayerFactory
                             pNode.DirZ = 1;
                             changed = true;
                         }
+
+                        if (EnsureFactoryNodeInteractiveIdentity(player.Factory, chapterId, pNode, assets, seenIds: seenInteractiveIds))
+                            changed = true;
                     }
                 }
 

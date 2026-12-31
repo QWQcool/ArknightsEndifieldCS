@@ -403,6 +403,10 @@ public sealed record FactoryBusStructureEntry(
     [property: JsonPropertyName("size")] FactoryBusVec3Int Size,
     [property: JsonPropertyName("panelStoreGoodId")] string? PanelStoreGoodId = null);
 
+public sealed record InteractiveFacWrapperEntry(
+    [property: JsonPropertyName("interactiveTemplateId")] string InteractiveTemplateId,
+    [property: JsonPropertyName("factoryInstIdPropertyKey")] int FactoryInstIdPropertyKey);
+
 public sealed record ActionParamsWrapper(
     [property: JsonPropertyName("actionParams")] List<string>? ActionParams);
 
@@ -918,6 +922,7 @@ public sealed class ExtractedAssets
     public IReadOnlyDictionary<string, LevelBasicInfoEntry> LevelBasicInfos { get; private set; } = FrozenDictionary<string, LevelBasicInfoEntry>.Empty;
     public IReadOnlyDictionary<string, FactoryChapterPanelsEntry> FactoryChapterPanels { get; private set; } = FrozenDictionary<string, FactoryChapterPanelsEntry>.Empty;
     public IReadOnlyDictionary<string, FactoryBusStructureEntry> FactoryBusStructures { get; private set; } = FrozenDictionary<string, FactoryBusStructureEntry>.Empty;
+    public IReadOnlyDictionary<string, InteractiveFacWrapperEntry> InteractiveFacWrappers { get; private set; } = FrozenDictionary<string, InteractiveFacWrapperEntry>.Empty;
     public IReadOnlyDictionary<int, int> FactoryBuildingTypeToNodeType { get; private set; } = FrozenDictionary<int, int>.Empty;
     public IReadOnlyDictionary<string, FactoryPanelStoreEntry> FactoryPanelStores { get; private set; } = FrozenDictionary<string, FactoryPanelStoreEntry>.Empty;
     public IReadOnlyDictionary<string, FactorySewageTreatPlantEntry> FactorySewageTreatPlants { get; private set; } = FrozenDictionary<string, FactorySewageTreatPlantEntry>.Empty;
@@ -1058,6 +1063,7 @@ public sealed class ExtractedAssets
         var tLvBasic = LoadOptionalDictAsync<LevelBasicInfoEntry>(Path.Combine(extractedDir, "LevelBasicInfoTable.json"), ct);
         var tFacPanels = LoadOptionalDictAsync<FactoryChapterPanelsEntry>(Path.Combine(extractedDir, "FactoryChapterPanels.json"), ct);
         var tFacBusStructures = LoadOptionalDictAsync<FactoryBusStructureEntry>(Path.Combine(extractedDir, "FactoryBusStructureTable.json"), ct);
+        var tFacWrappers = LoadOptionalDictAsync<InteractiveFacWrapperEntry>(Path.Combine(extractedDir, "InteractiveFacWrapperTable.json"), ct);
         var tFacNodeTypes = LoadOptionalIntDictAsync<int>(Path.Combine(extractedDir, "FactoryBuildingTypeToNodeType.json"), ct);
         var tFacPanelStores = LoadOptionalDictAsync<FactoryPanelStoreEntry>(Path.Combine(extractedDir, "FactoryPanelStoreTable.json"), ct);
         var tFacSewage = LoadOptionalDictAsync<FactorySewageTreatPlantEntry>(Path.Combine(extractedDir, "FactorySewageTreatPlantStoreTable.json"), ct);
@@ -1126,7 +1132,7 @@ public sealed class ExtractedAssets
             tMissions, tQuests, tAdvLv, tAdvWlv,
             tDungeons, tDungeonConst, tDungeonSeries, tEnemies,
             tFacBld, tFacHub, tFacPwr, tFacMan, tFacHubC, tFacMach, tFacMachCrafter, tFacPowerPole, tSttGrp, tSttLay, tSttCat, tSttNod,
-            tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacBusStructures, tFacNodeTypes, tFacPanelStores,
+            tDoodadGrp, tMapReg, tMapMarkTemps, tMapIds, tLvBasic, tFacPanels, tFacBusStructures, tFacWrappers, tFacNodeTypes, tFacPanelStores,
             tFacSewage, tRecycleBins, tKiteStations, tSceneAreas, tSettlements, tDomainDepots,
             tMissionExtra, tAdvWlvUnlock, tGameMechCond, tSkipFac, tAdvTaskGrp,
             tEquips, tEquipFormulas, tEquipEnhanceCosts, tEquipSuits, tEquipConst,
@@ -1200,6 +1206,7 @@ public sealed class ExtractedAssets
         LevelBasicInfos = tLvBasic.Result;
         FactoryChapterPanels = tFacPanels.Result;
         FactoryBusStructures = tFacBusStructures.Result;
+        InteractiveFacWrappers = tFacWrappers.Result;
         FactoryBuildingTypeToNodeType = tFacNodeTypes.Result;
         FactoryPanelStores = tFacPanelStores.Result;
         FactorySewageTreatPlants = tFacSewage.Result;

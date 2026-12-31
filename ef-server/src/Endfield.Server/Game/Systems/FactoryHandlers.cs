@@ -273,15 +273,18 @@ public sealed class FactoryHandlers
     private readonly InventoryService _inventory;
     private readonly TrainerStateStore _trainers;
     private readonly ILogger<FactoryHandlers> _logger;
+    private readonly SceneService? _sceneService;
 
     public FactoryHandlers(
         InventoryService inventory,
         TrainerStateStore trainers,
-        ILogger<FactoryHandlers> logger)
+        ILogger<FactoryHandlers> logger,
+        SceneService? sceneService = null)
     {
         _inventory = inventory;
         _trainers = trainers;
         _logger = logger;
+        _sceneService = sceneService;
     }
 
     // -------------------------------------------------------------------------
@@ -304,6 +307,9 @@ public sealed class FactoryHandlers
         var removedNodeIds = new List<uint>();
         var wireChangesByMap = new Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)>();
         var pendingChanges = new List<(int SlotId, FactoryPendingBatchRecord? Batch)>();
+        var spawnedInteractiveNodes = new List<FactoryNodeRecord>();
+        var movedInteractiveNodes = new List<(FactoryNodeRecord Node, int PrevSceneId, ulong PrevObjectId)>();
+        var removedInteractives = new List<(ulong ObjectId, int SceneId)>();
         var powerChanged = false;
         var stateMutated = false;
 
@@ -331,6 +337,9 @@ public sealed class FactoryHandlers
                     p.Position,
                     p.Direction,
                     p.ToProducerMode);
+                node.InteractiveParam = FactoryAdvancedHandlers.CaptureInteractiveParam(p.InteractiveParam);
+                if (EnsureNodeInteractiveIdentityForOp(ctx, chapterId, node, p.MapId))
+                    spawnedInteractiveNodes.Add(node);
 
                 chapter.Nodes.Add(node);
                 AutoConnectPowerPoleNode(chapter, ctx.Assets, node, wireChangesByMap);
@@ -409,6 +418,9 @@ public sealed class FactoryHandlers
                     p.ToProducerMode);
                 if (req.PlaceSign.SignParam.Count > 0)
                     node.SignParams = [.. req.PlaceSign.SignParam];
+                node.InteractiveParam = FactoryAdvancedHandlers.CaptureInteractiveParam(p.InteractiveParam);
+                if (EnsureNodeInteractiveIdentityForOp(ctx, chapterId, node, p.MapId))
+                    spawnedInteractiveNodes.Add(node);
 
                 chapter.Nodes.Add(node);
                 modifiedNodes.Add(node);
@@ -472,6 +484,9 @@ public sealed class FactoryHandlers
                         node.SelectedItemId = selectedItem;
 
                     ApplyBatchPlaceComs(node, item.Coms);
+                    node.InteractiveParam = FactoryAdvancedHandlers.CaptureInteractiveParam(item.InteractiveParam);
+                    if (EnsureNodeInteractiveIdentityForOp(ctx, chapterId, node, bp.MapId))
+                        spawnedInteractiveNodes.Add(node);
 
                     chapter.Nodes.Add(node);
                     modifiedNodes.Add(node);
@@ -555,7 +570,7 @@ public sealed class FactoryHandlers
                 else
                 {
                     var removed = await DismantleSingleNodeAsync(
-                        ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                        ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives);
                     if (!removed)
                     {
                         ret.RetCode = FACTORY_OP_RET_CODE.Fail;
@@ -580,7 +595,7 @@ public sealed class FactoryHandlers
                 {
                     if (await DismantleSingleNodeAsync(
                         ctx, chapter, chapterId, d.NodeId, d.ItemBackToDepot || b.ItemBackToDepot,
-                        removedNodeIds, modifiedNodes, wireChangesByMap, ct))
+                        removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives))
                     {
                         anyRemoved = true;
                     }
@@ -590,7 +605,7 @@ public sealed class FactoryHandlers
                 {
                     if (await DismantleConveyorNodeAsync(
                         ctx, chapter, chapterId, conv.NodeId, conv.IndexList, conv.ItemBackToDepot || b.ItemBackToDepot,
-                        removedNodeIds, modifiedNodes, wireChangesByMap, ct))
+                        removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives))
                     {
                         anyRemoved = true;
                     }
@@ -623,7 +638,7 @@ public sealed class FactoryHandlers
             {
                 var d = req.DismantleBoxConveyor;
                 var removed = await DismantleConveyorNodeAsync(
-                    ctx, chapter, chapterId, d.NodeId, d.IndexList, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                    ctx, chapter, chapterId, d.NodeId, d.IndexList, d.ItemBackToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives);
                 if (!removed)
                 {
                     ret.RetCode = FACTORY_OP_RET_CODE.Fail;
@@ -662,6 +677,9 @@ public sealed class FactoryHandlers
                 }
                 else
                 {
+                    var prevSceneId = node.InteractiveSceneId;
+                    var prevObjId = node.InteractiveObjectId;
+
                     if (m.Position is not null)
                     {
                         node.PosX = m.Position.X;
@@ -677,6 +695,14 @@ public sealed class FactoryHandlers
                         if (node.DirX == 0 && node.DirY == 0 && node.DirZ == 0)
                             node.DirZ = 1;
                     }
+
+                    ApplyMovedInteractiveParam(
+                        node,
+                        m.InteractiveParam,
+                        positionChanged: m.Position is not null,
+                        directionChanged: m.Direction is not null);
+                    if (EnsureNodeInteractiveIdentityForOp(ctx, chapterId, node, explicitMapId: 0))
+                        movedInteractiveNodes.Add((node, prevSceneId, prevObjId));
 
                     if (IsMinerOrGasCollector(node))
                     {
@@ -2813,8 +2839,19 @@ public sealed class FactoryHandlers
                     break;
                 }
 
+                var moveParamByNodeId = new Dictionary<uint, CSD_FACTORY_INTERACTIVE_PARAM>();
+                foreach (var mn in bm.MoveNodes)
+                {
+                    if (mn.InteractiveParam is not null)
+                        moveParamByNodeId[mn.NodeId] = mn.InteractiveParam;
+                }
+                var liveTargetSet = targets.ToHashSet();
+
                 foreach (var (node, nx, ny, nz, ndx, ndy, ndz, newPoints) in computed)
                 {
+                    var prevSceneId = node.InteractiveSceneId;
+                    var prevObjId = node.InteractiveObjectId;
+
                     node.PosX = nx;
                     node.PosY = ny;
                     node.PosZ = nz;
@@ -2827,6 +2864,11 @@ public sealed class FactoryHandlers
                         node.ConveyorPoints = FactoryAdvancedHandlers.SanitizeConveyorPointArrays(newPoints);
                     if (IsMinerOrGasCollector(node))
                         UpdateMinerVeinBinding(chapter, ctx.Assets, node);
+
+                    moveParamByNodeId.TryGetValue(node.NodeId, out var bmParam);
+                    ApplyMovedInteractiveParam(node, bmParam, positionChanged: true, directionChanged: true);
+                    if (liveTargetSet.Contains(node) && EnsureNodeInteractiveIdentityForOp(ctx, chapterId, node, explicitMapId: 0))
+                        movedInteractiveNodes.Add((node, prevSceneId, prevObjId));
                 }
 
                 modifiedNodes.AddRange(targets);
@@ -2983,6 +3025,8 @@ public sealed class FactoryHandlers
                             pNode.DirZ = 1;
                         if (IsMinerOrGasCollector(pNode) && string.IsNullOrWhiteSpace(pNode.MiningItemId))
                             UpdateMinerVeinBinding(chapter, ctx.Assets, pNode);
+                        if (EnsureNodeInteractiveIdentityForOp(ctx, chapterId, pNode, pNode.MapId))
+                            spawnedInteractiveNodes.Add(pNode);
                         chapter.Nodes.Add(pNode);
                         modifiedNodes.Add(pNode);
                         materialized.Add(pNode);
@@ -3359,6 +3403,18 @@ public sealed class FactoryHandlers
 
         if (powerChanged)
             await SendPowerHsAsync(ctx, chapter, ct);
+
+        if (spawnedInteractiveNodes.Count > 0 || movedInteractiveNodes.Count > 0 || removedInteractives.Count > 0)
+        {
+            await SyncFactoryWrapperInteractivesForOpAsync(
+                ctx,
+                chapterId,
+                removedNodeIds,
+                spawnedInteractiveNodes,
+                movedInteractiveNodes,
+                removedInteractives,
+                ct);
+        }
 
         await ctx.SendAsync(ret, ct);
     }
@@ -4450,7 +4506,8 @@ public sealed class FactoryHandlers
         List<uint> removedNodeIds,
         List<FactoryNodeRecord> modifiedNodes,
         Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)> wireChangesByMap,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<(ulong ObjectId, int SceneId)>? removedInteractives = null)
     {
         var node = FindNodeById(chapter, nodeId);
         if (node is null)
@@ -4459,7 +4516,7 @@ public sealed class FactoryHandlers
         if (indexList is not { Count: > 0 } || node.ConveyorPoints is not { Count: > 0 })
         {
             return await DismantleSingleNodeAsync(
-                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives);
         }
 
         var pointCount = node.ConveyorPoints.Count;
@@ -4476,7 +4533,7 @@ public sealed class FactoryHandlers
         if (removeSet.Count >= pointCount)
         {
             return await DismantleSingleNodeAsync(
-                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives);
         }
 
         // Build contiguous surviving point index segments
@@ -4501,7 +4558,7 @@ public sealed class FactoryHandlers
         if (segments.Count == 0)
         {
             return await DismantleSingleNodeAsync(
-                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct);
+                ctx, chapter, chapterId, nodeId, returnCacheToDepot, removedNodeIds, modifiedNodes, wireChangesByMap, ct, removedInteractives);
         }
 
         // Snapshot items at removed indices before mutating conveyor state atomically in memory.
@@ -4660,7 +4717,8 @@ public sealed class FactoryHandlers
         List<uint> removedNodeIds,
         List<FactoryNodeRecord> modifiedNodes,
         Dictionary<int, (List<FactoryWireRecord> Added, List<ulong> Removed)> wireChangesByMap,
-        CancellationToken ct)
+        CancellationToken ct,
+        List<(ulong ObjectId, int SceneId)>? removedInteractives = null)
     {
         var node = FindNodeById(chapter, nodeId);
         if (node is null || !CanDismantleNode(node, ctx.Assets))
@@ -4738,6 +4796,24 @@ public sealed class FactoryHandlers
             }
         }
 
+        if (node.InteractiveObjectId != 0)
+        {
+            var removedSceneId = node.InteractiveSceneId > 0
+                ? node.InteractiveSceneId
+                : ctx.Assets.ResolveSceneNumIdForFactoryNode(
+                    chapterId,
+                    node.MapId,
+                    node.PosX,
+                    node.PosY,
+                    node.PosZ,
+                    node.InstKey,
+                    ctx.Player.Scene.LevelId);
+            removedInteractives?.Add((node.InteractiveObjectId, removedSceneId));
+            ctx.Player.WorldPois?.InteractiveClientMetas?.Remove(node.InteractiveObjectId);
+            if (removedSceneId > 0)
+                ctx.Player.WorldPois?.InteractiveMetas?.Remove($"{removedSceneId}:{node.InteractiveObjectId}");
+        }
+
         chapter.Nodes.Remove(node);
         removedNodeIds.Add(node.NodeId);
 
@@ -4745,6 +4821,191 @@ public sealed class FactoryHandlers
             await ReturnConservedItemsAsync(ctx, chapterId, toReturn, returnCacheToDepot, ct);
 
         return true;
+    }
+
+    private static bool EnsureNodeInteractiveIdentityForOp(
+        PlayerSessionContext ctx,
+        string chapterId,
+        FactoryNodeRecord node,
+        int explicitMapId)
+    {
+        if (!ctx.Assets.TryResolveFactoryInteractiveTemplate(node.TemplateId, out _))
+            return false;
+
+        var curLevelId = ctx.Player.Scene.LevelId;
+        var chapterMapId = ctx.Assets.ResolveMapIdForChapter(chapterId);
+        if (curLevelId > 0 &&
+            (explicitMapId == 0 || explicitMapId == chapterMapId) &&
+            string.Equals(ctx.Assets.ResolveDomainForLevel(curLevelId), chapterId, StringComparison.Ordinal))
+        {
+            node.InteractiveSceneId = curLevelId;
+        }
+        else if (explicitMapId > 0 && explicitMapId != chapterMapId)
+        {
+            node.InteractiveSceneId = ctx.Assets.ResolveSceneNumIdForFactoryNode(
+                chapterId,
+                explicitMapId,
+                node.PosX,
+                node.PosY,
+                node.PosZ,
+                node.InstKey,
+                curLevelId);
+        }
+
+        _ = DefaultPlayerFactory.EnsureFactoryNodeInteractiveIdentity(
+            ctx.Player.Factory,
+            chapterId,
+            node,
+            ctx.Assets,
+            activeSceneNumId: curLevelId);
+
+        return AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId);
+    }
+
+    private static void ApplyMovedInteractiveParam(
+        FactoryNodeRecord node,
+        CSD_FACTORY_INTERACTIVE_PARAM? newParam,
+        bool positionChanged,
+        bool directionChanged)
+    {
+        var captured = FactoryAdvancedHandlers.CaptureInteractiveParam(newParam);
+        if (captured is not null)
+        {
+            if (captured.Properties is null && node.InteractiveParam?.Properties is { Count: > 0 } prevProps)
+                captured.Properties = prevProps;
+            if (captured.Position is null && !positionChanged && node.InteractiveParam?.Position is { Length: >= 3 } prevPos)
+                captured.Position = prevPos;
+            if (captured.Rotation is null && !directionChanged && node.InteractiveParam?.Rotation is { Length: >= 3 } prevRot)
+                captured.Rotation = prevRot;
+            node.InteractiveParam = captured;
+        }
+        else if (node.InteractiveParam is not null && (positionChanged || directionChanged))
+        {
+            if (positionChanged)
+                node.InteractiveParam.Position = null;
+            if (directionChanged)
+                node.InteractiveParam.Rotation = null;
+            if (node.InteractiveParam.Position is null &&
+                node.InteractiveParam.Rotation is null &&
+                node.InteractiveParam.Properties is not { Count: > 0 })
+            {
+                node.InteractiveParam = null;
+            }
+        }
+    }
+
+    private async Task SyncFactoryWrapperInteractivesForOpAsync(
+        PlayerSessionContext ctx,
+        string chapterId,
+        List<uint> removedNodeIds,
+        List<FactoryNodeRecord> spawnedNodes,
+        List<(FactoryNodeRecord Node, int PrevSceneId, ulong PrevObjectId)> movedNodes,
+        List<(ulong ObjectId, int SceneId)> removedInteractives,
+        CancellationToken ct)
+    {
+        var curLevelId = ctx.Player.Scene.LevelId;
+        if (curLevelId <= 0)
+            return;
+
+        var removedNodeSet = removedNodeIds.Count > 0 ? removedNodeIds.ToHashSet() : null;
+        var leaveIds = new List<ulong>();
+        var leaveIdSet = new HashSet<ulong>();
+
+        foreach (var (objId, sceneId) in removedInteractives)
+        {
+            if (objId == 0)
+                continue;
+            var wasSpawnedHere = _sceneService?.IsInteractiveSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, curLevelId, objId) == true;
+            if ((sceneId == curLevelId || wasSpawnedHere) && leaveIdSet.Add(objId))
+                leaveIds.Add(objId);
+        }
+
+        foreach (var (movedNode, prevSceneId, prevObjId) in movedNodes)
+        {
+            if (removedNodeSet is not null && removedNodeSet.Contains(movedNode.NodeId))
+                continue;
+            var candidateLeaveId = prevObjId != 0 ? prevObjId : movedNode.InteractiveObjectId;
+            if (candidateLeaveId == 0)
+                continue;
+            var wasSpawnedHere = _sceneService?.IsInteractiveSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, curLevelId, candidateLeaveId) == true;
+            if ((prevSceneId == curLevelId || movedNode.InteractiveSceneId == curLevelId || wasSpawnedHere) &&
+                leaveIdSet.Add(candidateLeaveId))
+            {
+                leaveIds.Add(candidateLeaveId);
+            }
+        }
+
+        if (leaveIds.Count > 0)
+        {
+            var leaveMsg = new SC_OBJECT_LEAVE_VIEW();
+            foreach (var objId in leaveIds)
+            {
+                leaveMsg.ObjList.Add(new LEAVE_OBJECT_INFO
+                {
+                    ObjType = SceneService.InteractiveObjType,
+                    ObjId = objId
+                });
+            }
+            await ctx.SendAsync(leaveMsg, ct);
+            _sceneService?.UnmarkInteractivesSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, curLevelId, leaveIds);
+        }
+
+        var enterNodeIds = new HashSet<uint>();
+        var enterList = new List<SCENE_INTERACTIVE>();
+        var enterObjIds = new List<ulong>();
+
+        void TryQueueEnter(FactoryNodeRecord node)
+        {
+            if (removedNodeSet is not null && removedNodeSet.Contains(node.NodeId))
+                return;
+            if (!enterNodeIds.Add(node.NodeId))
+                return;
+
+            var nodeSceneId = node.InteractiveSceneId > 0
+                ? node.InteractiveSceneId
+                : ctx.Assets.ResolveSceneNumIdForFactoryNode(
+                    chapterId,
+                    node.MapId,
+                    node.PosX,
+                    node.PosY,
+                    node.PosZ,
+                    node.InstKey,
+                    curLevelId);
+            if (nodeSceneId != curLevelId)
+                return;
+
+            var sceneInteractive = FactoryAdvancedHandlers.TryBuildFactoryWrapperSceneInteractive(
+                ctx.Player,
+                chapterId,
+                node,
+                ctx.Assets);
+            if (sceneInteractive is null)
+                return;
+
+            sceneInteractive.CommonInfo.SceneNumId = curLevelId;
+            enterList.Add(sceneInteractive);
+            enterObjIds.Add(sceneInteractive.CommonInfo.Id);
+        }
+
+        foreach (var node in spawnedNodes)
+            TryQueueEnter(node);
+        foreach (var (node, _, _) in movedNodes)
+            TryQueueEnter(node);
+
+        if (enterList.Count > 0)
+        {
+            const int maxPerPacket = 128;
+            for (var offset = 0; offset < enterList.Count; offset += maxPerPacket)
+            {
+                var container = new SCENE_OBJECT_DETAIL_CONTAINER();
+                var end = Math.Min(enterList.Count, offset + maxPerPacket);
+                for (var i = offset; i < end; i++)
+                    container.InteractiveList.Add(enterList[i]);
+                await ctx.SendAsync(new SC_OBJECT_ENTER_VIEW { Detail = container }, ct);
+            }
+
+            _sceneService?.MarkInteractivesSpawnedInCurrentVisit(ctx.Uid, ctx.SessionGeneration, curLevelId, enterObjIds);
+        }
     }
 
     private static bool CanDismantleNode(FactoryNodeRecord node, AssetManager assets)

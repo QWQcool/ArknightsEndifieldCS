@@ -1740,6 +1740,87 @@ def extract_factory_bus_structures(
     return {k: bus_table_out[k] for k in sorted(bus_table_out)}
 
 
+def _parse_interactive_template_property_map(
+    raw: bytes,
+    string_pool: list[str],
+) -> dict[int, str]:
+    """Decode InteractiveTemplateData.propertyIdToKeyMap paired with propertyKeyToIdMap."""
+    n_pool = len(string_pool)
+    for off in range(len(raw) - 10):
+        if raw[off] != 1:
+            continue
+        cnt = struct.unpack_from("<i", raw, off + 1)[0]
+        if not (1 <= cnt <= 64):
+            continue
+        end1 = off + 5 + cnt * 8
+        end2 = end1 + 5 + cnt * 8
+        if end2 > len(raw) or raw[end1] != 1:
+            continue
+        cnt2 = struct.unpack_from("<i", raw, end1 + 1)[0]
+        if cnt2 != cnt:
+            continue
+        m1: dict[int, int] = {}
+        ok = True
+        for i in range(cnt):
+            pid, sid = struct.unpack_from("<ii", raw, off + 5 + i * 8)
+            if not (0 < pid < 100000 and 0 <= sid < n_pool):
+                ok = False
+                break
+            m1[pid] = sid
+        if not ok or len(m1) != cnt:
+            continue
+        m2: dict[int, int] = {}
+        for i in range(cnt):
+            sid, pid = struct.unpack_from("<ii", raw, end1 + 5 + i * 8)
+            m2[pid] = sid
+        if m1 == m2:
+            return {pid: string_pool[sid] for pid, sid in sorted(m1.items())}
+    raise ValueError("Failed to locate paired propertyIdToKeyMap / propertyKeyToIdMap")
+
+
+def extract_interactive_fac_wrappers(
+    table_vfs: EndfieldVfsBlock,
+    json_vfs: EndfieldVfsBlock,
+    string_pool: list[str] | None = None,
+) -> dict[str, Any]:
+    """Decode InteractiveFacWrapperTable.bytes + per-template factory_inst_id property key."""
+    if string_pool is None:
+        string_pool = load_string_pool(json_vfs)
+
+    _, _, wrapper_tbl = parse_sparkbuffer(
+        table_vfs.read_file("Data/TableCfg/InteractiveFacWrapperTable.bytes", verify_md5=True)
+    )
+    if not isinstance(wrapper_tbl, dict) or not wrapper_tbl:
+        raise ValueError("InteractiveFacWrapperTable.bytes decoded empty or non-dict")
+
+    tpl_to_fkey: dict[str, int] = {}
+    enriched: dict[str, Any] = {}
+    for building_id in sorted(wrapper_tbl):
+        row = wrapper_tbl[building_id]
+        if not isinstance(row, dict) or not row.get("interactiveTemplateId"):
+            raise ValueError(f"Invalid InteractiveFacWrapperTable row for {building_id!r}: {row!r}")
+        itpl = str(row["interactiveTemplateId"])
+        if itpl not in tpl_to_fkey:
+            vfs_path = f"Data/Json/Interactive/InteractiveData/data_{itpl}.json"
+            if vfs_path not in json_vfs.entries:
+                raise FileNotFoundError(f"Missing interactive template data {vfs_path!r}")
+            raw_int = json_vfs.read_file(vfs_path, verify_md5=True)
+            pmap = _parse_interactive_template_property_map(raw_int, string_pool)
+            f_keys = [pid for pid, key in pmap.items() if key == "factory_inst_id"]
+            if len(f_keys) != 1:
+                raise ValueError(
+                    f"Expected exactly 1 'factory_inst_id' key in {itpl!r}, got {f_keys} ({pmap})"
+                )
+            tpl_to_fkey[itpl] = int(f_keys[0])
+
+        enriched[str(building_id)] = {
+            "interactiveTemplateId": itpl,
+            "factoryInstIdPropertyKey": tpl_to_fkey[itpl],
+        }
+
+    return enriched
+
+
 # ---------------------------------------------------------------------------
 # Core Config MemoryPack Decoders & Core Asset Extraction (--include-core)
 # ---------------------------------------------------------------------------
@@ -2491,6 +2572,11 @@ def main() -> int:
         help="Extract only FactoryBusStructureTable.json from JsonData LevelData sub-factory files",
     )
     parser.add_argument(
+        "--only-interactive-fac-wrappers",
+        action="store_true",
+        help="Extract only InteractiveFacWrapperTable.json from TableCfg + JsonData InteractiveData",
+    )
+    parser.add_argument(
         "--write-snapshot",
         type=Path,
         default=None,
@@ -2538,7 +2624,12 @@ def main() -> int:
     snapshot_cache: dict[str, Any] = {}
     core_extracted = 0
 
-    need_json_vfs = args.include_core or args.only_bus_structures or (not args.tables)
+    need_json_vfs = (
+        args.include_core
+        or args.only_bus_structures
+        or args.only_interactive_fac_wrappers
+        or (not args.tables)
+    )
     if need_json_vfs:
         json_vfs = EndfieldVfsBlock(data_root, VFS_BLOCK_JSONDATA)
         print(
@@ -2565,7 +2656,7 @@ def main() -> int:
     if not args.include_existing and existing_tables_dir.is_dir():
         existing_names = {p.stem for p in existing_tables_dir.glob("*.json")}
 
-    if args.only_bus_structures:
+    if args.only_bus_structures or args.only_interactive_fac_wrappers:
         selected = []
     elif args.tables:
         selected = [t.strip() for t in args.tables.split(",") if t.strip()]
@@ -2629,6 +2720,19 @@ def main() -> int:
         snapshot_cache["extracted/FactoryBusStructureTable.json"] = bus_structures
         extracted += 1
         print(f"[extract] Decoded FactoryBusStructureTable.json ({bus_cnt} preset bus structures)")
+    elif args.only_interactive_fac_wrappers:
+        assert json_vfs is not None
+        if string_pool is None:
+            string_pool = load_string_pool(json_vfs)
+        fac_wrappers = extract_interactive_fac_wrappers(
+            table_vfs, json_vfs, string_pool=string_pool
+        )
+        wrap_cnt = _write_and_verify_json(
+            out_dir / "InteractiveFacWrapperTable.json", fac_wrappers, pretty=pretty
+        )
+        snapshot_cache["extracted/InteractiveFacWrapperTable.json"] = fac_wrappers
+        extracted += 1
+        print(f"[extract] Decoded InteractiveFacWrapperTable.json ({wrap_cnt} factory wrapper buildings)")
     elif not args.tables:
         assert json_vfs is not None
         if not args.no_missions:
@@ -2713,6 +2817,19 @@ def main() -> int:
             snapshot_cache["extracted/FactoryBusStructureTable.json"] = bus_structures
             extracted += 1
             print(f"[extract] Decoded FactoryBusStructureTable.json ({bus_cnt} preset bus structures)")
+
+        if "InteractiveFacWrapperTable" not in existing_names:
+            if string_pool is None:
+                string_pool = load_string_pool(json_vfs)
+            fac_wrappers = extract_interactive_fac_wrappers(
+                table_vfs, json_vfs, string_pool=string_pool
+            )
+            wrap_cnt = _write_and_verify_json(
+                out_dir / "InteractiveFacWrapperTable.json", fac_wrappers, pretty=pretty
+            )
+            snapshot_cache["extracted/InteractiveFacWrapperTable.json"] = fac_wrappers
+            extracted += 1
+            print(f"[extract] Decoded InteractiveFacWrapperTable.json ({wrap_cnt} factory wrapper buildings)")
 
     if args.write_snapshot or args.diff_snapshot or args.diff_md:
         snapshot = build_snapshot(

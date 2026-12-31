@@ -1168,6 +1168,26 @@ public sealed class LoginSyncService
             };
         }
 
+        var isInteractiveWrapper = assets is not null
+            ? assets.TryResolveFactoryInteractiveTemplate(node.TemplateId, out _)
+            : AssetManager.TryResolveKnownFactoryInteractiveWrapper(node.TemplateId, out _);
+        if (isInteractiveWrapper)
+        {
+            if (factoryData is not null)
+            {
+                _ = DefaultPlayerFactory.EnsureFactoryNodeInteractiveIdentity(
+                    factoryData,
+                    chapter?.ChapterId,
+                    node,
+                    assets);
+            }
+            else if (!AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId))
+            {
+                node.InteractiveObjectId = AssetManager.FactoryInteractiveEntityIdBase |
+                                           Math.Max(1UL, node.NodeId > 0 ? node.NodeId : 1UL);
+            }
+        }
+
         var proto = new SCD_FAC_NODE
         {
             NodeId = node.NodeId,
@@ -1176,6 +1196,9 @@ public sealed class LoginSyncService
             InstKey = node.InstKey ?? "",
             IsDeactive = node.IsDeactive,
             Transform = transform,
+            InteractiveObject = isInteractiveWrapper && AssetManager.IsValidBit62InteractiveObjectId(node.InteractiveObjectId)
+                ? new SCD_FAC_INTERACTIVE_OBJECT { ObjectId = node.InteractiveObjectId }
+                : null,
             Power = isHub
                 ? new SCD_FAC_NODE_POWER
                 {

@@ -4,6 +4,7 @@ using Endfield.Proto;
 using Endfield.Server;
 using Endfield.Server.Assets;
 using Endfield.Server.ConfSv;
+using Endfield.Server.Game;
 using Endfield.Server.Options;
 using Endfield.Server.Storage;
 using Microsoft.Extensions.DependencyInjection;
@@ -352,6 +353,38 @@ public sealed class AssetContractTests
             }
         }
         Assert.Equal(15, busUnlockActionCount);
+
+        // InteractiveFacWrapperTable (62-class factory wrapper buildings) & bit-62 entity ID allocator contract
+        Assert.Equal(62, ext.InteractiveFacWrappers.Count);
+        foreach (var (buildingId, wrapper) in ext.InteractiveFacWrappers)
+        {
+            Assert.True(
+                ext.FactoryBuildings.ContainsKey(buildingId),
+                $"InteractiveFacWrapper building '{buildingId}' missing from Extracted.FactoryBuildings.");
+            Assert.False(string.IsNullOrWhiteSpace(wrapper.InteractiveTemplateId));
+            Assert.StartsWith("int_fac_", wrapper.InteractiveTemplateId, StringComparison.Ordinal);
+            Assert.True(
+                wrapper.FactoryInstIdPropertyKey > 0,
+                $"InteractiveFacWrapper '{buildingId}' has invalid FactoryInstIdPropertyKey {wrapper.FactoryInstIdPropertyKey}.");
+            Assert.True(assets.TryResolveFactoryInteractiveTemplate(buildingId, out var resolvedWrapper));
+            Assert.Equal(wrapper, resolvedWrapper);
+        }
+
+        var probeFac = new PlayerFactoryData();
+        var seenAllocIds = new HashSet<ulong>();
+        for (var i = 0; i < 64; i++)
+        {
+            var id = DefaultPlayerFactory.AllocateFactoryInteractiveObjectId(probeFac);
+            Assert.True(seenAllocIds.Add(id), $"Duplicate bit-62 InteractiveObjectId allocated: 0x{id:X16}.");
+            Assert.True((id & AssetManager.DynamicServerEntityBitMask) != 0UL);
+            Assert.True((id & AssetManager.Bit62EntityMask) != 0UL);
+            Assert.Equal(0UL, id & AssetManager.ClientSpawnedEntityBitMask);
+            Assert.True(id > AssetManager.MaxStaticLevelLogicId);
+            Assert.True(AssetManager.IsValidBit62InteractiveObjectId(id));
+            Assert.NotEqual(
+                ActiveDungeonRegistry.DungeonEnemyEntityIdBase & AssetManager.FactoryInteractiveEntitySubspaceMask,
+                id & AssetManager.FactoryInteractiveEntitySubspaceMask);
+        }
 
         // Endgame & Story anchor missions and quests
         foreach (var missionId in new[] { "e12m6d7", "sm2l2m3", "gm02m11", "e1m1" })
